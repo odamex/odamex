@@ -95,6 +95,8 @@ char *TimeStamp()
 
 EXTERN_CVAR(log_color)
 
+#include "m_consolelineeditor.h"
+
 namespace
 {
 
@@ -134,11 +136,13 @@ size_t PrintString(printlevel_t printlevel, std::string str)
 			break;
 	}
 
+	linenoisehide();
 	if (log_color && I_ConsoleUseColor())
 		fmt::print(stdout, style, "{}", str);
 	else
 		fmt::print(stdout, "{}", str);
 	fflush(stdout);
+	linenoiseshow();
 
 	if (LOG.is_open())
 	{
