@@ -399,7 +399,7 @@ EXTERN_CVAR (cl_predictsectors)
 bool P_CanActivateSpecials(AActor* mo, line_t* line)
 {
 	// Server can always activate specials
-	if (serverside)
+	if (serverside or s_SpecialFromServer)
 		return true;
 
 	// Prevent specials from being activated by less-than-credible monsters or known non-credible items/things/etc.
