@@ -408,9 +408,10 @@ bool P_CanActivateSpecials(AActor* mo, line_t* line)
 	// be allowed to do predicted activations.
 	if (mo)
 	{
-		const bool isLessThenCredibleMonster =     mo->IsMonster() and not mo->credibility.IsCredible();
-		const bool isNonCredibleOtherMobj    = not mo->IsMonster() and     mo->credibility.Get() == CredibilityEnum::NOT_CREDIBLE;
-		if (isLessThenCredibleMonster or isNonCredibleOtherMobj)
+		// Please note that it's very possible for mobjs to be considered neither definitively credible nor definitively non-credible.
+		const bool isLessThanCredibleMonster =     mo->IsMonster() and not mo->credibility.IsCredible();
+		const bool isNonCredibleOtherMobj    = not mo->IsMonster() and     mo->credibility.IsNonCredible();
+		if (isLessThanCredibleMonster or isNonCredibleOtherMobj)
 		{
 			return false;
 		}

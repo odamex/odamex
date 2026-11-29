@@ -736,24 +736,35 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		particle.trans  = 0xFF;
 
 		// Color numbers sourced from https://doomwiki.org/wiki/PLAYPAL
-		switch (vis->mo->credibility.Get())
+		if (vis->mo->credibility.IsChallenged())
 		{
-			case CredibilityEnum::NOT_CREDIBLE:
-				particle.color = 175;           // Eye-blazing red.
-				break;
-			case CredibilityEnum::ALWAYS_CREDIBLE:
-				particle.color = 251;           // Nuclear hot magenta.
-				break;
-			case CredibilityEnum::FULLY_CREDIBLE:
-				particle.color = 195;           // Sky blue.
-				break;
-			case CredibilityEnum::SEMI_CREDIBLE:
-				particle.color = 228;           // Weathering yellow-beige.
-				break;
-			case CredibilityEnum::CHALLENGED_CREDIBILITY:
-				particle.color = 0;             // Pitch.
-				break;
+			particle.color = 0;                     // Pitch.
 		}
+		else
+		{
+			switch (vis->mo->credibility.Get())
+			{
+				case CredibilityEnum::NOT_CREDIBLE:
+					particle.color = 175;           // Eye-blazing red.
+					break;
+				case CredibilityEnum::ALWAYS_CREDIBLE:
+					particle.color = 251;           // Nuclear hot magenta.
+					break;
+				case CredibilityEnum::FULLY_CREDIBLE:
+					particle.color = 195;           // Sky blue.
+					break;
+				case CredibilityEnum::SEMI_CREDIBLE:
+					particle.color = 228;           // Weathering yellow-beige.
+					break;
+
+				// The following doesn't really make sense.  It's just here to get the safety of a compiler
+				// warning to appear if the enumerals change and we don't update this section of code.
+				case CredibilityEnum::CREDIBILITY_LEVEL_COUNT:
+					particle.color = 216;           // Worker high-vis safety orange.
+					break;
+			}
+		}
+
 		R_ProjectParticle(&particle, sector, fakeside);
 	}
 }
