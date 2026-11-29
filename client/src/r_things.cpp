@@ -735,33 +735,31 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		particle.sprite = NO_PARTICLE;
 		particle.trans  = 0xFF;
 
-		// Color numbers sourced from https://doomwiki.org/wiki/PLAYPAL
+		// The following color numbers are sourced from https://doomwiki.org/wiki/PLAYPAL
+		// It would be nice if we had some sort of enumeration instead...
+		constexpr int PITCH_BLACK            = 0;
+		constexpr int EYE_BLAZING_RED        = 175;
+		constexpr int NUCLEAR_HOT_MAGENTA    = 251;
+		constexpr int SKY_BLUE               = 195;
+		constexpr int WEATHERED_YELLOW_BEIGE = 228;
+		constexpr int HIGH_VIS_SAFETY_ORANGE = 216;
+
 		if (vis->mo->credibility.IsChallenged())
 		{
-			particle.color = 0;                     // Pitch.
+			particle.color = PITCH_BLACK;
 		}
 		else
 		{
 			switch (vis->mo->credibility.Get())
 			{
-				case CredibilityEnum::NOT_CREDIBLE:
-					particle.color = 175;           // Eye-blazing red.
-					break;
-				case CredibilityEnum::ALWAYS_CREDIBLE:
-					particle.color = 251;           // Nuclear hot magenta.
-					break;
-				case CredibilityEnum::FULLY_CREDIBLE:
-					particle.color = 195;           // Sky blue.
-					break;
-				case CredibilityEnum::SEMI_CREDIBLE:
-					particle.color = 228;           // Weathering yellow-beige.
-					break;
+				case CredibilityEnum::NOT_CREDIBLE:     particle.color = EYE_BLAZING_RED;           break;
+				case CredibilityEnum::ALWAYS_CREDIBLE:  particle.color = NUCLEAR_HOT_MAGENTA;       break;
+				case CredibilityEnum::FULLY_CREDIBLE:   particle.color = SKY_BLUE;                  break;
+				case CredibilityEnum::SEMI_CREDIBLE:    particle.color = WEATHERED_YELLOW_BEIGE;    break;
 
 				// The following doesn't really make sense.  It's just here to get the safety of a compiler
 				// warning to appear if the enumerals change and we don't update this section of code.
-				case CredibilityEnum::CREDIBILITY_LEVEL_COUNT:
-					particle.color = 216;           // Worker high-vis safety orange.
-					break;
+				case CredibilityEnum::CREDIBILITY_LEVEL_COUNT:  particle.color = HIGH_VIS_SAFETY_ORANGE;    break;
 			}
 		}
 
