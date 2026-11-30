@@ -4729,12 +4729,13 @@ parseError_e SV_ParseCommandSVC(const msg_t cmd, player_t& player, buf_t& buffer
 	return result;
 }
 
-void SV_AcknowledgePacket(player_t &player, buf_t& buffer)
+void SV_AcknowledgePacket(player_t &player, buf_t& buffer, bool isHighPriority)
 {
 	const int sequence = buffer.ReadLong();
-	const bool isFresh = player.client.messenger->Acknowledge(sequence);
+	const bool isFresh = isHighPriority ? player.client.messenger->AcknowledgeHigh(sequence)
+	                                    : player.client.messenger->Acknowledge(sequence);
 
-	if (sequence == 0 and isFresh)
+	if (sequence == 0 and isFresh and not isHighPriority)   // High priority is NOT the channel for connecting!
 	{
 		// [AM] Finish our connection sequence.
 		SV_ConnectClient2(player);
@@ -4761,7 +4762,10 @@ void SV_ParseCommands(player_t &player)
 				// Ack is a special case that's intentionally lower level and must be serviced before anything
 				// at the higher-level protocol layer.
 				case msg_ack:
-					SV_AcknowledgePacket(player, ::net_message);
+					SV_AcknowledgePacket(player, ::net_message, false);
+					break;
+				case msg_ack_high:
+					SV_AcknowledgePacket(player, ::net_message, true);
 					break;
 
 				default:

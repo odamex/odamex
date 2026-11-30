@@ -436,7 +436,8 @@ static void CL_HandleDisconnectCompletionPacket()
 		switch (result.cmd)
 		{
 			case svc_disconnectclient:
-			case msg_ack:               // fall-thru
+			case msg_ack:
+			case msg_ack_high:
 				CL_ProcessCommand(result);
 				break;
 			default:

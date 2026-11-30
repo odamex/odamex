@@ -3776,7 +3776,7 @@ ParseResultType CL_ParseCommand(buf_t& buffer)
 	// What type of message we have.
 	result.cmd = static_cast<msg_t>(buffer.ReadUnVarint());
 
-	if (result.cmd == msg_ack)
+	if (result.cmd == msg_ack or result.cmd == msg_ack_high)
 	{
 		// Special case: the ack handling happens here, not in ProcessCommand.
 		// The reason for this is that we don't want to leave this function without
@@ -3787,7 +3787,11 @@ ParseResultType CL_ParseCommand(buf_t& buffer)
 		// easier and less complication overall to say that acks get special handling,
 		// especially as something that has to operate as part of the protocol itself.
 		const int sequence = buffer.ReadLong();
-		messenger.Acknowledge(sequence);
+
+		if (result.cmd == msg_ack)
+			messenger.Acknowledge(sequence);
+		else
+			messenger.AcknowledgeHigh(sequence);
 		result.code = PERR_OK;
 		return result;
 	}
@@ -3830,6 +3834,7 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		// history vector because we don't want to clutter it up when reviewing
 		// netdemos.
 		case msg_ack:
+		case msg_ack_high:
 			return PERR_OK;
 
 		/* clang-format off */
@@ -3976,7 +3981,7 @@ namespace
 			{
 				// Acks have already been handled by CL_ParseCommand and are processed without regard to tic.
 				// Don't bother deferring them.
-				if (result.cmd != msg_ack)
+				if (not (result.cmd == msg_ack or result.cmd == msg_ack_high))
 				{
 					s_deferredMessages.emplace(ThisMessageServerTic(), std::move(result));
 				}

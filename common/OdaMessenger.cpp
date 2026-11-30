@@ -88,7 +88,7 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 		if (not simulated_connection)
 		{
 			buf_t& ack = m_outgoingHighBestEffortQueue.Obtain();
-			ack.WriteUnVarint(msg_ack);
+			ack.WriteUnVarint(header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY ? msg_ack_high : msg_ack);
 			ack.WriteLong(header.sequence);
 		}
 	}
@@ -257,13 +257,21 @@ void OdaMessenger::HandleAcks(buf_t& io_rawBuf)
 	{
 		const size_t startPosition = io_rawBuf.TellRead();
 		const msg_t  messageId     = static_cast<msg_t>(io_rawBuf.ReadUnVarint());
-		if (messageId != msg_ack)
+		if (messageId == msg_ack)
+		{
+			const int sequence = io_rawBuf.ReadLong();
+			Acknowledge(sequence);
+		}
+		else if (messageId == msg_ack_high)
+		{
+			const int sequence = io_rawBuf.ReadLong();
+			AcknowledgeHigh(sequence);
+		}
+		else
 		{
 			io_rawBuf.SeekRead(startPosition, buf_t::BT_START);
 			break;
 		}
-		const int sequence = io_rawBuf.ReadLong();
-		Acknowledge(sequence);
 	}
 }
 

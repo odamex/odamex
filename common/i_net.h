@@ -211,6 +211,7 @@ enum msg_t
 {
 	msg_noop,
 	msg_ack,
+	msg_ack_high,
 	msg_header,
 	msg_largemessagestart,
 	msg_largemessagefragment,
