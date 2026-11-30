@@ -136,19 +136,8 @@ size_t Packet::Send(int i_currentTic, int i_destinationTic, SequenceSender& i_se
 
 size_t Packet::SendHighPriority(int i_currentTic, int i_destinationTic, SequenceSender& i_sender, const netadr_t& i_dest)
 {
-	if (m_header.reliableSize)
-	{
-		PrintFmt(PRINT_WARNING, "High-priority packets cannot include reliable messages, but {} reliable bytes are packed!", m_header.reliableSize);
-	}
+	m_header.flags |= PacketHeaderType::FLAG_HIGH_PRIORITY;
 
-	m_header.originatorTic  = i_currentTic;
-	m_header.destinationTic = i_destinationTic;
-	m_header.sequence       = i_sender.MostRecentAcquiredSequence();
-	m_header.flags          |= PacketHeaderType::FLAG_HIGH_PRIORITY;
-
-	m_outgoingPacketBuffer.SeekWrite(0, buf_t::BT_START);
-	m_header.Pack(m_outgoingPacketBuffer);
-
-	return CompressAndSend(i_dest);
+	return Send(i_currentTic, i_destinationTic, i_sender, i_dest);
 }
 
