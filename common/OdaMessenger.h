@@ -223,17 +223,19 @@ class OdaMessenger
 
 		/// Return the requested message queue.  Use these queues to Obtain new messages into which to pack
 		/// new outgoing data.
-		MessageQueue&      Reliable() { return m_outgoingReliableQueue; }
-		MessageQueue&      BestEffort() { return m_outgoingNonReliableQueue; }
-		MessageQueue&      HighPriority() { return m_outgoingHighNonReliableQueue; }
-		LargeMessageQueue& LargeMessage() { return m_outgoingLargeMessageQueue; }
+		MessageQueue&      Reliable()             { return m_outgoingReliableQueue; }
+		MessageQueue&      BestEffort()           { return m_outgoingBestEffortQueue; }
+		MessageQueue&      HighPriority()         { return m_outgoingHighBestEffortQueue; }
+        MessageQueue&      HighPriorityReliable() { return m_outgoingHighReliableQueue; }
+		LargeMessageQueue& LargeMessage()         { return m_outgoingLargeMessageQueue; }
 
 		/// Discard all outgoing data that has yet to be sent.
 		void Clear()
 		{
 			m_outgoingReliableQueue.Clear();
-			m_outgoingNonReliableQueue.Clear();
-			m_outgoingHighNonReliableQueue.Clear();
+			m_outgoingBestEffortQueue.Clear();
+			m_outgoingHighBestEffortQueue.Clear();
+			m_outgoingHighReliableQueue.Clear();
 			m_outgoingLargeMessageQueue.Clear();
 		}
 
@@ -263,8 +265,9 @@ class OdaMessenger
 		int GetMaxPacketsPerRetransmission() const    { return m_maxPacketsPerRetransmission; }
 		int GetNonContiguousRetransmitPackets() const { return m_noncontiguousRetransmitCount; }
 		size_t GetOutgoingSizeInBytes() const         { return m_outgoingReliableQueue.SizeInBytes()
-		                                                     + m_outgoingNonReliableQueue.SizeInBytes()
-		                                                     + m_outgoingHighNonReliableQueue.SizeInBytes()
+		                                                     + m_outgoingBestEffortQueue.SizeInBytes()
+		                                                     + m_outgoingHighBestEffortQueue.SizeInBytes()
+		                                                     + m_outgoingHighReliableQueue.SizeInBytes()
 		                                                     + m_outgoingLargeMessageQueue.SizeInBytes(); }
 		int GetPendingAckCount() const       { return m_sender.GetPendingAckCount(); }
 		int GetReliableOverloadCount() const { return m_reliableOverloadCount; }
@@ -295,8 +298,9 @@ class OdaMessenger
 
 		// Send buffers
 		MessageQueue        m_outgoingReliableQueue;
-		MessageQueue        m_outgoingNonReliableQueue;
-		MessageQueue        m_outgoingHighNonReliableQueue;
+		MessageQueue        m_outgoingBestEffortQueue;
+		MessageQueue        m_outgoingHighBestEffortQueue;
+		MessageQueue        m_outgoingHighReliableQueue;
 		LargeMessageQueue   m_outgoingLargeMessageQueue;
 		buf_t               m_outgoingLargeMessageFragment { MAX_UDP_PACKET };
 

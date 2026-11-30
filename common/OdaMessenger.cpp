@@ -93,7 +93,7 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 		// Send an ACK to the originating messenger.
 		if (not simulated_connection)
 		{
-			buf_t& ack = m_outgoingHighNonReliableQueue.Obtain();
+			buf_t& ack = m_outgoingHighBestEffortQueue.Obtain();
 			ack.WriteUnVarint(msg_ack);
 			ack.WriteLong(header.sequence);
 		}
@@ -348,9 +348,9 @@ size_t OdaMessenger::SendHighPriority(int i_currentTic, const netadr_t& i_dest)
 	ManageBudget(i_currentTic);
 
 	size_t bytesSentBestEffort = 0;
-	while (m_outgoingHighNonReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
+	while (m_outgoingHighBestEffortQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
-		m_outgoingHighNonReliableQueue.Pack([this](const buf_t& buf) { return PackAsUnreliable(m_highPacket, buf); });
+		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& buf) { return PackAsUnreliable(m_highPacket, buf); });
 
 		const size_t sendSize = m_highPacket.SendHighPriority(i_currentTic, m_destinationTic, m_sender, i_dest);
 		bytesSentBestEffort += sendSize;
@@ -377,7 +377,7 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 		m_outgoingReliableQueue.Pack([this](const buf_t& messageBuf) { return PackAsReliable(m_packet, messageBuf); });
 
 		// Now cover the case where we have leftover space enough for an unreliable portion.
-		m_outgoingNonReliableQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_packet, messageBuf); });
+		m_outgoingBestEffortQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_packet, messageBuf); });
 
 		const size_t sendSize = m_packet.Send(i_currentTic, m_destinationTic, m_sender, i_dest);
 		m_bytesSentWithReliability += sendSize;
@@ -391,7 +391,7 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 		SendFragments();
 
 		// Now fill out the remaining space with best effort messages.
-		m_outgoingNonReliableQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_packet, messageBuf); });
+		m_outgoingBestEffortQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_packet, messageBuf); });
 
 		const size_t sendSize = m_packet.Send(i_currentTic, m_destinationTic, m_sender, i_dest);
 		m_bytesSentWithReliability += sendSize;
@@ -400,21 +400,21 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 
 	// We're out of large message fragments or didn't have any to begin with.
 	// Now onto purely best-effort unreliable packets.
-	while (m_outgoingNonReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
+	while (m_outgoingBestEffortQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
-		if (static_cast<int>(m_packet.Size() + m_outgoingNonReliableQueue.Front().size()) > m_byteBudget)
+		if (static_cast<int>(m_packet.Size() + m_outgoingBestEffortQueue.Front().size()) > m_byteBudget)
 		{
 			break;
 		}
 
 		if (m_recordingIsEnabled)
 		{
-			Record(m_outgoingNonReliableQueue.Front());
+			Record(m_outgoingBestEffortQueue.Front());
 		}
 
-		if (m_packet.AddUnreliableMessage(m_outgoingNonReliableQueue.Front()))
+		if (m_packet.AddUnreliableMessage(m_outgoingBestEffortQueue.Front()))
 		{
-			m_outgoingNonReliableQueue.Pop();
+			m_outgoingBestEffortQueue.Pop();
 		}
 		else
 		{
@@ -432,7 +432,7 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 		}
 	}
 
-	m_outgoingNonReliableQueue.Clear();
+	m_outgoingBestEffortQueue.Clear();
 
 	// Last packet.  Send it, even if overbudget...  We'll borrow against the future.
 	// If it doesn't have anything, nothing happens, we're good.
