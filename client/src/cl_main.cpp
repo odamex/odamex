@@ -189,24 +189,7 @@ EXTERN_CVAR (r_forceteamcolor)
 EXTERN_CVAR (hud_revealsecrets)
 EXTERN_CVAR(debug_disconnect)
 
-static argb_t enemycolor, teamcolor;
-
 void P_PlayerLeavesGame(player_t* player);
-
-//
-// CL_ShadePlayerColor
-//
-// Shades base_color darker using the intensity of shade_color.
-//
-argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
-{
-	if (base_color == shade_color)
-		return base_color;
-
-	fahsv_t color = V_RGBtoHSV(base_color);
-	color.setv(0.7f * color.getv() + 0.3f * V_RGBtoHSV(shade_color).getv());
-	return V_HSVtoRGB(color);
-}
 
 //
 // CL_GetPlayerColor
@@ -216,34 +199,14 @@ argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
 //
 argb_t CL_GetPlayerColor(const player_t& player)
 {
-	argb_t base_color(255, player.userinfo.color.getr(),
-	                       player.userinfo.color.getg(),
-	                       player.userinfo.color.getb());
-	argb_t shade_color = base_color;
-
-	bool teammate = false;
-	if (G_IsCoopGame())
-		teammate = true;
-	if (G_IsFFAGame())
-		teammate = false;
-	if (G_IsTeamGame())
-	{
-		teammate = P_AreTeammates(consoleplayer(), player);
-		base_color = GetTeamInfo(player.userinfo.team)->Color;
-	}
-	if (player.id != consoleplayer_id && !consoleplayer().spectator)
-	{
-		if (r_forceteamcolor && teammate)
-			base_color = teamcolor;
-		else if (r_forceenemycolor && !teammate)
-			base_color = enemycolor;
-	}
-
-	return CL_ShadePlayerColor(base_color, shade_color);
+	return R_GetPlayerDrawColor(player.userinfo.color, player.userinfo.team,
+	                            player.id == consoleplayer_id);
 }
 
 static void CL_RebuildAllPlayerTranslations()
 {
+	R_RebuildTranslations();
+
 	// [SL] vanilla demo colors override
 	if (demoplayback)
 		return;
@@ -256,15 +219,11 @@ static void CL_RebuildAllPlayerTranslations()
 
 CVAR_FUNC_IMPL (r_enemycolor)
 {
-	// cache the color whenever the user changes it
-	enemycolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
 CVAR_FUNC_IMPL (r_teamcolor)
 {
-	// cache the color whenever the user changes it
-	teamcolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
@@ -465,6 +424,9 @@ void CL_QuitNetGame(const netQuitReason_e reason)
 	case NQ_SERVER_DROP:
 		PrintFmt("Dropped by server\n");
 		break;
+	case NQ_SERVER_ABORT:
+		PrintFmt("Server terminated unexpectedly\n");
+		break;
 	}
 
 	if (::debug_disconnect)
@@ -578,15 +540,25 @@ void CL_CompleteDisconnect(netQuitReason_e reason)
 {
 	if (connected and not simulated_connection)
 	{
-		// The server instructed us to drop, so it's already walking us out the door - we only need to
-		// send the acknowledgements, nothing else.
-		if (reason == NQ_SERVER_DROP)
+		switch (reason)
 		{
-			messenger.SendAll(gametic, serveraddr);
-		}
-		else
-		{
-			CL_GracefulClientInitiatedDisconnect();
+			// The server instructed us to drop, so it's already walking us out the door - we only need to
+			// // send the acknowledgements, nothing else.
+			case NQ_SERVER_DROP:
+				messenger.SendAll(gametic, serveraddr);
+				break;
+
+			// The server is just *gone*.  Just silently go away.
+			case NQ_SERVER_ABORT:
+				break;
+
+			// Now the cases where server and client are operating normally.
+			case NQ_SILENT:             [[ fallthrough ]];
+			case NQ_DISCONNECT:         [[ fallthrough ]];
+			case NQ_ABORT:              [[ fallthrough ]];
+			case NQ_PROTO:
+				CL_GracefulClientInitiatedDisconnect();
+				break;
 		}
 
 		CL_DrainSocket();
@@ -1314,7 +1286,7 @@ void CL_NetDemoPlay(const std::string& filename)
 	std::string found = M_FindUserFileName(filename, ".odd");
 	if (found.empty())
 	{
-		found = M_GetNetDemoFileName(filename, cl_netdemodir);
+		found = M_FindNetDemoFileName(filename, cl_netdemodir);
 		if (found.empty())
 		{
 			PrintFmt(PRINT_WARNING, "Could not find demo {}.\n", filename);
@@ -1650,9 +1622,26 @@ void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
 	if (mobj->x == x && mobj->y == y && mobj->z == z)
 		return;
 
-	P_CheckPosition(mobj, x, y);
-	mobj->UnlinkFromWorld ();
+	if (not P_CheckPosition(mobj, x, y))
+	{
+		// In the event that the server puts the mobj into a place where it's overlapping
+		// another mobj, the movement code is going to deadlock these mobjs, preventing
+		// motion prediction and certainly ghosting out them out.  They essentially have
+		// mispredicted NON-motion, so downgrade their credibility.
+		if (BlockingMobj)
+		{
+			if (BlockingMobj->IsMonster())
+			{
+				BlockingMobj->credibility.MarkMispredicted();
+			}
+			if (mobj->IsMonster())
+			{
+				mobj->credibility.MarkMispredicted();
+			}
+		}
+	}
 
+	mobj->UnlinkFromWorld ();
 	mobj->x = x;
 	mobj->y = y;
 	mobj->z = z;
@@ -2370,6 +2359,14 @@ MessageResultEnum CL_AcceptNetMessage()
 
 MessageResultEnum CL_ProcessCurrentAvailableMessages()
 {
+	if (        s_canary
+	    and     s_canary->IsConnected()
+	    and not s_canary->IsAlive())
+	{
+		CL_QuitNetGame(NQ_SERVER_ABORT);
+		return MessageResultEnum::ABORT;
+	}
+
 	auto result = CL_AcceptNetMessage();
 	while (result == MessageResultEnum::ACCEPT)
 	{
@@ -2413,12 +2410,27 @@ void CL_SendCmd(void)
 			messenger.BestEffort().Write (CLC_SpectateUpdate(player));
 		}
 
-		if (closestNonCredibleVisSprite)
+		if (not player.mobjsToUpdate.empty())
 		{
-			closestNonCredibleVisSprite->mo->credibility.Challenge();
+			odaproto::clc::SendMobjUpdate onDemandMobjsMsg;
 
-			messenger.Reliable().Write(CLC_SendMobjUpdate(closestNonCredibleVisSprite->mo->netid));
-			closestNonCredibleVisSprite = nullptr;
+			for (auto& mobjPtr : player.mobjsToUpdate)
+			{
+				// We use the collection of AActorPtrs because it lets us safely and lazily keep the
+				// mobjs up to date and not have to worry about all the situations that would otherwise
+				// force us to go out of our way to discard the pending requests.
+				if (mobjPtr)
+				{
+					constexpr int MAX_CHALLENGE_RATE_HZ       = 5;
+					constexpr int MAX_CHALLENGE_INTERVAL_TICS = TICRATE / MAX_CHALLENGE_RATE_HZ;
+
+					mobjPtr.get()->credibility.Challenge(MAX_CHALLENGE_INTERVAL_TICS);
+					onDemandMobjsMsg.add_netid(mobjPtr->netid);
+				}
+			}
+			messenger.Reliable().Write(onDemandMobjsMsg);
+
+			player.mobjsToUpdate.clear();
 		}
 
 		odaproto::clc::PlayerInput& currentNetcmd = localcmds[gametic % MAXSAVETICS];
@@ -2856,6 +2868,97 @@ void CL_SimulateWorld()
 	#endif // _WORLD_INDEX_DEBUG_
 
 	world_index = world_index + 1 + drift_correction;
+}
+
+/// This function updates the given player's mobjsToUpdate to contain only the small subset
+/// that are highest-priority for immediate on-demand updates from the server.  The intended
+/// use is to bust ghosts that are nearby and/or are likely to create other ghosts.
+///
+/// It assumes that the player's sortedMobjs have been pre-loaded with mobjs that are believed
+/// likely candidates to be ghosts.
+void CL_SelectPotentialDesynchedMobjs(player_t& player)
+{
+	if (player.sortedMobjs.empty())
+		return;
+
+	if (not player.serverRefreshRequestsAreEnabled)
+	{
+		player.sortedMobjs.clear();
+		return;
+	}
+
+	// Though we are updating the player given to this function, we want to sort from wherever
+	// the camera is, which may or may not be the same player.
+	const player_t& viewingPlayer = displayplayer();
+	const AActor*   camera        = viewingPlayer.camera ? viewingPlayer.camera : viewingPlayer.mo;
+	if (camera)
+	{
+		constexpr size_t MAX_ELEMENTS_TO_REQUEST = 10;
+		if (player.sortedMobjs.size() > MAX_ELEMENTS_TO_REQUEST)
+		{
+			const int mostSignificantX = FIXED2INT(camera->x);
+			const int mostSignificantY = FIXED2INT(camera->y);
+
+			for (auto mobjInfoIter  = player.sortedMobjs.begin();
+			          mobjInfoIter != player.sortedMobjs.end();
+			        )
+			{
+				// Make sure that any mobjs that will go away at the end of this tic are excluded.
+				if (mobjInfoIter->actorPtr->WasDestroyed())
+				{
+					using std::swap;
+					swap(*mobjInfoIter, player.sortedMobjs.back());
+					player.sortedMobjs.pop_back();
+
+					// Note that we leave the iterator in place because it already points to an
+					// unprocessed element.
+				}
+				else
+				{
+					// Do the arithmetic in 64 bits to avoid a known integer overflow at the extremes of our range.
+					const int64_t dx = mostSignificantX - FIXED2INT(mobjInfoIter->actorPtr->x);
+					const int64_t dy = mostSignificantY - FIXED2INT(mobjInfoIter->actorPtr->y);
+
+					// The sort key is distance squared divided by time since start of predicted
+					// motion.  This provides a decent balance between closest mobjs and mobjs that
+					// are distant but have been wandering long enough to cause credible monsters
+					// to become ghosts themselves.
+					mobjInfoIter->distanceSquared = (dx * dx) + (dy * dy);
+
+					if (const int64_t age = mobjInfoIter->actorPtr->credibility.GetMotionAge())
+					{
+						mobjInfoIter->distanceSquared /= age;
+					}
+					++mobjInfoIter;
+				}
+			}
+
+			// If we happened to drop below the max elements due to destroyed mobjs, don't bother sorting.
+			if (player.sortedMobjs.size() > MAX_ELEMENTS_TO_REQUEST)
+			{
+				auto priorityCompare = [](const auto& mobj1, const auto& mobj2)
+				{
+					return mobj1.distanceSquared < mobj2.distanceSquared;
+				};
+
+				// Partial_sort because it's optimized for selecting a small number of sorted
+				// elements from a much, much larger set.
+				std::partial_sort(player.sortedMobjs.begin(),
+				                  player.sortedMobjs.begin() + MAX_ELEMENTS_TO_REQUEST,
+				                  player.sortedMobjs.end(),
+				                  priorityCompare);
+
+				player.sortedMobjs.erase(player.sortedMobjs.begin() + MAX_ELEMENTS_TO_REQUEST,
+				                         player.sortedMobjs.end());
+			}
+
+			for (const auto& mobjInfo : player.sortedMobjs)
+			{
+				player.mobjsToUpdate.insert(mobjInfo.actorPtr->ptr());
+			}
+			player.sortedMobjs.clear();
+		}
+	}
 }
 
 void OnChangedSwitchTexture (line_t *line, int useAgain) {}

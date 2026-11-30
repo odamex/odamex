@@ -110,8 +110,6 @@ std::vector<uint16_t>		ParticlesInSubsec;
 //
 // Allocates the context's vissprite pool.
 //
-vissprite_t* closestNonCredibleVisSprite;
-
 void R_InitVisSprites(rendercontext_t& ctx)
 {
 	spritecontext_t& sprite = ctx.sprite;
@@ -1378,12 +1376,10 @@ void R_DrawSprite (rendercontext_t& ctx, vissprite_t *shared)
 }
 
 
-
-
 //
 // R_DrawMasked
 //
-void R_DrawMasked (rendercontext_t& ctx, std::span<rendercontext_t* const> gather, bool mainview)
+void R_DrawMasked (rendercontext_t& ctx, std::span<rendercontext_t* const> gather)
 {
 	drawseg_t		 *ds;
 
@@ -1404,18 +1400,9 @@ void R_DrawMasked (rendercontext_t& ctx, std::span<rendercontext_t* const> gathe
 		spriteclip_stats.peak_sprites = std::max(spriteclip_stats.peak_sprites, sprcount);
 	}
 
-	const bool probe = mainview and &ctx == &rctx;
-	if (probe)
-		closestNonCredibleVisSprite = nullptr;
-
 	for (auto& vis : std::views::reverse(spritesorter))
 	{
 		R_DrawSprite(ctx, vis);
-
-        if (probe and vis->mo and vis->mo->credibility.Get() == CredibilityEnum::NOT_CREDIBLE and not (vis->mo->flags & MF_CORPSE))
-        {
-            closestNonCredibleVisSprite = vis;
-        }
 	}
 
 	// render any remaining masked mid textures

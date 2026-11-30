@@ -65,6 +65,7 @@ END_DISABLE_WARNING_GNU
 #include "resources/res_main.h"
 #include "g_spree.h"
 #include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_gametype.h"
 #include "cl_freecam.h"
 
@@ -568,6 +569,7 @@ void G_DoLoadLevel (int position)
 	G_ClearRoundKillStats();
 
 	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Set the sky map.
 	R_SetDefaultSky(level.skypic);

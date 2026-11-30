@@ -1247,7 +1247,7 @@ void R_RenderPlayerView(player_t* player)
 	allslices.clear();
 	for (int i = 0; i < nslices; i++)
 		allslices.push_back(&R_SliceContext(i));
-	R_RunSlices(nslices, [](int i) { R_DrawMasked(R_SliceContext(i), allslices, true); });
+	R_RunSlices(nslices, [](int i) { R_DrawMasked(R_SliceContext(i), allslices); });
 
 	if (hideplayer)
 		camera->flags2 = flags2_backup;
