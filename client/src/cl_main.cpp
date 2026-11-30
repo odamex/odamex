@@ -181,8 +181,6 @@ EXTERN_CVAR (r_forceteamcolor)
 EXTERN_CVAR (hud_revealsecrets)
 EXTERN_CVAR(debug_disconnect)
 
-static argb_t enemycolor, teamcolor;
-
 void P_PlayerLeavesGame(player_t* player);
 
 constexpr int PACKET_LOSS_HALT_THRESHOLD_TICS   = (TICRATE * 2) - 5;  // Just shy of 2 seconds.
@@ -199,21 +197,6 @@ bool CL_NetworkErrorIsIndicated()
 }
 
 //
-// CL_ShadePlayerColor
-//
-// Shades base_color darker using the intensity of shade_color.
-//
-argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
-{
-	if (base_color == shade_color)
-		return base_color;
-
-	fahsv_t color = V_RGBtoHSV(base_color);
-	color.setv(0.7f * color.getv() + 0.3f * V_RGBtoHSV(shade_color).getv());
-	return V_HSVtoRGB(color);
-}
-
-//
 // CL_GetPlayerColor
 //
 // Returns the color for the player after applying game logic (teammate, enemy)
@@ -221,34 +204,14 @@ argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
 //
 argb_t CL_GetPlayerColor(const player_t& player)
 {
-	argb_t base_color(255, player.userinfo.color.getr(),
-	                       player.userinfo.color.getg(),
-	                       player.userinfo.color.getb());
-	argb_t shade_color = base_color;
-
-	bool teammate = false;
-	if (G_IsCoopGame())
-		teammate = true;
-	if (G_IsFFAGame())
-		teammate = false;
-	if (G_IsTeamGame())
-	{
-		teammate = P_AreTeammates(consoleplayer(), player);
-		base_color = GetTeamInfo(player.userinfo.team)->Color;
-	}
-	if (player.id != consoleplayer_id && !consoleplayer().spectator)
-	{
-		if (r_forceteamcolor && teammate)
-			base_color = teamcolor;
-		else if (r_forceenemycolor && !teammate)
-			base_color = enemycolor;
-	}
-
-	return CL_ShadePlayerColor(base_color, shade_color);
+	return R_GetPlayerDrawColor(player.userinfo.color, player.userinfo.team,
+	                            player.id == consoleplayer_id);
 }
 
 static void CL_RebuildAllPlayerTranslations()
 {
+	R_RebuildTranslations();
+
 	// [SL] vanilla demo colors override
 	if (demoplayback)
 		return;
@@ -261,15 +224,11 @@ static void CL_RebuildAllPlayerTranslations()
 
 CVAR_FUNC_IMPL (r_enemycolor)
 {
-	// cache the color whenever the user changes it
-	enemycolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
 CVAR_FUNC_IMPL (r_teamcolor)
 {
-	// cache the color whenever the user changes it
-	teamcolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
@@ -467,6 +426,9 @@ void CL_QuitNetGame(const netQuitReason_e reason)
 	case NQ_SERVER_DROP:
 		PrintFmt("Dropped by server\n");
 		break;
+	case NQ_SERVER_ABORT:
+		PrintFmt("Server terminated unexpectedly\n");
+		break;
 	}
 
 	if (::debug_disconnect)
@@ -580,15 +542,25 @@ void CL_CompleteDisconnect(netQuitReason_e reason)
 {
 	if (connected and not simulated_connection)
 	{
-		// The server instructed us to drop, so it's already walking us out the door - we only need to
-		// send the acknowledgements, nothing else.
-		if (reason == NQ_SERVER_DROP)
+		switch (reason)
 		{
-			messenger.SendAll(gametic, serveraddr);
-		}
-		else
-		{
-			CL_GracefulClientInitiatedDisconnect();
+			// The server instructed us to drop, so it's already walking us out the door - we only need to
+			// // send the acknowledgements, nothing else.
+			case NQ_SERVER_DROP:
+				messenger.SendAll(gametic, serveraddr);
+				break;
+
+			// The server is just *gone*.  Just silently go away.
+			case NQ_SERVER_ABORT:
+				break;
+
+			// Now the cases where server and client are operating normally.
+			case NQ_SILENT:             [[ fallthrough ]];
+			case NQ_DISCONNECT:         [[ fallthrough ]];
+			case NQ_ABORT:              [[ fallthrough ]];
+			case NQ_PROTO:
+				CL_GracefulClientInitiatedDisconnect();
+				break;
 		}
 
 		CL_DrainSocket();
@@ -1309,7 +1281,7 @@ void CL_NetDemoPlay(const std::string& filename)
 	std::string found = M_FindUserFileName(filename, ".odd");
 	if (found.empty())
 	{
-		found = M_GetNetDemoFileName(filename, cl_netdemodir);
+		found = M_FindNetDemoFileName(filename, cl_netdemodir);
 		if (found.empty())
 		{
 			PrintFmt(PRINT_WARNING, "Could not find demo {}.\n", filename);
@@ -2323,6 +2295,14 @@ MessageResultEnum CL_AcceptNetMessage()
 
 MessageResultEnum CL_ProcessCurrentAvailableMessages()
 {
+	if (        s_canary
+	    and     s_canary->IsConnected()
+	    and not s_canary->IsAlive())
+	{
+		CL_QuitNetGame(NQ_SERVER_ABORT);
+		return MessageResultEnum::ABORT;
+	}
+
 	auto result = CL_AcceptNetMessage();
 	while (result == MessageResultEnum::ACCEPT)
 	{

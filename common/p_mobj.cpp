@@ -369,6 +369,7 @@ inline void CredibilityState::Update(const AActor& mobj)
 				m_predictedMotionTicCount = m_hasKnownMisprediction ? 1 : 0;
 				m_challengeInterval       = 0;
 				m_hasKnownMisprediction   = false;
+				m_isChallenged            = false;
 			}
 			// Note that we still check m_hasKnownMisprediction because it could still have been
 			// set on a mobj after its authoritative update but before it naturally goes semi-credible.
@@ -384,11 +385,12 @@ inline void CredibilityState::Update(const AActor& mobj)
 					++m_predictedMotionTicCount;
 				}
 
-				if (m_credibility == CredibilityEnum::CHALLENGED_CREDIBILITY)
+				if (m_isChallenged)
 				{
 					m_challengeInterval = std::max(0, m_challengeInterval - 1);
 				}
-				else if (m_predictedMotionTicCount < NON_CREDIBILITY_THRESHOLD_TICS)
+
+				if (m_predictedMotionTicCount < NON_CREDIBILITY_THRESHOLD_TICS)
 				{
 					// In this mode, the client is letting the mobj wander about via dead reckoning.
 					// We guess that the mobj hasn't wandered TOO far from where the server says it
@@ -434,6 +436,8 @@ AActor::AActor(const AActor& other)
 	  onground(other.onground), touching_sectorlist(other.touching_sectorlist),
 	  deadtic(other.deadtic), rndindex(other.rndindex), spawnRndindex(other.spawnRndindex),
 	  friend_playerid(other.friend_playerid), friend_teamid(other.friend_teamid),
+	  corpse_color(other.corpse_color), corpse_team(other.corpse_team),
+	  corpse_isself(other.corpse_isself),
 	  pursuecount(other.pursuecount), strafecount(other.strafecount), netid(other.netid), tid(other.tid),
 	  mode(other.mode), updatedDuringLocalTic(other.updatedDuringLocalTic),
 	  updatedDuringServerTic(other.updatedDuringServerTic), spawnTic(other.spawnTic),
@@ -511,6 +515,9 @@ AActor &AActor::operator= (const AActor &other)
     spawnRndindex = other.spawnRndindex;
     friend_playerid = other.friend_playerid;
     friend_teamid = other.friend_teamid;
+    corpse_color = other.corpse_color;
+    corpse_team = other.corpse_team;
+    corpse_isself = other.corpse_isself;
     pursuecount = other.pursuecount;
     strafecount = other.strafecount;
     netid = other.netid;

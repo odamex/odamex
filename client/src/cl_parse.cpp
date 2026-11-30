@@ -66,6 +66,7 @@
 #include "cl_netgraph.h"
 #include "g_spree.h"
 #include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_multikill.h"
 #include "cl_freecam.h"
 
@@ -887,6 +888,15 @@ void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 
 	mo->UpdateActorLists();
 
+	if (msg->has_corpse_color())
+	{
+		mo->corpse_color = msg->corpse_color();
+		mo->corpse_team = static_cast<team_t>(msg->corpse_team());
+
+		mo->translation =
+		    R_GetCorpseTranslation(mo->corpse_color, mo->corpse_team, mo->corpse_isself);
+	}
+
 	if (msg->spawn_flags() & SVC_SM_CORPSE)
 	{
 		int frame = msg->current().frame();
@@ -932,6 +942,8 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 	if (players.empty() || !validplayer(player))
 		return;
 
+	const int playerid = player.id;
+
 	if (player.id == consoleplayer().id)
 	{
 		connected = false;
@@ -960,6 +972,11 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 			break;
 		}
 	}
+
+	// Player ids get recycled, so anything left behind here would be handed to
+	// whoever joins next under the same id.
+	DeathSpotManager::getInstance().eraseDeathSpot(playerid);
+	KeepWeaponsManager::getInstance().eraseLoadout(playerid);
 
 	// if this was our displayplayer, update camera
 	CL_CheckDisplayPlayer();
@@ -1064,6 +1081,7 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 	::teleported_players.clear();
 
 	CL_ClearSectorSnapshots();
+	R_ExpireTranslations(TRANSLIFE_MAP);
 	for (auto& player : players)
 		player.snapshots.clearSnapshots();
 
@@ -1404,6 +1422,10 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 			p.mo->Destroy();
 		}
 	}
+
+	// The server decides whether this spawn keeps the loadout.
+	if (msg->keepweapons())
+		KeepWeaponsManager::getInstance().setLoadout(p.id, p);
 
 	G_PlayerReborn(p);
 
@@ -2748,6 +2770,7 @@ void CL_ResetMap( [[ maybe_unused ]] const odaproto::svc::ResetMap* msg)
 	G_ClearRoundKillStats();
 
 	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Destroy every actor with a netid that isn't a player.  We're going to
 	// get the contents of the map with a full update later on anyway.
@@ -3602,6 +3625,42 @@ void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 	}
 }
 
+void CL_ShareKeys(const odaproto::svc::ShareKeys* msg)
+{
+	static std::unordered_set<uint32_t, std::identity> s_playerIds;
+
+	s_playerIds.clear();
+	s_playerIds.insert(msg->pids().begin(),
+	                   msg->pids().end());
+
+	std::array<bool, NUMCARDS> cards;       // NOLINT (cppcoreguidelines-pro-type-member-init)
+	UnpackBoolArray(cards, msg->cards());
+
+	for (auto& player : players)
+	{
+		if (s_playerIds.contains(player.id))
+		{
+			// When the local player is getting their key, keep the rollback history accurate.
+			// Remote players just get a simple assignment - we don't rollback their inventories
+			// because we don't predict changes to them.
+			if (player.id == consoleplayer_id)
+			{
+				const int  oldTic                = ThisMessageClientTic();
+				const bool rollbackWasSuccessful = rollerState.ResolveCards(oldTic, cards, player);
+
+				if (not rollbackWasSuccessful)
+				{
+					player.cards = cards;
+				}
+			}
+			else
+			{
+				player.cards = cards;
+			}
+		}
+	}
+}
+
 void CL_NetdemoCap(const odaproto::clc::NetdemoCap* msg)
 {
 	odaproto::clc::PlayerInput& currentInputMessage = localcmds[gametic % MAXSAVETICS];
@@ -3861,6 +3920,8 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_playerpowers, CL_PlayerPowers, odaproto::svc::PlayerPowers);
 		SV_MSG(svc_playerpsprites, CL_PlayerPsprites, odaproto::svc::PlayerPsprites);
 		SV_MSG(svc_configureavatar, CL_ConfigureAvatar, odaproto::svc::ConfigureAvatar);
+		SV_MSG(svc_sharekeys, CL_ShareKeys, odaproto::svc::ShareKeys);
+
 		SV_MSG(clc_netdemocap, CL_NetdemoCap, odaproto::clc::NetdemoCap);
 		SV_MSG(clc_netdemostop, CL_NetDemoStop, odaproto::clc::NetDemoStop);
 		SV_MSG(clc_netdemoloadsnap, CL_NetDemoLoadSnap, odaproto::clc::NetDemoLoadSnap);

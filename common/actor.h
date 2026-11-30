@@ -174,7 +174,6 @@ enum class CredibilityEnum
 	ALWAYS_CREDIBLE,
 	FULLY_CREDIBLE,
 	SEMI_CREDIBLE,
-	CHALLENGED_CREDIBILITY,
 
 	CREDIBILITY_LEVEL_COUNT
 };
@@ -196,11 +195,30 @@ class CredibilityState
 			return m_credibility;
 		}
 
+		/// Positive-statement credible accessor.  @returns true if the mobj is known-credible.
+		/// Please note that a false return does not necessarily mean that the mobj is known-non-credible;
+		/// False is simply a non-statement.
 		[[nodiscard]]
 		bool IsCredible() const
 		{
 			return m_credibility == CredibilityEnum::FULLY_CREDIBLE
 			    or m_credibility == CredibilityEnum::ALWAYS_CREDIBLE;
+		}
+
+		/// Positive-statement NON-credible accessor.  @returns true if the mobj is known-non-credible.
+		/// Please note that a false return does not necessarily mean that the mobj is known-credible;
+		/// False is simply a non-statement.
+		[[nodiscard]]
+		bool IsNonCredible() const
+		{
+			return m_credibility == CredibilityEnum::NOT_CREDIBLE;
+		}
+
+		/// @returns true if this mobj's credibility level is being challenged.  False otherwise.
+		[[nodiscard]]
+		bool IsChallenged() const
+		{
+			return m_isChallenged;
 		}
 
 		/// @returns the number of tics elapsed since the mobj began moving under client-side prediction,
@@ -219,7 +237,7 @@ class CredibilityState
 				return false;
 
 			// Make sure that we don't spam challenges for the same mobj.
-			if (m_credibility == CredibilityEnum::CHALLENGED_CREDIBILITY and m_challengeInterval > 0)
+			if (m_isChallenged and m_challengeInterval > 0)
 				return false;
 
 			return true;
@@ -242,7 +260,7 @@ class CredibilityState
 		{
 			if (not m_challengeInterval)
 			{
-				m_credibility       = CredibilityEnum::CHALLENGED_CREDIBILITY;
+				m_isChallenged      = true;
 				m_challengeInterval = i_timeout;
 				return true;
 			}
@@ -287,6 +305,7 @@ class CredibilityState
 		int             m_predictedMotionTicCount { 0 };
 		int             m_challengeInterval       { 0 };
 		bool            m_hasKnownMisprediction   { false };
+		bool            m_isChallenged            { false };
 };
 
 // Map Object definition.
@@ -498,6 +517,12 @@ public:
 	byte friend_playerid = 0; // playerid of the player who spawned this actor
 
 	team_t friend_teamid = TEAM_NONE; // team of the player who spawned this actor
+
+	uint32_t corpse_color = 0;
+
+	team_t   corpse_team = TEAM_NONE;
+
+	bool corpse_isself = false;
 
 	// killough 9/9/98: How long a monster pursues a target.
 	int16_t pursuecount = 0;
