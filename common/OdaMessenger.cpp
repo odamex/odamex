@@ -340,6 +340,7 @@ void OdaMessenger::StartTicSend(int i_currentTic)
 
 	ManageBudget(i_currentTic);
 
+	m_bytesSentWithReliability = 0;
 	m_currentTicStartingBudget = m_byteBudget;
 	m_lastSendSize = 0;
 
@@ -358,10 +359,22 @@ size_t OdaMessenger::SendHighPriority(int i_currentTic, const netadr_t& i_dest)
 {
 	ManageBudget(i_currentTic);
 
+	// First, load up the reliable and best effort data into the reliable packet.
+	while (m_outgoingHighReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
+	{
+		m_outgoingHighReliableQueue.Pack  ([this](const buf_t& messageBuf) { return PackAsReliable  (m_highPacket, messageBuf); });
+		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_highPacket, messageBuf); });
+
+		const size_t sendSize = m_highPacket.Send(i_currentTic, m_destinationTic, m_senderHigh, i_dest);
+		m_bytesSentWithReliability += sendSize;
+		m_byteBudget               -= static_cast<int>(sendSize);
+	}
+
+	// If there's still best effort data, send as much as we have budget for.  (remember, high priority has dibs!)
 	size_t bytesSentBestEffort = 0;
 	while (m_outgoingHighBestEffortQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
-		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& buf) { return PackAsUnreliable(m_highPacket, buf); });
+		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_highPacket, messageBuf); });
 
 		const size_t sendSize = m_highPacket.SendHighPriority(i_currentTic, m_destinationTic, m_senderHigh, i_dest);
 		bytesSentBestEffort += sendSize;
@@ -382,7 +395,6 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 	}
 
 	// Now send reliables, padded out to MAX_UDP_SIZE-ish with non-reliable best-effort messages.
-	m_bytesSentWithReliability = 0;
 	while (m_outgoingReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
 		m_outgoingReliableQueue.Pack([this](const buf_t& messageBuf) { return PackAsReliable(m_packet, messageBuf); });
