@@ -672,6 +672,19 @@ void dlgMain::OnManualConnect(wxCommandEvent& event)
 			break;
 	}
 
+	// Detect an IPv6-only server before querying it. Otherwise the failed
+	// query is reported later as the misleading generic "No response" error.
+	if (IsIPv6OnlyWithoutRoute(IPHost))
+	{
+		wxMessageDialog Message(this,
+		    "IPv6 connectivity required: this server is IPv6-only, but your "
+		    "computer has no usable global IPv6 route.\n\n"
+		    "A link-local fe80:: address is not sufficient.",
+		    "Manual Connect", wxOK | wxICON_HAND);
+		Message.ShowModal();
+		return;
+	}
+
 	// Query the server and try to acquire its password hash
 	tmp_server.SetSocket(&Socket);
 	tmp_server.SetAddress(IPHost, Port);

@@ -559,6 +559,11 @@ bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only)
 	if (host.empty() || host.size() >= 256)
 		return false;
 
+	// Do not silently fail over to the IPv4-only resolver for an IPv6-only
+	// destination when this client has no usable IPv6 connectivity.
+	if (!ipv4Only && NET_IsIPv6OnlyHost(s))
+		return false;
+
 	struct addrinfo hints{};
 	struct addrinfo* res = nullptr;
 
@@ -598,6 +603,98 @@ bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only)
 
 	freeaddrinfo(res);
 	return found;
+}
+
+// Check whether an IPv6 destination can be routed using a globally scoped
+// source address. A link-local fe80:: address alone is not sufficient.
+static bool NET_HasUsableIPv6Route(const sockaddr_in6* destination)
+{
+	// Loopback, link-local, and ULA destinations do not require an Internet
+	// global-unicast route; do not misdiagnose local IPv6 connections.
+	if (destination->sin6_addr.s6_addr[0] < 0x20 ||
+	    destination->sin6_addr.s6_addr[0] > 0x3f)
+		return true;
+
+	SOCKET probe = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+	if (probe == INVALID_SOCKET)
+		return false;
+
+	sockaddr_in6 target = *destination;
+	target.sin6_port = htons(9);
+	if (connect(probe, reinterpret_cast<const sockaddr*>(&target),
+	             static_cast<int>(sizeof(target))) != 0)
+	{
+		closesocket(probe);
+		return false;
+	}
+
+	sockaddr_in6 local{};
+	socklen_t localLength = sizeof(local);
+	const bool gotLocal = getsockname(probe,
+	    reinterpret_cast<sockaddr*>(&local), &localLength) == 0;
+	closesocket(probe);
+
+	// 2000::/3 is global unicast; this excludes fe80::/10.
+	return gotLocal && local.sin6_addr.s6_addr[0] >= 0x20 &&
+	       local.sin6_addr.s6_addr[0] <= 0x3f;
+}
+
+// Returns true for an IPv6-only destination when the client cannot use IPv6:
+// either its game socket is IPv4-only, or no global IPv6 route is available.
+// Deliberately omit AI_ADDRCONFIG so a link-local address cannot hide AAAA data.
+bool NET_IsIPv6OnlyHost(const char* s)
+{
+	if (!s)
+		return false;
+
+	std::string host;
+	const char* colon = strchr(s, ':');
+
+	if (s[0] == '[')
+	{
+		const char* end = strchr(s, ']');
+		if (!end)
+			return false;
+		host.assign(s + 1, end - s - 1);
+		if (end[1] != '\0' && end[1] != ':')
+			return false;
+	}
+	else if (colon && strchr(colon + 1, ':') == nullptr)
+		host.assign(s, colon - s);
+	else
+		host = s;
+
+	if (host.empty() || host.size() >= 256)
+		return false;
+
+	struct addrinfo hints{};
+	struct addrinfo* res = nullptr;
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_DGRAM;
+
+	if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res)
+		return false;
+
+	bool hasIPv4 = false;
+	bool hasIPv6 = false;
+	bool hasUsableIPv6Route = false;
+	for (const struct addrinfo* ai = res; ai; ai = ai->ai_next)
+	{
+		if (ai->ai_family == AF_INET)
+			hasIPv4 = true;
+		else if (ai->ai_family == AF_INET6 &&
+		         ai->ai_addrlen >= sizeof(sockaddr_in6))
+		{
+			hasIPv6 = true;
+			if (NET_HasUsableIPv6Route(
+			        reinterpret_cast<const sockaddr_in6*>(ai->ai_addr)))
+				hasUsableIPv6Route = true;
+		}
+	}
+
+	freeaddrinfo(res);
+	return hasIPv6 && !hasIPv4 &&
+	       (inet_family != AF_INET6 || !hasUsableIPv6Route);
 }
 
 bool NET_CompareAdr (netadr_t a, netadr_t b)

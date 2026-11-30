@@ -764,6 +764,7 @@ bool NetWaitOrTimeout(size_t ms);
 std::string NET_AdrToString (netadr_t a);
 std::string NET_AdrToStringNoPort(const netadr_t& a);
 bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only = false);
+bool NET_IsIPv6OnlyHost(const char* s);
 bool NET_CompareAdr (netadr_t a, netadr_t b);
 bool NET_IsNullAdr(const netadr_t& a);
 int  NET_GetPacket (void);

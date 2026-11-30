@@ -753,7 +753,14 @@ BEGIN_COMMAND (connect)
 		}
 		else
 		{
-			PrintFmt("Could not resolve host {}\n", target);
+			if (NET_IsIPv6OnlyHost(target.c_str()))
+			{
+				PrintFmt("Unable to connect: IPv6 connectivity is required.\n\n"
+				         "The server is IPv6-only, but this client has no usable "
+				         "global IPv6 route or IPv6-capable game socket.\n");
+			}
+			else
+				PrintFmt("Could not resolve host {}\n", target);
 			memset(&serveraddr, 0, sizeof(serveraddr));
 		}
 	}
@@ -1830,20 +1837,31 @@ void CL_InitNetwork (void)
 
 		if (ipaddress && ipaddress[0] != '-' && ipaddress[0] != '+')
 		{
-			NET_StringToAdr (ipaddress, &serveraddr);
-
-			const char *passhash = Args.GetArg(ParamIndex + 2);
-
-			if (passhash && passhash[0] != '-' && passhash[0] != '+')
+			if (!NET_StringToAdr (ipaddress, &serveraddr))
 			{
-				connectpasshash = MD5SUM(passhash);
+				if (NET_IsIPv6OnlyHost(ipaddress))
+				{
+					PrintFmt("Unable to connect: IPv6 connectivity is required.\n\n"
+					         "The server is IPv6-only, but this client has no usable "
+					         "global IPv6 route or IPv6-capable game socket.\n");
+				}
+				else
+					PrintFmt("Could not resolve host {}\n", ipaddress);
+				memset(&serveraddr, 0, sizeof(serveraddr));
 			}
+			else
+			{
+				const char *passhash = Args.GetArg(ParamIndex + 2);
 
-			if (!serveraddr.port)
-				I_SetPort(serveraddr, SERVERPORT);
+				if (passhash && passhash[0] != '-' && passhash[0] != '+')
+					connectpasshash = MD5SUM(passhash);
 
-			lastconaddr = serveraddr;
-			gamestate = GS_CONNECTING;
+				if (!serveraddr.port)
+					I_SetPort(serveraddr, SERVERPORT);
+
+				lastconaddr = serveraddr;
+				gamestate = GS_CONNECTING;
+			}
 		}
     }
 
