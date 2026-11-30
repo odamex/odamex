@@ -33,7 +33,7 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 
 	m_immediateReceiveBuffer.clear();
 
-	if (m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
+	if (m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE or m_senderHigh.GetMode() == SequenceSender::CRITICAL_FAILURE)
 	{
 		return MessageResultEnum::ABORT;
 	}
@@ -47,14 +47,6 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 	if (header.flags & PacketHeaderType::FLAG_UNUSED_MASK)
 	{
 		PrintFmt(PRINT_WARNING, "Protocol flag bits ({}) were not understood\n", header.flags);
-		return MessageResultEnum::ABORT;
-	}
-
-	if (header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY and header.reliableSize)
-	{
-		PrintFmt(PRINT_WARNING, "High priority packet {} had a reliable payload: {} bytes\n",
-		         -header.sequence,
-		         header.reliableSize);
 		return MessageResultEnum::ABORT;
 	}
 
@@ -84,7 +76,9 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 
 	if (header.reliableSize)
 	{
-		if (not m_receiver.RegisterReliablePacket(header, header.reliableSize, io_rawBuf))
+		SequenceReceiver& receiverRef = header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY ? m_receiverHigh : m_receiver;
+
+		if (not receiverRef.RegisterReliablePacket(header, header.reliableSize, io_rawBuf))
 		{
 			// Was it a worthless / duplicate retransmit?  Skip over the content.
 			io_rawBuf.SeekRead(header.reliableSize, buf_t::BT_CURRENT);
@@ -210,7 +204,9 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 
 bool OdaMessenger::NextReceivedPacket(buf_t& io_rawBuf)
 {
-	if (m_isBitBucket or m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
+	if (   m_isBitBucket
+	    or m_sender.GetMode()     == SequenceSender::CRITICAL_FAILURE
+	    or m_senderHigh.GetMode() == SequenceSender::CRITICAL_FAILURE)
 	{
 		return false;
 	}
@@ -226,7 +222,14 @@ bool OdaMessenger::NextReceivedPacket(buf_t& io_rawBuf)
 		return true;
 	}
 
-	// Now do the reliable packets.
+	// Now do the reliable packets.  Start with the high-priority Reliables.
+	if (const auto nextHeader = m_receiverHigh.NextPacket(io_rawBuf))
+	{
+		m_receivedHeader = nextHeader.value();      // it's a std::optional.
+		return true;
+	}
+
+	// Now standard Reliables.
 	if (const auto nextHeader = m_receiver.NextPacket(io_rawBuf))
 	{
 		m_receivedHeader = nextHeader.value();      // it's a std::optional.
@@ -352,7 +355,7 @@ size_t OdaMessenger::SendHighPriority(int i_currentTic, const netadr_t& i_dest)
 	{
 		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& buf) { return PackAsUnreliable(m_highPacket, buf); });
 
-		const size_t sendSize = m_highPacket.SendHighPriority(i_currentTic, m_destinationTic, m_sender, i_dest);
+		const size_t sendSize = m_highPacket.SendHighPriority(i_currentTic, m_destinationTic, m_senderHigh, i_dest);
 		bytesSentBestEffort += sendSize;
 		m_byteBudget        -= static_cast<int>(sendSize);
 	}
@@ -541,14 +544,13 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 	if (m_isBitBucket)
 	{
 		m_sender.Clear();
+		m_senderHigh.Clear();
 	}
-
-	int retransmissionsSent = 0;
-	int bytesSent = 0;
 
 	ManageBudget(i_currentTic);
 
-	// Gather metrics
+	// Gather metrics.  Note that we use the standard reliable sender for the metrics when it comes to
+	// throttling, because that's the one that completely dominates the bandwidth usage.
 	m_unackedGrowth       += m_sender.GetPendingAckCount() > m_previousUnackedCount ? 1 : -1;
 	m_unackedGrowth        = std::max(0, m_unackedGrowth);
 	m_previousUnackedCount = m_sender.GetPendingAckCount();
@@ -567,40 +569,55 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 		m_retransmitDelayInTics = 0;
 	}
 
-	auto                    iter = m_sender.IterateUnackedPackets();
-	SequenceQueueEntryType* sendQueueEntry = iter.Next();
-
-	// If we have retransmissions, setup previousPacketSeq to appear that the first retransmitted
-	// packet counts as the first of a contiguous run of packets.
-	int previousPacketSeq          = sendQueueEntry ? sendQueueEntry->header.sequence - 1 : -1;
 	m_noncontiguousRetransmitCount = 0;
+	int retransmissionsSent = 0;
+	int bytesSent = 0;
 
-	for (; sendQueueEntry != nullptr; sendQueueEntry = iter.Next())
+	auto RetransmitReliables = [& bytesSent,
+	                            & retransmissionsSent,
+	                            & m_maxPacketsPerRetransmission = this->m_maxPacketsPerRetransmission,
+	                            & m_byteBudget                  = this->m_byteBudget,
+	                            & m_noncontiguousRetransmitCount= this->m_noncontiguousRetransmitCount,
+	                            & i_currentTic,
+	                            & i_dest] (SequenceSender& io_sender, Packet& io_packet, int i_retransmitDelayTics)
 	{
-		// m_retransmitDelayInTics used to be constrained here via std::min(m_retransmitDelayInTics, 5).
-		// I wish I had documented exactly why it was not allowed to be more than 5 for quite a while
-		// during development.
-		//
-		// In any case, natural scaling works well now, probably because we have a working throttle.
-		if (i_currentTic >= (m_retransmitDelayInTics + sendQueueEntry->header.originatorTic) or sendQueueEntry->lastRetransmitTic != -1)
-		{
-			if (++retransmissionsSent > m_maxPacketsPerRetransmission or m_byteBudget <= 0)
-			{
-				break;
-			}
-			m_noncontiguousRetransmitCount += previousPacketSeq != sendQueueEntry->header.sequence - 1 ? 1 : 0;
-			previousPacketSeq = sendQueueEntry->header.sequence;
+		auto                    iter           = io_sender.IterateUnackedPackets();
+		SequenceQueueEntryType* sendQueueEntry = iter.Next();
 
-			sendQueueEntry->lastRetransmitTic = i_currentTic;
-			const int resendSize = static_cast<int>(m_packet.ReSend(sendQueueEntry->header.originatorTic,
-			                                                        sendQueueEntry->header.destinationTic,
-			                                                        sendQueueEntry->header.sequence,
-			                                                        sendQueueEntry->buf,
-			                                                        i_dest));
-			bytesSent    += resendSize;
-			m_byteBudget -= resendSize;
+		// If we have retransmissions, setup previousPacketSeq to appear that the first retransmitted
+		// packet counts as the first of a contiguous run of packets.
+		int previousPacketSeq = sendQueueEntry ? sendQueueEntry->header.sequence - 1 : -1;
+
+		for (; sendQueueEntry != nullptr; sendQueueEntry = iter.Next())
+		{
+			// i_retransmitDelayTics used to be constrained here via std::min(i_retransmitDelayTics, 5).
+			// I wish I had documented exactly why it was not allowed to be more than 5 for quite a while
+			// during development.
+			//
+			// In any case, natural scaling works well now, probably because we have a working throttle.
+			if (i_currentTic >= (i_retransmitDelayTics + sendQueueEntry->header.originatorTic) or sendQueueEntry->lastRetransmitTic != -1)
+			{
+				if (++retransmissionsSent > m_maxPacketsPerRetransmission or m_byteBudget <= 0)
+				{
+					break;
+				}
+				m_noncontiguousRetransmitCount += previousPacketSeq != sendQueueEntry->header.sequence - 1 ? 1 : 0;
+				previousPacketSeq = sendQueueEntry->header.sequence;
+
+				sendQueueEntry->lastRetransmitTic = i_currentTic;
+				const int resendSize = static_cast<int>(io_packet.ReSend(sendQueueEntry->header.originatorTic,
+				                                                         sendQueueEntry->header.destinationTic,
+				                                                         sendQueueEntry->header.sequence,
+				                                                         sendQueueEntry->buf,
+				                                                         i_dest));
+				bytesSent    += resendSize;
+				m_byteBudget -= resendSize;
+			}
 		}
-	}
+	};
+
+	RetransmitReliables(m_senderHigh, m_highPacket, 1);
+	RetransmitReliables(m_sender,     m_packet,     m_retransmitDelayInTics);
 
 	return bytesSent;
 }
@@ -616,4 +633,9 @@ bool OdaMessenger::Acknowledge(int sequence)
 		}
 	}
 	return isFreshAck;
+}
+
+bool OdaMessenger::AcknowledgeHigh(int sequence)
+{
+	return m_senderHigh.Acknowledge(sequence);
 }

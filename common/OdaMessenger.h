@@ -53,8 +53,10 @@ class OdaMessenger
 		constexpr static int FLUSH_CRITICAL_SEQUENCE_TIMEOUT_IN_TICS =  65 * TICRATE;   // about a minute.
 
 		explicit OdaMessenger(std::unique_ptr<std::pmr::unsynchronized_pool_resource>& i_poolPtr)
-			: m_sender   { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
-			, m_receiver { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
+			: m_sender       { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
+			, m_senderHigh   { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
+			, m_receiver     { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
+			, m_receiverHigh { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
 		{
 		}
 
@@ -217,6 +219,7 @@ class OdaMessenger
 		///
 		/// Returns true if this is the first acknowledgement of the given sequence.  False otherwise.
 		bool Acknowledge(int sequence);
+		bool AcknowledgeHigh(int sequence);
 
 		void SetCriticalSequenceTimeout (int i_timeoutInTics){ m_criticalSequenceTimeoutInTics = i_timeoutInTics; }
 		bool CheckForCriticalTimeout(int i_currentTic);
@@ -290,6 +293,10 @@ class OdaMessenger
 
 		SequenceSender   m_sender;
 		SequenceReceiver m_receiver;
+
+		// TODO:  split off a "channel" object that owns the sender and receiver.
+		SequenceSender   m_senderHigh;
+		SequenceReceiver m_receiverHigh;
 
 		Packet m_packet;
 		Packet m_highPacket;
