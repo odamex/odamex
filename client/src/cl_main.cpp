@@ -744,7 +744,8 @@ BEGIN_COMMAND (connect)
             connectpasshash = "";
         }
 
-		if(NET_StringToAdr (target.c_str(), &serveraddr))
+		bool ipv6Required = false;
+		if(NET_StringToAdr (target.c_str(), &serveraddr, false, &ipv6Required))
 		{
 			if (!serveraddr.port)
 				I_SetPort(serveraddr, SERVERPORT);
@@ -753,12 +754,8 @@ BEGIN_COMMAND (connect)
 		}
 		else
 		{
-			if (NET_IsIPv6OnlyHost(target.c_str()))
-			{
-				PrintFmt("Unable to connect: IPv6 connectivity is required.\n\n"
-				         "The server is IPv6-only, but this client has no usable "
-				         "global IPv6 route or IPv6-capable game socket.\n");
-			}
+			if (ipv6Required)
+				PrintFmt("{}\n", NET_IPv6RequiredMessage(target));
 			else
 				PrintFmt("Could not resolve host {}\n", target);
 			memset(&serveraddr, 0, sizeof(serveraddr));
@@ -1837,14 +1834,11 @@ void CL_InitNetwork (void)
 
 		if (ipaddress && ipaddress[0] != '-' && ipaddress[0] != '+')
 		{
-			if (!NET_StringToAdr (ipaddress, &serveraddr))
+			bool ipv6Required = false;
+			if (!NET_StringToAdr (ipaddress, &serveraddr, false, &ipv6Required))
 			{
-				if (NET_IsIPv6OnlyHost(ipaddress))
-				{
-					PrintFmt("Unable to connect: IPv6 connectivity is required.\n\n"
-					         "The server is IPv6-only, but this client has no usable "
-					         "global IPv6 route or IPv6-capable game socket.\n");
-				}
+				if (ipv6Required)
+					PrintFmt("{}\n", NET_IPv6RequiredMessage(ipaddress));
 				else
 					PrintFmt("Could not resolve host {}\n", ipaddress);
 				memset(&serveraddr, 0, sizeof(serveraddr));

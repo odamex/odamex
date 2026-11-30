@@ -55,6 +55,11 @@ namespace odalpapi
 // Detect an IPv6-only host when no usable global IPv6 route is available.
 bool IsIPv6OnlyWithoutRoute(const std::string& Host);
 
+// User-facing text for an IPv6-only host this computer can't reach. Must stay
+// identical to NET_IPv6RequiredMessage() in common/i_net.cpp (the launcher API
+// can't link against common).
+std::string IPv6RequiredMessage(const std::string& Host);
+
 #ifndef _WIN32
 typedef int SOCKET;
 #endif

@@ -677,9 +677,7 @@ void dlgMain::OnManualConnect(wxCommandEvent& event)
 	if (IsIPv6OnlyWithoutRoute(IPHost))
 	{
 		wxMessageDialog Message(this,
-		    "IPv6 connectivity required: this server is IPv6-only, but your "
-		    "computer has no usable global IPv6 route.\n\n"
-		    "A link-local fe80:: address is not sufficient.",
+		    wxString::FromUTF8(IPv6RequiredMessage(IPHost).c_str()),
 		    "Manual Connect", wxOK | wxICON_HAND);
 		Message.ShowModal();
 		return;

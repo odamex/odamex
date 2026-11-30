@@ -517,18 +517,32 @@ std::string NET_AdrToString (netadr_t a)
 }
 
 //
-// NET_StringToAdr
+// NET_IPv6RequiredMessage
 //
-// Accepts "host", "host:port", "1.2.3.4[:port]", "[2001:db8::1][:port]" and
-// bare IPv6 literals ("2001:db8::1", no port possible without brackets).
-// Host names are resolved with getaddrinfo.  If ipv4Only is set, only IPv4
-// results are considered (used for the master servers, whose protocol can't
-// carry IPv6 addresses).
+// The one user-facing text for "this server is only reachable over IPv6, but
+// this computer can't do IPv6".  The launcher API (odalpapi) can't link
+// against common, so it carries an identical copy in IPv6RequiredMessage()
+// in odalpapi/net_io.cpp.  Keep both in sync.
 //
-bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only)
+std::string NET_IPv6RequiredMessage(const std::string& host)
 {
-	std::string host;
-	std::string portstr;
+	return "IPv6 connectivity required: " + host +
+	       " is IPv6-only, but this computer has no usable global IPv6 "
+	       "connectivity (a link-local fe80:: address is not enough).";
+}
+
+//
+// Splits "host", "host:port", "1.2.3.4[:port]", "[2001:db8::1][:port]" and
+// bare IPv6 literals (no port possible without brackets) into host and port.
+//
+static bool NET_SplitHostPort(const char* s, std::string& host, std::string& portstr)
+{
+	host.clear();
+	portstr.clear();
+
+	if (!s)
+		return false;
+
 	const char* colon = strchr(s, ':');
 
 	if (s[0] == '[')
@@ -556,53 +570,7 @@ bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only)
 		host = s;
 	}
 
-	if (host.empty() || host.size() >= 256)
-		return false;
-
-	// Do not silently fail over to the IPv4-only resolver for an IPv6-only
-	// destination when this client has no usable IPv6 connectivity.
-	if (!ipv4Only && NET_IsIPv6OnlyHost(s))
-		return false;
-
-	struct addrinfo hints{};
-	struct addrinfo* res = nullptr;
-
-	hints.ai_family = (ipv4Only || inet_family != AF_INET6) ? AF_INET : AF_UNSPEC;
-	hints.ai_socktype = SOCK_DGRAM;
-
-	// Try address literals first: AI_ADDRCONFIG would reject "::1" on hosts
-	// without a non-loopback IPv6 address.
-	hints.ai_flags = AI_NUMERICHOST;
-	if (getaddrinfo(host.c_str(), NULL, &hints, &res) != 0)
-	{
-		// A host name.  Don't hand out AAAA records if this machine has no
-		// IPv6 connectivity (and vice versa for A records).
-		hints.ai_flags = AI_ADDRCONFIG;
-		res = nullptr;
-		if (getaddrinfo(host.c_str(), NULL, &hints, &res) != 0)
-			return false;
-	}
-
-	if (!res)
-		return false;
-
-	bool found = false;
-	for (struct addrinfo* ai = res; ai; ai = ai->ai_next)
-	{
-		if (ai->ai_family != AF_INET && ai->ai_family != AF_INET6)
-			continue;
-
-		struct sockaddr_storage ss{};
-		std::memcpy(&ss, ai->ai_addr, std::min<size_t>(ai->ai_addrlen, sizeof(ss)));
-
-		SockadrToNetadr(&ss, a);
-		a->port = htons(atoi(portstr.c_str()));
-		found = true;
-		break;
-	}
-
-	freeaddrinfo(res);
-	return found;
+	return !host.empty() && host.size() < 256;
 }
 
 // Check whether an IPv6 destination can be routed using a globally scoped
@@ -639,62 +607,75 @@ static bool NET_HasUsableIPv6Route(const sockaddr_in6* destination)
 	       local.sin6_addr.s6_addr[0] <= 0x3f;
 }
 
-// Returns true for an IPv6-only destination when the client cannot use IPv6:
-// either its game socket is IPv4-only, or no global IPv6 route is available.
-// Deliberately omit AI_ADDRCONFIG so a link-local address cannot hide AAAA data.
-bool NET_IsIPv6OnlyHost(const char* s)
+//
+// NET_StringToAdr
+//
+// Accepts "host", "host:port", "1.2.3.4[:port]", "[2001:db8::1][:port]" and
+// bare IPv6 literals (no port possible without brackets).
+//
+// The name is resolved with a single getaddrinfo call (no AI_ADDRCONFIG, which
+// would hide AAAA records on machines that only have a link-local address).
+// From the results the first address this client can actually use is chosen:
+// IPv4 always, IPv6 only with a dual-stack game socket and a usable route.
+//
+// If ipv4Only is set, only IPv4 results are considered (used for the master
+// servers, whose protocol can't carry IPv6 addresses).
+//
+// If nothing usable was found but the destination does have IPv6 addresses,
+// *ipv6Required is set so the caller can show NET_IPv6RequiredMessage()
+// instead of a misleading "could not resolve".
+//
+bool NET_StringToAdr (const char *s, netadr_t *a, bool ipv4Only, bool *ipv6Required)
 {
-	if (!s)
-		return false;
+	if (ipv6Required)
+		*ipv6Required = false;
 
 	std::string host;
-	const char* colon = strchr(s, ':');
-
-	if (s[0] == '[')
-	{
-		const char* end = strchr(s, ']');
-		if (!end)
-			return false;
-		host.assign(s + 1, end - s - 1);
-		if (end[1] != '\0' && end[1] != ':')
-			return false;
-	}
-	else if (colon && strchr(colon + 1, ':') == nullptr)
-		host.assign(s, colon - s);
-	else
-		host = s;
-
-	if (host.empty() || host.size() >= 256)
+	std::string portstr;
+	if (!NET_SplitHostPort(s, host, portstr))
 		return false;
 
 	struct addrinfo hints{};
 	struct addrinfo* res = nullptr;
-	hints.ai_family = AF_UNSPEC;
+
+	hints.ai_family = ipv4Only ? AF_INET : AF_UNSPEC;
 	hints.ai_socktype = SOCK_DGRAM;
 
-	if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res)
+	if (getaddrinfo(host.c_str(), NULL, &hints, &res) != 0 || !res)
 		return false;
 
-	bool hasIPv4 = false;
-	bool hasIPv6 = false;
-	bool hasUsableIPv6Route = false;
-	for (const struct addrinfo* ai = res; ai; ai = ai->ai_next)
+	const struct addrinfo* pick = nullptr;
+	bool sawIPv6 = false;
+	for (const struct addrinfo* ai = res; ai && !pick; ai = ai->ai_next)
 	{
 		if (ai->ai_family == AF_INET)
-			hasIPv4 = true;
-		else if (ai->ai_family == AF_INET6 &&
-		         ai->ai_addrlen >= sizeof(sockaddr_in6))
 		{
-			hasIPv6 = true;
-			if (NET_HasUsableIPv6Route(
-			        reinterpret_cast<const sockaddr_in6*>(ai->ai_addr)))
-				hasUsableIPv6Route = true;
+			pick = ai;
+		}
+		else if (ai->ai_family == AF_INET6 && ai->ai_addrlen >= sizeof(sockaddr_in6))
+		{
+			sawIPv6 = true;
+			if (inet_family == AF_INET6 &&
+			    NET_HasUsableIPv6Route(reinterpret_cast<const sockaddr_in6*>(ai->ai_addr)))
+				pick = ai;
 		}
 	}
 
+	if (!pick)
+	{
+		freeaddrinfo(res);
+		if (ipv6Required)
+			*ipv6Required = sawIPv6;
+		return false;
+	}
+
+	struct sockaddr_storage ss{};
+	std::memcpy(&ss, pick->ai_addr, std::min<size_t>(pick->ai_addrlen, sizeof(ss)));
+	SockadrToNetadr(&ss, a);
+	a->port = htons(atoi(portstr.c_str()));
+
 	freeaddrinfo(res);
-	return hasIPv6 && !hasIPv4 &&
-	       (inet_family != AF_INET6 || !hasUsableIPv6Route);
+	return true;
 }
 
 bool NET_CompareAdr (netadr_t a, netadr_t b)

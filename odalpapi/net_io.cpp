@@ -205,8 +205,42 @@ static bool NET_HasUsableIPv6Route(const sockaddr_in6* destination)
 	       local.sin6_addr.s6_addr[0] <= 0x3f;
 }
 
-// Detect an AAAA-only name which this machine cannot use. Do not use
-// AI_ADDRCONFIG here: link-local IPv6 can make it report IPv6 as configured.
+std::string IPv6RequiredMessage(const std::string& Host)
+{
+	return "IPv6 connectivity required: " + Host +
+	       " is IPv6-only, but this computer has no usable global IPv6 "
+	       "connectivity (a link-local fe80:: address is not enough).";
+}
+
+// Pick the first address from a getaddrinfo result this computer can use:
+// IPv4 always, IPv6 only with a usable route. sawIPv6 reports whether the
+// list held any IPv6 address at all. Do not use AI_ADDRCONFIG for the lookup:
+// link-local IPv6 can make it report IPv6 as configured.
+static const addrinfo* PickUsableAddress(const addrinfo* list, bool& sawIPv6)
+{
+	sawIPv6 = false;
+
+	for(const addrinfo* current = list; current; current = current->ai_next)
+	{
+		if(current->ai_family == AF_INET &&
+		   current->ai_addrlen <= sizeof(sockaddr_storage))
+			return current;
+
+		if(current->ai_family == AF_INET6 &&
+		   current->ai_addrlen >= sizeof(sockaddr_in6) &&
+		   current->ai_addrlen <= sizeof(sockaddr_storage))
+		{
+			sawIPv6 = true;
+			if(NET_HasUsableIPv6Route(
+			       reinterpret_cast<const sockaddr_in6*>(current->ai_addr)))
+				return current;
+		}
+	}
+
+	return NULL;
+}
+
+// Detect an AAAA-only name which this machine cannot use.
 bool IsIPv6OnlyWithoutRoute(const string& host)
 {
 	addrinfo hints;
@@ -219,25 +253,11 @@ bool IsIPv6OnlyWithoutRoute(const string& host)
 	if(getaddrinfo(host.c_str(), NULL, &hints, &result) != 0 || !result)
 		return false;
 
-	bool hasIPv4 = false;
-	bool hasIPv6 = false;
-	bool hasUsableIPv6 = false;
-	for(addrinfo* current = result; current; current = current->ai_next)
-	{
-		if(current->ai_family == AF_INET)
-			hasIPv4 = true;
-		else if(current->ai_family == AF_INET6 &&
-		        current->ai_addrlen >= sizeof(sockaddr_in6))
-		{
-			hasIPv6 = true;
-			if(NET_HasUsableIPv6Route(
-			       reinterpret_cast<const sockaddr_in6*>(current->ai_addr)))
-				hasUsableIPv6 = true;
-		}
-	}
+	bool sawIPv6 = false;
+	const bool usable = PickUsableAddress(result, sawIPv6) != NULL;
 
 	freeaddrinfo(result);
-	return hasIPv6 && !hasIPv4 && !hasUsableIPv6;
+	return sawIPv6 && !usable;
 }
 
 void BufferedSocket::SetRemoteAddress(const string& Address, const uint16_t& Port)
@@ -254,37 +274,30 @@ void BufferedSocket::SetRemoteAddress(const string& Address, const uint16_t& Por
 	m_RemoteAddressLength = 0;
 
 	const string service = std::to_string(Port);
-	if(getaddrinfo(Address.c_str(), service.c_str(), &hints, &result) != 0)
+	if(getaddrinfo(Address.c_str(), service.c_str(), &hints, &result) != 0 || !result)
 	{
-		if(IsIPv6OnlyWithoutRoute(Address))
-			NET_ReportError("IPv6 connectivity required: %s is IPv6-only, but no usable global IPv6 route is available", Address.c_str());
-		else
-			NET_ReportError("Could not resolve remote address: %s", Address.c_str());
+		NET_ReportError("Could not resolve remote address: %s", Address.c_str());
 		return;
 	}
 
-	if(IsIPv6OnlyWithoutRoute(Address))
-	{
-		freeaddrinfo(result);
-		NET_ReportError("IPv6 connectivity required: %s is IPv6-only, but no usable global IPv6 route is available", Address.c_str());
-		return;
-	}
+	bool sawIPv6 = false;
+	const addrinfo* pick = PickUsableAddress(result, sawIPv6);
 
-	for(addrinfo* current = result; current; current = current->ai_next)
+	if(pick)
 	{
-		if((current->ai_family == AF_INET || current->ai_family == AF_INET6) &&
-		   current->ai_addrlen <= sizeof(m_RemoteAddress))
-		{
-			memcpy(&m_RemoteAddress, current->ai_addr, current->ai_addrlen);
-			m_RemoteAddressLength = static_cast<int>(current->ai_addrlen);
-			break;
-		}
+		memcpy(&m_RemoteAddress, pick->ai_addr, pick->ai_addrlen);
+		m_RemoteAddressLength = static_cast<int>(pick->ai_addrlen);
 	}
 
 	freeaddrinfo(result);
 
 	if(m_RemoteAddressLength == 0)
-		NET_ReportError("No usable IPv4 or IPv6 address found for %s", Address.c_str());
+	{
+		if(sawIPv6)
+			NET_ReportError("%s", IPv6RequiredMessage(Address).c_str());
+		else
+			NET_ReportError("No usable IPv4 or IPv6 address found for %s", Address.c_str());
+	}
 }
 
 bool BufferedSocket::SetRemoteAddress(const string& Address)
