@@ -1122,6 +1122,9 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 
 	::gamestate = oldgamestate; // GS_STARTUP would prevent netcode connecting properly
 
+	// Don't make up for the time the reload took by running tics faster.
+	D_DiscardElapsedTime();
+
 	return ::missingfiles.empty() && failmsg.empty();
 }
 
@@ -1442,7 +1445,7 @@ public:
 		}
 		else
 		{
-		mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
+			mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
 		}
 		mPreviousFrameStartTime = mFrameStartTime;
 
