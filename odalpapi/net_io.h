@@ -52,6 +52,14 @@
 namespace odalpapi
 {
 
+// Detect an IPv6-only host when no usable global IPv6 route is available.
+bool IsIPv6OnlyWithoutRoute(const std::string& Host);
+
+// User-facing text for an IPv6-only host this computer can't reach. Must stay
+// identical to NET_IPv6RequiredMessage() in common/i_net.cpp (the launcher API
+// can't link against common).
+std::string IPv6RequiredMessage(const std::string& Host);
+
 #ifndef _WIN32
 typedef int SOCKET;
 #endif
@@ -174,11 +182,10 @@ private:
 	// broadcast mode
 	bool m_Broadcast;
 
-	// local address
-	struct sockaddr_in m_LocalAddress;
-
-	// outgoing address (server)
-	struct sockaddr_in m_RemoteAddress;
+	// Local and remote socket addresses. The family is selected from the
+	// resolved remote address, allowing the launcher API to use IPv4 or IPv6.
+	struct sockaddr_storage m_RemoteAddress;
+	int m_RemoteAddressLength;
 
 	uint64_t m_SendPing, m_ReceivePing;
 };

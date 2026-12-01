@@ -461,7 +461,7 @@ void CL_Reconnect(void)
 
 		P_ClearAllNetIds();
 	}
-	else if (lastconaddr.ip[0])
+	else if (!NET_IsNullAdr(lastconaddr))
 	{
 		serveraddr = lastconaddr;
 	}
@@ -744,7 +744,8 @@ BEGIN_COMMAND (connect)
             connectpasshash = "";
         }
 
-		if(NET_StringToAdr (target.c_str(), &serveraddr))
+		bool ipv6Required = false;
+		if(NET_StringToAdr (target.c_str(), &serveraddr, false, &ipv6Required))
 		{
 			if (!serveraddr.port)
 				I_SetPort(serveraddr, SERVERPORT);
@@ -753,7 +754,10 @@ BEGIN_COMMAND (connect)
 		}
 		else
 		{
-			PrintFmt("Could not resolve host {}\n", target);
+			if (ipv6Required)
+				PrintFmt("{}\n", NET_IPv6RequiredMessage(target));
+			else
+				PrintFmt("Could not resolve host {}\n", target);
 			memset(&serveraddr, 0, sizeof(serveraddr));
 		}
 	}
@@ -1449,7 +1453,7 @@ int connecttimeout = 0;
 //
 void CL_RequestConnectInfo(void)
 {
-	if (!serveraddr.ip[0])
+	if (NET_IsNullAdr(serveraddr))
 		return;
 
 	gamestate = GS_CONNECTING;
@@ -1830,20 +1834,28 @@ void CL_InitNetwork (void)
 
 		if (ipaddress && ipaddress[0] != '-' && ipaddress[0] != '+')
 		{
-			NET_StringToAdr (ipaddress, &serveraddr);
-
-			const char *passhash = Args.GetArg(ParamIndex + 2);
-
-			if (passhash && passhash[0] != '-' && passhash[0] != '+')
+			bool ipv6Required = false;
+			if (!NET_StringToAdr (ipaddress, &serveraddr, false, &ipv6Required))
 			{
-				connectpasshash = MD5SUM(passhash);
+				if (ipv6Required)
+					PrintFmt("{}\n", NET_IPv6RequiredMessage(ipaddress));
+				else
+					PrintFmt("Could not resolve host {}\n", ipaddress);
+				memset(&serveraddr, 0, sizeof(serveraddr));
 			}
+			else
+			{
+				const char *passhash = Args.GetArg(ParamIndex + 2);
 
-			if (!serveraddr.port)
-				I_SetPort(serveraddr, SERVERPORT);
+				if (passhash && passhash[0] != '-' && passhash[0] != '+')
+					connectpasshash = MD5SUM(passhash);
 
-			lastconaddr = serveraddr;
-			gamestate = GS_CONNECTING;
+				if (!serveraddr.port)
+					I_SetPort(serveraddr, SERVERPORT);
+
+				lastconaddr = serveraddr;
+				gamestate = GS_CONNECTING;
+			}
 		}
     }
 
@@ -1852,7 +1864,7 @@ void CL_InitNetwork (void)
 
 void CL_TryToConnect(uint32_t server_token)
 {
-	if (!serveraddr.ip[0])
+	if (NET_IsNullAdr(serveraddr))
 		return;
 
 	if (!connecttimeout)
