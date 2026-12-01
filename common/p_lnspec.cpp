@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -401,13 +399,22 @@ EXTERN_CVAR (cl_predictsectors)
 bool P_CanActivateSpecials(AActor* mo, line_t* line)
 {
 	// Server can always activate specials
-	if (serverside)
+	if (serverside or s_SpecialFromServer)
 		return true;
 
-	// Prevent specials from being activated by actors subject to less-than-credible prediction.
-	if (mo and not mo->credibility.IsCredible())
+	// Prevent specials from being activated by less-than-credible monsters or known non-credible items/things/etc.
+	//
+	// Please note that non-moving mobjs/items/things/etc spend 99.999% of their time as semi-credible, thus should
+	// be allowed to do predicted activations.
+	if (mo)
 	{
-		return false;
+		// Please note that it's very possible for mobjs to be considered neither definitively credible nor definitively non-credible.
+		const bool isLessThanCredibleMonster =     mo->IsMonster() and not mo->credibility.IsCredible();
+		const bool isNonCredibleOtherMobj    = not mo->IsMonster() and     mo->credibility.IsNonCredible();
+		if (isLessThanCredibleMonster or isNonCredibleOtherMobj)
+		{
+			return false;
+		}
 	}
 
 	if (cl_predictsectors)
@@ -2985,5 +2992,3 @@ bool CheckIfExitIsGood (AActor *self)
 	M_CommitWDLLog();
 	return true;
 }
-
-VERSION_CONTROL (p_lnspec_cpp, "$Id$")

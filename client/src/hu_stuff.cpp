@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -575,7 +573,7 @@ void HU_Drawer()
 
 	// [csDoom] draw disconnected wire [Toke] Made this 1337er
 	// denis - moved to hu_stuff and uncommented
-	if (noservermsgs && (gamestate == GS_INTERMISSION || gamestate == GS_LEVEL))
+	if (CL_NetworkErrorIsIndicated() and (gamestate == GS_INTERMISSION or gamestate == GS_LEVEL))
 		screen->DrawPatchCleanNoMove(W_CachePatch("NET"), 50 * CleanXfac, 1 * CleanYfac);
 
 	if (cl_netgraph)
@@ -2202,5 +2200,3 @@ BEGIN_COMMAND (displayscores)
 		PrintFmt(PRINT_HIGH, "This command is only used for multiplayer games.");
 }
 END_COMMAND (displayscores)
-
-VERSION_CONTROL (hu_stuff_cpp, "$Id$")

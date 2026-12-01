@@ -690,6 +690,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Allows the spectator/freecam to move through walls",
+         "name" : "cl_noclip_spectator",
+         "type" : "boolean"
+      },
+      {
          "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Predict weapon pickups",
@@ -2123,6 +2130,20 @@
          "type" : "string"
       },
       {
+         "default" : "voxels",
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "Directory containing raw .kvx voxel files. Relative paths are resolved against the user directory.",
+         "name" : "r_voxeldir",
+         "type" : "string"
+      },
+      {
+         "default" : true,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Enable software voxel rendering",
+         "name" : "r_voxels",
+         "type" : "boolean"
+      },
+      {
          "default" : 1,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
          "helptext" : "",
@@ -2399,6 +2420,13 @@
       },
       {
          "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to load custom voxel models from external directory. Does not affect voxels contained within server loaded wads.",
+         "name" : "sv_allowvoxels",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
          "flags" : [ "SERVERINFO", "LATCH", "SERVERARCHIVE" ],
          "helptext" : "Allow clients to use true widescreen",
          "name" : "sv_allowwidescreen",
@@ -2556,6 +2584,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Keep keys on death",
          "name" : "sv_keepkeys",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Keep weapons and ammo when respawning after a death.\n// All weapons and ammo are lost when you become a spectator, or run out of lives in a g_lives game.\n// The weapons and ammo from sv_keepweapons are awarded after g_spawninv provides the spawn inventory.\n// Keeping weapons and ammo through level exits are still governed by g_resetinvonexit.",
+         "name" : "sv_keepweapons",
          "type" : "boolean"
       },
       {

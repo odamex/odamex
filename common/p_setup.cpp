@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -58,6 +56,7 @@
 #include "p_blockmap.h"
 #include "c_dispatch.h"
 #include "d_player.h"
+#include "d_main.h"
 
 
 void SV_PreservePlayer(player_t &player);
@@ -2414,6 +2413,9 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// [AM] Level is now safely loaded.
 	g_ValidLevel = true;
+
+	// Don't make up for the time the load took by running tics faster.
+	D_DiscardElapsedTime();
 }
 
 // c++11 semantics moves vector on return
@@ -2534,5 +2536,3 @@ CVAR_FUNC_IMPL(sv_intermissionlimit)
 
 	level.inttimeleft = var;
 }
-
-VERSION_CONTROL (p_setup_cpp, "$Id$")

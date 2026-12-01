@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -888,7 +886,7 @@ void drawProtos()
 	        hud::Y_TOP,
 	        hud::X_LEFT,
 	        hud::Y_TOP,
-	        ::localcmds[::last_received % MAXSAVETICS].DebugString().c_str(),
+	        ::localcmds[(::gametic - 1) % MAXSAVETICS].DebugString().c_str(),
 	        ProtoRowColor(clc_playerinput),
 	        true);
 
@@ -2155,5 +2153,3 @@ BEGIN_COMMAND(netprotodown)
 	hud::proto_selected += 1;
 }
 END_COMMAND(netprotodown)
-
-VERSION_CONTROL (st_new_cpp, "$Id$")

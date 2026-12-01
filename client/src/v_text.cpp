@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -883,5 +881,3 @@ BEGIN_COMMAND(dumpfontcolors)
 	         V_Luminance(pal->basecolors[indices.back()]));
 }
 END_COMMAND(dumpfontcolors)
-
-VERSION_CONTROL (v_text_cpp, "$Id$")

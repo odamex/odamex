@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -529,14 +527,14 @@ argb_t R_GetPlayerDrawColor(argb_t user_color, team_t team, bool isconsoleplayer
 	if (G_IsTeamGame())
 	{
 		// P_AreTeammates, spelled out against a bare team rather than a player.
-		teammate = !isconsoleplayer && (G_IsCoopGame() || team == consoleplayer().userinfo.team);
+		teammate = not isconsoleplayer and (G_IsCoopGame() or team == consoleplayer().userinfo.team);
 		base_color = GetTeamInfo(team)->Color;
 	}
-	if (!isconsoleplayer && !consoleplayer().spectator)
+	if (not isconsoleplayer and not consoleplayer().spectator)
 	{
-		if (r_forceteamcolor && teammate)
+		if (r_forceteamcolor and teammate)
 			base_color = V_GetColorFromString(r_teamcolor);
-		else if (r_forceenemycolor && !teammate)
+		else if (r_forceenemycolor and not teammate)
 			base_color = V_GetColorFromString(r_enemycolor);
 	}
 
@@ -2440,5 +2438,3 @@ void R_InitColumnDrawers ()
 		R_FillTranslucentSpan	= R_FillTranslucentSpanD;
 	}
 }
-
-VERSION_CONTROL (r_draw_cpp, "$Id$")
