@@ -23,6 +23,8 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+
 #include "st_stuff.h"
 #include "i_video.h"	// IWindowSurface
 #include "st_lib.h"
@@ -40,6 +42,23 @@ EXTERN_CVAR(st_scale)
 //
 void StatusBarWidget_Base::clearRect(int x, int y, int w, int h)
 {
+	// keep to the background, since the copy is made at the same spot
+	if (x < 0)
+	{
+		w += x;
+		x = 0;
+	}
+	if (y < 0)
+	{
+		h += y;
+		y = 0;
+	}
+	w = std::min(w, stbar_surface->getWidth() - x);
+	h = std::min(h, stbar_surface->getHeight() - y);
+
+	if (w <= 0 || h <= 0)
+		return;
+
 	if (st_scale)
 	{
 		// draw onto stnum_surface, which will be stretched and blitted
@@ -77,11 +96,39 @@ void StatusBarWidget_Base::drawPatch(int x, int y, const patch_t* p)
 	}
 }
 
+//
+// StatusBarWidgetNumber::drawPatch
+//
+// Draws a patch where DrawPatch puts it, taking its offsets into account, and
+// remembers the area so the next number can clear it.
+//
+void StatusBarWidgetNumber::drawPatch(int x, int y, const patch_t* p)
+{
+	StatusBarWidget_Base::drawPatch(x, y, p);
+
+	const int x1 = x - p->leftoffset();
+	const int y1 = y - p->topoffset();
+	const int x2 = x1 + p->width();
+	const int y2 = y1 + p->height();
+
+	if (m_drawn.empty)
+	{
+		m_drawn = {.x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .empty = false};
+		return;
+	}
+
+	m_drawn.x1 = std::min(m_drawn.x1, x1);
+	m_drawn.y1 = std::min(m_drawn.y1, y1);
+	m_drawn.x2 = std::max(m_drawn.x2, x2);
+	m_drawn.y2 = std::max(m_drawn.y2, y2);
+}
+
 void StatusBarWidgetNumber::init(int x_, int y_, lumpHandle_t* pl, int* num_,
                                  int maxdigits_)
 {
 	m_x = x_;
 	m_y = y_;
+	m_drawn = {};
 	oldnum = 0;
 	maxdigits = maxdigits_;
 	num = num_;
@@ -125,7 +172,18 @@ void StatusBarWidgetNumber::update(bool force_refresh, bool cleararea)
 
 	// clear the area
 	if (cleararea)
+	{
 		clearRect(m_x - w * maxdigits, m_y, w * maxdigits, h);
+
+		// Digits that are wider than the 0, or offset, or shadowed, reach past
+		// the space above, so wipe whatever the last number drew over too.
+		if (not m_drawn.empty)
+		{
+			clearRect(m_drawn.x1, m_drawn.y1, m_drawn.x2 - m_drawn.x1,
+			          m_drawn.y2 - m_drawn.y1);
+		}
+	}
+	m_drawn = {};
 
 	// if non-number, do not draw it
 	if (number == ST_DONT_DRAW_NUM)
@@ -160,10 +218,14 @@ void StatusBarWidgetPercent::init(int x, int y, lumpHandle_t* pl, int* num,
 
 void StatusBarWidgetPercent::update(bool force_refresh)
 {
-	if (force_refresh)
-		drawPatch(getX(), getY(), W_ResolvePatchHandle(m_percentLump));
+	const bool changed = num != nullptr && oldnum != *num;
 
 	StatusBarWidgetNumber::update(force_refresh);
+
+	// Clearing the number can take a bite out of the sign when the digits
+	// reach over it, so it goes back on top whenever the number is redrawn.
+	if (force_refresh || changed)
+		drawPatch(getX(), getY(), W_ResolvePatchHandle(m_percentLump));
 }
 
 void StatusBarWidgetMultiIcon::init(int x_, int y_, lumpHandle_t* il, int* inum_)
