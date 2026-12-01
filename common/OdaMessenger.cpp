@@ -214,7 +214,7 @@ bool OdaMessenger::NextReceivedPacket(buf_t& io_rawBuf)
 
 	// Make sure that a high-priority immediate receive buffer goes first, even ahead of
 	// any reliable packets.
-	if (m_immediateReceiveBuffer.size() and (m_immediateReceiveHeader.flags & PacketHeaderType::FLAG_HIGH_PRIORITY) != 0)
+	if (m_immediateReceiveBuffer.size())
 	{
 		io_rawBuf.swap(m_immediateReceiveBuffer);
 		m_immediateReceiveBuffer.clear();
