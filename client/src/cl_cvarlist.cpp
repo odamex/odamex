@@ -877,7 +877,7 @@ CVAR_FUNC_DECL(	vid_fullscreen, "0", "Full screen video mode",
 				CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE)
 #endif
 
-CVAR_FUNC_DECL(	vid_32bpp, "0", "Enable 32-bit color rendering",
+CVAR_FUNC_DECL(	vid_32bpp, "1", "Enable 32-bit color rendering",
 				CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 
 CVAR_FUNC_DECL(	vid_320x200, "0", "Enable 320x200 video emulation",
