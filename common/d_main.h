@@ -80,6 +80,7 @@ extern OWantFiles missingfiles;
 extern bool capfps;
 extern float maxfps;
 void D_ClearTaskSchedulers();
+void D_DiscardElapsedTime();
 void D_RunTics(void (*sim_func)(), void(*display_func)());
 
 void D_AddWadCommandLineFiles(OWantFiles& out);
