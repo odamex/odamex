@@ -60,6 +60,7 @@
 #include "p_blockmap.h"
 #include "c_dispatch.h"
 #include "d_player.h"
+#include "d_main.h"
 
 
 void SV_PreservePlayer(player_t &player);
@@ -2514,6 +2515,9 @@ void P_SetupLevel (const OString& lumpname, int position)
 
 	// [AM] Level is now safely loaded.
 	g_ValidLevel = true;
+
+	// Don't make up for the time the load took by running tics faster.
+	D_DiscardElapsedTime();
 }
 
 // c++11 semantics moves vector on return

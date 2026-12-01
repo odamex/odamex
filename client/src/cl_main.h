@@ -37,8 +37,7 @@ extern netadr_t  serveraddr;
 extern bool      connected;
 extern int       connecttimeout;
 
-extern bool      noservermsgs;
-extern int       last_received;
+extern int   last_received;
 
 extern NetDemo           netdemo;
 extern OdaMessenger      messenger;
@@ -85,6 +84,9 @@ void CL_SetResourceDigestsWanted(bool wanted);
 bool CL_Connect();
 bool CL_LoadResourceFiles(const std::vector<std::string>& resource_filenames,
                           const std::vector<std::string>& resource_filehashes);
+
+bool CL_PacketLossHaltIsInEffect();
+bool CL_NetworkErrorIsIndicated();
 
 void CL_SendCheat(int cheats);
 void CL_SendGiveCheat(const char* item);
