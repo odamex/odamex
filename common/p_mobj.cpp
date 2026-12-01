@@ -369,6 +369,7 @@ inline void CredibilityState::Update(const AActor& mobj)
 				m_predictedMotionTicCount = m_hasKnownMisprediction ? 1 : 0;
 				m_challengeInterval       = 0;
 				m_hasKnownMisprediction   = false;
+				m_isChallenged            = false;
 			}
 			// Note that we still check m_hasKnownMisprediction because it could still have been
 			// set on a mobj after its authoritative update but before it naturally goes semi-credible.
@@ -384,11 +385,12 @@ inline void CredibilityState::Update(const AActor& mobj)
 					++m_predictedMotionTicCount;
 				}
 
-				if (m_credibility == CredibilityEnum::CHALLENGED_CREDIBILITY)
+				if (m_isChallenged)
 				{
 					m_challengeInterval = std::max(0, m_challengeInterval - 1);
 				}
-				else if (m_predictedMotionTicCount < NON_CREDIBILITY_THRESHOLD_TICS)
+
+				if (m_predictedMotionTicCount < NON_CREDIBILITY_THRESHOLD_TICS)
 				{
 					// In this mode, the client is letting the mobj wander about via dead reckoning.
 					// We guess that the mobj hasn't wandered TOO far from where the server says it
