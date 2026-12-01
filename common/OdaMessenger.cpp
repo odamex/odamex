@@ -76,7 +76,8 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 
 	if (header.reliableSize)
 	{
-		SequenceReceiver& receiverRef = header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY ? m_receiverHigh : m_receiver;
+		const bool isHighPriority = header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY;
+		SequenceReceiver& receiverRef = isHighPriority ? m_receiverHigh : m_receiver;
 
 		if (not receiverRef.RegisterReliablePacket(header, header.reliableSize, io_rawBuf))
 		{
@@ -88,7 +89,7 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 		if (not simulated_connection)
 		{
 			buf_t& ack = m_outgoingHighBestEffortQueue.Obtain();
-			ack.WriteUnVarint(header.flags & PacketHeaderType::FLAG_HIGH_PRIORITY ? msg_ack_high : msg_ack);
+			ack.WriteUnVarint(isHighPriority ? msg_ack_high : msg_ack);
 			ack.WriteLong(header.sequence);
 		}
 	}
@@ -365,7 +366,7 @@ size_t OdaMessenger::SendHighPriority(int i_currentTic, const netadr_t& i_dest)
 		m_outgoingHighReliableQueue.Pack  ([this](const buf_t& messageBuf) { return PackAsReliable  (m_highPacket, messageBuf); });
 		m_outgoingHighBestEffortQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_highPacket, messageBuf); });
 
-		const size_t sendSize = m_highPacket.Send(i_currentTic, m_destinationTic, m_senderHigh, i_dest);
+		const size_t sendSize = m_highPacket.SendHighPriority(i_currentTic, m_destinationTic, m_senderHigh, i_dest);
 		m_bytesSentWithReliability += sendSize;
 		m_byteBudget               -= static_cast<int>(sendSize);
 	}
