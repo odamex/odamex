@@ -332,6 +332,7 @@ int V_GetTextColor(std::string_view str)
         set('I', 'i', CR_ORANGE);
         set('J', 'j', CR_WHITE);
         set('K', 'k', CR_YELLOW);
+        set('L', 'l', CR_UNTRANSLATED);
         set('M', 'm', CR_BLACK);
         set('N', 'n', CR_LIGHTBLUE);
         set('O', 'o', CR_CREAM);
