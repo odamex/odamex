@@ -594,6 +594,7 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 	int retransmissionsSent = 0;
 	int bytesSent = 0;
 
+	// ---------------------
 	auto RetransmitReliables = [& bytesSent,
 	                            & retransmissionsSent,
 	                            & m_maxPacketsPerRetransmission = this->m_maxPacketsPerRetransmission,
@@ -626,9 +627,7 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 				previousPacketSeq = sendQueueEntry->header.sequence;
 
 				sendQueueEntry->lastRetransmitTic = i_currentTic;
-				const int resendSize = static_cast<int>(io_packet.ReSend(sendQueueEntry->header.originatorTic,
-				                                                         sendQueueEntry->header.destinationTic,
-				                                                         sendQueueEntry->header.sequence,
+				const int resendSize = static_cast<int>(io_packet.ReSend(sendQueueEntry->header,
 				                                                         sendQueueEntry->buf,
 				                                                         i_dest));
 				bytesSent    += resendSize;
@@ -636,6 +635,7 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 			}
 		}
 	};
+	// ---------------------
 
 	RetransmitReliables(m_senderHigh, m_highPacket, 1);
 	RetransmitReliables(m_sender,     m_packet,     m_retransmitDelayInTics);

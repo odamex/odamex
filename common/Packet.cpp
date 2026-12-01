@@ -87,15 +87,11 @@ size_t Packet::CompressAndSend(const netadr_t& i_dest)
 	return bytesSent;
 }
 
-size_t Packet::ReSend(int i_historicalLocalTic, int i_destinationTic, int sequence, const buf_t& i_dataBuffer, const netadr_t& i_dest)
+size_t Packet::ReSend(const PacketHeaderType& i_header, const buf_t& i_dataBuffer, const netadr_t& i_dest)
 {
 	m_outgoingPacketBuffer.clear();
 
-	m_header.originatorTic  = i_historicalLocalTic;
-	m_header.destinationTic = i_destinationTic;
-	m_header.sequence       = sequence;
-	m_header.reliableSize   = static_cast<uint16_t>(i_dataBuffer.size());
-	m_header.flags          = 0;
+	m_header = i_header;
 
 	m_header.Pack(m_outgoingPacketBuffer);
 	AddToOutgoingBuffer(i_dataBuffer);
