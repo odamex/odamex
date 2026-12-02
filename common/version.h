@@ -75,10 +75,10 @@
 // Used by configuration files.  upversion.py will update thie field
 // deterministically and unambiguously so newer versions always compare
 // greater.
-#define CONFIGVERSIONSTR "012030"
+#define CONFIGVERSIONSTR "012040"
 
-#define DOTVERSIONSTR "12.3.0"
-#define GAMEVER (MAKEVER(12, 3, 0))
+#define DOTVERSIONSTR "12.4.0"
+#define GAMEVER (MAKEVER(12, 4, 0))
 
 #define COPYRIGHTSTR "Copyright (C) 2006-2026 The Odamex Team"
 
@@ -94,7 +94,7 @@
 // earlier than this version.  Needs to be exactly 16 chars long.
 //
 // upversion.py will update thie field deterministically and unambiguously.
-#define SAVESIG "ODAMEXSAVE012030"
+#define SAVESIG "ODAMEXSAVE012040"
 
 #define NETDEMOVER 3
 
