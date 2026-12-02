@@ -24,7 +24,6 @@
 
 #include <ctype.h>
 
-#include <algorithm>
 #include <array>
 #include <map>
 
@@ -37,9 +36,7 @@
 
 #include "hashtable.h"
 #include "cmdlib.h"
-#include "c_dispatch.h"
 #include "r_draw.h"
-#include "v_palette.h"
 
 EXTERN_CVAR(msg0color)
 EXTERN_CVAR(msg1color)
@@ -72,12 +69,10 @@ OFontColors ConCharsColors;
 void OFontColors::reset(size_t glyphs)
 {
 	m_glyph_source.assign(glyphs, -1);
-	m_sources.clear();
 	m_sets.clear();
 }
 
-void OFontColors::addSource(const std::string& name, const std::vector<size_t>& glyphs,
-                            const colorcounts_t& counts)
+void OFontColors::addSource(const std::vector<size_t>& glyphs, const colorcounts_t& counts)
 {
 	colorset_t& colors = m_sets.emplace_back();
 	for (int color = 0; color < NUM_TEXT_COLORS; color++)
@@ -90,12 +85,7 @@ void OFontColors::addSource(const std::string& name, const std::vector<size_t>& 
 			R_BuildTranslationLuminance(colors[color], counts, bright, dark);
 	}
 
-	const int source = static_cast<int>(m_sources.size());
-	m_sources.push_back(
-	    {.name = name,
-	     .glyphs = glyphs.size(),
-	     .colors = static_cast<size_t>(
-	         std::ranges::count_if(counts, [](uint32_t n) { return n != 0; }))});
+	const int source = static_cast<int>(m_sets.size()) - 1;
 
 	for (const size_t glyph : glyphs)
 	{
@@ -148,7 +138,7 @@ void V_BuildFontColors(OFontColors& colors, const std::array<int, HU_FONTSIZE>& 
 		for (const size_t glyph : glyphs)
 			R_CountPatchColors(W_CachePatch(lumps[glyph]), counts);
 
-		colors.addSource(std::string(W_LumpFileName(lumps[glyphs.front()])), glyphs, counts);
+		colors.addSource(glyphs, counts);
 	}
 }
 
@@ -755,130 +745,3 @@ void V_FreeBrokenLines(brokenlines_t* lines)
 		delete [] lines;
 	}
 }
-
-
-//
-// Look up one of the fonts by name, or nullptr if there is no such font.
-//
-namespace
-{
-const lumpHandle_t* V_FontByName(const char* fontname)
-{
-	if (!stricmp(fontname, "BIGFONT"))
-		return ::hu_bigfont;
-	if (!stricmp(fontname, "SMALLFONT"))
-		return ::hu_smallfont;
-	if (!stricmp(fontname, "DIGFONT"))
-		return ::hu_digfont;
-
-	return nullptr;
-}
-} // namespace
-
-//
-// Temporary cvar dumpfontcolors
-//
-// Reports which palette indices a font's glyphs actually uses.
-//
-// Recoloring a font means translating those indices, which are
-// placed between the dark and bright ends of each text color by
-// their luminance, as UZDoom does.
-//
-// Each source the font was pieced together from is listed with the number of
-// colors its art uses, which its text color translations are built from.
-//
-BEGIN_COMMAND(dumpfontcolors)
-{
-	const lumpHandle_t* font = ::hu_font.data();
-	const OFontColors* colors = font != nullptr ? &::hu_font.colors() : nullptr;
-	const char* fontname = "current";
-
-	if (argc > 1)
-	{
-		font = V_FontByName(argv[1]);
-		colors = V_FontColors(argv[1]);
-		fontname = argv[1];
-
-		if (colors == nullptr)
-		{
-			PrintFmt(PRINT_HIGH, "dumpfontcolors [BIGFONT|SMALLFONT|DIGFONT|CONCHARS]\n");
-			return;
-		}
-	}
-
-	if (colors != nullptr)
-	{
-		for (const OFontColors::source_t& source : colors->sources())
-		{
-			PrintFmt(PRINT_HIGH, "{} font from {}: {} glyphs in {} colors\n", fontname,
-			         source.name, source.glyphs, source.colors);
-		}
-	}
-
-	// the console font is not made of patches, so there is nothing more to sample
-	if (font == nullptr)
-	{
-		if (colors == nullptr)
-			PrintFmt(PRINT_HIGH, "No font loaded.\n");
-		return;
-	}
-
-	std::vector<const patch_t*> glyphs;
-	for (int i = 0; i < HU_FONTSIZE; i++)
-	{
-		if (!font[i].empty())
-			glyphs.push_back(W_ResolvePatchHandle(font[i]));
-	}
-
-	std::vector<palindex_t> indices;
-	R_SampleLuminosity(glyphs.data(), glyphs.size(), indices);
-
-	if (indices.empty())
-	{
-		PrintFmt(PRINT_HIGH, "{} font: {} glyphs, no colors sampled.\n", fontname,
-		         glyphs.size());
-		return;
-	}
-
-	PrintFmt(PRINT_HIGH, "{} font: {} glyphs, {} colors.\n", fontname, glyphs.size(),
-	         indices.size());
-
-	// Ascending, collapsed into runs, to line up against the hardcoded ramps.
-	std::vector<palindex_t> ascending = indices;
-	std::ranges::sort(ascending);
-
-	std::string ranges;
-	for (size_t i = 0; i < ascending.size();)
-	{
-		size_t run = i;
-		while (run + 1 < ascending.size() && ascending[run + 1] == ascending[run] + 1)
-			run++;
-
-		if (!ranges.empty())
-			ranges += ", ";
-
-		if (run == i)
-			ranges += fmt::format("{:02x}", ascending[i]);
-		else
-			ranges += fmt::format("{:02x}-{:02x}", ascending[i], ascending[run]);
-
-		i = run + 1;
-	}
-	PrintFmt(PRINT_HIGH, "  indices: {}\n", ranges);
-
-	// The order a translation would actually walk them in.
-	const palette_t* pal = V_GetDefaultPalette();
-	std::string ordered;
-	for (const palindex_t index : indices)
-	{
-		if (!ordered.empty())
-			ordered += " ";
-
-		ordered += fmt::format("{:02x}", index);
-	}
-	PrintFmt(PRINT_HIGH, "  darkest first: {}\n", ordered);
-	PrintFmt(PRINT_HIGH, "  luminance {:.3f} to {:.3f}\n",
-	         V_Luminance(pal->basecolors[indices.front()]),
-	         V_Luminance(pal->basecolors[indices.back()]));
-}
-END_COMMAND(dumpfontcolors)

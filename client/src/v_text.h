@@ -23,7 +23,6 @@
 #pragma once
 
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 #include "v_textcolors.h"	// Ch0wW : Colorized textcodes
@@ -46,32 +45,21 @@
 class OFontColors
 {
   public:
-	struct source_t
-	{
-		std::string name;
-		size_t      glyphs = 0;
-		size_t      colors = 0;
-	};
-
 	// Forgets every source. Until a source claims them, glyphs are untranslated.
 	void reset(size_t glyphs);
 
-	// Hands glyphs to the source named name, whose art uses counts. Built
+	// Hands glyphs to a new source, whose art uses counts. Built
 	// translations only cover the colors in counts; any other color in those
 	// glyphs is drawn as it is.
-	void addSource(const std::string& name, const std::vector<size_t>& glyphs,
-	               const colorcounts_t& counts);
+	void addSource(const std::vector<size_t>& glyphs, const colorcounts_t& counts);
 
 	// The translation to draw one glyph in color with.
 	[[nodiscard]] translationref_t get(size_t glyph, int color) const;
 
-	[[nodiscard]] const std::vector<source_t>& sources() const { return m_sources; }
-
   private:
 	using colorset_t = std::array<translationtable_t, NUM_TEXT_COLORS>;
 
-	std::vector<int>        m_glyph_source; // per glyph: index into m_sources, or -1
-	std::vector<source_t>   m_sources;
+	std::vector<int>        m_glyph_source; // per glyph: index into m_sets, or -1
 	std::vector<colorset_t> m_sets;         // per source
 };
 
@@ -102,10 +90,6 @@ struct OGlobalFont
 	int lineHeight() const
 	{
 		return m_lineHeight;
-	}
-	[[nodiscard]] const lumpHandle_t* data() const
-	{
-		return m_fontData;
 	}
 	[[nodiscard]] const OFontColors& colors() const
 	{

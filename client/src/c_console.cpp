@@ -1024,7 +1024,7 @@ bool C_BlendConCharsSheet(int lumpnum)
 	for (size_t i = 0; i < glyphs.size(); i++)
 		glyphs[i] = i;
 
-	ConCharsColors.addSource(std::string(W_LumpFileName(lumpnum)), glyphs, text_counts);
+	ConCharsColors.addSource(glyphs, text_counts);
 	return true;
 }
 

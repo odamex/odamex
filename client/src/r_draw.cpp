@@ -656,10 +656,9 @@ void R_BuildTranslationGradient(translationtable_t& tlate, palindex_t start, pal
 }
 
 //
-// R_SampleLuminosity
+// R_CountPatchColors
 //
-// Walks the pixels of patches and reports which palette indices it actually
-// uses, sorting by darkest first.
+// Adds up how many pixels of each palette index a patch uses.
 //
 void R_CountPatchColors(const patch_t* patch, colorcounts_t& counts)
 {
@@ -683,26 +682,6 @@ void R_CountPatchColors(const patch_t* patch, colorcounts_t& counts)
 			post = post->next();
 		}
 	}
-}
-
-void R_SampleLuminosity(const patch_t* const* patches, size_t count, std::vector<palindex_t>& out)
-{
-	colorcounts_t counts{};
-
-	for (size_t i = 0; i < count; i++)
-		R_CountPatchColors(patches[i], counts);
-
-	out.clear();
-	for (int i = 0; i < 256; i++)
-	{
-		if (counts[i] != 0)
-			out.push_back(static_cast<palindex_t>(i));
-	}
-
-	const palette_t* pal = V_GetDefaultPalette();
-	std::ranges::stable_sort(out, [pal](palindex_t a, palindex_t b) {
-		return V_Luminance(pal->basecolors[a]) < V_Luminance(pal->basecolors[b]);
-	});
 }
 
 void R_BuildTranslationLuminance(translationtable_t& tlate, const colorcounts_t& counts,

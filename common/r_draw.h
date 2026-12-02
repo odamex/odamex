@@ -302,15 +302,6 @@ void R_BuildTranslationGradient(translationtable_t& tlate, const palindex_t* src
 void R_BuildTranslationGradient(translationtable_t& tlate, palindex_t start, palindex_t end,
                                 argb_t start_color, argb_t end_color);
 
-// Collects the palette indices a run of patches actually uses, ordered darkest
-// to brightest.
-//
-// This is needed because gfx that do not sit on one of the palette's standard ramps -
-// like a font with its own colors - has to be sampled before it can be recolored,
-// since there is no other way to know which indices to translate.
-void R_SampleLuminosity(const patch_t* const* patches, size_t count,
-                        std::vector<palindex_t>& out);
-
 // How many pixels of each palette index a patch uses, added on to counts.
 using colorcounts_t = std::array<uint32_t, 256>;
 void R_CountPatchColors(const patch_t* patch, colorcounts_t& counts);
