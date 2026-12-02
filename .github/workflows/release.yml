@@ -360,6 +360,7 @@ jobs:
           --prefix="${DEPS_PREFIX}" \
           --with-cocoa \
           --without-libtiff \
+          --with-libwebp=builtin \
           --enable-monolithic \
           --enable-universal_binary=arm64,x86_64 \
           --with-macosx-version-min="${{ env.macos_deployment_target }}"
