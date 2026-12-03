@@ -511,7 +511,8 @@ void P_MoveFreecam (freecam_t& freecam)
 
 	if (freecam.cmd.upmove != 0)
 	{
-		freecamMobj->momz = freecam.cmd.upmove << 9;
+    const int upmovefactor = 9;
+		freecamMobj->momz = freecam.cmd.upmove << upmovefactor;
 	}
 
 	// Look left/right
@@ -663,8 +664,8 @@ void P_MovePlayer (player_t& player)
 		const fixed_t sidemove = (player.cmd.sidemove * movefactor) >> 8;
 
 		// [ML] Check for these conditions unless advanced physics is on
-		if(co_zdoomphys ||
-		    (!co_zdoomphys && (mo->onground || (mo->flags2 & MF2_FLY) || mo->waterlevel)))
+		if(co_zdoomphys or
+		    (not co_zdoomphys and (mo->onground or (mo->flags2 & MF2_FLY) or mo->waterlevel)))
 		{
 			if (forwardmove)
 			{
@@ -706,6 +707,7 @@ void P_MovePlayer (player_t& player)
 		else if (sv_allowjump && player.mo->onground && !player.jumpTics)
 		{
 			const bool springpad = player.mo->floorsector->flags & SECF_SPRINGPAD;
+      const int nextJumpDelay = 18;
 			player.mo->momz += springpad ? 4*FRACUNIT : 8*FRACUNIT;
 
 //			[SL] No jumping sound...
@@ -713,7 +715,7 @@ void P_MovePlayer (player_t& player)
 //				UV_SoundAvoidPlayer(player.mo, CHAN_VOICE, "player/male/jump1", ATTN_NORM);
 
 			player.mo->flags2 &= ~MF2_ONMOBJ;
-			player.jumpTics = springpad ? 0 : 18;
+			player.jumpTics = springpad ? 0 : nextJumpDelay;
 		}
 	}
 }

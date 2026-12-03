@@ -1387,7 +1387,8 @@ bool R_BorderVisible()
 //
 bool R_StatusBarVisible()
 {
-	return (setblocks <= 10 or AM_ClassicAutomapVisible()) and not (displayplayer().spectator or cmdstate.IsFreecam());
+  const int maxstatusbarblocks = 10;
+	return (setblocks <= maxstatusbarblocks or AM_ClassicAutomapVisible()) and not (displayplayer().spectator or cmdstate.IsFreecam());
 }
 
 //
