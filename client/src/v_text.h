@@ -59,8 +59,8 @@ class OFontColors
   private:
 	using colorset_t = std::array<translationtable_t, NUM_TEXT_COLORS>;
 
-	std::vector<int>        m_glyph_source; // per glyph: index into m_sets, or -1
-	std::vector<colorset_t> m_sets;         // per source
+	std::vector<int>        m_glyph_source{}; // per glyph: index into m_sets, or -1
+	std::vector<colorset_t> m_sets{};         // per source
 };
 
 // The console font: 256 glyphs of 8 rows, each row 8 color bytes followed by 8

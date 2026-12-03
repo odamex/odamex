@@ -56,7 +56,7 @@ void StatusBarWidget_Base::clearRect(int x, int y, int w, int h)
 	w = std::min(w, stbar_surface->getWidth() - x);
 	h = std::min(h, stbar_surface->getHeight() - y);
 
-	if (w <= 0 || h <= 0)
+	if (w <= 0 or h <= 0)
 		return;
 
 	if (st_scale)
@@ -218,13 +218,13 @@ void StatusBarWidgetPercent::init(int x, int y, lumpHandle_t* pl, int* num,
 
 void StatusBarWidgetPercent::update(bool force_refresh)
 {
-	const bool changed = num != nullptr && oldnum != *num;
+	const bool changed = num != nullptr and oldnum != *num;
 
 	StatusBarWidgetNumber::update(force_refresh);
 
 	// Clearing the number can take a bite out of the sign when the digits
 	// reach over it, so it goes back on top whenever the number is redrawn.
-	if (force_refresh || changed)
+	if (force_refresh or changed)
 		drawPatch(getX(), getY(), W_ResolvePatchHandle(m_percentLump));
 }
 

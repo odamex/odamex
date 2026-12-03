@@ -21,6 +21,11 @@
 
 #pragma once
 
+#include "r_defs.h"	// patch_t
+#include "w_wad.h"	// lumpHandle_t
+
+class IWindowSurface;
+
 //
 // Background and foreground screen numbers
 //
