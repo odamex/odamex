@@ -1347,14 +1347,14 @@ namespace
 		for (size_t i = 1; i < argc; ++i)
 		{
 			const auto playerId = ParseNum<uint32_t>(argv[i]);
-			if (not playerId or *playerId == consoleplayer_id)
+			if (not playerId or *playerId == cmdstate.GetConsolePlayerId())
 			{
 				PrintFmt("Invalid player ID: {}\n", argv[i]);
 				continue;
 			}
 
 			player_t& player = idplayer(*playerId);
-			if (not validplayer(player) or player.isFreecam)
+			if (not validplayer(player))
 			{
 				PrintFmt("Invalid player ID: {}\n", argv[i]);
 				continue;
@@ -1389,7 +1389,7 @@ BEGIN_COMMAND(mute)
 
 		for (auto& player : players)
 		{
-			if (not (player.isFreecam or player.id == consoleplayer_id or player.isExplicitlyMuted))
+			if (not (player.id == cmdstate.GetConsolePlayerId() or player.isExplicitlyMuted))
 			{
 				playerInfo += "\n    " + std::to_string(player.id) + ". " + player.userinfo.netname;
 			}
@@ -1438,7 +1438,7 @@ BEGIN_COMMAND(unmute)
 
 		for (auto& player : players)
 		{
-			if (player.isExplicitlyMuted and not (player.isFreecam or player.id == consoleplayer_id))
+			if (player.isExplicitlyMuted)
 			{
 				playerInfo += "\n    " + std::to_string(player.id) + ". " + player.userinfo.netname;
 			}
