@@ -6,6 +6,10 @@
     <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">
       <dpiAware>true</dpiAware>
     </asmv3:windowsSettings>
+    <!-- Also declare as per-monitor DPI aware for Windows 10+ -->
+    <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">
+      <dpiAwareness>PerMonitorV2</dpiAwareness>
+    </asmv3:windowsSettings>
     <!-- Set UTF-8 as the process code page on Windows 10+ -->
     <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">
       <activeCodePage>UTF-8</activeCodePage>
