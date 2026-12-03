@@ -943,7 +943,10 @@ static constexpr int CONCHARS_TEXT_LAST = '~';
 // C_BlendConCharsSheet
 //
 // Converts one CONCHARS lump into the format used by the console and writes it
-// over the characters the sheet covers, leaving the rest of the font alone.
+// over the characters the sheet draws, leaving the rest of the font alone.
+// 
+// Empty cells count as not drawn, so they keep whatever an earlier sheet had.
+// 
 // We attempt to support all CONCHAR lumps with all ports here.
 // Odamex's own is 16x16 and supplies all 256 chars (with support chars), while
 // sheets written for other ports are usually 32x4 and only cover only ASCII chars.
@@ -982,6 +985,7 @@ bool C_BlendConCharsSheet(int lumpnum)
 	canvas->DrawPatch(patch, 0, 0);
 
 	colorcounts_t text_counts{};
+	std::vector<size_t> glyphs;
 
 	for (ptrdiff_t i = 0; i < glyph_count; i++)
 	{
@@ -991,6 +995,20 @@ bool C_BlendConCharsSheet(int lumpnum)
 		const byte* source = temp_surface->getBuffer() +
 		                     ((i / cols) * CONCHARS_GLYPH_DIM * pitch) +
 		                     ((i % cols) * CONCHARS_GLYPH_DIM);
+
+		// An empty cell leaves the glyph an earlier sheet supplied.
+		bool empty = true;
+		for (int z = 0; z < CONCHARS_GLYPH_DIM and empty; z++)
+		{
+			const byte* row = source + (z * pitch);
+			empty = std::all_of(row, row + CONCHARS_GLYPH_DIM,
+			                    [](byte val) { return val == CONCHARS_TRANSCOLOR; });
+		}
+
+		if (empty)
+			continue;
+
+		glyphs.push_back(static_cast<size_t>(i));
 
 		for (int z = 0; z < CONCHARS_GLYPH_DIM; z++)
 		{
@@ -1020,11 +1038,8 @@ bool C_BlendConCharsSheet(int lumpnum)
 	temp_surface->unlock();
 	I_FreeSurface(temp_surface);
 
-	std::vector<size_t> glyphs(glyph_count);
-	for (size_t i = 0; i < glyphs.size(); i++)
-		glyphs[i] = i;
-
-	ConCharsColors.addSource(glyphs, text_counts);
+	if (not glyphs.empty())
+		ConCharsColors.addSource(glyphs, text_counts);
 	return true;
 }
 
@@ -1032,8 +1047,9 @@ bool C_BlendConCharsSheet(int lumpnum)
 // C_InitConCharsFont
 //
 // Builds the console font by layering every CONCHARS lump in load order. Each
-// sheet only replaces the characters it actually spans, so a PWAD sheet that
-// stops at ASCII keeps the glyphs an earlier sheet supplied above it.
+// sheet only replaces the characters it actually draws, so a PWAD sheet that
+// stops at ASCII, or leaves cells empty, keeps the glyphs an earlier sheet
+// supplied there.
 //
 void C_InitConCharsFont()
 {
