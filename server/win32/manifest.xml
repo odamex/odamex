@@ -10,6 +10,10 @@
   </trustInfo>
 
   <asmv3:application>
+    <!-- Set UTF-8 as the process code page on Windows 10+ -->
+    <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">
+      <activeCodePage>UTF-8</activeCodePage>
+    </asmv3:windowsSettings>
     <!-- Enable newer Segment Heap instead of the older NT Heap. It improves
        memory footprint and performance. -->
     <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">
