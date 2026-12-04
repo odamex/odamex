@@ -3285,6 +3285,8 @@ void SV_ArmMobjForTeleport(AActor* mobj)
 	if (not mobj or mobj->player)
 		return;
 
+	mobj->updatedDuringLocalTic = gametic;
+
 	// Use .insert_or_assign() because it should overwrite any existing value.  This is because if
 	// the mobj is already indicated for simple update, it must instead be changed to a teleport,
 	// which is higher priority.
