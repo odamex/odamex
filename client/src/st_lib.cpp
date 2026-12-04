@@ -108,19 +108,21 @@ void StatusBarWidgetNumber::drawPatch(int x, int y, const patch_t* p)
 
 	const int x1 = x - p->leftoffset();
 	const int y1 = y - p->topoffset();
-	const int x2 = x1 + p->width();
-	const int y2 = y1 + p->height();
+	m_drawn.add(x1, y1, x1 + p->width(), y1 + p->height());
+}
 
-	if (m_drawn.empty)
+void StatusBarWidgetNumber::drawnarea_t::add(int ax1, int ay1, int ax2, int ay2)
+{
+	if (empty)
 	{
-		m_drawn = {.x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .empty = false};
+		*this = {.x1 = ax1, .y1 = ay1, .x2 = ax2, .y2 = ay2, .empty = false};
 		return;
 	}
 
-	m_drawn.x1 = std::min(m_drawn.x1, x1);
-	m_drawn.y1 = std::min(m_drawn.y1, y1);
-	m_drawn.x2 = std::max(m_drawn.x2, x2);
-	m_drawn.y2 = std::max(m_drawn.y2, y2);
+	x1 = std::min(x1, ax1);
+	y1 = std::min(y1, ay1);
+	x2 = std::max(x2, ax2);
+	y2 = std::max(y2, ay2);
 }
 
 void StatusBarWidgetNumber::init(int x_, int y_, lumpHandle_t* pl, int* num_,
@@ -173,15 +175,12 @@ void StatusBarWidgetNumber::update(bool force_refresh, bool cleararea)
 	// clear the area
 	if (cleararea)
 	{
-		clearRect(m_x - w * maxdigits, m_y, w * maxdigits, h);
-
 		// Digits that are wider than the 0, or offset, or shadowed, reach past
-		// the space above, so wipe whatever the last number drew over too.
-		if (not m_drawn.empty)
-		{
-			clearRect(m_drawn.x1, m_drawn.y1, m_drawn.x2 - m_drawn.x1,
-			          m_drawn.y2 - m_drawn.y1);
-		}
+		// the space a number is laid out in, so wipe whatever the last number
+		// drew over along with it.
+		drawnarea_t area = m_drawn;
+		area.add(m_x - (w * maxdigits), m_y, m_x, m_y + h);
+		clearRect(area.x1, area.y1, area.x2 - area.x1, area.y2 - area.y1);
 	}
 	m_drawn = {};
 

@@ -71,6 +71,9 @@ class StatusBarWidgetNumber : StatusBarWidget_Base
 		int x2 = 0;
 		int y2 = 0;
 		bool empty = true;
+
+		// grows the area to cover the rectangle
+		void add(int ax1, int ay1, int ax2, int ay2);
 	};
 
 	drawnarea_t m_drawn;
