@@ -1346,7 +1346,7 @@ namespace
 	{
 		for (size_t i = 1; i < argc; ++i)
 		{
-			const auto playerId = ParseNum<uint32_t>(argv[i]);
+			const auto playerId = ParseNum<decltype(std::declval<player_t>().id)>(argv[i]);
 			if (not playerId or *playerId == cmdstate.GetConsolePlayerId())
 			{
 				PrintFmt("Invalid player ID: {}\n", argv[i]);
