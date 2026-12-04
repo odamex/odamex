@@ -1365,33 +1365,59 @@ namespace
 			PrintFmt("{} player {}: {}\n", actionVerb, *playerId, player.userinfo.netname);
 		}
 	}
+
+	bool ValidateMuteSupport(const char* muteOrUnmute)
+	{
+		// TODO:  server-side muting
+		if (not clientside)
+		{
+			PrintFmt("Server-side {} is not yet supported.\n", muteOrUnmute);
+			return false;
+		}
+
+		if (simulated_connection or demoplayback)
+		{
+			PrintFmt("{} disabled during demo playback.\n", muteOrUnmute);
+			return false;
+		}
+
+		if (not multiplayer)
+		{
+			PrintFmt("{} requires a multiplayer game.\n", muteOrUnmute);
+			return false;
+		}
+
+		return true;
+	}
 }
 
 BEGIN_COMMAND(mute)
 {
-	// TODO:  server-side muting
-	if (not clientside)
+	if (not ValidateMuteSupport("mute"))
+		return;
+
+	if (argc > 1)
 	{
-		PrintFmt("Server-side mute is not yet supported.\n");
+		UpdateMuteState(argc, argv, "Muted", true);
 	}
-	else if (argc <= 1)
+	else
 	{
 		// Initially the intent was to take either number or name, but then I realized that
 		// allowing name opens up opportunities for scoundrels to be sneaky.  So we only
 		// accept player numbers.
 		//
 		PrintFmt("Usage: mute <player number>...\n"
-		         "  players:");
-
-		std::string playerInfo;
+		         "  players:\n");
 
 		int alreadyMutedCount = 0;
+		int eligibleCount     = 0;
 
 		for (auto& player : players)
 		{
 			if (not (player.id == cmdstate.GetConsolePlayerId() or player.isExplicitlyMuted))
 			{
-				playerInfo += "\n    " + std::to_string(player.id) + ". " + player.userinfo.netname;
+				++eligibleCount;
+				PrintFmt("    {}. {}\n", static_cast<uint32_t>(player.id), player.userinfo.netname);
 			}
 
 			if (player.isExplicitlyMuted)
@@ -1400,60 +1426,56 @@ BEGIN_COMMAND(mute)
 			}
 		}
 
-		if (playerInfo.empty())
+		if (eligibleCount == 0 and alreadyMutedCount == 0)
 		{
-			playerInfo = "\n    -";
+			PrintFmt("    No mutable players: Cannot mute self\n");
 		}
-
-		PrintFmt("{}\n", playerInfo);
-		if (alreadyMutedCount)
+		if (alreadyMutedCount > 0)
 		{
+			// If we printed actual players, add an extra newline before the "hid" message
+			// as an eye-catcher to ensure that the last name in the list doesn't visually
+			// "blend into" the "hid" message.
+			if (eligibleCount > 0)
+			{
+				PrintFmt("\n");
+			}
 			PrintFmt("    hid {} muted player{}.  See 'unmute' command to unmute.",
 			         alreadyMutedCount,
 			         alreadyMutedCount > 1 ? "s" : "");
 		}
-
-	}
-	else
-	{
-		UpdateMuteState(argc, argv, "Muted", true);
 	}
 }
 END_COMMAND(mute)
 
 BEGIN_COMMAND(unmute)
 {
-	// TODO:  server-side muting
-	if (not clientside)
+	if (not ValidateMuteSupport("unmute"))
+		return;
+
+	if (argc > 1)
 	{
-		PrintFmt("Server-side unmute is not yet supported.\n");
+		UpdateMuteState(argc, argv, "Unmuted", false);
 	}
-	else if (argc <= 1)
+	else
 	{
 		// We only take id numbers.
 		PrintFmt("Usage: unmute <player number>...\n"
-		         "  muted players:");
+		         "  muted players:\n");
 
-		std::string playerInfo;
-
+		int mutedCount = 0;
 		for (auto& player : players)
 		{
 			if (player.isExplicitlyMuted)
 			{
-				playerInfo += "\n    " + std::to_string(player.id) + ". " + player.userinfo.netname;
+				++mutedCount;
+				PrintFmt("    {}. {}\n", static_cast<uint32_t>(player.id), player.userinfo.netname);
 			}
 		}
 
-		if (playerInfo.empty())
+		if (mutedCount == 0)
 		{
-			playerInfo = "\n    no muted players.";
+			PrintFmt("    no muted players.\n");
 		}
-
-		PrintFmt("{}\n", playerInfo);
-	}
-	else
-	{
-		UpdateMuteState(argc, argv, "Unmuted", false);
 	}
 }
 END_COMMAND(unmute)
