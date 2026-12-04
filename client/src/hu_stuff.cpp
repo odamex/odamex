@@ -114,6 +114,11 @@ lumpHandle_t sbline;
 
 namespace
 {
+// How far the scoreboard lines reach either side of center, on the full and
+// low resolution scoreboards.
+constexpr int SBLINE_HALFWIDTH = 236;
+constexpr int SBLINE_LOW_HALFWIDTH = 146;
+
 // The scoreboard line in a text color.
 translationref_t SBLineColor(int color)
 {
@@ -898,7 +903,7 @@ void drawHeader(player_t *player, int y)
 
 	// Line
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -236 + 1;xi < 236;xi += 2) {
+	for (int xi = -SBLINE_HALFWIDTH + 1; xi < SBLINE_HALFWIDTH; xi += 2) {
 		hud::DrawTranslatedPatch(xi, y + yOffset + 8, hud_scalescoreboard, hud::X_CENTER,
 		                         hud::Y_MIDDLE, hud::X_CENTER, hud::Y_TOP,
 		                         W_ResolvePatchHandle(sbline), linecolor,
@@ -1035,7 +1040,7 @@ void drawScores(player_t* player, int y, byte extra_rows)
 	// Line
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -236 + 1; xi < 236; xi += 2)
+	for (int xi = -SBLINE_HALFWIDTH + 1; xi < SBLINE_HALFWIDTH; xi += 2)
 	{
 		hud::DrawTranslatedPatch(xi, y + 8, hud_scalescoreboard, hud::X_CENTER,
 		                         hud::Y_MIDDLE, hud::X_CENTER, hud::Y_TOP, pSBLine,
@@ -1280,7 +1285,7 @@ void drawSpectators(player_t *player, int y, byte extra_rows) {
 	// Line
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -236 + 1;xi < 236;xi += 2) {
+	for (int xi = -SBLINE_HALFWIDTH + 1; xi < SBLINE_HALFWIDTH; xi += 2) {
 		hud::DrawTranslatedPatch(xi, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 		                         hud::X_CENTER, hud::Y_TOP, pSBLine,
 		                         linecolor, true);
@@ -1448,7 +1453,7 @@ void drawLowHeader(player_t *player, int y) {
 	// Line
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -146 + 1;xi < 146;xi += 2) {
+	for (int xi = -SBLINE_LOW_HALFWIDTH + 1; xi < SBLINE_LOW_HALFWIDTH; xi += 2) {
 		hud::DrawTranslatedPatch(xi, y + 8, hud_scalescoreboard, hud::X_CENTER,
 		                         hud::Y_MIDDLE, hud::X_CENTER, hud::Y_TOP, pSBLine,
 		                         linecolor, true);
@@ -1527,7 +1532,7 @@ void drawLowScores(player_t* player, int y, byte extra_rows)
 	// Line
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -146 + 1; xi < 146; xi += 2)
+	for (int xi = -SBLINE_LOW_HALFWIDTH + 1; xi < SBLINE_LOW_HALFWIDTH; xi += 2)
 	{
 		hud::DrawTranslatedPatch(xi, y + 8, hud_scalescoreboard, hud::X_CENTER,
 		                         hud::Y_MIDDLE, hud::X_CENTER, hud::Y_TOP, pSBLine,
@@ -1613,7 +1618,7 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
 		const translationref_t linecolor = SBLineColor(color);
 
-		for (short xi = -146 + 1;xi < 146;xi += 2)
+		for (int xi = -SBLINE_LOW_HALFWIDTH + 1; xi < SBLINE_LOW_HALFWIDTH; xi += 2)
 		{
 			hud::DrawTranslatedPatch(xi, y + yOffset, hud_scalescoreboard, hud::X_CENTER,
 			                         hud::Y_MIDDLE, hud::X_CENTER, hud::Y_TOP, pSBLine,
@@ -1774,7 +1779,7 @@ void drawLowSpectators(player_t *player, int y, byte extra_rows) {
 	// Line
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	const translationref_t linecolor = SBLineColor(CR_GREY);
-	for (short xi = -146 + 1;xi < 146;xi += 2) {
+	for (int xi = -SBLINE_LOW_HALFWIDTH + 1; xi < SBLINE_LOW_HALFWIDTH; xi += 2) {
 		hud::DrawTranslatedPatch(xi, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 		                         hud::X_CENTER, hud::Y_TOP, pSBLine,
 		                         linecolor, true);
