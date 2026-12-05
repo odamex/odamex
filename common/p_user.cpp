@@ -1340,6 +1340,146 @@ BEGIN_COMMAND(cheat_players)
 }
 END_COMMAND(cheat_players)
 
+namespace
+{
+	void UpdateMuteState(size_t argc, char** argv, const char* actionVerb, bool isMuting)
+	{
+		for (size_t i = 1; i < argc; ++i)
+		{
+			const auto playerId = ParseNum<decltype(std::declval<player_t>().id)>(argv[i]);
+			if (not playerId or *playerId == cmdstate.GetConsolePlayerId())
+			{
+				PrintFmt("Invalid player ID: {}\n", argv[i]);
+				continue;
+			}
+
+			player_t& player = idplayer(*playerId);
+			if (not validplayer(player))
+			{
+				PrintFmt("Invalid player ID: {}\n", argv[i]);
+				continue;
+			}
+
+			player.isExplicitlyMuted = isMuting;
+
+			PrintFmt("{} player {}: {}\n", actionVerb, *playerId, player.userinfo.netname);
+		}
+	}
+
+	bool ValidateMuteSupport(const char* muteOrUnmute)
+	{
+		// TODO:  server-side muting
+		if (not clientside)
+		{
+			PrintFmt("Server-side {} is not yet supported.\n", muteOrUnmute);
+			return false;
+		}
+
+		if (simulated_connection or demoplayback)
+		{
+			PrintFmt("{} disabled during demo playback.\n", muteOrUnmute);
+			return false;
+		}
+
+		if (not multiplayer)
+		{
+			PrintFmt("{} requires a multiplayer game.\n", muteOrUnmute);
+			return false;
+		}
+
+		return true;
+	}
+}
+
+BEGIN_COMMAND(mute)
+{
+	if (not ValidateMuteSupport("mute"))
+		return;
+
+	if (argc > 1)
+	{
+		UpdateMuteState(argc, argv, "Muted", true);
+	}
+	else
+	{
+		// Initially the intent was to take either number or name, but then I realized that
+		// allowing name opens up opportunities for scoundrels to be sneaky.  So we only
+		// accept player numbers.
+		//
+		PrintFmt("Usage: mute <player number>...\n"
+		         "  players:\n");
+
+		int alreadyMutedCount = 0;
+		int eligibleCount     = 0;
+
+		for (auto& player : players)
+		{
+			if (not (player.id == cmdstate.GetConsolePlayerId() or player.isExplicitlyMuted))
+			{
+				++eligibleCount;
+				PrintFmt("    {}. {}\n", static_cast<uint32_t>(player.id), player.userinfo.netname);
+			}
+
+			if (player.isExplicitlyMuted)
+			{
+				++alreadyMutedCount;
+			}
+		}
+
+		if (eligibleCount == 0 and alreadyMutedCount == 0)
+		{
+			PrintFmt("    No mutable players: Cannot mute self\n");
+		}
+		if (alreadyMutedCount > 0)
+		{
+			// If we printed actual players, add an extra newline before the "hid" message
+			// as an eye-catcher to ensure that the last name in the list doesn't visually
+			// "blend into" the "hid" message.
+			if (eligibleCount > 0)
+			{
+				PrintFmt("\n");
+			}
+			PrintFmt("    hid {} muted player{}.  See 'unmute' command to unmute.",
+			         alreadyMutedCount,
+			         alreadyMutedCount > 1 ? "s" : "");
+		}
+	}
+}
+END_COMMAND(mute)
+
+BEGIN_COMMAND(unmute)
+{
+	if (not ValidateMuteSupport("unmute"))
+		return;
+
+	if (argc > 1)
+	{
+		UpdateMuteState(argc, argv, "Unmuted", false);
+	}
+	else
+	{
+		// We only take id numbers.
+		PrintFmt("Usage: unmute <player number>...\n"
+		         "  muted players:\n");
+
+		int mutedCount = 0;
+		for (auto& player : players)
+		{
+			if (player.isExplicitlyMuted)
+			{
+				++mutedCount;
+				PrintFmt("    {}. {}\n", static_cast<uint32_t>(player.id), player.userinfo.netname);
+			}
+		}
+
+		if (mutedCount == 0)
+		{
+			PrintFmt("    no muted players.\n");
+		}
+	}
+}
+END_COMMAND(unmute)
+
 void player_t::Serialize (FArchive &arc)
 {
 	size_t i;
@@ -1382,7 +1522,8 @@ void player_t::Serialize (FArchive &arc)
 			<< xviewshift
 			<< jumpTics
 			<< death_time
-			<< air_finished;
+			<< air_finished
+			<< isExplicitlyMuted;
 		for (i = 0; i < NUMPOWERS; i++)
 			arc << powers[i];
 		for (i = 0; i < NUMCARDS; i++)
@@ -1436,7 +1577,8 @@ void player_t::Serialize (FArchive &arc)
 			>> xviewshift
 			>> jumpTics
 			>> death_time
-			>> air_finished;
+			>> air_finished
+			>> isExplicitlyMuted;
 		for (i = 0; i < NUMPOWERS; i++)
 			arc >> powers[i];
 		for (i = 0; i < NUMCARDS; i++)
@@ -1525,6 +1667,7 @@ player_t::player_t() :
 	hazardcount(0),
 	hazardinterval(0),
 	LastMessage(LastMessage_s()),
+	isExplicitlyMuted(false),
 	playerInfoIsRequested(false),
 	serverRefreshRequestsAreEnabled(false),
 	client{}
