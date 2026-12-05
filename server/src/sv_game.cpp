@@ -35,6 +35,7 @@ END_DISABLE_WARNING_GNU
 #include "c_dispatch.h"
 #include "gi.h"
 #include "p_local.h"
+#include "p_mobj.h"
 #include "s_sound.h"
 #include "r_data.h"
 #include "g_game.h"

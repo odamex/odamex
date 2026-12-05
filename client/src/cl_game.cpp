@@ -51,6 +51,7 @@ END_DISABLE_WARNING_GNU
 #include "v_video.h"
 #include "w_wad.h"
 #include "p_local.h"
+#include "p_mobj.h"
 #include "s_sound.h"
 #include "s_sndseq.h"
 #include "gstrings.h"
