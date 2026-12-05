@@ -5,7 +5,7 @@
 $majminpatchRegex = "(\d+)[.](\d+)[.](\d+)"
 $majminpatchCommaRegex = "(\d+)[, ]+(\d+)[, ]+(\d+)"
 $majminpatchbuildCommaRegex = "(\d+)[,](\d+)[,](\d+)[,](\d+)"
-$configverRegex = "(\d{6})"
+$configverRegex = '((?:#define\s+CONFIGVERSIONSTR\s+"|#define\s+SAVESIG\s+"ODAMEXSAVE))\d{6}(")'
 $yearRegex = "2006-(\d{4})"
 $metainfoReleaseRegex = '(?m)^(\s*<release version=")\d+\.\d+\.\d+(" date="YYYY-MM-DD"\s*/>)'
 
@@ -146,7 +146,7 @@ foreach ($file in $configverFiles) {
    if ($content -match $configverRegex) {
         Write-Output "ConfigVersionStr Match found in $file"
 
-        $newcontent = $content -replace $configverRegex, $configver
+        $newcontent = $content -replace $configverRegex, ("`${1}$configver`${2}")
         Set-Content -Path $file -Value $newcontent -NoNewline
         Write-Output "Replaced ConfigVersionStr in $file"
    }
