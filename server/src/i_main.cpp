@@ -128,6 +128,32 @@ static void DisablePowerThrottling()
 	throttler.Disable(PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION);
 }
 
+// Windows may not properly read/write Unicode characters to the console through non-Windows API functions
+// unless we make sure the console code page is UTF-8. But since this is a console setting rather than an
+// application setting, we should restore the previous code page on exit.
+class ConsoleCodePageSetter
+{
+private:
+	UINT m_old_codepage;
+	UINT m_old_output_codepage;
+public:
+	ConsoleCodePageSetter(UINT cp)
+	  : m_old_codepage{GetConsoleCP()}, m_old_output_codepage{GetConsoleOutputCP()}
+	{
+		SetConsoleCP(cp);
+		SetConsoleOutputCP(cp);
+	}
+
+	~ConsoleCodePageSetter()
+	{
+		// Be nice and restore original console codepage
+		if (m_old_codepage != 0)
+			SetConsoleCP(m_old_codepage);
+		if (m_old_output_codepage != 0)
+			SetConsoleOutputCP(m_old_output_codepage);
+	}
+};
+
 int __cdecl main(int argc, char *argv[])
 {
 	// [AM] Set crash callbacks, so we get something useful from crashes.
@@ -136,6 +162,8 @@ int __cdecl main(int argc, char *argv[])
 #endif
 
 	DisablePowerThrottling();
+
+	ConsoleCodePageSetter setUTF8{CP_UTF8};
 
 	try
 	{
