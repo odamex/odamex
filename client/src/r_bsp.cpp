@@ -674,7 +674,7 @@ static bool R_CheckBBox(const fixed_t *bspcoord)
 	// translate the bounding box vertices from world-space to camera-space
 	// and store in (t1.x, t1.y) and (t2.x, t2.y)
 	// if we scale it down here, don't let it cull any bsp subtrees
-	if (R_RotateToViewSafe(static_cast<int64_t>(xl) - viewx, static_cast<int64_t>(yl) - viewy, t1.x, t1.y) ||
+	if (R_RotateToViewSafe(static_cast<int64_t>(xl) - viewx, static_cast<int64_t>(yl) - viewy, t1.x, t1.y) or
 	    R_RotateToViewSafe(static_cast<int64_t>(xh) - viewx, static_cast<int64_t>(yh) - viewy, t2.x, t2.y))
 		return true;
 

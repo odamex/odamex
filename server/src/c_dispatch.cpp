@@ -30,7 +30,7 @@
 void C_RunCVarScriptHook(const cvar_t& var)
 {
 	// TODO: allow array cvars that can have multiple script callbacks
-	if (!var.str().empty())
+	if (not var.str().empty())
 	{
 		AddCommandString(var.str());
 	}

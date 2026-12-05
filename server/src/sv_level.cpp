@@ -384,7 +384,11 @@ void G_DoNewGame()
 
 	EXTERN_CVAR(sv_shuffleteams)
 	if (sv_shuffleteams)
-		Pickup_DistributeAllPlayers();
+	{
+		const auto shuffled = Pickup_DistributeAllPlayers();
+		if (not shuffled)
+			DPrintFmt("sv_shuffleteams: {}\n", shuffled.error());
+	}
 
 	for (auto& player : players)
 	{

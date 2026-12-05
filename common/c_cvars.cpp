@@ -726,7 +726,7 @@ BEGIN_COMMAND (unset)
 	{
 		cvar_t *prev;
 		const cvar_t* var = cvar_t::FindCVar(argv[1], &prev);
-		if (!var)
+		if (not var)
 		{
 			PrintFmt(PRINT_HIGH, "{} is not a variable.\n", argv[1]);
 			return;

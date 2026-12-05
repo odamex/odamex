@@ -138,7 +138,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 
 		case CVARTYPE_WORD:
 		{
-			MSG_WriteShort(&ml_message, ParseNum<short>(Cvar.Value).value_or(0));
+			MSG_WriteShort(&ml_message, ParseNum<int16_t>(Cvar.Value).value_or(0));
 		}
 		break;
 

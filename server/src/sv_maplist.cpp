@@ -766,13 +766,13 @@ BEGIN_COMMAND (addmaprange) {
 		};
 
 	const auto firstmap = parseMapName(StdStringToUpper(arguments[0]));
-	if (!firstmap) {
+	if (not firstmap) {
 		PrintFmt("addmaprange: Invalid map name {}\n", arguments[0]);
 		return;
 	}
 
 	const auto lastmap = parseMapName(StdStringToUpper(arguments[1]));
-	if (!lastmap) {
+	if (not lastmap) {
 		PrintFmt("addmaprange: Invalid map name {}\n", arguments[1]);
 		return;
 	}
@@ -790,7 +790,7 @@ BEGIN_COMMAND (addmaprange) {
 		return;
 	}
 
-	if (lastmaptype == MapNameType::ExMy && lastepisodenum != firstepisodenum) {
+	if (lastmaptype == MapNameType::ExMy and lastepisodenum != firstepisodenum) {
 		PrintFmt("addmaprange: Invalid map range. All maps must be in the same episode\n");
 		return;
 	}
@@ -807,7 +807,7 @@ BEGIN_COMMAND (addmaprange) {
 		// Grab the map lump.
 		maplist_entry.map = lastmaptype == MapNameType::MAPxx ? fmt::format("MAP{:02d}", i) : fmt::format("E{}M{}", lastepisodenum, i);
 		maplist_entry.wads = wads;
-		if (!Maplist::instance().add(maplist_entry)) {
+		if (not Maplist::instance().add(maplist_entry)) {
 			PrintFmt(PRINT_HIGH, "{}\n", Maplist::instance().get_error());
 			return;
 		}

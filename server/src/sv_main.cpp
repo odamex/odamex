@@ -2119,7 +2119,7 @@ static void SendServerSettings(player_t& pl)
 //
 void SV_ServerSettingChange(bool force)
 {
-	if (gamestate != GS_LEVEL && !force)
+	if (gamestate != GS_LEVEL and not force)
 	{
 		return;
 	}
@@ -4209,7 +4209,7 @@ void SV_JoinPlayer(player_t& player, bool silent)
 			{
 				// no need to check SV_GoodTeam, since we know that all other teams
 				// are also at max players if the one with the least players is
-				if (sv_maxplayersperteam &&
+				if (sv_maxplayersperteam and
 				    P_NumPlayersOnTeam(minteam) >= static_cast<size_t>(sv_maxplayersperteam.asInt()))
 					return;
 
@@ -4221,9 +4221,9 @@ void SV_JoinPlayer(player_t& player, bool silent)
 		{
 			const bool invalidteam = player.userinfo.team >= sv_teamsinplay;
 			const bool toomanyplayers =
-			    sv_maxplayersperteam &&
+			    sv_maxplayersperteam and
 			    P_NumPlayersOnTeam(player.userinfo.team) >= sv_maxplayersperteam;
-			if (invalidteam || toomanyplayers)
+			if (invalidteam or toomanyplayers)
 			{
 				// If this check fails, our "CanJoin" function didn't do a good-enough
 				// job of scoping out a potential team.

@@ -688,7 +688,7 @@ static void LoadResolvedFiles(const OResFiles& newwadfiles,
 		}
 		else
 		{
-			sv_curpwad.ForceSet(::wadfiles[2].getBasename().c_str());
+			sv_curpwad.ForceSet(::wadfiles[2].getBasename());
 		}
 	)
 

@@ -55,6 +55,11 @@ bool Pickup_DistributePlayers(size_t num_players, std::string &error) {
 
 	// Also can't distribute if it would go over team size limits
 	const size_t team_count = sv_teamsinplay.asInt();
+	if (team_count == 0) {
+		error = "There are no teams in play.";
+		return false;
+	}
+
 	if (sv_maxplayersperteam) {
 		if (num_players > team_count * sv_maxplayersperteam.asInt()) {
 			error = "Can't distribute that many players.";
@@ -164,7 +169,7 @@ BEGIN_COMMAND (randpickup) {
 
 BEGIN_COMMAND (randcaps) {
 	std::string error;
-	if (!Pickup_DistributePlayers(sv_teamsinplay.asInt(), error)) {
+	if (not Pickup_DistributePlayers(sv_teamsinplay.asInt(), error)) {
 		PrintFmt(PRINT_HIGH, "{}\n", error);
 	}
 } END_COMMAND (randcaps)
@@ -173,7 +178,7 @@ BEGIN_COMMAND (randcaps) {
 // does *not* kill or forcespec players
 nonstd::expected<void, std::string> Pickup_DistributeAllPlayers() {
 	// This function shouldn't do anything unless you're in a teamgame.
-	if (!G_IsTeamGame()) {
+	if (not G_IsTeamGame()) {
 		return nonstd::make_unexpected("Server is not in a team game.");
 	}
 
@@ -190,6 +195,10 @@ nonstd::expected<void, std::string> Pickup_DistributeAllPlayers() {
 	}
 
 	const int team_count = sv_teamsinplay.asInt();
+	if (team_count <= 0) {
+		return nonstd::make_unexpected("There are no teams in play.");
+	}
+
 	std::vector<team_t> team_order;
 	team_order.reserve(team_count);
 
