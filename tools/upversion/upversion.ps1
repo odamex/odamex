@@ -75,6 +75,8 @@ $metainfoReleaseFiles = @(
 
 # Committed cvar documentation embeds the version -- cvardocs-check fails if it's stale.
 $cvardocVersionRegex = '("odamex_version"\s*:\s*")\d+\.\d+\.\d+(")'
+# The configver cvar defaults to CONFIGVERSIONSTR -- match its "default" within the same cvar object.
+$cvardocConfigverRegex = '("default"\s*:\s*")\d{6}("[^{}]*?"name"\s*:\s*"configver")'
 $cvardocFiles = @(
 '.\odalaunch\res\odamex_cvardoc.json',
 '.\odalaunch\res\odasrv_cvardoc.json'
@@ -187,5 +189,14 @@ foreach ($file in $cvardocFiles) {
         $newcontent = $content -replace $cvardocVersionRegex, ("`${1}$majminpatch`${2}")
         Set-Content -Path $file -Value $newcontent -NoNewline
         Write-Output "Replaced Cvardoc Version in $file"
+   }
+
+   if ($content -match $cvardocConfigverRegex) {
+        Write-Output "Cvardoc Configver Match found in $file"
+
+        $content = Get-Content -Raw $file
+        $newcontent = $content -replace $cvardocConfigverRegex, ("`${1}$configver`${2}")
+        Set-Content -Path $file -Value $newcontent -NoNewline
+        Write-Output "Replaced Cvardoc Configver in $file"
    }
 }
