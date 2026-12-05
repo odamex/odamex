@@ -43,7 +43,6 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <ctype.h>
-#include <stdarg.h>
 
 #include "istring.h"
 #include "doomdef.h"

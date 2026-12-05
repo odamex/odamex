@@ -21,8 +21,6 @@
 
 #pragma once
 
-#include <stdarg.h>
-
 #include "d_event.h"
 #include "cmdlib.h"
 #include "d_player.h"
