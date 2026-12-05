@@ -1154,7 +1154,7 @@
          "type" : "boolean"
       },
       {
-         "default" : "012030",
+         "default" : "012040",
          "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "",
          "name" : "configver",
