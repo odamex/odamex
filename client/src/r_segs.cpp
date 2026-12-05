@@ -205,7 +205,7 @@ static inline void R_BlastMaskedSegColumn(void (*drawfunc)())
 	if (post != NULL && spryscale > 0)
 	{
 		sprtopscreen = centeryfrac - FixedMul(dcol.texturemid, spryscale);
-		dcol.iscale = 0xffffffffu / (unsigned)spryscale;
+		dcol.iscale = 0xffffffffu / static_cast<unsigned>(spryscale);
 
 		while (!post->end())
 		{
