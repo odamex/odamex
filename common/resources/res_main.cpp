@@ -755,7 +755,21 @@ const std::string& Res_GetResourceContainerFileName(const ResourceId res_id)
 //
 bool Res_IsResourceFromPWAD(const ResourceId res_id)
 {
-	const std::optional<size_t> index = resource_manager.getResourceContainerIndex(res_id);
+	std::optional<size_t> index = resource_manager.getResourceContainerIndex(res_id);
+
+	// A texture is the unified texture system's wrapper around a lump, and
+	// belongs to no file itself.
+	// It comes from wherever the lump it reads does, which is the newest resource
+	// from a file that shares its path.
+	if (not index and resource_manager.validateResourceId(res_id))
+	{
+		const ResourceIdList res_ids = resource_manager.getAllResourceIds(resource_manager.getResourcePath(res_id));
+		for (auto it = res_ids.rbegin(); it != res_ids.rend() and not index; ++it)
+		{
+			if (*it != res_id)
+				index = resource_manager.getResourceContainerIndex(*it);
+		}
+	}
 
 	return index.has_value() and index.value() >= RESOURCE_FILE_FIRSTPWAD;
 }

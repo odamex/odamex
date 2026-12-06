@@ -1580,10 +1580,11 @@ void WI_loadData()
 
 		// A UMAPINFO map that brings its own title graphic has drawn that graphic
 		// to suit itself, so an author line under it is not wanted.
-		const bool umapinfoshowsauthor = (linfo.metadataflags & metadataflags_t::AUTHORFROMUMAPINFO) &&
-		                                    !linfo.pname.empty() &&
-		                                    Res_IsResourceFromPWAD(Res_GetResourceId(
-		                                        linfo.pname.c_str(), NS_GLOBAL));
+		// The graphic asked about is the one that will be drawn: a lookup by lump
+		// name alone does not say which of a patch and a PNG of that name wins.
+		const bool umapinfoshowsauthor = (linfo.metadataflags & metadataflags_t::AUTHORFROMUMAPINFO) and
+		                                    lnames[i] != NULL and
+		                                    Res_IsResourceFromPWAD(lname_res_id);
 
 		lnameauthors[i] = (patchshowsauthor || umapinfoshowsauthor) ? "" : linfo.author;
 	}
