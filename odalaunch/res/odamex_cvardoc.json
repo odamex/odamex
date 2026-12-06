@@ -2951,7 +2951,7 @@
          "type" : "boolean"
       },
       {
-         "default" : false,
+         "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Enable 32-bit color rendering",
          "name" : "vid_32bpp",

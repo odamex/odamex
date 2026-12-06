@@ -35,6 +35,7 @@ END_DISABLE_WARNING_GNU
 #include "c_dispatch.h"
 #include "gi.h"
 #include "p_local.h"
+#include "p_mobj.h"
 #include "s_sound.h"
 #include "r_data.h"
 #include "g_game.h"
@@ -69,12 +70,12 @@ wbstartstruct_t wminfo; 				// parms for world map / intermission
 
 player_t		&consoleplayer()
 {
-	return idplayer(consoleplayer_id);
+	return idplayer(cmdstate.GetConsolePlayerId());
 }
 
 player_t		&displayplayer()
 {
-	return idplayer(displayplayer_id);
+	return idplayer(cmdstate.GetDisplayPlayerId());
 }
 
 BEGIN_COMMAND (pause)

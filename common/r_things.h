@@ -66,6 +66,8 @@ struct rendercontext_t;
 void R_InitParticles ();
 void R_ClearParticles ();
 void R_DrawParticle(rendercontext_t& ctx, vissprite_t*);
+void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottomscreen,
+                        void (*drawfunc)(rendercontext_t&));
 void R_ProjectParticle (rendercontext_t& ctx, particle_t *, const sector_t* sector, int fakeside);
 void R_FindParticleSubsectors();
 

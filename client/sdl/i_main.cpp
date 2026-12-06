@@ -155,13 +155,7 @@ int main(int argc, char *argv[])
 		SDL_setenv("SDL_VIDEO_X11_WMCLASS", "net.odamex.Odamex.Client", false);
 #endif
 
-		unsigned int sdl_flags = SDL_INIT_TIMER;
-
-#ifdef _MSC_VER
-		// [SL] per the SDL documentation, SDL's parachute, used to cleanup
-		// after a crash, causes the MSVC debugger to be unusable
-		sdl_flags |= SDL_INIT_NOPARACHUTE;
-#endif
+		const uint32_t sdl_flags = SDL_INIT_TIMER;
 
 		if (SDL_Init(sdl_flags) == -1)
 			I_FatalError("Could not initialize SDL:\n{}\n", SDL_GetError());

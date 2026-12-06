@@ -91,7 +91,9 @@ static void R_FillWallHeightArray(
 	const double z1 = FIXED2DOUBLE(val1 - viewz);
 	const double z2 = FIXED2DOUBLE(val2 - viewz);
 
-	const double horizon = FIXED2DOUBLE(centeryfrac);
+	// Project from the fractional view center and round to the NEAREST row so
+	// a boundary row belongs to the tier its pixel center falls in.
+	const double horizon = FIXED2DOUBLE(centeryfrac) + 0.5;
 
 	for (int i = start; i <= stop; i++)
 	{
@@ -129,38 +131,9 @@ static inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)
 	const int64_t bottomscreen =
 	    topscreen + ((static_cast<int64_t>(ctx.sprite.spryscale) * ctx.draw.dcol.textureheight) >> FRACBITS);
 
-	int64_t yl = (topscreen - 1) >> FRACBITS;
-	int64_t yh = (bottomscreen - 1) >> FRACBITS;
-
 	// iscale is already in the texture's scaled space (spryscale was
 	// divided by the y-scale), so this tracks y-scaling automatically.
-	int64_t texturefrac = 0;
-	if (ctx.sprite.mceilingclip[ctx.draw.dcol.x] + 1 > yl)
-		texturefrac = (ctx.sprite.mceilingclip[ctx.draw.dcol.x] + 1 - yl) * ctx.draw.dcol.iscale;
-
-	yl = std::max<int64_t>(yl, std::max(ctx.sprite.mceilingclip[ctx.draw.dcol.x], 0));
-	yh = std::min<int64_t>(yh, ctx.sprite.mfloorclip[ctx.draw.dcol.x] - 1);
-
-	if (yl > yh or texturefrac >= ctx.draw.dcol.textureheight)
-		return;
-
-	// clamp the texture coordinates so out-of-range rows are not drawn
-	const int64_t endfrac = texturefrac + ((yh - yl) * ctx.draw.dcol.iscale);
-	const int64_t maxfrac = ctx.draw.dcol.textureheight;
-
-	if (endfrac >= maxfrac)
-	{
-		const int64_t cnt = (endfrac - maxfrac + ctx.draw.dcol.iscale) / ctx.draw.dcol.iscale;
-		yh -= cnt;
-	}
-
-	if (yl >= 0 and yh < viewheight and yl <= yh)
-	{
-		ctx.draw.dcol.yl = static_cast<int>(yl);
-		ctx.draw.dcol.yh = static_cast<int>(yh);
-		ctx.draw.dcol.texturefrac = static_cast<fixed_t>(texturefrac);
-		drawfunc(ctx);
-	}
+	R_BlastDenseColumn(ctx, topscreen, bottomscreen, drawfunc);
 }
 
 

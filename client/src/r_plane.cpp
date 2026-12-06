@@ -140,11 +140,43 @@ static bool R_IsSkyboxPortal(const ResourceId res_id, const AActor* skybox)
 }
 
 
-// killough -- hash function for visplanes
-// Empirically verified to be fairly uniform:
+//
+// visplane_hash
+//
+// After discovering a few things about the visplane hash function, I realized
+// some assumptions were killing performance on maps with tons of the same
+// flats and light levels at different heights.
+// 
+// killough's hash was (picnum*3 + lightlevel + height*7) & 127.
+//
+// With the height as a 16.16 plane constant, a whole unit height has its
+// low 16 bits as zero, so it never reached the 7 bits kept, end result:
+// every height of a flat and light level shared one chain.
+//
+// A map with many planes differing only in height (bitter.wad map08) then
+// walked chains dozens long on every lookup.
+//
+// Instead, we multiply large constants to components of the hash to mix the bits,
+// then we use murmur3's finalizer to carry every input bit into the bottom 7 bits.
+//
+// This way, different heights of the same flat and light level hash to different chains.
+//
+forceinline unsigned visplane_hash(ResourceId res_id, int lightlevel, const plane_t& secplane)
+{
+	uint32_t h = static_cast<uint32_t>(res_id) * 0x9E3779B1u;
+	h += static_cast<uint32_t>(lightlevel) * 0x85EBCA6Bu;
+	h += static_cast<uint32_t>(secplane.d);
+	h += static_cast<uint32_t>(secplane.a) ^ (static_cast<uint32_t>(secplane.b) * 31u);
 
-#define visplane_hash(picnum,lightlevel,secplane) \
-  (static_cast<unsigned>((picnum)*3+(lightlevel)+(secplane.d)*7) & (MAXVISPLANES-1))
+	// murmur3's finalizer, which carries every input bit into the low bits
+	h ^= h >> 16;
+	h *= 0x85EBCA6Bu;
+	h ^= h >> 13;
+	h *= 0xC2B2AE35u;
+	h ^= h >> 16;
+
+	return h & (MAXVISPLANES - 1);
+}
 
 //
 // Clip values are the solid pixel bounding the range.
@@ -663,8 +695,8 @@ void R_DrawLevelPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
 			continue;
 
 		// From absolute x, not accumulated, so two visplane splits of one surface
-		// cannot drift apart.
-		const double dx = x - centerx;
+		// cannot drift apart. Sampled at the column's center, as walls are.
+		const double dx = x + 0.5 - centerx;
 
 		ctx.draw.dpcol.eu = eu_base + (dx * eu_step);
 		ctx.draw.dpcol.ev = ev_base + (dx * ev_step);
@@ -771,7 +803,7 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 		group_last[x] = g1;
 
 		// From absolute x, not accumulated, matching R_DrawLevelPlaneColumns.
-		const double dx = x - centerx;
+		const double dx = x + 0.5 - centerx;
 		ctx.draw.dpcol.eu = eu_base + (dx * eu_step);
 		ctx.draw.dpcol.ev = ev_base + (dx * ev_step);
 		ctx.draw.dpcol.x = x;
@@ -832,8 +864,9 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 
 			ctx.draw.dpgroup.ustep[i] = ustep;
 			ctx.draw.dpgroup.vstep[i] = vstep;
-			ctx.draw.dpgroup.ufrac[i] = ucenter + (dxa * ustep);
-			ctx.draw.dpgroup.vfrac[i] = vcenter + (dxa * vstep);
+			// sample at column centers (+ half a step), as the fringe columns do
+			ctx.draw.dpgroup.ufrac[i] = ucenter + (dxa * ustep) + (ustep >> 1);
+			ctx.draw.dpgroup.vfrac[i] = vcenter + (dxa * vstep) + (vstep >> 1);
 
 			// NULL whenever the plane resolved to one colormap, including
 			// fixedlightlev and fixedcolormap -- there R_BuildPlaneLighting returns
@@ -901,7 +934,10 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 // Walks a sloped plane a column at a time. The texture mapping of screen pixel
 // (x, y) is
 //
-//   s(x, y) = (x - centerx, y + 1 - centery, xfoc)
+//   s(x, y) = (x + 0.5 - centerx, y + 0.5 - centeryfrac, xfoc)
+//
+// sampled at the pixel center, as level planes (yslope, the column half-step)
+// and the wall height rounding are, so slope boundaries and texels agree.
 //   iu = s.a * flatwidth,  iv = s.b * flatheight,  id = s.c
 //   u = iu / id,  v = iv / id
 //
@@ -949,10 +985,10 @@ static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
 		if (yl > yh)
 			continue;
 
-		// The span drawer's starting point, at the top of this column.
+		// The center of this column's top pixel.
 		v3float_t s;
-		s.x = static_cast<float>(x - centerx);
-		s.y = static_cast<float>(yl + 1) - viewcy;
+		s.x = static_cast<float>(x - centerx) + 0.5f;
+		s.y = (static_cast<float>(yl) + 0.5f) - viewcy;
 		s.z = xfoc;
 
 		d.iu = M_DotProductVec3f(&s, &ctx.plane.slope_a) * flatwidth;
@@ -1050,11 +1086,10 @@ void R_DrawSlopedPlane(rendercontext_t& ctx, visplane_t *pl)
 	}
 
 	// Translate the points to their position relative to viewx, viewy and
-	// rotate them based on viewangle (exact trig, see M_TranslateVec3f for
-	// the coordinate-system conventions)
-	const double rotrad = (ANG90 - viewangle) * ANGLE_TO_RAD;
-	const double rcos = cos(rotrad);
-	const double rsin = sin(rotrad);
+	// rotate them by ANG90 - viewangle (see M_TranslateVec3f for the
+	// coordinate-system conventions)
+	const double rcos = FIXED2DOUBLE(viewsin);
+	const double rsin = FIXED2DOUBLE(viewcos);
 	const double viewxd = FIXED2DOUBLE(viewx);
 	const double viewyd = FIXED2DOUBLE(viewy);
 	const double viewzd = FIXED2DOUBLE(viewz);
@@ -1131,9 +1166,20 @@ void R_DrawLevelPlane(rendercontext_t& ctx, visplane_t *pl)
 	ctx.plane.pl_xscale = FIXED2DOUBLE(pl->xscale);
 	ctx.plane.pl_yscale = FIXED2DOUBLE(pl->yscale);
 
-	const angle_t rotation = viewangle + pl->angle;
-	ctx.plane.pl_viewsin = sin(rotation * ANGLE_TO_RAD);
-	ctx.plane.pl_viewcos = cos(rotation * ANGLE_TO_RAD);
+	const double vsin = FIXED2DOUBLE(viewsin);
+	const double vcos = FIXED2DOUBLE(viewcos);
+	if (pl->angle == 0)
+	{
+		ctx.plane.pl_viewsin = vsin;
+		ctx.plane.pl_viewcos = vcos;
+	}
+	else
+	{
+		const double tsin = sin(pl->angle * ANGLE_TO_RAD);
+		const double tcos = cos(pl->angle * ANGLE_TO_RAD);
+		ctx.plane.pl_viewsin = (vsin * tcos) + (vcos * tsin);
+		ctx.plane.pl_viewcos = (vcos * tcos) - (vsin * tsin);
+	}
 
 	const double xoffs = FIXED2DOUBLE(pl->xoffs);
 	const double yoffs = FIXED2DOUBLE(pl->yoffs);

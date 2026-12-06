@@ -174,44 +174,64 @@ vissprite_t *R_NewVisSprite(rendercontext_t& ctx)
 //	in posts/runs of opaque pixels.
 //
 
-void R_BlastSpriteColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
+//
+// R_BlastDenseColumn
+//
+// Draws one dense texture column whose top and bottom edges project to the
+// fixed-point screen rows topscreen and bottomscreen. A row is drawn when its
+// pixel center falls between the edges, and it samples the texel under that
+// center, matching the nearest-row rounding of R_FillWallHeightArray.
+//
+void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottomscreen,
+                        void (*drawfunc)(rendercontext_t&))
 {
-	drawcolumn_t& dcol            = ctx.draw.dcol;
+	drawcolumn_t& dcol = ctx.draw.dcol;
+	static constexpr int64_t half = FRACUNIT / 2;
 
-	// calculate unclipped screen coordinates for post
-	const int64_t topscreen = ctx.sprite.sprtopscreen;
-	const int64_t bottomscreen = topscreen + FixedMul(ctx.sprite.spryscale, ctx.draw.dcol.textureheight);
+	// first row whose center is at or below the top edge, and last row
+	// whose center is above the bottom edge
+	int64_t yl = (topscreen - half + FRACUNIT - 1) >> FRACBITS;
+	int64_t yh = ((bottomscreen - half + FRACUNIT - 1) >> FRACBITS) - 1;
 
-	int64_t yl = (topscreen - 1) >> FRACBITS;
-	int64_t yh = (bottomscreen - 1) >> FRACBITS;
+	yl = std::max<int64_t>(yl, std::max(ctx.sprite.mceilingclip[dcol.x], 0));
+	yh = std::min<int64_t>(yh, ctx.sprite.mfloorclip[dcol.x] - 1);
 
-	int64_t texturefrac = 0;
-	if (ctx.sprite.mceilingclip[ctx.draw.dcol.x] + 1 > yl)
-		texturefrac = (ctx.sprite.mceilingclip[ctx.draw.dcol.x] + 1 - yl) * ctx.draw.dcol.iscale;
+	if (yl > yh)
+		return;
 
-	yl = std::max<int64_t>(yl, std::max(ctx.sprite.mceilingclip[ctx.draw.dcol.x], 0));
-	yh = std::min<int64_t>(yh, ctx.sprite.mfloorclip[ctx.draw.dcol.x] - 1);
+	// sample the texel under the center of the first drawn row
+	const int64_t iscale = dcol.iscale;
+	int64_t texturefrac = ((((yl << FRACBITS) + half) - topscreen) * iscale) >> FRACBITS;
+	if (texturefrac < 0)
+		texturefrac = 0;
 
-	if (yl > yh or texturefrac >= ctx.draw.dcol.textureheight)
+	const int64_t maxfrac = dcol.textureheight;
+	if (texturefrac >= maxfrac)
 		return;
 
 	// clamp the texture coordinates so out-of-range rows are not drawn
-	const int64_t endfrac = texturefrac + ((yh - yl) * ctx.draw.dcol.iscale);
-	const int64_t maxfrac = ctx.draw.dcol.textureheight;
-
+	const int64_t endfrac = texturefrac + ((yh - yl) * iscale);
 	if (endfrac >= maxfrac)
 	{
-		const int64_t cnt = (endfrac - maxfrac + ctx.draw.dcol.iscale) / ctx.draw.dcol.iscale;
+		const int64_t cnt = (endfrac - maxfrac + iscale) / iscale;
 		yh -= cnt;
 	}
 
 	if (yl >= 0 and yh < viewheight and yl <= yh)
 	{
-		ctx.draw.dcol.yl = static_cast<int>(yl);
-		ctx.draw.dcol.yh = static_cast<int>(yh);
-		ctx.draw.dcol.texturefrac = static_cast<fixed_t>(texturefrac);
+		dcol.yl = static_cast<int>(yl);
+		dcol.yh = static_cast<int>(yh);
+		dcol.texturefrac = static_cast<fixed_t>(texturefrac);
 		drawfunc(ctx);
 	}
+}
+
+void R_BlastSpriteColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
+{
+	const int64_t topscreen = ctx.sprite.sprtopscreen;
+	const int64_t bottomscreen = topscreen + FixedMulWide(ctx.sprite.spryscale, ctx.draw.dcol.textureheight);
+
+	R_BlastDenseColumn(ctx, topscreen, bottomscreen, drawfunc);
 }
 
 
@@ -349,7 +369,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int x1, int x2)
 	ctx.draw.dcol.iscale = 0xffffffffu / static_cast<unsigned>(vis->yscale);
 	ctx.draw.dcol.texturemid = vis->texturemid;
 	ctx.sprite.spryscale = vis->yscale;
-	ctx.sprite.sprtopscreen = centeryfrac - FixedMul(ctx.draw.dcol.texturemid, ctx.sprite.spryscale);
+	ctx.sprite.sprtopscreen = centeryfrac - FixedMulWide(ctx.draw.dcol.texturemid, ctx.sprite.spryscale);
 
 	// [SL] set up the array that indicates which patch column to use for each screen column
 	fixed_t colfrac = vis->startfrac;
@@ -422,8 +442,12 @@ static vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* se
 	fixed_t yscale = FixedDiv(FocalLengthY, ty);
 
 	// Entirely above the top of the screen or below the bottom?
-	int y1 = FIXED2INT(centeryfrac - FixedMul(gzt - viewz, yscale));
-	int y2 = FIXED2INT(centeryfrac - FixedMul(gzb - viewz, yscale)) - 1;
+	const int64_t topscreen = centeryfrac - FixedMulWide(gzt - viewz, yscale);
+	const int64_t bottomscreen = topscreen + FixedMulWide(height, yscale);
+	int y1 = static_cast<int>(
+	    std::clamp<int64_t>((topscreen + FRACUNIT / 2 - 1) >> FRACBITS, -1, viewheight));
+	int y2 = static_cast<int>(
+	    std::clamp<int64_t>(((bottomscreen + FRACUNIT / 2 - 1) >> FRACBITS) - 1, -1, viewheight));
 	if (!R_CheckProjectionY(y1, y2))
 	{
 		visible = false;
@@ -579,12 +603,12 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 		return;
 
 	// [SL] interpolate the position of thing
-  // except if paused and using freecam
+	// except if paused and using freecam
 	fixed_t thingx, thingy, thingz;
 
 	if (ctx.sprite.projlerp and
-	    P_AproxDistance2(thing, thing->prevx, thing->prevy) < 128*FRACUNIT &&
-	    not (paused && displayplayer().isFreecam))
+	    P_AproxDistance2(thing, thing->prevx, thing->prevy) < 128*FRACUNIT and
+	    not (paused and cmdstate.IsFreecam()))
 	{
 		// the actor probably did not teleport
 		// interpolate between previous and current position
@@ -606,7 +630,7 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 
 	// too far from the camera to draw anyway if its distance is greater than ~32767
 	// fracunits.
-	if (R_RotatePointSafe(int64_t(thingx) - viewx, int64_t(thingy) - viewy, ANG90 - viewangle, camx, camy))
+	if (R_RotateToViewSafe(static_cast<int64_t>(thingx) - viewx, static_cast<int64_t>(thingy) - viewy, camx, camy))
 		return;
 
 	if (camy < NEARCLIP)
@@ -1023,9 +1047,7 @@ void R_DrawPSprite(rendercontext_t& ctx, const pspdef_t& psp, ActorFlags1 flags)
 	}
 
 	// Don't display the weapon sprite if using spectating without spynext
-	// or using freecam
-	if ((consoleplayer().spectator && displayplayer_id == consoleplayer_id) ||
-		displayplayer().isFreecam)
+	if (consoleplayer().spectator and cmdstate.IsSpyingSelf())
 		return;
 
 	R_DrawVisSprite(ctx, &vis, vis.x1, vis.x2);
@@ -1076,6 +1098,7 @@ void R_DrawPlayerSprites(rendercontext_t& ctx)
 
 	{
 		const int centerhack = centery;
+		const fixed_t centerfrachack = centeryfrac;
 
 		centery = (viewheight >> 1) + 1;	// Ch0wW : Fix for the weapon sprite's offset.
 		centeryfrac = centery << FRACBITS;
@@ -1088,7 +1111,7 @@ void R_DrawPlayerSprites(rendercontext_t& ctx)
 		}
 
 		centery = centerhack;
-		centeryfrac = centerhack << FRACBITS;
+		centeryfrac = centerfrachack;
 	}
 }
 
@@ -1537,7 +1560,7 @@ void R_ProjectParticle (rendercontext_t& ctx, particle_t *particle, const sector
 
 	// translate the particle's position into camera space
 	fixed_t tx, ty;
-	if (R_RotatePointSafe(int64_t(x) - viewx, int64_t(y) - viewy, ANG90 - viewangle, tx, ty))
+	if (R_RotateToViewSafe(static_cast<int64_t>(x) - viewx, static_cast<int64_t>(y) - viewy, tx, ty))
 		return;
 
 	vissprite_t* vis = R_GenerateVisSprite(ctx, sector, fakeside, x, y, z, tx, ty, height, width, topoffs, sideoffs, false);

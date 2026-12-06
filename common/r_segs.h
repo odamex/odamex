@@ -21,6 +21,10 @@
 
 #pragma once
 
+#include "c_cvars.h"
+#include "m_fixed.h"
+
+struct drawseg_t;
 struct rendercontext_t;
 
 void R_InitWallRays();

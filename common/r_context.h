@@ -245,7 +245,7 @@ struct spritecontext_t
 	const int* mfloorclip;
 	const int* mceilingclip;
 	fixed_t    spryscale;
-	fixed_t    sprtopscreen;
+	int64_t    sprtopscreen;
 
 	int32_t            projspritenum = -1;
 	const spritedef_t* projsprdef = nullptr;

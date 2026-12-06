@@ -1160,7 +1160,7 @@ void WI_drawNetgameStats()
 		//screen->DrawTranslatedPatchClean (faceclassic[i], x-p->width(), y);
 
 		//enaiel: Draw displayplayer face instead of consoleplayer in vanilla oldintermission screen
-		if (i == (displayplayer_id -1))
+		if (i == (cmdstate.GetDisplayPlayerId() - 1))
 			screen->DrawTextureClean(::star, x-p->mWidth, y);
 
 		// Display player names online!

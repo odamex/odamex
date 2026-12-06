@@ -447,8 +447,8 @@ static void R_CheckClippedSegForFakeFlat(rendercontext_t& ctx, const seg_t* line
 
 	// segs entirely behind the view plane cannot occupy the view
 	v2fixed64_t t1, t2;
-	R_RotatePoint64(int64_t(line->v1->x) - viewx, int64_t(line->v1->y) - viewy, ANG90 - viewangle, t1.x, t1.y);
-	R_RotatePoint64(int64_t(line->v2->x) - viewx, int64_t(line->v2->y) - viewy, ANG90 - viewangle, t2.x, t2.y);
+	R_RotateToView64(static_cast<int64_t>(line->v1->x) - viewx, static_cast<int64_t>(line->v1->y) - viewy, t1.x, t1.y);
+	R_RotateToView64(static_cast<int64_t>(line->v2->x) - viewx, static_cast<int64_t>(line->v2->y) - viewy, t2.x, t2.y);
 	if (t1.y < 0 && t2.y < 0)
 		return;
 
@@ -499,8 +499,8 @@ void R_AddLine (rendercontext_t& ctx, const seg_t *line)
 	// keeping full 64-bit precision (t1, t2) so distant walls on huge maps
 	// (Planisphere 2) do not lose precision.
 	v2fixed64_t t1, t2;
-	R_RotatePoint64(int64_t(line->v1->x) - viewx, int64_t(line->v1->y) - viewy, ANG90 - viewangle, t1.x, t1.y);
-	R_RotatePoint64(int64_t(line->v2->x) - viewx, int64_t(line->v2->y) - viewy, ANG90 - viewangle, t2.x, t2.y);
+	R_RotateToView64(static_cast<int64_t>(line->v1->x) - viewx, static_cast<int64_t>(line->v1->y) - viewy, t1.x, t1.y);
+	R_RotateToView64(static_cast<int64_t>(line->v2->x) - viewx, static_cast<int64_t>(line->v2->y) - viewy, t2.x, t2.y);
 
 	// Clip the line seg to the viewing window
 	int32_t lclip, rclip;
@@ -654,9 +654,6 @@ enum class bboxview_t
 
 static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 {
-	const fixed_t clipdist = 0;
-	v2fixed_t t1, t2;
-
 	// Find the corners of the box that define the edges from current viewpoint
 	int boxpos = (viewx <= bspcoord[BOXLEFT] ? 0 : viewx < bspcoord[BOXRIGHT ] ? 1 : 2) +
 				(viewy >= bspcoord[BOXTOP ] ? 0 : viewy > bspcoord[BOXBOTTOM] ? 4 : 8);
@@ -672,48 +669,34 @@ static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 	// translate the bounding box vertices from world-space to camera-space
 	// and store in (t1.x, t1.y) and (t2.x, t2.y)
 	// if we scale it down here, don't let it cull any bsp subtrees
-	if (R_RotatePointSafe(int64_t(xl) - viewx, int64_t(yl) - viewy, ANG90 - viewangle, t1.x, t1.y) ||
-	    R_RotatePointSafe(int64_t(xh) - viewx, int64_t(yh) - viewy, ANG90 - viewangle, t2.x, t2.y))
+	// rewritten to use  64-bit calculation to avoid overflow on large maps, causing
+	// a lack of culling on huge maps with corners beyond 16,384 map units away
+	v2fixed64_t t1, t2;
+	R_RotateToView64(static_cast<int64_t>(xl) - viewx, static_cast<int64_t>(yl) - viewy, t1.x, t1.y);
+	R_RotateToView64(static_cast<int64_t>(xh) - viewx, static_cast<int64_t>(yh) - viewy, t2.x, t2.y);
+
+	// The view point is on the silhouette line, so the box has no width to test.
+	if (static_cast<double>(t1.x) * static_cast<double>(t2.y) ==
+	    static_cast<double>(t1.y) * static_cast<double>(t2.x))
 		return bboxview_t::open;
 
-	v2fixed_t box_pts[4][2];
-	// top line of box
-	box_pts[0][0].x = t1.x;	box_pts[0][0].y = t1.y;	box_pts[0][1].x = t2.x;	box_pts[0][1].y = t1.y;
-	// bottom line of box
-	box_pts[1][0].x = t1.x;	box_pts[1][0].y = t2.y;	box_pts[1][1].x = t2.x;	box_pts[1][1].y = t2.y;
-	// left line of box;
-	box_pts[2][0].x = t1.x;	box_pts[2][0].y = t1.y;	box_pts[2][1].x = t1.x;	box_pts[2][1].y = t2.y;
-	// right line of box
-	box_pts[3][0].x = t2.x;	box_pts[3][0].y = t1.y;	box_pts[3][1].x = t2.x;	box_pts[3][1].y = t2.y;
+	int32_t lclip, rclip;
+	if (not R_ClipLineToFrustum64(t1, t2, 0, lclip, rclip))
+		return bboxview_t::offscreen;
 
-	// Check each of the four sides of the bounding box to see if
-	// any part is visible. Find the maximum range of columns the bounding box
-	// will project onto the screen.
-	bool projected = false;
-	for (int i = 0; i < 4; i++)
-	{
-		v2fixed_t p1 = box_pts[i][0];
-		v2fixed_t p2 = box_pts[i][1];
+	R_ClipLine64(t1, t2, lclip, rclip, t1, t2);
 
-		if (R_PointOnLine(0, 0, p1.x, p1.y, p2.x, p2.y))
-			return bboxview_t::open;
+	// A column wider on each side than a seg would round to, so no seg inside
+	// the box can project outside the range tested.
+	int x1 = R_ProjectPointX64(t1.x, t1.y) - 1;
+	int x2 = R_ProjectPointX64(t2.x, t2.y);
+	if (not R_CheckProjectionX(x1, x2))
+		return bboxview_t::offscreen;
 
-		int32_t lclip, rclip;
-		if (R_ClipLineToFrustum(&p1, &p2, clipdist, lclip, rclip))
-		{
-			R_ClipLine(&p1, &p2, lclip, rclip, &p1, &p2);
-			int x1 = R_ProjectPointX(p1.x, p1.y);
-			int x2 = R_ProjectPointX(p2.x, p2.y) - 1;
-			if (R_CheckProjectionX(x1, x2))
-			{
-				projected = true;
-				if (memchr(ctx.bsp.solidcol + x1, 0, x2 - x1 + 1) != nullptr)
-					return bboxview_t::open;
-			}
-		}
-	}
+	if (memchr(ctx.bsp.solidcol + x1, 0, x2 - x1 + 1) != nullptr)
+		return bboxview_t::open;
 
-	return projected ? bboxview_t::closed : bboxview_t::offscreen;
+	return bboxview_t::closed;
 }
 
 //
