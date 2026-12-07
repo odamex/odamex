@@ -1211,16 +1211,66 @@ void CL_UserInfo(const odaproto::svc::UserInfo* msg)
 	CL_CheckDisplayPlayer();
 }
 
-static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr)
+void CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr, bool isTeleport = false)
 {
 	if (not mo)
 	{
 		mo = P_FindThingById(msg->actor().netid());
+
 		if (not mo)
+			return;
+	}
+
+	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
+	//                   we're not going backwards with it!  This avoids rare ghosts.
+	if (ThisMessageServerTic() < mo->updatedDuringServerTic)
+	{
+		return;
+	}
+
+	// Keep action-internal tic checks in sync, and +1 because mobjtic was already advanced on the server
+	// beyond gametic by the time the message was sent.
+	mo->mobjtic = ThisMessageServerTic() + 1;
+
+	const auto mode = static_cast<MobjModeEnum>(msg->mode());
+	if (mode != mo->mode)
+	{
+		switch (mode)
 		{
-			return mo;
+			case MobjModeEnum::SPAWN:
+				P_SetMobjState(mo, mo->info->spawnstate);
+				break;
+			case MobjModeEnum::SEE:
+				P_SetMobjState(mo, mo->info->seestate);
+				break;
+			case MobjModeEnum::PAIN:
+				P_SetMobjState(mo, mo->info->painstate);
+				break;
+			case MobjModeEnum::MELEE:
+				P_SetMobjState(mo, mo->info->meleestate);
+				break;
+			case MobjModeEnum::MISSILE:
+				P_SetMobjState(mo, mo->info->missilestate);
+				break;
+			case MobjModeEnum::DEATH:
+				P_SetMobjState(mo, mo->info->deathstate);
+				break;
+			case MobjModeEnum::XDEATH:
+				P_SetMobjState(mo, mo->info->xdeathstate);
+				break;
+			case MobjModeEnum::RAISE:
+				P_SetMobjState(mo, mo->info->raisestate);
+				break;
+			default:
+				break;
 		}
 	}
+
+	if (mo->state->statenum != msg->state())
+	{
+		P_SetMobjState(mo, msg->state());
+	}
+	mo->tics = msg->tics();
 
 	mo->updatedDuringServerTic = ThisMessageServerTic();
 	mo->updatedDuringLocalTic = gametic;
@@ -1298,7 +1348,14 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 	}
 	else
 	{
-		CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		if (isTeleport)
+		{
+			CL_TeleportThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
+		else
+		{
+			CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
 		if ((flags & baseline_t::POSZ) && (mo->flags2 & MF2_FLOATBOB))
 			mo->special1 = mo->z - mo->floorz;
 		mo->angle = update.angle;
@@ -1323,71 +1380,14 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 		mo->tracer = tracer->ptr();
 	else
 		mo->tracer = AActor::AActorPtr();
-
-	return mo;
 }
 
-void CL_UpdateMobjWithMode(const odaproto::svc::UpdateMobjWithMode* msg)
+void CL_TeleportMobj(const odaproto::svc::TeleportMobj* msg)
 {
-	AActor* mo = P_FindThingById(msg->update().actor().netid());
-
-	if (not mo)
-		return;
-
-	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
-	//                   we're not going backwards with it!  This avoids rare ghosts.
-	if (ThisMessageServerTic() < mo->updatedDuringServerTic)
+	if (AActor* mo = P_FindThingById(msg->update().actor().netid()))
 	{
-		return;
+		CL_UpdateMobj(& msg->update(), mo, true);
 	}
-
-	// Keep action-internal tic checks in sync, and +1 because mobjtic was already advanced on the server
-	// beyond gametic by the time the message was sent.
-	mo->mobjtic = ThisMessageServerTic() + 1;
-
-	const MobjModeEnum mode = static_cast<MobjModeEnum>(msg->mode());
-	if (mode != mo->mode)
-	{
-		switch (mode)
-		{
-			case MobjModeEnum::SPAWN:
-				P_SetMobjState(mo, mo->info->spawnstate);
-				break;
-			case MobjModeEnum::SEE:
-				P_SetMobjState(mo, mo->info->seestate);
-				break;
-			case MobjModeEnum::PAIN:
-				P_SetMobjState(mo, mo->info->painstate);
-				break;
-			case MobjModeEnum::MELEE:
-				P_SetMobjState(mo, mo->info->meleestate);
-				break;
-			case MobjModeEnum::MISSILE:
-				P_SetMobjState(mo, mo->info->missilestate);
-				break;
-			case MobjModeEnum::DEATH:
-				P_SetMobjState(mo, mo->info->deathstate);
-				break;
-			case MobjModeEnum::XDEATH:
-				P_SetMobjState(mo, mo->info->xdeathstate);
-				break;
-			case MobjModeEnum::RAISE:
-				P_SetMobjState(mo, mo->info->raisestate);
-				break;
-			default:
-				break;
-		}
-	}
-
-	if (mo->state->statenum != msg->state())
-	{
-		P_SetMobjState(mo, msg->state());
-	}
-	mo->tics = msg->tics();
-
-	// Now apply the update mobj, on the off chance that a mode change caused
-	// us to mispredict the fine-grained position, momentum, angle, etc.
-	CL_UpdateMobj(& msg->update(), mo);
 }
 
 //
@@ -2519,12 +2519,13 @@ void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 
 void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	cvar_t *var = NULL, *prev = NULL;
+	// NOLINTNEXTLINE(misc-const-correctness) - false positive
+	cvar_t* prev = nullptr;
 
-	std::string CvarKey = msg->key();
-	std::string CvarValue = msg->value();
+	const std::string& CvarKey = msg->key();
+	const std::string& CvarValue = msg->value();
 
-	var = cvar_t::FindCVar(CvarKey.c_str(), &prev);
+	cvar_t* var = cvar_t::FindCVar(CvarKey, &prev);
 
 	// GhostlyDeath <June 19, 2008> -- Read CVAR or dump it
 	if (var)
@@ -3854,7 +3855,7 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_removemobj, CL_RemoveMobj, odaproto::svc::RemoveMobj);
 		SV_MSG(svc_userinfo, CL_UserInfo, odaproto::svc::UserInfo);
 		SV_MSG(svc_updatemobj, CL_UpdateMobj, odaproto::svc::UpdateMobj);
-		SV_MSG(svc_updatemobjwithmode, CL_UpdateMobjWithMode, odaproto::svc::UpdateMobjWithMode);
+		SV_MSG(svc_teleportmobj, CL_TeleportMobj, odaproto::svc::TeleportMobj);
 		SV_MSG(svc_spawnplayer, CL_SpawnPlayer, odaproto::svc::SpawnPlayer);
 		SV_MSG(svc_damageplayer, CL_DamagePlayer, odaproto::svc::DamagePlayer);
 		SV_MSG(svc_killmobj, CL_KillMobj, odaproto::svc::KillMobj);

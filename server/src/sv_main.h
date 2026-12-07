@@ -52,7 +52,7 @@ void SV_SendAndFlushReconnectSignal();
 void SV_ExitLevel();
 void SV_DrawScores();
 
-void SV_ServerSettingChange();
+void SV_ServerSettingChange(bool force);
 bool SV_IsPlayerAllowedToSee(const player_t &pl, const AActor *mobj);
 
 void SV_BasePrint(client_t* cl, const int printlevel, const std::string& str);
@@ -131,6 +131,7 @@ void SV_SendUserInfo(const player_t &player, client_t* cl);
 void SV_Suicide(player_t &player);
 void SV_SpawnMobj(AActor *mo);
 void SV_ArmMobj(AActor* mo);
+void SV_ArmMobjForTeleport(AActor* mo);
 void SV_UpdateMobj(AActor* mo);
 void SV_SpawnHighPriorityMobj(AActor *mo);
 void SV_TouchSpecial(AActor& special, player_t& player);
