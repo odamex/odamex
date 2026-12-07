@@ -26,7 +26,7 @@ jobs:
       - name: Install GitVersion
         uses: gittools/actions/gitversion/setup@v5.0
         with:
-          versionSpec: '6.x'
+          versionSpec: '7.0.x'
       - name: Determine Version
         id:   gitversion
         uses: gittools/actions/gitversion/execute@v5.0
@@ -41,9 +41,9 @@ jobs:
           echo "Major: ${{ steps.gitversion.outputs.major }}"
           echo "Minor: ${{ steps.gitversion.outputs.minor }}"
           echo "Patch: ${{ steps.gitversion.outputs.patch }}"
-          echo "PreReleaseTag: ${{ steps.gitversion.outputs.preReleaseTag }}"
-          echo "PreReleaseTagWithDash: ${{ steps.gitversion.outputs.preReleaseTagWithDash }}"
           echo "PreReleaseLabel: ${{ steps.gitversion.outputs.preReleaseLabel }}"
+          echo "PreReleaseLabelWithDash: ${{ steps.gitversion.outputs.preReleaseLabelWithDash }}"
+          echo "PreReleaseLabelName: ${{ steps.gitversion.outputs.preReleaseLabelName }}"
           echo "PreReleaseNumber: ${{ steps.gitversion.outputs.preReleaseNumber }}"
           echo "WeightedPreReleaseNumber: ${{ steps.gitversion.outputs.weightedPreReleaseNumber }}"
           echo "BuildMetaData: ${{ steps.gitversion.outputs.buildMetaData }}"
@@ -59,7 +59,7 @@ jobs:
           echo "Sha: ${{ steps.gitversion.outputs.sha }}"
           echo "ShortSha: ${{ steps.gitversion.outputs.shortSha }}"
           echo "VersionSourceSha: ${{ steps.gitversion.outputs.versionSourceSha }}"
-          echo "CommitsSinceVersionSource: ${{ steps.gitversion.outputs.commitsSinceVersionSource }}"
+          echo "VersionSourceDistance: ${{ steps.gitversion.outputs.versionSourceDistance }}"
           echo "UncommittedChanges: ${{ steps.gitversion.outputs.uncommittedChanges }}"
           echo "CommitDate: ${{ steps.gitversion.outputs.commitDate }}"
           echo "TotalCommits: ${{ steps.revlist.outputs.totalCommits }}"
