@@ -2605,6 +2605,15 @@ void CL_IntTimeLeft(const odaproto::svc::IntTimeLeft* msg)
 //
 void CL_FullUpdateDone( [[ maybe_unused ]] const odaproto::svc::FullUpdateDone* msg)
 {
+	// Because a Full Update follows a server-side flush, which is ultimately triggered by
+	// lengthy client operations such as wad or map load, or even something like dragging
+	// the client window around, we want to make sure that we resume real-time operation
+	// as soon as possible and not try to do a faster-than-realtime catch-up.  If we don't
+	// do this, then we potentially run many extra tics faster-than-realtime and generate
+	// so many extra player commands that the server backs up its own queue and it takes
+	// several seconds for the server to actually process the command.
+	D_DiscardElapsedTime();
+
 	::hasReceivedFullUpdate = true;
 	::isReceivingFullUpdate = false;
 }
