@@ -680,6 +680,18 @@ static void LoadResolvedFiles(const OResFiles& newwadfiles,
 	::wadfiles = newwadfiles;
 	::patchfiles = newpatchfiles;
 
+	SERVER_ONLY(
+		EXTERN_CVAR(sv_curpwad)
+		if (::wadfiles.size() < 3) // odamex.wad, iwad, pwad(s)
+		{
+			sv_curpwad.ForceSet("");
+		}
+		else
+		{
+			sv_curpwad.ForceSet(::wadfiles[2].getBasename());
+		}
+	)
+
 	// Now scan the contents of the IWAD to determine which one it is
 	W_ConfigureGameInfo(::wadfiles.at(1));
 

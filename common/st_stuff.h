@@ -70,7 +70,7 @@ void ST_Shutdown();
 
 namespace hud {
 
-// Clear the centred message column's claims for a new frame.
+// Clear the centered message column's claims for a new frame.
 void ResetMessageColumn();
 
 void drawNetdemo();
