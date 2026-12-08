@@ -51,7 +51,7 @@ public:
 
 	void build(mapthing2_t spawn, bool setSpawnPos, bool noclip);
 	void persistPosition();
-	void moveToPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
+	void teleportToPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
 	void reset();
 	[[nodiscard]] bool needsPosition() const;
 	[[nodiscard]] bool wipedOnLevelChange() const;
