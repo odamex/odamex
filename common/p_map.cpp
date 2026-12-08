@@ -556,7 +556,7 @@ bool P_TeleportMove (AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefr
 	thing->SetOrigin (x, y, z);
 	thing->floorz = tmfloorz;
 	thing->ceilingz = tmceilingz;
-	thing->dropoffz = tmfloorz;
+	thing->dropoffz = tmdropoffz;
 	thing->floorsector = tmfloorsector;
 
 	teleportedThing = thing;
@@ -1674,7 +1674,9 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 	if (onfloor && tmfloorsector == thing->floorsector)
 		testz = tmfloorz;
 
-	if (!(thing->flags & MF_NOCLIP) && !(thing->player && thing->player->spectator))
+	if (not (thing->flags & MF_NOCLIP)
+		and not (thing->player and thing->player->spectator)
+		and not (thing->type == MT_FREECAM))
 	{
 		if (tmceilingz - tmfloorz < thing->height)
 		{
