@@ -134,9 +134,9 @@ class OdaMessenger
 		/// subsequent SendAll, but all remaining non-reliable messages are discarded.
 		///
 		/// Return values:
-		///  ACCEPT - Normal result: Packet(s) were sent as needed without hitting a cap.
-		///  DEFER  - Packet(s) may have been sent, but a cap has been encountered.
-		///  ABORT  - Critical error: Time to drop the connection.
+		///  ACCEPT - Normal result: Packets were sent as needed without hitting a cap.
+		///  DEFER  - Packets may have been sent, but a cap has been encountered.
+		///  ABORT  - Packets not sent: Other end has critically timed out.  Either flush the stream or drop.
 		MessageResultEnum SendAll(int i_currentTic, const netadr_t& i_dest);
 
 		// -------------- Fine-grained sending functions --------------
@@ -199,9 +199,9 @@ class OdaMessenger
 				/// calls, but the best-effort messages are discarded.
 				///
 				/// Return values:
-				///  ACCEPT - Normal result: Packet(s) were sent as needed without hitting a cap.
-				///  DEFER  - Packet(s) may have been sent, but a cap has been encountered.
-				///  ABORT  - Critical error: Time to drop the connection.
+				///  ACCEPT - Normal result: Packets were sent as needed without hitting a cap.
+				///  DEFER  - Packets may have been sent, but a cap has been encountered.
+				///  ABORT  - Packets not sent: Other end has critically timed out.  Either flush the stream or drop.
 				MessageResultEnum SendStandard () { return m_messengerRef.SendStandard (m_currentTic, m_dest); }
 
 			protected:
