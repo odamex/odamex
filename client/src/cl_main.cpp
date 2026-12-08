@@ -2556,22 +2556,20 @@ void CL_SendCmd(void)
 		OdaMessenger::Sender guard(messenger, gametic, serveraddr);
 
 		guard.SendHighPriority();
-		if (guard.SendStandard() == MessageResultEnum::ABORT)
-		{
-			CL_QuitNetGame(NQ_SERVER_DROP);
-		}
-		else
-		{
-			const size_t retransmittedByteCount = guard.SendRetransmissions();
+		guard.SendStandard();           // We do not check for ABORT because the client has the last_received
+		                                // safety checks (see defs of and calls to CL_PacketLossHaltIsInEffect() and
+		                                // CL_NetworkErrorIsIndicated()), and we want the client to try to stay
+		                                // connected as long as possible, unless dictated by the user or the server.
 
-			const int currentSendSize    = messenger.GetLastSendSize();
-			const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+		const size_t retransmittedByteCount = guard.SendRetransmissions();
 
-			netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
-			netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
-			netgraph.addTrafficOut(totalSentByteCount);
-			outrate += totalSentByteCount;
-		}
+		const int currentSendSize    = messenger.GetLastSendSize();
+		const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+
+		netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
+		netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
+		netgraph.addTrafficOut(totalSentByteCount);
+		outrate += totalSentByteCount;
 	}
 }
 
