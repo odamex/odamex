@@ -57,6 +57,7 @@
 
 AActor::AActorPtr& CL_GetDisplayCamera();
 argb_t CL_GetPlayerColor(const player_t&);
+bool CL_FreecamAllowSpy();
 
 EXTERN_CVAR(am_followplayer)
 
@@ -1812,6 +1813,9 @@ void AM_drawPlayers()
 
 void AM_drawFreecams()
 {
+	if (not CL_FreecamAllowSpy())
+		return;
+
 	const AActor* camera = CL_GetDisplayCamera();
 	OInterpolation& oi = OInterpolation::getInstance();
 	const argb_t* palette = V_GetDefaultPalette()->colors;
