@@ -87,7 +87,7 @@ void freecam_t::teleportToPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angl
 
 		// this is meant for large movements, so dont interpolate
 		this->mo->prevangle = this->mo->angle;
-		this->mo->pitch = this->mo->pitch;
+		this->mo->prevpitch = this->mo->pitch;
 		this->mo->prevx = this->mo->x;
 		this->mo->prevy = this->mo->y;
 		this->mo->prevz = this->mo->z;
