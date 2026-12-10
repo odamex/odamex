@@ -416,7 +416,7 @@ AActor::AActor()
 
 AActor::AActor(const AActor& other)
 	: DThinker(other), x(other.x), y(other.y), z(other.z), prevx(other.prevx), prevy(other.prevy),
-	  prevz(other.prevz), snext(other.snext), sprev(other.sprev), angle(other.angle),
+	  prevz(other.prevz), prevCaptureTic(other.prevCaptureTic), snext(other.snext), sprev(other.sprev), angle(other.angle),
 	  prevangle(other.prevangle), sprite(other.sprite), frame(other.frame),
 	  pitch(other.pitch), prevpitch(other.prevpitch), effects(other.effects),
 	  subsector(other.subsector),
@@ -462,6 +462,7 @@ AActor &AActor::operator= (const AActor &other)
     prevx = other.prevx;
     prevy = other.prevy;
     prevz = other.prevz;
+    prevCaptureTic = other.prevCaptureTic;
     snext = other.snext;
     sprev = other.sprev;
     angle = other.angle;
@@ -1144,6 +1145,16 @@ void P_TestActorMovement(AActor *mo, fixed_t tryx, fixed_t tryy, fixed_t tryz,
 	backup.toActor(mo);
 }
 
+void AActor::CapturePrevPosition()
+{
+	prevx = x;
+	prevy = y;
+	prevz = z;
+	prevangle = angle;
+	prevpitch = pitch;
+	prevCaptureTic = gametic;
+}
+
 void AActor::PostThink()
 {
 	++mobjtic;
@@ -1175,16 +1186,20 @@ void AActor::RunThink ()
 
 	if (not (this->type == MT_FREECAM))
 	{
-		prevx = x;
-		prevy = y;
-		prevz = z;
-	}
-  // True voodoo dolls have non-null player pointers, but we still want
-  // to update the dolls' previous angles, so check for that.
-	if ((not player or P_IsVoodooDoll(this)) and not (this->type == MT_FREECAM))
-	{
-		prevangle = angle;
-		prevpitch = pitch;
+		// True voodoo dolls have non-null player pointers, but we still want
+		// to update the dolls' previous angles, so check for that.
+		if (player and not P_IsVoodooDoll(this))
+		{
+			prevx = x;
+			prevy = y;
+			prevz = z;
+		}
+		else if (prevCaptureTic != gametic)
+		{
+			// Skip if a sector mover earlier in the thinker list already captured
+			// this tic's start position before moving us.
+			CapturePrevPosition();
+		}
 	}
 
 	// server removal of corpses only

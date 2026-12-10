@@ -40,7 +40,6 @@ extern NetGraph netgraph;
 
 void P_MovePlayer (player_t& player);
 void P_CalcHeight (player_t& player);
-void P_HeightClipAllSectorThings(sector_t& sector);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
@@ -177,8 +176,20 @@ bool CL_PrepareSectorSnapshots(int snapBasisServerTic, const player_t& player, A
 //
 // Moves the given predicting sectors to the given server snapshot tic.
 // Assumes that there was a previous, successful call to CL_PrepareSectorSnapshots.
+//
 void CL_ResetSectors(int snapBasisServerTic, ActivePredictingSectorsVector& io_predictingSectors)
 {
+	// Capture in a separate pass so a thing touching two predicting sectors isn't captured
+	// after the first one has already moved it.
+	for (auto& iter : io_predictingSectors)
+	{
+		P_ForEachThingTouchingSector(*iter->sector, [](AActor& thing) {
+			if (thing.type == MT_FREECAM or (thing.player and not P_IsVoodooDoll(&thing)))
+				return;
+			thing.CapturePrevPosition();
+		});
+	}
+
 	for (auto& iter : io_predictingSectors)
 	{
 		// We've already vetted the manager and snapshot in the preparation phase.
@@ -210,11 +221,12 @@ void CL_PredictSector(const player_t& player, const movingsector_t& movsector)
 	// potentially more attributes) left at an earlier state, causing visible, temporary glitches.  We avoid
 	// this by detecting if a predicted sector is actually NOT in motion and then if so, re-clip its things.
 	// A sector that IS in motion makes its own P_ThingHeightClip call in P_ChangeSector.
+	// (prevz itself is protected by the capture in CL_ResetSectors, which runs before the rollback.)
 	if (sector
 	    and originalFloorHeight   == P_FloorHeight(sector)
 	    and originalCeilingHeight == P_CeilingHeight(sector))
 	{
-		P_HeightClipAllSectorThings(*sector);
+		P_ForEachThingTouchingSector(*sector, [](AActor& thing) { P_ThingHeightClip(thing); });
 	}
 
 	if (player.mo->z != originalPlayerZ)

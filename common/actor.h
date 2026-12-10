@@ -401,6 +401,9 @@ public:
 	void RunThink () override;
 	void PostThink() override;
 
+	// Save the current position/orientation as the interpolation start point for this tic.
+	void CapturePrevPosition();
+
     // Info for drawing: position.
     fixed_t		x = 0;
     fixed_t		y = 0;
@@ -409,6 +412,13 @@ public:
 	fixed_t		prevx = 0;
 	fixed_t		prevy = 0;
 	fixed_t		prevz = 0;
+
+	// The gametic on which prevx/prevy/prevz/prevangle/prevpitch were last captured for a
+	// non-player actor.
+	// Lets a sector mover that reaches the actor before its own RunThink
+	// (i.e. the mover is earlier in the thinker list) capture the start-of-tic position
+	// without RunThink then overwriting it with the post-move position.
+	int       prevCaptureTic = -1;
 
   fixed_t   viewz = 0;
   fixed_t   prevviewz = 0;
