@@ -2817,6 +2817,16 @@ void CL_SimulatePlayers(int serverTic)
 				v3fixed_t offset = CurrentDeltaFromSnapshot(player,
 				                                            player.snapshots.getSnapshot(serverTic - 1));
 
+				// A player standing on the floor has their z dictated by the sector beneath them.
+				// When that sector is moving, the rollback has just placed them at this tic's
+				// floor height while the previous snapshot is one tic of sector motion away, so
+				// the z difference is not an extrapolation error.
+				//
+				// Correcting for it would push them off the floor every tic (presenting as a short
+				// "jitter" when the lift reaches the top and stops.
+				if (player.mo->z <= player.mo->floorz)
+					offset.z = 0;
+
 				// The following block is there to "jailbreak" a remote player whose predicted mobj
 				// movement resulted in a substantial disagreement with the server for a relatively
 				// excessive period of time.  In practice, this has been seen in rare conditions where
