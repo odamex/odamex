@@ -68,6 +68,7 @@
 #include "v_video.h"
 #include "w_wad.h"
 #include "z_zone.h"
+#include "g_level.h"
 #include "g_musinfo.h"
 
 #include "w_ident.h"
@@ -219,8 +220,7 @@ void D_Init()
 	// [EB] have to do this elsewhere on startup to be sure that cvar callbacks are enabled
 	if (!first_time)
 	{
-		if (!sv_startwadscript.str().empty())
-			AddCommandString(sv_startwadscript.str());
+		C_RunCVarScriptHook(sv_startwadscript);
 	}
 
 	if (first_time)
@@ -315,6 +315,8 @@ void D_DoomMain()
 
 	D_AddWadCommandLineFiles(newwadfiles);
 	D_AddDehCommandLineFiles(newpatchfiles);
+
+	D_AddStartupWadFiles(newwadfiles, newpatchfiles);
 
 	D_LoadResourceFiles(newwadfiles, newpatchfiles);
 
@@ -424,8 +426,7 @@ void D_DoomMain()
 
 	level.mapname = startmap;
 
-	if (!sv_startwadscript.str().empty())
-		AddCommandString(sv_startwadscript.str());
+	C_RunCVarScriptHook(sv_startwadscript);
 
 	G_ChangeMapStartup();
 

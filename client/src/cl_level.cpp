@@ -42,6 +42,7 @@
 #include "i_music.h"
 #include "i_time.h"
 #include "minilzo.h"
+#include "m_argv.h"
 #include "m_random.h"
 #include "p_acs.h"
 #include "p_local.h"
@@ -59,6 +60,7 @@
 #include "z_zone.h"
 #include "m_wdlstats.h"
 #include "g_spree.h"
+#include "g_gametype.h"
 #include "cl_freecam.h"
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
@@ -85,9 +87,6 @@ extern bool r_underwater;
 extern int mousex, mousey, joyforward, joystrafe, joyturn, joylook, Impulse;
 extern bool sendpause, sendsave, sendcenterview;
 
-
-bool isFast = false;
-
 //
 // G_InitNew
 // Can be called by the startup code or the menu task,
@@ -102,12 +101,14 @@ void G_DeferedInitNew (const OLumpName& mapname)
 	gameaction = ga_newgame;
 }
 
-void G_DeferedFullReset() {
-
+void G_DeferedFullReset()
+{
+	G_ClearRoundKillStats();
 }
 
-void G_DeferedReset() {
-
+void G_DeferedReset()
+{
+	G_ClearRoundKillStats();
 }
 
 BEGIN_COMMAND (wad) // denis - changes wads
@@ -124,6 +125,14 @@ BEGIN_COMMAND (wad) // denis - changes wads
 	    return;
 	}
 
+	const std::string wadstr = C_EscapeWadList(VectorArgs(argc, argv));
+
+	if (!DefaultsLoaded)
+	{
+		::startupwadstring = wadstr;
+		return;
+	}
+
 	if (paused)
 	{
 		paused = false;
@@ -132,7 +141,6 @@ BEGIN_COMMAND (wad) // denis - changes wads
 
 	C_HideConsole();
 
-	std::string wadstr = C_EscapeWadList(VectorArgs(argc, argv));
 	G_LoadWadString(wadstr);
 
 	D_StartTitle ();
@@ -234,47 +242,7 @@ void G_InitNew (const char *mapname)
 	}
 
 	const bool wantFast = sv_fastmonsters || G_GetCurrentSkill().fast_monsters;
-	if (wantFast != isFast)
-	{
-		if (wantFast)
-		{
-			for (auto&& [_, state] : states)
-			{
-				if (state.flags & STATEF_SKILL5FAST &&
-				    (state.tics != 1 || demoplayback))
-					state.tics >>= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (auto&& [_, minfo] : mobjinfo)
-			{
-				if (minfo.altspeed != NO_ALTSPEED)
-				{
-					int swap = minfo.speed;
-					minfo.speed = minfo.altspeed;
-					minfo.altspeed = swap;
-				}
-			}
-		}
-		else
-		{
-			for (auto&& [_, state] : states)
-			{
-				if (state.flags & STATEF_SKILL5FAST)
-					state.tics <<= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (auto&& [_, minfo] : mobjinfo)
-			{
-				if (minfo.altspeed != NO_ALTSPEED)
-				{
-					int swap = minfo.altspeed;
-					minfo.altspeed = minfo.speed;
-					minfo.speed = swap;
-				}
-			}
-		}
-		isFast = wantFast;
-	}
+	G_SetFast(wantFast);
 
 	if (!savegamerestore)
 	{
@@ -730,6 +698,18 @@ void G_DoLoadLevel (int position)
 	// clientside only freecam, added after demo players are added in G_UnSnapshotLevel
 	if (Freecam::allowAdd())
 	{
+		if (Freecam::needPosition())
+		{
+			const std::optional<mapthing2_t> start = P_GetFirstAvailableSpawn();
+
+			if (start.has_value())
+			{
+				Freecam::setStartPosition(INT2FIXED(start->x), INT2FIXED(start->y),
+				    level.flags & LEVEL_USEPLAYERSTARTZ ? INT2FIXED(start->z) : ONFLOORZ,
+				    MapThingToAngle(start->angle));
+			}
+		}
+
 		Freecam::addFreecamPlayer();
 	}
 

@@ -250,7 +250,7 @@
          "type" : "boolean"
       },
       {
-         "default" : "012030",
+         "default" : "012040",
          "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "",
          "name" : "configver",
@@ -574,6 +574,34 @@
          "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE" ],
          "helptext" : "Remote console password",
          "name" : "rcon_password",
+         "type" : "string"
+      },
+      {
+         "default" : false,
+         "flags" : [ "NOSEND" ],
+         "helptext" : "Generic variable for returning boolean values from commands",
+         "name" : "result_bool",
+         "type" : "boolean"
+      },
+      {
+         "default" : 0.0,
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning floating point values from commands",
+         "name" : "result_float",
+         "type" : "number"
+      },
+      {
+         "default" : 0,
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning integer values from commands",
+         "name" : "result_int",
+         "type" : "integer"
+      },
+      {
+         "default" : "0",
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning string values from commands",
+         "name" : "result_string",
          "type" : "string"
       },
       {
@@ -1170,6 +1198,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Randomize teams when starting a new match",
+         "name" : "sv_shuffleteams",
+         "type" : "boolean"
+      },
+      {
          "default" : 3,
          "flags" : [ "SERVERINFO", "LATCH", "NOENABLEDISABLE", "SERVERARCHIVE" ],
          "helptext" : "Sets the skill level, values are:\n// 0 - No things mode\n// 1 - I'm Too Young To Die\n// 2 - Hey, Not Too Rough\n// 3 - Hurt Me Plenty\n// 4 - Ultra-Violence\n// 5 - Nightmare",
@@ -1397,6 +1432,6 @@
    ],
    "odamex_branchname" : "",
    "odamex_commithash" : "",
-   "odamex_version" : "12.3.0",
+   "odamex_version" : "12.4.0",
    "schema_version" : 1
 }

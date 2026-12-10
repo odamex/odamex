@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
     - 'release/[0-9]+.[0-9]+.[0-9]+'
+    - 'gh-readonly-queue/**'
     paths-ignore:
     - "**/*.md"
     - README
@@ -15,6 +16,7 @@ on:
     - documentation/**
     - tools/**
   pull_request:
+  merge_group:
 
 
 jobs:
@@ -123,7 +125,7 @@ jobs:
     if: ${{ needs.pre_job.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
     steps:
     - name: Checkout source
@@ -141,7 +143,7 @@ jobs:
       run: |
         echo "MODIFIED_BRANCH_NAME=${name//\//-}" >> $GITHUB_ENV
     - name: Build Flatpak
-      uses: flatpak/flatpak-github-actions/flatpak-builder@8e357b1556f526e3642244bdf1a6d585be36de54
+      uses: flatpak/flatpak-github-actions/flatpak-builder@v6.8
       with:
         manifest-path: packaging/flatpak/net.odamex.Odamex.yml
         bundle: odamex-x86_64.flatpak
@@ -154,7 +156,7 @@ jobs:
     if: ${{ needs.pre_job.outputs.should_skip != 'true' }}
     runs-on: ubuntu-24.04-arm
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
     steps:
     - name: Checkout source
@@ -172,7 +174,7 @@ jobs:
       run: |
         echo "MODIFIED_BRANCH_NAME=${name//\//-}" >> $GITHUB_ENV
     - name: Build Flatpak
-      uses: flatpak/flatpak-github-actions/flatpak-builder@8e357b1556f526e3642244bdf1a6d585be36de54
+      uses: flatpak/flatpak-github-actions/flatpak-builder@v6.8
       with:
         manifest-path: packaging/flatpak/net.odamex.Odamex.yml
         arch: aarch64
