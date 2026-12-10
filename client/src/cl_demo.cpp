@@ -1341,8 +1341,7 @@ bool NetDemo::readSnapshot(SnapshotVector::const_iterator snap)
 		return false;
 
 	gametic = snap->ticnum;
-	int file_offset = snap->offset;
-	demofp.seekg(file_offset, std::ios::beg);
+	demofp.seekg(snap->offset, std::ios::beg);
 
 	// read the values for length, gametic, and message type
 	netdemo_message_t type;
