@@ -2002,24 +2002,21 @@ void SetPrevZBeforeHeightClip(AActor& thing)
 	if (predicting)
 		return;
 
-	const bool isRealPlayer = thing.player and not P_IsVoodooDoll(&thing);
-	if (not isRealPlayer)
-	{
-		// The start-of-tic position has already been recorded this tic (by RunThink, or on the
-		// online client by CL_ResetSectors before its rollback).  Leave it alone so the thing
-		// interpolates from where it was last drawn, in step with the floor.
-		if (thing.prevCaptureTic == gametic)
-			return;
+	// The start-of-tic position has already been recorded this tic (by RunThink, or on the
+	// online client by CL_ResetSectors before its rollback).  Leave it alone so the thing
+	// interpolates from where it was last drawn, in step with the floor.
+	if (thing.prevCaptureTic == gametic)
+		return;
 
-		// Where sector movers run as ordinary thinkers (offline, server), a mover that is
-		// earlier in the thinker list than this thing - e.g. a lift that was already moving
-		// when the thing was spawned - reaches it before its own RunThink.  Capture the whole
-		// start-of-tic state now so that RunThink doesn't overwrite prevz with the post-move z.
-		if (serverside)
-		{
-			thing.CapturePrevPosition();
-			return;
-		}
+	// Where sector movers run as ordinary thinkers (offline, server), a mover that is
+	// earlier in the thinker list than this thing - e.g. a lift that was already moving
+	// when the thing was spawned - reaches it before its own RunThink.  Capture the whole
+	// start-of-tic state now so that RunThink doesn't overwrite prevz with the post-move z.
+	const bool isRealPlayer = thing.player and not P_IsVoodooDoll(&thing);
+	if (serverside and not isRealPlayer)
+	{
+		thing.CapturePrevPosition();
+		return;
 	}
 
 	thing.prevz = thing.z;

@@ -181,12 +181,12 @@ void CL_ResetSectors(int snapBasisServerTic, ActivePredictingSectorsVector& io_p
 {
 	// Capture in a separate pass so a thing touching two predicting sectors isn't captured
 	// after the first one has already moved it.
+	const AActor* consoleMobj = consoleplayer().mo;
 	for (auto& iter : io_predictingSectors)
 	{
-		P_ForEachThingTouchingSector(*iter->sector, [](AActor& thing) {
-			if (thing.type == MT_FREECAM or (thing.player and not P_IsVoodooDoll(&thing)))
-				return;
-			thing.CapturePrevPosition();
+		P_ForEachThingTouchingSector(*iter->sector, [consoleMobj](AActor& thing) {
+			if (thing.type != MT_FREECAM and &thing != consoleMobj)
+				thing.CapturePrevPosition();
 		});
 	}
 

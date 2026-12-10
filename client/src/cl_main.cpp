@@ -2800,10 +2800,17 @@ void CL_SimulatePlayers(int serverTic)
 			if (snap.isContinuous())
 			{
 				// [SL] Save the position prior to the new update so it can be
-				// used for rendering interpolation
-				player.mo->prevx = player.mo->x;
-				player.mo->prevy = player.mo->y;
-				player.mo->prevz = player.mo->z;
+				// used for rendering interpolation.
+				// 
+				// Skip the position if CL_ResetSectors already captured it this
+				// tic, before rolling the sector under them back (and with it,
+				// this player's z).
+				if (player.mo->prevCaptureTic != gametic)
+				{
+					player.mo->prevx = player.mo->x;
+					player.mo->prevy = player.mo->y;
+					player.mo->prevz = player.mo->z;
+				}
 				player.mo->prevangle = player.mo->angle;
 				player.mo->prevpitch = player.mo->pitch;
 
