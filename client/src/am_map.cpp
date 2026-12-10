@@ -2044,7 +2044,7 @@ void AM_drawCheatThing(const AActor* t)
 		screen->DrawTextStretched(CR_GREY,
 		                          CXMTOF(p.x - radius),
 		                          CYMTOF(p.y + radius) - V_LineHeight() * 2,
-		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str());
+		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str(),
 		                          2, 2);
 	}
 }
