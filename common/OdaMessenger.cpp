@@ -471,12 +471,15 @@ void OdaMessenger::EndTicSend(int i_currentTic)
 	m_lastSendSize = std::max(0, m_currentTicStartingBudget - m_byteBudget);
 
 	bool isOldestTooOld = false;
-	if (auto averageRTT = m_averageHeaderRoundTripTics.Update(i_currentTic - m_mostRecentEchoedTic))
+	if (m_mostRecentEchoedTic >= 0)
 	{
-		const int STARVED_FOR_ACKS_THRESHOLD = 3;
-		if (const SequenceQueueEntryType* oldestUnacked = m_sender.IterateUnackedPackets().Next())
+		if (auto averageRTT = m_averageHeaderRoundTripTics.Update(i_currentTic - m_mostRecentEchoedTic))
 		{
-			isOldestTooOld = (i_currentTic - oldestUnacked->header.originatorTic > (*averageRTT + STARVED_FOR_ACKS_THRESHOLD));
+			const int STARVED_FOR_ACKS_THRESHOLD = 3;
+			if (const SequenceQueueEntryType* oldestUnacked = m_sender.IterateUnackedPackets().Next())
+			{
+				isOldestTooOld = (i_currentTic - oldestUnacked->header.originatorTic > (*averageRTT + STARVED_FOR_ACKS_THRESHOLD));
+			}
 		}
 	}
 
