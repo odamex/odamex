@@ -27,13 +27,11 @@ EXTERN_CVAR (log_packetdebug)
 
 //  -------------- Receiving functions --------------
 
-MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
+MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 {
 	const PacketHeaderType header {io_rawBuf};
 
 	m_immediateReceiveBuffer.clear();
-
-	m_mostRecentEchoedTic = std::max(m_mostRecentEchoedTic, header.destinationTic);
 
 	if (m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
 	{
@@ -81,8 +79,22 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 	// Can't look beyond the end of the message.  Discard and move on if it's that bad.
 	if (fullSize < startOfReliableData + header.reliableSize)   // note: reliableSize is unsigned
 	{
+		PrintFmt(PRINT_WARNING, "Buffer size ({}) and header + reliable size ({}) mismatch\n",
+		         fullSize,
+		         startOfReliableData + header.reliableSize);
 		return MessageResultEnum::ABORT;
 	}
+
+	// Sanity check:  the echoed destinationTic simply cannot be >= current tic.
+	if (header.destinationTic >= i_currentTic)
+	{
+		PrintFmt(PRINT_WARNING, "Packet claims to be responding to something from our own future. now: {}, packet: {}\n",
+		         i_currentTic,
+		         header.destinationTic);
+		return MessageResultEnum::ABORT;
+	}
+
+	m_mostRecentEchoedTic = std::max(m_mostRecentEchoedTic, header.destinationTic);
 
 	if (header.reliableSize)
 	{

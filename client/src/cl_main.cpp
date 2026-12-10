@@ -485,7 +485,7 @@ static void CL_GracefulClientInitiatedDisconnect()
 		++fakeTics;
 		while (NET_GetPacket())
 		{
-			if (messenger.Receive(::net_message) == MessageResultEnum::ACCEPT)
+			if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ACCEPT)
 			{
 				// If we see ACCEPT, it means we have acks that have to be handled immediately.
 				messenger.NextReceivedPacket(::net_message);
@@ -2257,7 +2257,7 @@ bool CL_Connect()
 	// the messenger do its thing.
 	::net_message.SeekRead(0, buf_t::BT_START);
 
-	if (messenger.Receive(::net_message) == MessageResultEnum::ABORT)
+	if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ABORT)
 	{
 		CL_QuitNetGame(NQ_PROTO);
 	}
@@ -2416,7 +2416,7 @@ void CL_ClearSectorSnapshots()
 MessageResultEnum CL_ReadPacketHeader()
 {
 	::netgraph.addTrafficIn(::net_message.size());
-	return ::messenger.Receive(::net_message);
+	return ::messenger.Receive(gametic, ::net_message);
 }
 
 // Returns true if all is good, false if we need to bail out of further processing.

@@ -90,6 +90,8 @@ class OdaMessenger
 		/// Receive and enqueue a packet for processing.  Every packet received with this function must be subsequently fetched via
 		/// NextReceivedPacket().
 		///
+		///  i_currentTic - Now.  Used for validity checking.
+		        ///
 		///  io_rawBuf - the buffer from which to receive data.  Must be a valid buffer containing a complete packet with nothing yet read
 		///              from it.  After returning from this function, the given buffer will be left in a valid but indeterminant state.
 		///
@@ -99,7 +101,7 @@ class OdaMessenger
 		/// ACCEPT - Unreliable data and/or acks are awaiting immediately.  Obtain via NextReceivedPacket() and process it before the
 		///          next call to Receive() or LOSE IT FOREVER.
 		///          Seriously, handle it immediately, because you don't want to let Acks hit the floor!
-		MessageResultEnum Receive(buf_t& io_rawBuf);
+		MessageResultEnum Receive(int i_currentTic, buf_t& io_rawBuf);
 
 		/// Fetches the next packet for processing and moves its content into the given raw buffer.  This provides packets
 		/// that have been received via the Receive() API, including reliable and unreliable data.  Unreliable data is
