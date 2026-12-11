@@ -1586,6 +1586,26 @@ int P_ThingInfoHeight(mobjinfo_t *mi)
        mi->cdheight : mi->height);
 }
 
+//
+// P_CeilingHangSpriteOffset
+//
+// With co_realactorheight 1, ceiling-hanging actors use their shorter
+// cdheight as their real height, so their hitbox sits flush with the
+// ceiling.
+//
+// Their sprites are still drawn for the original (taller) height,
+// so return how far the sprite must be lowered to look the same as it does
+// with co_realactorheight 0.
+//
+fixed_t P_CeilingHangSpriteOffset(const AActor* mo)
+{
+	if (not (mo->flags & MF_SPAWNCEILING) or not (mo->flags & MF_NOGRAVITY))
+		return 0;
+
+	const fixed_t offset = mo->info->height - P_ThingInfoHeight(mo->info);
+	return offset > 0 ? offset : 0;
+}
+
 static std::optional<MobjModeEnum> IdentifyMode(const AActor& mobj, int32_t state)
 {
 	if (state == mobj.info->spawnstate)     return MobjModeEnum::SPAWN;
