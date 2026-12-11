@@ -236,7 +236,8 @@ CVAR(message_showpickups, "1", "Show item pickup messages on the message line.",
 CVAR(message_showobituaries, "0", "Show player death messages on the message line.",
      CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 
-CVAR_RANGE_FUNC_DECL(msg0color, "6", "Color used for Pickup messages.",
+CVAR_RANGE_FUNC_DECL(msg0color, "11", "Color used for Pickup messages.",
+					// NOLINTNEXTLINE(readability-magic-numbers) - cvar range
 					CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 22.0f)
 
 CVAR_RANGE_FUNC_DECL(msg1color, "5", "Color used for obituary messages.",

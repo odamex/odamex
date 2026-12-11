@@ -28,11 +28,45 @@
 #include "v_textcolors.h"	// Ch0wW : Colorized textcodes
 #include "hu_stuff.h"
 #include "r_defs.h"
+#include "r_draw.h"
 #include "w_wad.h"
+
+//
+// OFontColors
+//
+// How a font's glyphs take the text colors. Each resource that supplied
+// glyphs gets translations built from the colors its own art uses, so a font
+// recolors whatever palette range it was drawn in - the stock fonts of every
+// IWAD as much as a PWAD's.
+//
+// Glyphs are grouped by the resource that supplied them, because a font can
+// be pieced together from several, each in colors of its own.
+//
+class OFontColors
+{
+  public:
+	// Forgets every source. Until a source claims them, glyphs are untranslated.
+	void reset(size_t glyphs);
+
+	// Hands glyphs to a new source, whose art uses counts. Built
+	// translations only cover the colors in counts; any other color in those
+	// glyphs is drawn as it is.
+	void addSource(const std::vector<size_t>& glyphs, const colorcounts_t& counts);
+
+	// The translation to draw one glyph in color with.
+	[[nodiscard]] translationref_t get(size_t glyph, int color) const;
+
+  private:
+	using colorset_t = std::array<translationtable_t, NUM_TEXT_COLORS>;
+
+	std::vector<int>        m_glyph_source{}; // per glyph: index into m_sets, or -1
+	std::vector<colorset_t> m_sets{};         // per source
+};
 
 // The console font: 256 glyphs of 8 rows, each row 8 color bytes followed by 8
 // transparency mask bytes. Built from the CONCHARS lumps by C_InitConCharsFont.
 extern std::vector<byte> ConChars;
+extern OFontColors ConCharsColors;
 
 struct OGlobalFont
 {
@@ -47,18 +81,24 @@ struct OGlobalFont
 
 		return m_fontData[idx];
 	}
-	void setFont(const lumpHandle_t* font, const int lineHeight)
+	void setFont(const lumpHandle_t* font, const int lineHeight, const OFontColors* colors)
 	{
 		m_fontData = font;
 		m_lineHeight = lineHeight;
+		m_colors = colors;
 	}
 	int lineHeight() const
 	{
 		return m_lineHeight;
 	}
+	[[nodiscard]] const OFontColors& colors() const
+	{
+		return *m_colors;
+	}
   private:
 	const lumpHandle_t* m_fontData;
 	int m_lineHeight;
+	const OFontColors* m_colors;
 };
 
 extern OGlobalFont hu_font;
@@ -66,6 +106,9 @@ extern OGlobalFont hu_font;
 void V_TextInit();
 void V_TextShutdown();
 void V_SetFont(const char* fontname);
+
+// The colors of one of the fonts by name, or nullptr if there is no such font.
+const OFontColors* V_FontColors(const char* fontname);
 int V_TextScaleXAmount();
 int V_TextScaleYAmount();
 

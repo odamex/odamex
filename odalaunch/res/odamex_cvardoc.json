@@ -1870,7 +1870,7 @@
          "type" : "integer"
       },
       {
-         "default" : 6,
+         "default" : 11,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
          "helptext" : "Color used for Pickup messages.",
          "max" : 22,
