@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -79,15 +77,16 @@ void V_InitPalette(const char* lumpname)
 
 
 
-translationref_t::translationref_t() : m_table(NULL), m_player_id(-1)
+translationref_t::translationref_t() : m_table(nullptr), m_player_id(-1), m_rgb(nullptr)
 {
 }
 
-translationref_t::translationref_t(const byte *table) : m_table(table), m_player_id(-1)
+translationref_t::translationref_t(const byte *table) : m_table(table), m_player_id(-1), m_rgb(nullptr)
 {
 }
 
-translationref_t::translationref_t(const byte *table, const int player_id) : m_table(table), m_player_id(player_id)
+translationref_t::translationref_t(const byte *table, const int player_id)
+    : m_table(table), m_player_id(player_id), m_rgb(nullptr)
 {
 }
 
@@ -186,5 +185,3 @@ dyncolormap_t *GetSpecialLights (int lr, int lg, int lb, int fr, int fg, int fb)
 	return colormap;
 }
 
-
-VERSION_CONTROL (v_palette_cpp, "$Id$")

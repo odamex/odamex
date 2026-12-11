@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2021 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -41,6 +39,7 @@
 #include "p_local.h"
 #include "p_mobj.h"
 #include "p_unlag.h"
+#include "g_keepweapons.h"
 
 /**
  * @brief Pack an array of booleans into a bitfield.
@@ -248,7 +247,7 @@ odaproto::svc::MovePlayer SVC_MovePlayer(const player_t& player)
 	// Send all available powers information to show the clients
 	msg.mutable_powers()->Resize(NUMPOWERS + 1, 0);
 	msg.set_powers(pw_invulnerability,  player.powers[pw_invulnerability]);
-	msg.set_powers(pw_strength,         player.powers[pw_strength] > 0 ? 1 : 0);
+	msg.set_powers(pw_strength,         player.powers[pw_strength]);
 	msg.set_powers(pw_invisibility,     player.powers[pw_invisibility]);
 	msg.set_powers(pw_ironfeet,         player.powers[pw_ironfeet]);
 	msg.set_powers(pw_allmap,           player.powers[pw_allmap]);
@@ -442,13 +441,6 @@ odaproto::svc::SpawnMobj SVC_SpawnMobj(const AActor* mo)
 	cur->set_netid   (mo->netid);
 	cur->set_statenum(mo->state->statenum);
 
-	// Please note that we send the current gametic as the client's initial timebase for mobj-
-	// internal timing.  This ensures that any timed events for this mobj from this point
-	// forward are using the same timebase as the server.  Example:  whether or not A_Tracer
-	// does any actual tracing logic.
-	//
-	msg.set_timebase_tic(gametic);
-
 	// Animation state rics can never be left at 0, because 0 means to proceed to the next state
 	// immediately before returning control back out of the state-advance code.  Therefore we
 	// co-opt the zero / default state to mean -1, which is the "do not animate" value.
@@ -538,6 +530,12 @@ odaproto::svc::SpawnMobj SVC_SpawnMobj(const AActor* mo)
 		spawnFlags |= SVC_SM_CORPSE;
 		cur->set_frame(mo->frame);
 		cur->set_tics(mo->tics);
+	}
+
+	if ((mo->flags & MF_CORPSE) and mo->corpse_color != 0)
+	{
+		msg.set_corpse_color(mo->corpse_color);
+		msg.set_corpse_team(mo->corpse_team);
 	}
 
 	msg.set_spawn_flags(spawnFlags);
@@ -702,6 +700,10 @@ static void FillUpdateMobj(odaproto::svc::UpdateMobj& msg, const AActor& mobj)
 	{
 		mom->set_z(mobj.momz);
 	}
+
+	msg.set_mode(static_cast<odaproto::svc::MobjModeEnum>(mobj.mode));
+	msg.set_state(mobj.state->statenum);
+	msg.set_tics (mobj.tics);
 }
 
 odaproto::svc::UpdateMobj SVC_UpdateMobj(const AActor& mobj)
@@ -711,16 +713,10 @@ odaproto::svc::UpdateMobj SVC_UpdateMobj(const AActor& mobj)
 	return msg;
 }
 
-odaproto::svc::UpdateMobjWithMode SVC_UpdateMobjWithMode(const AActor& mobj)
+odaproto::svc::TeleportMobj SVC_TeleportMobj(const AActor& mobj)
 {
-	odaproto::svc::UpdateMobjWithMode msg;
-
+	odaproto::svc::TeleportMobj msg;
 	FillUpdateMobj(* msg.mutable_update(), mobj);
-
-	msg.set_mode(static_cast<odaproto::svc::MobjModeEnum>(mobj.mode));
-	msg.set_state(mobj.state->statenum);
-	msg.set_tics (mobj.tics);
-
 	return msg;
 }
 
@@ -754,6 +750,8 @@ odaproto::svc::SpawnPlayer SVC_SpawnPlayer(const player_t& player)
 		const uint32_t packedcards = PackBoolArray(player.cards);
 		msg.set_cards(packedcards);
 	}
+
+	msg.set_keepweapons(KeepWeaponsManager::getInstance().keptLoadout(player.id));
 
 	return msg;
 }
@@ -1315,11 +1313,11 @@ odaproto::svc::MidPrint SVC_MidPrint(const std::string& message, const int time)
 	return msg;
 }
 
-odaproto::svc::ServerGametic SVC_ServerGametic(const int tic, const int unackedCount, const int throttle)
+odaproto::svc::ServerGametic SVC_ServerGametic(const int clientTic, const int unackedCount, const int throttle)
 {
 	odaproto::svc::ServerGametic msg;
 
-	msg.set_tic(tic);
+	msg.set_client_tic(clientTic);
 	msg.set_reliable_messages_in_flight(unackedCount);
 	msg.set_throttle(throttle);
 
@@ -1849,4 +1847,15 @@ odaproto::svc::ConfigureAvatar SVC_ConfigureAvatar(const MapThing& mapthing, uin
 
 	return msg;
 }
-VERSION_CONTROL(svc_message, "$Id$")
+
+odaproto::svc::ShareKeys SVC_ShareKeys(const std::vector<uint32_t>&         playerIds,
+                                       const std::array<bool, NUMCARDS>&    cards)
+{
+	odaproto::svc::ShareKeys msg;
+
+	msg.mutable_pids()->Assign(playerIds.begin(), playerIds.end());
+	msg.set_cards(PackBoolArray(cards));
+
+	return msg;
+}
+

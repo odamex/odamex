@@ -82,8 +82,9 @@ message SpawnMobj
 	uint32          spawn_flags     = 4;
 	uint32          target_netid    = 5;
 	repeated int32  args            = 6;
-	uint32          timebase_tic    = 7;
-	bool            is_spawn_tic    = 8;    // Indicates that the client must perform a spawn animation tic immediately.
+	bool            is_spawn_tic    = 7;    // Indicates that the client must perform a spawn animation tic immediately.
+	optional uint32 corpse_color    = 8;
+	optional int32  corpse_team     = 9;
 }
 
 // svc_disconnectclient
@@ -155,18 +156,18 @@ enum MobjModeEnum
 // svc_updatemobj
 message UpdateMobj
 {
-	uint32 flags     = 1;
-	Actor  actor     = 2;
-	uint32 threshold = 3;
+	uint32       flags       = 1;
+	Actor        actor       = 2;
+	uint32       threshold   = 3;
+	MobjModeEnum mode        = 4;
+	int32        state       = 5;
+	int32        tics        = 6;
 }
 
-// svc_updatemobjwithmode
-message UpdateMobjWithMode
+// svc_teleportmobj
+message TeleportMobj
 {
-	UpdateMobj   update = 1;
-	MobjModeEnum mode   = 2;
-	uint32       state  = 3;
-	uint32       tics   = 4;
+	UpdateMobj update = 1;
 }
 
 // svc_spawnplayer
@@ -175,6 +176,7 @@ message SpawnPlayer
 	int32  pid = 1;
 	Actor  actor = 2;
 	uint32 cards = 3;
+	bool   keepweapons = 4;
 }
 
 // svc_damageplayer
@@ -288,6 +290,13 @@ message PlayerMembers
 
 	int32 readyweapon = 16;
 	int32 pendingweapon = 17;
+}
+
+// svc_sharekeys
+message ShareKeys
+{
+	repeated uint32 pids  = 1;
+	         uint32 cards = 2;
 }
 
 // svc_teammembers
@@ -547,10 +556,22 @@ message MidPrint
 
 // svc_servergametic
 //
-// The message's name says "gametic" but really it's an infrastructural sampling of real-time status.
+// This message indicates the server's completion of its gametic and advancement to another.
+//
+// Whereas "last_svgametic" used to be advanced by this message, as of Odamex 13, it is set
+// by the Originator Tic of any high-priority packet from the server, which is always intended
+// to be as current as possible under any condition.
+//
+// The embedded client_tic is to be treated as "lastEchoedClientTic."  Please note that this is
+// different from the "last player's tic," which is given in all server-originated message headers
+// as the Destination Tic.  The Destination Tic is useful for rollback of *player state.*  The
+// "lastEchoedClientTic" is useful for rollback of *server state.*
+//
+// The message's name says "gametic" but it really also contains an infrastructural sampling of
+// real-time status.
 message ServerGametic
 {
-	int32  tic                         = 1;
+	int32  client_tic                  = 1;
 	uint32 reliable_messages_in_flight = 2;
 	uint32 throttle                    = 3;
 }

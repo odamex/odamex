@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -584,13 +582,9 @@ void G_AirControlChanged()
 // serialization and unserialization.
 void G_SerializeLevel(FArchive &arc, bool hubLoad)
 {
-	const byte freecamplayer_id = 255;
-	player_t *p = &idplayer(freecamplayer_id);
-
 	if (arc.IsStoring ())
 	{
-		// note never serialize the freecam player
-		unsigned int playernum = p->isFreecam ? players.size() - 1 : players.size();
+		const unsigned int playernum = players.size();
 		arc << level.flags
 			<< level.flags2
 			<< level.metadataflags
@@ -1191,5 +1185,3 @@ bool P_AllowPassover()
 
 	return co_realactorheight;
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -62,7 +60,9 @@ END_DISABLE_WARNING_GNU
 #include "g_episode.h"
 #include "g_skill.h"
 #include "g_spree.h"
+#include "sv_pickup.h"
 #include "g_deathspot.h"
+#include "g_keepweapons.h"
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
 #define cioffset(x)		offsetof(cluster_info_t,x)
@@ -71,7 +71,6 @@ extern int nextupdate;
 
 EXTERN_CVAR (sv_endmapscript)
 EXTERN_CVAR (sv_startmapscript)
-EXTERN_CVAR (sv_curpwad)
 EXTERN_CVAR (sv_curmap)
 EXTERN_CVAR (sv_nextmap)
 EXTERN_CVAR (sv_intermissionlimit)
@@ -276,11 +275,7 @@ void G_ChangeMap()
 		}
 
 		// run script at the end of each map
-		// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-		// when onlcvars (addcommandstring's second param) is true.  Is there a
-		// reason why the mapscripts ahve to be safe mode?
-		if (strlen(sv_endmapscript.cstring()))
-			AddCommandString(sv_endmapscript.str());
+		C_RunCVarScriptHook(sv_endmapscript);
 	}
 }
 
@@ -300,11 +295,7 @@ void G_ChangeMap(size_t index) {
 	Maplist::instance().set_index(index);
 
 	// run script at the end of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if(strlen(sv_endmapscript.cstring()))
-		AddCommandString(sv_endmapscript.str());
+	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Determine first map to load on startup
@@ -344,11 +335,7 @@ void G_ChangeMapStartup()
 	}
 
 	// run script at the end of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if (!sv_endmapscript.str().empty())
-		AddCommandString(sv_endmapscript.str());
+	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Restart the current map.
@@ -357,11 +344,7 @@ void G_RestartMap() {
 	G_DeferedInitNew(level.mapname);
 
 	// run script at the end of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if(!sv_endmapscript.str().empty())
-		AddCommandString(sv_endmapscript.str());
+	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 BEGIN_COMMAND (nextmap) {
@@ -388,6 +371,25 @@ void SV_CheckTeam(player_t &pl);
 //
 void G_DoNewGame()
 {
+	sv_curmap.ForceSet(d_mapname.c_str());
+
+	// run script at the start of each map
+	C_RunCVarScriptHook(sv_startmapscript);
+
+	// We need to do this before telling clients to load the map
+	// because otherwise they use the old settings when starting the map
+	// and some cvars, e.g. sv_skill, affect map load
+	cvar_t::UnlatchCVars();
+	SV_ServerSettingChange(true);
+
+	EXTERN_CVAR(sv_shuffleteams)
+	if (sv_shuffleteams)
+	{
+		const auto shuffled = Pickup_DistributeAllPlayers();
+		if (not shuffled)
+			DPrintFmt("sv_shuffleteams: {}\n", shuffled.error());
+	}
+
 	for (auto& player : players)
 	{
 		if(!(player.ingame()))
@@ -395,27 +397,21 @@ void G_DoNewGame()
 
 		player.client.messenger->Reliable().Write (
 		             SVC_LoadMap(::wadfiles, ::patchfiles, d_mapname.c_str(), 0));
-	}
 
-	sv_curmap.ForceSet(d_mapname.c_str());
+		// We're going to disable the write-and-send of any new messages to the clients
+		// until after they acknowledge everything.  We do this because we don't want to
+		// clog up the send queues while the client goes silent as it loads the map.
+		//
+		// So, commit the LoadMap as the last message before we flush.
+		const MessageResultEnum sendResult = player.client.messenger->SendAll(gametic, player.client.address);
+		player.client.isFlushing = true;
 
-	if (::wadfiles.size() < 3) // odamex.wad, iwad, pwad(s)
-	{
-		sv_curpwad.ForceSet("");
+		if (sendResult == MessageResultEnum::ABORT)
+		{
+			PrintFmt(PRINT_WARNING, "Client at {} critically errored just prior to map change - dropping...\n", NET_AdrToString(player.client.address));
+			SV_DropClientUngracefully(player, "timed out");
+		}
 	}
-	else
-	{
-		OResFiles::const_iterator it = ::wadfiles.begin();
-		std::advance(it, 2);
-		sv_curpwad.ForceSet(it->getBasename().c_str());
-	}
-
-	// run script at the start of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if (!sv_startmapscript.str().empty())
-		AddCommandString(sv_startmapscript.str());
 
 	G_InitNew (d_mapname);
 	gameaction = ga_nothing;
@@ -429,8 +425,6 @@ void G_DoNewGame()
 			SV_CheckTeam(player);
 		else
 			player.userinfo.color = player.prefcolor;
-
-		SV_ClientFullUpdate(player);
 	}
 }
 
@@ -439,7 +433,6 @@ EXTERN_CVAR (sv_monstersrespawn)
 EXTERN_CVAR (sv_fastmonsters)
 EXTERN_CVAR (sv_maxplayers)
 
-void G_PlayerReborn (player_t &player);
 void SV_ServerSettingChange();
 
 void G_InitNew(const char *mapname)
@@ -462,17 +455,10 @@ void G_InitNew(const char *mapname)
 
 	const int old_gametype = sv_gametype.asInt();
 
-	cvar_t::UnlatchCVars ();
-
 	SpreeManager::getInstance().clearSprees();
 
 	if (old_gametype != sv_gametype || sv_gametype != GM_COOP)
 		unnatural_level_progression = true;
-
-	// [SL] 2011-09-01 - Change gamestate here so SV_ServerSettingChange will
-	// send changed cvars
-	gamestate = GS_LEVEL;
-	SV_ServerSettingChange();
 
 	paused = false;
 
@@ -676,14 +662,16 @@ void G_DoResetLevel(bool full_reset)
 		}
 	}
 
-	// Tell clients that a map reset is incoming.
+	// Tell clients that a map reset is incoming, and drop their requested mobj updates.
 	for (auto& player : players)
 	{
-		if (!(player.ingame()))
-			continue;
+		player.requestedNetIdUpdates.clear();
 
-		client_t* cl = &(player.client);
-		cl->messenger->Reliable().Write (odaproto::svc::ResetMap());
+		if (player.ingame())
+		{
+			client_t* cl = &(player.client);
+			cl->messenger->Reliable().Write (odaproto::svc::ResetMap());
+		}
 	}
 
 	// Unserialize saved snapshot
@@ -722,6 +710,7 @@ void G_DoResetLevel(bool full_reset)
 
 	// A reset puts everyone back on a player start.
 	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Clear player information.
 	for (auto& player : players)
@@ -845,6 +834,7 @@ void G_DoLoadLevel (int position)
 
 	// Clear death spots as we're on a new map.
 	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	for (Players::iterator it = players.begin();it != players.end();++it)
 	{
@@ -855,6 +845,10 @@ void G_DoLoadLevel (int position)
 		P_ClearPlayerCards(*it);
 		P_ClearPlayerPowerups(*it);
 		P_ClearPlayerScores(*it, SCORES_CLEAR_ALL);
+
+		// Mobjs and their netids are ultimately wiped out later in this function.
+		// Ensure that players' pending requested netid updates don't become stale.
+		it->requestedNetIdUpdates.clear();
 
 		// [AM] Only touch ready state if warmup mode is enabled.
 		if (sv_warmup)
@@ -928,7 +922,7 @@ void G_DoLoadLevel (int position)
 		}
 	}
 
-	displayplayer_id = consoleplayer_id;				// view the guy you are playing
+	cmdstate.ResetDisplayPlayer();   // view the guy you are playing
 
 	gameaction = ga_nothing;
 
@@ -1007,5 +1001,3 @@ void G_WorldDone (void)
 		mapchange += finaletext->length()*2;
 }
 
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

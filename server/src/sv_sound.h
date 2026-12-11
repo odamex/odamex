@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2026 by The Odamex Team.
+// Copyright (C) 2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -16,29 +14,19 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//   The freecam is a clientside-only player that is injected and used
-//   with spynext to free roam the map during netdemos or allowed gamemodes
+//  Server-specific sound function declarations
 //
 //-----------------------------------------------------------------------------
 
 #pragma once
 
-#include "odamex.h"
-#include "cl_main.h"
+#include "doomtype.h"
+#include "m_fixed.h"
 
-inline constexpr byte freecamplayer_id = 255;
+class AActor;
+class player_t;
 
-namespace Freecam
-{
-	extern std::string prevmap;
-	void addFreecamPlayer();
-	void savePosition();
-	void reset();
-	void setStartPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
-	bool needPosition();
-	bool allowAdd();
-	bool allowSpy();
-	void retireFor255thPlayer(player_t* cam);	
-	bool wipedOnLevelChange(player_t* cam);
-	void buildCam(player_t* p_cam);
-};
+void SV_Sound (const AActor *mo, byte channel, const char *name, byte attenuation);
+void SV_Sound(player_t& pl, const AActor* mo, const byte channel, const char* name, const byte attenuation);
+void SV_Sound (fixed_t x, fixed_t y, byte channel, const char *name, byte attenuation);
+void SV_SoundTeam (byte channel, const char* name, byte attenuation, int t);

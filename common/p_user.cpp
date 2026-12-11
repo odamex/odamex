@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -46,12 +44,12 @@
 #include "p_mapformat.h"
 #include "g_multikill.h"
 #include "g_deathspot.h"
+#include "g_keepweapons.h"
+
+#include "freecam.h"
 
 #include <span>
 
-#ifdef CLIENT_APP
-#include "cl_freecam.h"
-#endif
 //
 // Movement.
 //
@@ -73,6 +71,7 @@ static player_t nullplayer;		// used to indicate 'player not found' when searchi
 EXTERN_CVAR (sv_allowmovebob)
 EXTERN_CVAR (sv_showplayerpowerups)
 EXTERN_CVAR (cl_movebob)
+EXTERN_CVAR (sv_keepweapons)
 
 player_t &idplayer(byte id)
 {
@@ -95,7 +94,7 @@ player_t &idplayer(byte id)
  * @param  netname Name of player to look for.
  * @return         Player reference of found player, or nullplayer.
  */
-player_t &nameplayer(const std::string &netname)
+player_t &nameplayer(std::string_view netname)
 {
 	for (auto& player : players)
 	{
@@ -407,7 +406,7 @@ void P_CalcHeight (player_t& player)
 		bob = 0;
 
 	// move viewheight
-	if (player.playerstate == PST_LIVE || player.playerstate == PST_FREECAM)
+	if (player.playerstate == PST_LIVE)
 	{
 		player.viewheight += player.deltaviewheight;
 
@@ -491,6 +490,92 @@ CVAR_FUNC_IMPL (sv_aircontrol)
 	level.aircontrol = static_cast<fixed_t>(static_cast<float>(var) * 65536.f);
 	G_AirControlChanged();
 }
+
+//
+// P_MoveFreecam
+//
+void P_MoveFreecam (freecam_t& freecam)
+{
+	if (not freecam.mo)
+		return;
+
+	AActor *freecamMobj = freecam.mo;
+
+	// Reactiontime is used to prevent movement
+	//	for a bit after a teleport.
+	if (freecamMobj->reactiontime)
+	{
+		freecamMobj->reactiontime--;
+		return;
+	}
+
+	if (freecam.cmd.upmove != 0)
+	{
+    const int upmovefactor = 9;
+		freecamMobj->momz = freecam.cmd.upmove << upmovefactor;
+	}
+
+	// Look left/right
+	freecamMobj->angle += freecam.cmd.yaw << 16;
+
+	// Look up/down stuff
+	const int look = freecam.cmd.pitch << 16;
+
+	if (look)
+	{
+		if (look == INT_MIN)
+		{ // center view
+			freecamMobj->pitch = 0;
+		}
+		else if (look > 0)
+		{ // look up
+			freecamMobj->pitch -= look;
+			if (freecamMobj->pitch < -ANG(32))
+				freecamMobj->pitch = -ANG(32);
+		}
+		else
+		{ // look down
+			freecamMobj->pitch -= look;
+			if (freecamMobj->pitch > ANG(56))
+				freecamMobj->pitch = ANG(56);
+		}
+	}
+
+	if (freecam.cmd.forwardmove | freecam.cmd.sidemove)
+	{
+		int friction;
+		const int movefactor = P_GetMoveFactor(freecamMobj, &friction);
+		
+		fixed_t forwardmove = (freecam.cmd.forwardmove * movefactor) >> 8;
+		const fixed_t sidemove = (freecam.cmd.sidemove * movefactor) >> 8;
+
+		if (forwardmove)
+		{
+			const angle_t ang = freecamMobj->angle >> ANGLETOFINESHIFT;
+
+			if (freecamMobj->pitch != 0)
+			{
+				const angle_t pitch = static_cast<angle_t>(freecamMobj->pitch) >> ANGLETOFINESHIFT;
+				fixed_t zpush = FixedMul(forwardmove, finesine[pitch]);
+				if (freecamMobj->waterlevel and freecamMobj->waterlevel < 2 and zpush < 0)
+					zpush = 0;
+
+				freecamMobj->momz -= zpush;
+				forwardmove = FixedMul(forwardmove, finecosine[pitch]);
+			}
+			freecamMobj->momx += FixedMul(forwardmove, finecosine[ang]);
+			freecamMobj->momy += FixedMul(forwardmove, finesine[ang]);
+		}
+		if (sidemove)
+		{
+			const fixed_t ang = (freecamMobj->angle - ANG90) >> ANGLETOFINESHIFT;
+
+			freecamMobj->momx += FixedMul(sidemove, finecosine[ang]);
+			freecamMobj->momy += FixedMul(sidemove, finesine[ang]);
+		}
+	}
+}
+
 
 //
 // P_MovePlayer
@@ -579,8 +664,8 @@ void P_MovePlayer (player_t& player)
 		const fixed_t sidemove = (player.cmd.sidemove * movefactor) >> 8;
 
 		// [ML] Check for these conditions unless advanced physics is on
-		if(co_zdoomphys ||
-			(!co_zdoomphys && (mo->onground || (mo->flags2 & MF2_FLY) || mo->waterlevel)))
+		if(co_zdoomphys or
+		    (not co_zdoomphys and (mo->onground or (mo->flags2 & MF2_FLY) or mo->waterlevel)))
 		{
 			if (forwardmove)
 			{
@@ -622,14 +707,15 @@ void P_MovePlayer (player_t& player)
 		else if (sv_allowjump && player.mo->onground && !player.jumpTics)
 		{
 			const bool springpad = player.mo->floorsector->flags & SECF_SPRINGPAD;
+      const int nextJumpDelay = 18;
 			player.mo->momz += springpad ? 4*FRACUNIT : 8*FRACUNIT;
 
 //			[SL] No jumping sound...
 //			if(!player.spectator)
 //				UV_SoundAvoidPlayer(player.mo, CHAN_VOICE, "player/male/jump1", ATTN_NORM);
 
-            player.mo->flags2 &= ~MF2_ONMOBJ;
-            player.jumpTics = springpad ? 0 : 18;
+			player.mo->flags2 &= ~MF2_ONMOBJ;
+			player.jumpTics = springpad ? 0 : nextJumpDelay;
 		}
 	}
 }
@@ -769,6 +855,11 @@ void P_DeathThink (player_t& player)
 			}
 
 			player.playerstate = PST_REBORN;
+
+			// Granting the respawn is what earns the loadout back, so only a
+			// death stashes one.
+			if (::sv_keepweapons)
+				KeepWeaponsManager::getInstance().setLoadout(player.id, player);
 		}
 	}
 }
@@ -786,12 +877,6 @@ bool P_AreTeammates(const player_t &a, const player_t &b)
 
 bool P_CanSpy(player_t &viewer, player_t &other, bool demo)
 {
-	// server doesnt know or care about the freecam
-	#ifdef CLIENT_APP
-	if (other.isFreecam && Freecam::allowSpy())
-		return true;
-	#endif
-
 	// skip if out of lives in survival
 	if (G_IsLivesGame() && other.lives < 1)
 		return false;
@@ -865,9 +950,9 @@ void P_SwitchSpyOnNoLives(const player_t& player)
 	{
 		// [AM] If the player runs out of lives in an LMS gamemode, having
 		//      them spectate another player after a beat is expected.
-		if (::g_lives && player.lives < 1 &&
-		    player.id == displayplayer_id &&
-		    level.time >= player.death_time + (TICRATE * 2) &&
+		if (::g_lives and player.lives < 1 and
+		    player.id == cmdstate.GetDisplayPlayerId() and
+		    level.time >= player.death_time + (TICRATE * 2) and
 		    ::levelstate.getState() == LevelState::INGAME)
 		{
 			// CL_SpyCycle is located in cl and templated, so we use this
@@ -948,6 +1033,31 @@ void P_SetPlayerPowerupStatuses(player_t& player, std::span<const int, NUMPOWERS
 
 	P_SetPlayerInvulnBleed(player, powers);
 }
+
+//
+// P_FreecamThink
+//
+void P_FreecamThink(freecam_t& freecam)
+{
+	if (not freecam.mo)
+	{
+		PrintFmt("Warning: freecam does not have a valid Actor, resetting to consoleplayer\n");
+		cmdstate.ResetDisplayPlayer();
+		return;
+	}
+
+	P_MoveFreecam(freecam);
+
+	// calc height
+	freecam.mo->z = std::min(freecam.mo->z, freecam.mo->ceilingz - (freecam.mo->height * 2));
+	freecam.mo->z = std::max(freecam.mo->z, freecam.mo->floorz);
+	freecam.mo->viewz = freecam.mo->z + freecam.mo->height;
+
+	// A special event has no other buttons.
+	if (freecam.cmd.buttons & BT_SPECIAL)
+		freecam.cmd.buttons = 0;
+}
+
 
 //
 // P_PlayerThink
@@ -1383,8 +1493,6 @@ player_t::player_t() :
 	maxAmmoMonitors     { maxammo },
 	powerMonitors       { powers },
 	pspriteMonitors     { psprites },
-	attackdown(0),
-	usedown(0),
 	cheats(0),
 	refire(0),
 	damagecount(0),
@@ -1414,13 +1522,11 @@ player_t::player_t() :
 	blend_color(argb_t(0, 0, 0, 0)),
 	doreborn(false),
 	QueuePosition(0),
-	requestedNetIdUpdate(0),
 	hazardcount(0),
 	hazardinterval(0),
 	LastMessage(LastMessage_s()),
-	to_spawn(std::queue<AActor::AActorPtr>()),
 	playerInfoIsRequested(false),
-	inventoryCheckRequestsAreEnabled(false),
+	serverRefreshRequestsAreEnabled(false),
 	client{}
 {
 	cmd.clear();
@@ -1447,5 +1553,3 @@ player_t::player_t() :
 player_t::~player_t()
 {
 }
-
-VERSION_CONTROL (p_user_cpp, "$Id$")

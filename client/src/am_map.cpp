@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -57,6 +55,7 @@
 #include "g_skill.h"
 #include "p_mapformat.h"
 
+AActor::AActorPtr& CL_GetDisplayCamera();
 argb_t CL_GetPlayerColor(const player_t&);
 
 EXTERN_CVAR(am_followplayer)
@@ -144,8 +143,7 @@ EXTERN_CVAR(am_ovteleportcolor)
 EXTERN_CVAR(am_ovminimap)
 EXTERN_CVAR(am_ovbackcolor)
 EXTERN_CVAR(am_ovbackalpha)
-EXTERN_CVAR(am_ovscalewidth)
-EXTERN_CVAR(am_ovscaleheight)
+EXTERN_CVAR(am_ovscalesize)
 EXTERN_CVAR(am_ovlocation)
 
 EXTERN_CVAR(netdebug_automap)
@@ -388,6 +386,8 @@ void AM_saveScaleAndLoc()
 //
 void AM_restoreScaleAndLoc()
 {
+	const AActor* camera = CL_GetDisplayCamera();
+
 	m_wh = old_m_wh;
 	if (!am_followplayer)
 	{
@@ -395,8 +395,7 @@ void AM_restoreScaleAndLoc()
 	}
 	else
 	{
-		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(displayplayer().camera->x) - m_wh.x / 2,
-			                  FIXED2FIXED64(displayplayer().camera->y) - m_wh.y / 2);
+		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(camera->x) - (m_wh.x / 2), FIXED2FIXED64(camera->y) - (m_wh.y / 2));
 	}
 	M_AddVec2Fixed64(&m_ur, &m_ll, &m_wh);
 
@@ -547,11 +546,14 @@ void AM_initVariables()
 		}
 	}
 
-	if (!pl->camera)
+	// prioritize active freecam
+	const AActor* camera = cmdstate.IsFreecam() ? CL_GetDisplayCamera() : pl->camera;
+
+	if (not camera)
 		return;
 
-	m_ll.x = FIXED2FIXED64(pl->camera->x) - m_wh.x / 2;
-	m_ll.y = FIXED2FIXED64(pl->camera->y) - m_wh.y / 2;
+	m_ll.x = FIXED2FIXED64(camera->x) - (m_wh.x / 2);
+	m_ll.y = FIXED2FIXED64(camera->y) - (m_wh.y / 2);
 	AM_changeWindowLoc();
 
 	AM_saveScaleAndLoc();
@@ -897,16 +899,14 @@ bool AM_Responder(const event_t& ev)
 		if (am_followplayer)
 		{
 			// check for am_pan* and ignore in follow mode
-			const std::string defbind = AutomapBindings.Binds[ev.data1];
-			// don't replace this with iequals, we're checking a prefix
-			static constexpr auto pan_prefix = "+am_pan"sv;
-			if (!strnicmp(defbind.c_str(), pan_prefix.data(), pan_prefix.size()))
+			const auto defbind = AutomapBindings.Binds[ev.data1];
+			if (defbind.starts_with("+am_pan"))
 				return false;
 		}
 
 		if (ev.type == ev_keydown)
 		{
-			const std::string defbind = Bindings.Binds[ev.data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
 				return false;
@@ -917,7 +917,7 @@ bool AM_Responder(const event_t& ev)
 		{
 			// If this is a release event we also need to check if it released a button in
 			// the main Bindings so that that button does not get stuck.
-			const std::string defbind = Bindings.Binds[ev.data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
@@ -1611,7 +1611,7 @@ void AM_rotate(mpoint_t& pt, angle_t a)
 
 void AM_rotatePoint(mpoint_t& pt)
 {
-	player_t* player = &displayplayer();
+	const AActor* camera = CL_GetDisplayCamera();
 
 	OInterpolation& oi = OInterpolation::getInstance();
 
@@ -1622,21 +1622,21 @@ void AM_rotatePoint(mpoint_t& pt)
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			player->camera->prevx +
-			FixedMul(player->camera->x - player->camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			player->camera->prevy +
-			FixedMul(player->camera->y - player->camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		pangle = player->camera->prevangle +
-			FixedMul(player->camera->angle - player->camera->prevangle, render_lerp_amount);
+		pangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(player->camera->x);
-		y = FIXED2FIXED64(player->camera->y);
-		pangle = player->camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		pangle = camera->angle;
 	}
 
 	pt.x -= x;
@@ -1680,11 +1680,10 @@ void AM_drawLineCharacter(std::span<const mline_t> lineguy, fixed64_t scale,
 
 void AM_drawPlayers()
 {
-	angle_t angle;
-	player_t& conplayer = displayplayer();
-
+	const AActor* camera = CL_GetDisplayCamera();
 	OInterpolation& oi = OInterpolation::getInstance();
 
+	angle_t angle;
 	fixed64_t x;
 	fixed64_t y;
 	fixed_t cangle;
@@ -1692,21 +1691,21 @@ void AM_drawPlayers()
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			conplayer.camera->prevx +
-			FixedMul(conplayer.camera->x - conplayer.camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			conplayer.camera->prevy +
-			FixedMul(conplayer.camera->y - conplayer.camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		cangle = conplayer.camera->prevangle +
-			FixedMul(conplayer.camera->angle - conplayer.camera->prevangle, render_lerp_amount);
+		cangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(conplayer.camera->x);
-		y = FIXED2FIXED64(conplayer.camera->y);
-		cangle = conplayer.camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		cangle = camera->angle;
 	}
 
 	if (!multiplayer)
@@ -1729,12 +1728,19 @@ void AM_drawPlayers()
 	{
 		am_color_t color;
 
-		if (!(p.ingame()) || !p.mo ||
-		    (((G_IsFFAGame() && &p != &conplayer) ||
-		      (G_IsTeamGame() && p.userinfo.team != conplayer.userinfo.team)) &&
-		     !netdemo.isInPlayback() && !demoplayback &&
-		     !(conplayer.spectator)) ||
-		    p.spectator)
+		if (not p.ingame() or not p.mo or p.spectator)
+			continue;
+
+		if (camera->player
+			and not netdemo.isInPlayback()
+			and not demoplayback
+			and not camera->player->spectator
+			and
+			(
+				(G_IsFFAGame() and &p != camera->player) or
+				(G_IsTeamGame() and p.userinfo.team != camera->player->userinfo.team)
+			)
+		)
 		{
 			continue;
 		}
@@ -1801,6 +1807,53 @@ void AM_drawPlayers()
 		}
 
 		AM_drawLineCharacter(gameinfo.mapArrow, INT2FIXED64(16), angle, color, pt.x, pt.y);
+	}
+}
+
+void AM_drawFreecams()
+{
+	const AActor* camera = CL_GetDisplayCamera();
+	OInterpolation& oi = OInterpolation::getInstance();
+	const argb_t* palette = V_GetDefaultPalette()->colors;
+	const am_color_t fcam_color = AM_GetColorFromString(palette, "FF FF FF");
+
+	for (auto& f : freecams)
+	{
+		mpoint_t pt;
+
+		angle_t angle;
+		fixed_t cangle;
+		fixed_t moangle;
+		fixed_t mox;
+		fixed_t moy;
+
+		if (oi.enabled())
+		{
+			moangle = f.mo->prevangle + FixedMul(f.mo->angle - f.mo->prevangle, render_lerp_amount);
+			mox = f.mo->prevx + FixedMul(f.mo->x - f.mo->prevx, render_lerp_amount);
+			moy = f.mo->prevy + FixedMul(f.mo->y - f.mo->prevy, render_lerp_amount);
+			cangle = camera->prevangle +
+			         FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
+		}
+		else
+		{
+			moangle = f.mo->angle;
+			mox = f.mo->x;
+			moy = f.mo->y;
+			cangle = camera->angle;
+		}
+
+		M_SetVec2Fixed64(&pt, FIXED2FIXED64(mox), FIXED2FIXED64(moy));
+
+		angle = moangle;
+
+		if (am_rotate)
+		{
+			AM_rotatePoint(pt);
+			angle -= cangle - ANG90;
+		}
+
+		AM_drawLineCharacter(gameinfo.mapArrow, INT2FIXED64(8), angle, fcam_color, pt.x, pt.y);
 	}
 }
 
@@ -1928,19 +1981,17 @@ void AM_drawCheatThing(const AActor* t)
 	if (am_rotate)
 	{
 		AM_rotatePoint(p);
+		const AActor* camera = CL_GetDisplayCamera();
 
 		fixed_t conangle;
 
 		if (oi.enabled())
 		{
-			conangle = displayplayer().camera->prevangle +
-				FixedMul(displayplayer().camera->angle -
-				displayplayer().camera->prevangle,
-				render_lerp_amount);
+			conangle = camera->prevangle + FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 		}
 		else
 		{
-			conangle = displayplayer().camera->angle;
+			conangle = camera->angle;
 		}
 
 		rotate_angle = ANG90 - conangle;
@@ -1988,10 +2039,12 @@ void AM_drawCheatThing(const AActor* t)
 
 	if (netdebug_automap)
 	{
+
+		const int mostRecentGametic =  gametic - 1; // Because gametic is incremented before the renderer runs.
 		screen->DrawTextStretched(CR_GREY,
 		                          CXMTOF(p.x - radius),
 		                          CYMTOF(p.y + radius) - V_LineHeight() * 2,
-		                          fmt::sprintf("%d", t->netid).c_str(),
+		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str(),
 		                          2, 2);
 	}
 }
@@ -2439,8 +2492,8 @@ void AM_Drawer()
 		int x_offset = 0;
 		int y_offset = 0;
 
-		f_w = v_width * am_ovscalewidth;
-		f_h = v_height * am_ovscaleheight;
+		f_w = v_width * am_ovscalesize;
+		f_h = std::min(f_w, v_height);
 
 		switch (loc)
 		{
@@ -2502,6 +2555,8 @@ void AM_Drawer()
 
 	AM_drawWalls();
 	AM_drawPlayers();
+	AM_drawFreecams();
+
 	if (G_IsHordeMode() || G_GetCurrentSkill().easy_key || (am_cheating == 2))
 		AM_drawThings();
 
@@ -2709,5 +2764,3 @@ void AM_Drawer()
 		}
 	}
 }
-
-VERSION_CONTROL(am_map_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -1171,7 +1169,7 @@ void WI_drawNetgameStats()
 		//screen->DrawTranslatedPatchClean (faceclassic[i], x-p->width(), y);
 
 		//enaiel: Draw displayplayer face instead of consoleplayer in vanilla oldintermission screen
-		if (i == (displayplayer_id -1))
+		if (i == (cmdstate.GetDisplayPlayerId() - 1))
 			screen->DrawPatchClean(pStar, x - pP->width(), y);
 
 		// Display player names online!
@@ -1786,5 +1784,3 @@ void WI_Shutdown()
 {
 	WI_ClearInterlevels();
 }
-
-VERSION_CONTROL (wi_stuff_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -317,86 +315,89 @@ void C_DoCommand(std::string_view cmd, uint32_t key)
 	}
 }
 
-void AddCommandString(const std::string &str, uint32_t key)
+void AddCommandString(const std::string_view str, uint32_t key)
 {
-	size_t totallen = str.length();
-	if (!totallen)
+	if (str.empty())
 		return;
 
-	// pointers to the start and end of the current substring in str.c_str()
-	const char* cstart = str.c_str();
-	const char* cend;
+	size_t start = 0;
 
-	// stores a copy of the current substring
-	auto command = std::make_unique<char[]>(totallen + 1);
+	const auto next2chars = [str](const size_t end, const char c1, const char c2)
+	{
+		return end + 1 < str.size() and str[end] == c1 and str[end + 1] == c2;
+	};
 
 	// scan for a command ending
-	while (*cstart)
+	while (start < str.size())
 	{
-		const char* cp = cstart;
+		size_t end = start;
 
 		// read until the next command (separated by semicolon) or until comment (two slashes)
-		while (*cp != ';' && !(cp[0] == '/' && cp[1] == '/') && *cp != 0)
+		while (end < str.size())
 		{
-			if (cp[0] == '\\' && cp[1] != 0)
+			if (str[end] == ';')
+				break;
+
+			if (next2chars(end, '/', '/'))
+				break;
+
+			if (str[end] == '\\' and end + 1 < str.size())
 			{
 				// [AM] Skip two chars if escaped.
-				cp += 2;
+				end += 2;
+				continue;
 			}
-			else if (*cp == '"')
+
+			if (str[end] == '"')
 			{
+				end++;
+
 				// Ignore ';' if it is inside a pair of quotes.
-				while (1)
+				while (end < str.size())
 				{
-					cp++;
-					if (*cp == 0)
-					{
-						// End of string.
-						break;
-					}
-					if (cp[0] == '\\' && cp[1] == '"')
+					if (next2chars(end, '\\', '"'))
 					{
 						// [AM] Skip over escaped quote.
-						cp++;
+						end += 2;
+						continue;
 					}
-					else if (*cp == '"')
+
+					if (str[end] == '"')
 					{
 						// End of quote.  Skip over ending quote.
-						cp++;
+						end++;
 						break;
 					}
+
+					end++;
 				}
+
+				continue;
 			}
-			else
-			{
-				// Advance to next char.
-				cp++;
-			}
+
+			// Advance to next char.
+			end++;
 		}
 
-		cend = cp - 1;
+		auto command = str.substr(start, end - start);
 
 		// remove leading and trailing whitespace
-		while (cstart < cend && *cstart == ' ')
-			cstart++;
-		while (cend > cstart && *cend == ' ')
-			cend--;
+		while (command.starts_with(' '))
+			command.remove_prefix(1);
+		while (command.ends_with(' '))
+			command.remove_suffix(1);
 
-		size_t clength = cend - cstart + 1;
-		memcpy(command.get(), cstart, clength);
-		command[clength] = '\0';
-
-		C_DoCommand(command.get(), key);
+		C_DoCommand(command, key);
 
 		// don't parse anymore if there's a comment
-		if (cp[0] == '/' && cp[1] == '/')
+		if (next2chars(end, '/', '/'))
 			break;
 
 		// are there more commands following this one?
-		if (*cp == ';')
-			cstart = cp + 1;
-		else
-			cstart = cp;
+		if (end < str.size() and str[end] == ';')
+			end++;
+
+		start = end;
 	}
 }
 
@@ -514,15 +515,23 @@ END_COMMAND (exec)
 
 // denis
 // if cvar eq blah "command";
+// TODO: create temporary unevaluated contexts to allow
+// commands that arent immediately executed, similar to
+// what exec is doing with #if, but without requiring it to be in exec
+// this would allow us to add else and elseif commands, with a then and endif
+// to start them, basically like bash
+// right now conditionals are most useful in exec anyway, but this would also open
+// the door to expanding on aliases and creating functions
 BEGIN_COMMAND (if)
 {
+	// TODO: generalize this into boolean exit codes for all commands
 	if_command_result = false;
 
 	if (argc < 4)
 		return;
 
-	cvar_t *var, *dummy;
-	var = cvar_t::FindCVar (argv[1], &dummy);
+	cvar_t *dummy;
+	const cvar_t* var = cvar_t::FindCVar (argv[1], &dummy);
 
 	if (!var)
 	{
@@ -532,19 +541,152 @@ BEGIN_COMMAND (if)
 
 	std::string op = argv[2];
 
-	if(op == "eq")
+	// TODO: cvar-overhaul branch - add a `compare` virtual method to cvars
+	// that takes a string and use that here instead
+
+	// TODO: allow boolean cvars  to be checked directly without any comparison
+	if (var->type() == CVARTYPE_BOOL)
 	{
-		if_command_result = !strcmp(var->cstring(), argv[3]);
+		std::optional<bool> compval;
+
+		if (strcmp(argv[3], "true") == 0)
+		{
+			compval.emplace(true);
+		}
+		else if (strcmp(argv[3], "false") == 0)
+		{
+			compval.emplace(false);
+		}
+		else
+		{
+			const auto compint = ParseNum<int32_t>(argv[3]);
+			if (compint.has_value() and (compint.value() == 0 or compint.value() == 1))
+			{
+				compval.emplace(static_cast<bool>(compint.value()));
+			}
+		}
+
+		if (not compval.has_value())
+		{
+			PrintFmt(PRINT_HIGH, "if: {} is not a valid boolean\n", argv[3]);
+			return;
+		}
+
+		if (op == "eq")
+		{
+			if_command_result = var->asBool() == *compval;
+		}
+		else if (op == "ne")
+		{
+			if_command_result = var->asBool() != *compval;
+		}
+		else
+		{
+			PrintFmt(PRINT_HIGH, "if: no operator {}\n", argv[2]);
+			PrintFmt(PRINT_HIGH, "if: boolean operators are eq, ne\n");
+			return;
+		}
 	}
-	else if(op == "ne")
+	else if (var->m_Flags & (CVARTYPE_BYTE | CVARTYPE_WORD | CVARTYPE_INT))
 	{
-		if_command_result = ((strcmp(var->cstring(), argv[3])) != 0);
+		const auto compval = ParseNum<int32_t>(argv[3]);
+		if (not compval.has_value())
+		{
+			PrintFmt(PRINT_HIGH, "if: {} is not a valid integer\n", argv[3]);
+			return;
+		}
+
+		if (op == "eq")
+		{
+			if_command_result = var->asInt() == *compval;
+		}
+		else if (op == "ne")
+		{
+			if_command_result = var->asInt() != *compval;
+		}
+		else if (op == "gt")
+		{
+			if_command_result = var->asInt() > *compval;
+		}
+		else if (op == "lt")
+		{
+			if_command_result = var->asInt() < *compval;
+		}
+		else if (op == "geq")
+		{
+			if_command_result = var->asInt() >= *compval;
+		}
+		else if (op == "leq")
+		{
+			if_command_result = var->asInt() <= *compval;
+		}
+		else
+		{
+			PrintFmt(PRINT_HIGH, "if: no operator {}\n", argv[2]);
+			PrintFmt(PRINT_HIGH, "if: integer operators are eq, ne, gt, lt, geq, leq\n");
+			return;
+		}
 	}
-	else
+	else if (var->type() == CVARTYPE_FLOAT)
 	{
-		PrintFmt(PRINT_HIGH, "if: no operator {}\n", argv[2]);
-		PrintFmt(PRINT_HIGH, "if: operators are eq, ne\n");
-		return;
+		const auto compvalopt = ParseNum<float>(argv[3]);
+		if (not compvalopt.has_value())
+		{
+			PrintFmt(PRINT_HIGH, "if: {} is not a valid float\n", argv[3]);
+			return;
+		}
+
+		const float compval = *compvalopt;
+
+		if (op == "eq")
+		{
+			if_command_result = var->value() == compval;
+		}
+		else if (op == "ne")
+		{
+			if_command_result = var->value() != compval;
+		}
+		else if (op == "gt")
+		{
+			if_command_result = var->value() > compval;
+		}
+		else if (op == "lt")
+		{
+			if_command_result = var->value() < compval;
+		}
+		else if (op == "geq")
+		{
+			if_command_result = var->value() >= compval;
+		}
+		else if (op == "leq")
+		{
+			if_command_result = var->value() <= compval;
+		}
+		else
+		{
+			PrintFmt(PRINT_HIGH, "if: no operator {}\n", argv[2]);
+			PrintFmt(PRINT_HIGH, "if: float operators are eq, ne, gt, lt, geq, leq\n");
+			return;
+		}
+	}
+	else // for now just treat NONE and MAX the same as strings
+	{
+		// there's not much of any use currently for ordered comparisons yet
+		// so let's not give them until we have a reason
+		if (op == "eq")
+		{
+			if_command_result = (strcmp(var->cstring(), argv[3]) == 0);
+		}
+		else if (op == "ne")
+		{
+			if_command_result = ((strcmp(var->cstring(), argv[3])) != 0);
+		}
+		else
+		{
+			PrintFmt(PRINT_HIGH, "if: no operator {}\n", argv[2]);
+			PrintFmt(PRINT_HIGH, "if: string operators are eq, ne\n");
+			return;
+		}
 	}
 
 	if(if_command_result && argc > 4)
@@ -770,7 +912,7 @@ std::string BuildString (size_t argc, std::vector<std::string> args)
 
 // [AM] Take a string, quote it, and escape it, making it suitable for parsing
 //      as an argument.
-std::string C_QuoteString(const std::string &argstr)
+std::string C_QuoteString(const std::string_view argstr)
 {
 	std::ostringstream buffer;
 	buffer << "\"";
@@ -888,6 +1030,39 @@ BEGIN_COMMAND (alias)
 	}
 }
 END_COMMAND (alias)
+
+BEGIN_COMMAND (unalias)
+{
+	if (argc == 1)
+	{
+		PrintFmt(PRINT_HIGH, "Current alias commands:\n");
+		DumpHash(true);
+	}
+	else
+	{
+		auto i = Commands().find(StdStringToLower(argv[1]));
+		if(i != Commands().end())
+		{
+			if(i->second->IsAlias())
+			{
+				// Remove the alias
+				delete i->second;
+				Commands().erase(i);
+			}
+			else
+			{
+				PrintFmt(PRINT_HIGH, "{}: is a command, can not be deleted\n", argv[1]);
+				return;
+			}
+		}
+		else if(argc >= 2)
+		{
+			PrintFmt(PRINT_HIGH, "{}: not an alias\n", argv[1]);
+			return;
+		}
+	}
+}
+END_COMMAND (unalias)
 
 BEGIN_COMMAND (cmdlist)
 {
@@ -1045,5 +1220,3 @@ BEGIN_COMMAND (error)
 	I_Error ("{}", text);
 }
 END_COMMAND (error)
-
-VERSION_CONTROL (c_dispatch_cpp, "$Id$")

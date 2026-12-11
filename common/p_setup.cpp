@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -58,6 +56,7 @@
 #include "p_blockmap.h"
 #include "c_dispatch.h"
 #include "d_player.h"
+#include "d_main.h"
 
 
 void SV_PreservePlayer(player_t &player);
@@ -2217,7 +2216,7 @@ void P_SetupLevel (const char *lumpname, int position)
 	level.level_fingerprint.clear();
 	wminfo.partime = 180;
 
-	if (!savegamerestore)
+	if (not savegamerestore)
 	{
 		for (auto& player : players)
 		{
@@ -2229,7 +2228,17 @@ void P_SetupLevel (const char *lumpname, int position)
 	consoleplayer().viewz = 1;
 
 	// Make sure all sounds are stopped before Z_FreeTags.
-	S_Start ();
+	if (not savegamerestore)
+	{
+		S_Start ();
+	}
+	else
+	{
+		// When loading from a snapshot, we stop the sound effects but leave the music going.
+		// Once we get through level setup, we decide whether to stop, start, or continue the
+		// music based on the snapshot content.
+		S_StopAllChannels();
+	}
 
 	S_ClearMusInfo();
 
@@ -2404,6 +2413,9 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// [AM] Level is now safely loaded.
 	g_ValidLevel = true;
+
+	// Don't make up for the time the load took by running tics faster.
+	D_DiscardElapsedTime();
 }
 
 // c++11 semantics moves vector on return
@@ -2524,5 +2536,3 @@ CVAR_FUNC_IMPL(sv_intermissionlimit)
 
 	level.inttimeleft = var;
 }
-
-VERSION_CONTROL (p_setup_cpp, "$Id$")

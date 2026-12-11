@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2012 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -52,6 +50,7 @@ inline auto format_as(maplist_status_t eStatus)
 struct maplist_lastmaps_t {
 	std::vector<std::pair<std::string, std::string>> entries;
 
+	[[nodiscard]]
 	bool empty() const {
 		return entries.empty();
 	}

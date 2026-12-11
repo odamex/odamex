@@ -35,6 +35,9 @@
 #include <wx/button.h>
 #include <wx/tglbtn.h>
 #include <wx/hyperlink.h>
+#ifdef __WXGTK__
+#include <wx/generic/hyperlink.h>
+#endif
 #include <wx/gbsizer.h>
 #include <wx/collpane.h>
 #include <wx/settings.h>
@@ -95,7 +98,7 @@ static const CvarCategories& GetCvarCategories()
 	    {"sv_aircontrol", "sv_doubleammo", "sv_fastmonsters", "sv_forcerespawn",
 	     "sv_forcerespawntime", "sv_forcewater", "sv_friendlyfire",
 	     "sv_friendlymonsterfire", "sv_gravity", "sv_infiniteammo",
-	     "sv_itemrespawntime", "sv_itemsrespawn", "sv_keepkeys",
+	     "sv_itemrespawntime", "sv_itemsrespawn", "sv_keepkeys", "sv_keepweapons",
 	     "sv_monsterdamage", "sv_monstershealth", "sv_monstersrespawn",
 	     "sv_nomonsters", "sv_showplayerpowerups", "sv_skill",
 	     "sv_spawndelaytime", "sv_splashfactor", "sv_weapondamage",
@@ -103,7 +106,7 @@ static const CvarCategories& GetCvarCategories()
 	     "g_spawninv", "g_thingfilter"});
 	Add("Optional Gameplay Functionality",
 	    {"sv_allowcheats", "sv_allowjump", "sv_allowfov", "sv_allowmovebob",
-	     "sv_allowpwo", "sv_allowredscreen", "sv_allowshowspawns",
+	     "sv_allowcrosshair", "sv_allowpwo", "sv_allowredscreen", "sv_allowshowspawns",
 	     "sv_allowtargetnames", "sv_allowwidescreen", "sv_freelook",
 	     "sv_maxunlagtime", "sv_playerbeacons", "sv_respawnbarrels",
 	     "sv_respawnsuper", "sv_sharekeys", "sv_unblockfriendly",
@@ -406,6 +409,27 @@ void dlgServerDetails::SetDeltaRow(wxFlexGridSizer* Grid, wxStaticText* Label,
 	Grid->Show(Delta, Show, true);
 }
 
+// wxGTK's native hyperlink is a GtkLinkButton, and its button padding indents
+// the link and makes its row taller.
+// The generic control draws just the text, so use it there,
+// in the theme's link color.
+wxHyperlinkCtrlBase* CreateHyperlink(wxWindow* Parent, const wxString& Label,
+                                     const wxString& URL)
+{
+	#ifdef __WXGTK__
+	auto* Link = new wxGenericHyperlinkCtrl(Parent, wxID_ANY, Label, URL);
+
+	const wxColour LinkColor = wxSystemSettings::GetColour(wxSYS_COLOUR_HOTLIGHT);
+	Link->SetNormalColour(LinkColor);
+	Link->SetHoverColour(LinkColor);
+	Link->SetVisitedColour(LinkColor);
+
+	return Link;
+	#else
+	return new wxHyperlinkCtrl(Parent, wxID_ANY, Label, URL);
+	#endif
+}
+
 void dlgServerDetails::BuildMetadataGrid()
 {
 	const wxFont LabelFont =
@@ -446,8 +470,7 @@ void dlgServerDetails::BuildMetadataGrid()
 	m_MdAdminEmailLabel =
 	    new wxStaticText(m_PnlMetadata, wxID_ANY, "Admin Email:");
 	m_MdAdminEmailLabel->SetFont(LabelFont);
-	m_MdAdminEmail = new wxHyperlinkCtrl(m_PnlMetadata, wxID_ANY,
-	                                     wxEmptyString, wxEmptyString);
+	m_MdAdminEmail = CreateHyperlink(m_PnlMetadata, wxEmptyString, wxEmptyString);
 	m_MetaGrid->Add(m_MdAdminEmailLabel, 0, wxALIGN_CENTER_VERTICAL);
 	m_MetaGrid->Add(m_MdAdminEmail, 0, wxALIGN_CENTER_VERTICAL);
 
@@ -625,9 +648,7 @@ void dlgServerDetails::PopulateMetadata()
 		if(Sites[i].IsEmpty())
 			continue;
 
-		wxHyperlinkCtrl* Link = new wxHyperlinkCtrl(
-		    m_PnlMetadata, wxID_ANY, Sites[i], Sites[i]);
-		m_MdDownloadSizer->Add(Link, 0);
+		m_MdDownloadSizer->Add(CreateHyperlink(m_PnlMetadata, Sites[i], Sites[i]), 0);
 	}
 
 	const bool ShowDownloads = m_MdDownloadSizer->GetItemCount() > 0;
@@ -641,6 +662,8 @@ void dlgServerDetails::PopulateMetadata()
 	{
 		m_MdAdminEmail->SetLabel(AdminEmail);
 		m_MdAdminEmail->SetURL("mailto:" + AdminEmail);
+		// The generic control doesn't repaint for a new label by itself
+		m_MdAdminEmail->Refresh();
 	}
 	m_MetaGrid->Show(m_MdAdminEmailLabel, ShowEmail);
 	m_MetaGrid->Show(m_MdAdminEmail, ShowEmail);

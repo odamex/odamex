@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2021, 2026 by Alex Mayfield and et al.
 //
 // This program is free software; you can redistribute it and/or
@@ -58,8 +56,16 @@ static void MapProto(const msg_t header, const google::protobuf::Descriptor* des
  */
 static void InitMap()
 {
+	// Lower level protocol-originated:
+
 	MapProto(msg_noop,   odaproto::Noop::descriptor());
 	MapProto(msg_header, odaproto::Header::descriptor());
+
+	MapProto(msg_largemessagestart,    odaproto::LargeMessageStart::descriptor());
+	MapProto(msg_largemessagefragment, odaproto::LargeMessageFragment::descriptor());
+	MapProto(msg_largemessageend,      odaproto::LargeMessageEnd::descriptor());
+
+	// Server-originated:
 
 	MapProto(svc_disconnect, odaproto::svc::Disconnect::descriptor());
 	MapProto(svc_playerinfo, odaproto::svc::PlayerInfo::descriptor());
@@ -76,7 +82,7 @@ static void InitMap()
 	MapProto(svc_removemobj, odaproto::svc::RemoveMobj::descriptor());
 	MapProto(svc_userinfo, odaproto::svc::UserInfo::descriptor());
 	MapProto(svc_updatemobj, odaproto::svc::UpdateMobj::descriptor());
-	MapProto(svc_updatemobjwithmode, odaproto::svc::UpdateMobjWithMode::descriptor());
+	MapProto(svc_teleportmobj, odaproto::svc::TeleportMobj::descriptor());
 	MapProto(svc_spawnplayer, odaproto::svc::SpawnPlayer::descriptor());
 	MapProto(svc_damageplayer, odaproto::svc::DamagePlayer::descriptor());
 	MapProto(svc_killmobj, odaproto::svc::KillMobj::descriptor());
@@ -142,6 +148,9 @@ static void InitMap()
 
 	MapProto(svc_configureavatar, odaproto::svc::ConfigureAvatar::descriptor());
 	MapProto(svc_wakeupmobj,      odaproto::svc::WakeupMobj::descriptor());
+	MapProto(svc_sharekeys,       odaproto::svc::ShareKeys::descriptor());
+
+	// Client-originated:
 
 	MapProto(clc_playerinput,    odaproto::clc::PlayerInput::descriptor());
 	MapProto(clc_disconnectme,   odaproto::clc::DisconnectMe::descriptor());

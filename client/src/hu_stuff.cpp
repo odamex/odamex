@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -82,6 +80,7 @@ EXTERN_CVAR(screenblocks)
 EXTERN_CVAR(idmypos)
 EXTERN_CVAR(sv_teamsinplay)
 EXTERN_CVAR(g_lives)
+EXTERN_CVAR(sv_allowcrosshair)
 
 static int crosshair_lump;
 
@@ -390,6 +389,10 @@ static void HU_DrawCrosshair()
 	if (camera->player && camera->player->spectator)
 		return;
 
+	// servers can disallow
+	if (connected and not netdemo.isInPlayback() and not sv_allowcrosshair)
+		return;
+
 	if (hud_crosshair && crosshair_lump)
 	{
 		static constexpr byte crosshair_color = 0xB0;
@@ -530,7 +533,9 @@ void HU_Drawer()
 
 	if (gamestate == GS_LEVEL)
 	{
-		bool spechud = consoleplayer().spectator && consoleplayer_id == displayplayer_id;
+		const bool spechud = consoleplayer().spectator and cmdstate.IsSpyingSelf();
+
+		hud::ResetMessageColumn();
 
 		hud::DrawToasts();
 
@@ -540,7 +545,7 @@ void HU_Drawer()
 			{
 				if (spechud)
 					hud::SpectatorHUD();
-				else if (displayplayer().isFreecam)
+				else if (cmdstate.IsFreecam())
 					hud::FreecamHUD();
 				else
 					hud::OdamexHUD();
@@ -560,7 +565,7 @@ void HU_Drawer()
 
 	// [csDoom] draw disconnected wire [Toke] Made this 1337er
 	// denis - moved to hu_stuff and uncommented
-	if (noservermsgs && (gamestate == GS_INTERMISSION || gamestate == GS_LEVEL))
+	if (CL_NetworkErrorIsIndicated() and (gamestate == GS_INTERMISSION or gamestate == GS_LEVEL))
 		screen->DrawPatchCleanNoMove(W_CachePatch("NET"), 50 * CleanXfac, 1 * CleanYfac);
 
 	if (cl_netgraph)
@@ -570,11 +575,14 @@ void HU_Drawer()
 		mousegraph.draw(hud_mousegraph);
 
 	if (idmypos && gamestate == GS_LEVEL)
+	{
+		const AActor* camera = CL_GetDisplayCamera();
 		PrintFmt(PRINT_HIGH, "ang={};x,y,z=({},{},{})\n",
-			     displayplayer().camera->angle/FRACUNIT,
-			     displayplayer().camera->x/FRACUNIT,
-			     displayplayer().camera->y/FRACUNIT,
-			     displayplayer().camera->z/FRACUNIT);
+			     camera->angle/FRACUNIT,
+			     camera->x/FRACUNIT,
+			     camera->y/FRACUNIT,
+			     camera->z/FRACUNIT);
+	}
 
 	// Draw Netdemo info
 	hud::drawNetdemo();
@@ -585,11 +593,11 @@ void HU_Drawer()
 	if (gamestate == GS_LEVEL)
 		HU_DrawCrosshair();
 
-	if (consoleplayer().camera && !(demoplayback))
+	if (consoleplayer().camera and not demoplayback)
 	{
-		if ((gamestate != GS_INTERMISSION && Actions[ACTION_SHOWSCORES]) ||
-		    (::multiplayer && hud_show_scoreboard_ondeath &&
-		     displayplayer().health <= 0 && !displayplayer().spectator))
+		if ((gamestate != GS_INTERMISSION and Actions[ACTION_SHOWSCORES]) or
+		    (::multiplayer and hud_show_scoreboard_ondeath and
+		     displayplayer().health <= 0 and not displayplayer().spectator and not cmdstate.IsFreecam()))
 		{
 			HU_DrawScores(&displayplayer());
 		}
@@ -670,7 +678,7 @@ BEGIN_COMMAND (say_to)
 {
 	if (argc > 2)
 	{
-		player_t &player = nameplayer(argv[1]);
+		const player_t &player = nameplayer(argv[1]);
 		if (!validplayer(player))
 		{
 			PrintFmt(PRINT_HIGH, "{} isn't the name of anybody on the server.\n", argv[1]);
@@ -1346,8 +1354,8 @@ void Scoreboard(player_t *player)
 	int extra_player_rows = 0;
 
 	// Reset playerID to self if ever happening to spy.
-	if (gamestate == GS_INTERMISSION)
-		displayplayer_id = consoleplayer_id;
+	if (gamestate == GS_INTERMISSION and not (netdemo.isInPlayback() and cmdstate.IsFreecam()))
+		cmdstate.ResetDisplayPlayer();
 
 	int extraQuadRows = 0;
 
@@ -2179,5 +2187,3 @@ BEGIN_COMMAND (displayscores)
 		PrintFmt(PRINT_HIGH, "This command is only used for multiplayer games.");
 }
 END_COMMAND (displayscores)
-
-VERSION_CONTROL (hu_stuff_cpp, "$Id$")

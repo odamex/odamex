@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -157,13 +155,7 @@ int main(int argc, char *argv[])
 		SDL_setenv("SDL_VIDEO_X11_WMCLASS", "net.odamex.Odamex.Client", false);
 #endif
 
-		unsigned int sdl_flags = SDL_INIT_TIMER;
-
-#ifdef _MSC_VER
-		// [SL] per the SDL documentation, SDL's parachute, used to cleanup
-		// after a crash, causes the MSVC debugger to be unusable
-		sdl_flags |= SDL_INIT_NOPARACHUTE;
-#endif
+		const uint32_t sdl_flags = SDL_INIT_TIMER;
 
 		if (SDL_Init(sdl_flags) == -1)
 			I_FatalError("Could not initialize SDL:\n{}\n", SDL_GetError());
@@ -197,14 +189,14 @@ int main(int argc, char *argv[])
 		// proper termination needs to occur -- Hyper_Eye
 		call_terms ();
 	}
-	catch (CDoomError &error)
+	catch (const CDoomError& error)
 	{
 		if (LOG.is_open())
 		{
 			LOG << "=== ERROR: " << error.GetMsg() << " ===\n\n";
 		}
 
-		I_ErrorMessageBox(error.GetMsg().c_str());
+		I_ErrorMessageBox(error.GetMsg());
 
 		call_terms();
 		exit(EXIT_FAILURE);
@@ -224,5 +216,3 @@ int main(int argc, char *argv[])
 #endif
 	return 0;
 }
-
-VERSION_CONTROL (i_main_cpp, "$Id$")

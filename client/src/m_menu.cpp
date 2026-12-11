@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -1790,7 +1788,7 @@ static void SendNewColor(int red, int green, int blue)
 		R_BuildPlayerTranslation(menuplayer_id, V_GetColorFromString(cl_color), colorpreset);
 
 		if (consoleplayer().ingame())
-			R_CopyTranslationRGB(menuplayer_id, consoleplayer_id);
+			R_CopyTranslationRGB(menuplayer_id, cmdstate.GetConsolePlayerId());
 	}
 }
 
@@ -2793,5 +2791,3 @@ size_t M_FindCvarInMenu(cvar_t &cvar, menuitem_t *menu, size_t length)
     return limits::MAXINT;    // indicate not found
 }
 
-
-VERSION_CONTROL (m_menu_cpp, "$Id$")

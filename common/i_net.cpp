@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -875,6 +873,9 @@ static void InitNetMessageFormats()
 	// Server Messages.
 	MSG_INFO(msg_noop);
 	MSG_INFO(msg_header);
+    MSG_INFO(msg_largemessagestart);
+    MSG_INFO(msg_largemessagefragment);
+    MSG_INFO(msg_largemessageend);
 
 	MSG_INFO(svc_disconnect);
 	MSG_INFO(svc_playerinfo);
@@ -891,7 +892,7 @@ static void InitNetMessageFormats()
 	MSG_INFO(svc_removemobj);
 	MSG_INFO(svc_userinfo);
 	MSG_INFO(svc_updatemobj);
-	MSG_INFO(svc_updatemobjwithmode);
+	MSG_INFO(svc_teleportmobj);
 	MSG_INFO(svc_spawnplayer);
 	MSG_INFO(svc_damageplayer);
 	MSG_INFO(svc_killmobj);
@@ -955,6 +956,7 @@ static void InitNetMessageFormats()
 	MSG_INFO(svc_playerpsprites);
 	MSG_INFO(svc_configureavatar);
 	MSG_INFO(svc_wakeupmobj);
+	MSG_INFO(svc_sharekeys);
 
 	MSG_INFO(clc_playerinput);
 	MSG_INFO(clc_netdemocap);
@@ -1077,5 +1079,3 @@ void I_SetPort(netadr_t &addr, int port)
 {
    addr.port = htons(port);
 }
-
-VERSION_CONTROL (i_net_cpp, "$Id$")

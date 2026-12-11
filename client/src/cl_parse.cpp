@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -68,10 +66,13 @@
 #include "cl_netgraph.h"
 #include "g_spree.h"
 #include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_multikill.h"
-#include "cl_freecam.h"
+#include "freecam.h"
 
 #include "PlayerItemDataType.h"
+
+#include "msg_message.h"
 
 // Extern data from other files.
 
@@ -85,6 +86,7 @@ EXTERN_CVAR(cl_autorecord_horde)
 EXTERN_CVAR(cl_chatsounds)
 EXTERN_CVAR(cl_connectalert)
 EXTERN_CVAR(cl_disconnectalert)
+EXTERN_CVAR(cl_interp)
 EXTERN_CVAR(cl_netdemoname)
 EXTERN_CVAR(cl_splitnetdemos)
 EXTERN_CVAR(cl_team)
@@ -100,12 +102,13 @@ EXTERN_CVAR(sv_showsprees)
 extern std::string digest;
 extern bool forcenetdemosplit;
 extern int last_svgametic;
-extern int last_player_update;
+extern int lastEchoedClientTic;
 extern bool hasReceivedFullUpdate;
 extern bool isReceivingFullUpdate;
 extern std::map<unsigned short, SectorSnapshotManager> sector_snaps;
 extern std::set<byte> teleported_players;
 extern NetGraph netgraph;
+extern int world_index;
 
 void CL_CheckDisplayPlayer(void);
 void CL_ClearPlayerJustTeleported(const player_t& player);
@@ -130,8 +133,11 @@ namespace
 
 PacketHeaderType s_currentHeader;
 
-int32_t ThisMessageClientTic() { return s_currentHeader.destinationTic; }
-int32_t ThisMessageServerTic() { return s_currentHeader.originatorTic; }
+int32_t ThisMessageClientTic()      { return s_currentHeader.destinationTic; }
+int32_t ThisMessageServerTic()      { return s_currentHeader.originatorTic; }
+bool    ThisMessageIsHighPriority() { return (s_currentHeader.flags & PacketHeaderType::FLAG_HIGH_PRIORITY) != 0; }
+
+LargeMessage s_receivedLargeMessage;
 
 /**
  * @brief Unpack a bitfield into an array of booleans.
@@ -209,6 +215,39 @@ void CL_Header(const odaproto::Header* msg)
 	s_currentHeader.destinationTic  = msg->destination_tic();
 	s_currentHeader.reliableSize    = static_cast<uint16_t>(msg->reliable_size());
 	s_currentHeader.flags           = static_cast<uint16_t>(msg->flags());
+
+	if (ThisMessageIsHighPriority())
+	{
+		last_svgametic = s_currentHeader.originatorTic;
+	}
+}
+
+void CL_LargeMessageStart(const odaproto::LargeMessageStart* msg)
+{
+	s_receivedLargeMessage.Restart(msg->size());
+}
+
+void CL_LargeMessageFragment(const odaproto::LargeMessageFragment* msg)
+{
+	s_receivedLargeMessage.Append(msg->payload().data(), msg->payload().length());
+}
+
+void CL_ParseBuffer(buf_t& buffer, int currentExpectedNewestPacket);
+
+void CL_LargeMessageEnd(const odaproto::LargeMessageEnd* )
+{
+	if (s_receivedLargeMessage.IsComplete() and not s_receivedLargeMessage.IsEmpty())
+	{
+		CL_ParseBuffer(s_receivedLargeMessage.GetBufferRef(), ThisMessageServerTic());
+		s_receivedLargeMessage.Restart(0);
+	}
+	else
+	{
+		PrintFmt(PRINT_WARNING,
+		        "Incomplete large message!  total: {}, current: {}\n",
+		        s_receivedLargeMessage.TotalSize(),
+		        s_receivedLargeMessage.CurrentSize());
+	}
 }
 
 /**
@@ -279,7 +318,7 @@ void CL_PlayerInfo(const odaproto::svc::PlayerInfo* msg)
 	if ((player.lives == 0 && playerInfo.lives() > 0) && !netdemo.isPlaying())
 	{
 		// stop spying so you know you're back from the dead.
-		::displayplayer_id = ::consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 		CL_CheckDisplayPlayer();
 	}
 
@@ -377,12 +416,13 @@ void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
 		return;
 
 	p.last_received = gametic;
-	::last_player_update = gametic;
 
 	// [SL] 2012-02-21 - Save the position information to a snapshot
 	const int snaptime = ThisMessageServerTic();
 	PlayerSnapshot newsnap(snaptime);
 	newsnap.setAuthoritative(true);
+
+	newsnap.setClientTic(::lastEchoedClientTic);
 
 	newsnap.setX(x);
 	newsnap.setY(y);
@@ -423,6 +463,8 @@ void CL_UpdateLocalPlayer(const odaproto::svc::UpdateLocalPlayer* msg)
 	const int snaptime = ThisMessageServerTic();
 	PlayerSnapshot newsnapshot(snaptime);
 	newsnapshot.setAuthoritative(true);
+	newsnapshot.setPlayerTic(p.tic);
+	newsnapshot.setClientTic(::lastEchoedClientTic);
 	newsnapshot.setX(x);
 	newsnapshot.setY(y);
 	newsnapshot.setZ(z);
@@ -553,8 +595,8 @@ void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 	mo->baseline               = base;
 	mo->updatedDuringLocalTic  = gametic;
 	mo->updatedDuringServerTic = ThisMessageServerTic();
-	mo->mobjtic                = msg->timebase_tic();
-
+	mo->mobjtic                = ThisMessageServerTic() + 1;   // Because when the server sends the spawn message,
+	                                                           // the mobjtic has already advanced.
 	P_SetThingId(mo, netid);
 
 	// Assign baseline/current data to spawned mobj
@@ -846,6 +888,15 @@ void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 
 	mo->UpdateActorLists();
 
+	if (msg->has_corpse_color())
+	{
+		mo->corpse_color = msg->corpse_color();
+		mo->corpse_team = static_cast<team_t>(msg->corpse_team());
+
+		mo->translation =
+		    R_GetCorpseTranslation(mo->corpse_color, mo->corpse_team, mo->corpse_isself);
+	}
+
 	if (msg->spawn_flags() & SVC_SM_CORPSE)
 	{
 		int frame = msg->current().frame();
@@ -891,6 +942,8 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 	if (players.empty() || !validplayer(player))
 		return;
 
+	const int playerid = player.id;
+
 	if (player.id == consoleplayer().id)
 	{
 		connected = false;
@@ -919,6 +972,11 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 			break;
 		}
 	}
+
+	// Player ids get recycled, so anything left behind here would be handed to
+	// whoever joins next under the same id.
+	DeathSpotManager::getInstance().eraseDeathSpot(playerid);
+	KeepWeaponsManager::getInstance().eraseLoadout(playerid);
 
 	// if this was our displayplayer, update camera
 	CL_CheckDisplayPlayer();
@@ -1023,12 +1081,14 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 	::teleported_players.clear();
 
 	CL_ClearSectorSnapshots();
+	R_ExpireTranslations(TRANSLIFE_MAP);
 	for (auto& player : players)
 		player.snapshots.clearSnapshots();
 
 	// reset the world_index (force it to sync)
 	CL_ResyncWorldIndex();
 	::last_svgametic = 0;
+	::lastEchoedClientTic = 0;
 
 	CTF_CheckFlags(consoleplayer());
 
@@ -1078,7 +1138,8 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 
 void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
 {
-	::displayplayer_id = ::consoleplayer_id = msg->pid();
+	cmdstate.SetConsolePlayerId(msg->pid());
+	cmdstate.SetDisplayPlayerId(msg->pid());
 	::digest = msg->digest();
 }
 
@@ -1103,8 +1164,9 @@ void CL_RemoveMobj(const odaproto::svc::RemoveMobj* msg)
 	uint32_t netid = msg->netid();
 
 	AActor* mo = P_FindThingById(netid);
-	if (mo && mo->player && mo->player->id == ::displayplayer_id && not consoleplayer().spectator)
-		::displayplayer_id = ::consoleplayer_id;
+
+	if (mo and mo->player and mo->player->id == cmdstate.GetDisplayPlayerId() and not consoleplayer().spectator)
+		cmdstate.ResetDisplayPlayer();
 
 	if (mo && mo->flags & MF_COUNTITEM)
 		level.found_items++;
@@ -1118,12 +1180,6 @@ void CL_RemoveMobj(const odaproto::svc::RemoveMobj* msg)
 void CL_UserInfo(const odaproto::svc::UserInfo* msg)
 {
 	player_t* p = &CL_FindPlayer(msg->pid());
-
-	// 255th player just connected and is replacing the freecam, need to retire freecam
-	if (p->id == freecamplayer_id && p->isFreecam)
-	{
-		Freecam::retireFor255thPlayer(p);
-	}
 
 	p->userinfo.netname = msg->netname();
 
@@ -1155,16 +1211,66 @@ void CL_UserInfo(const odaproto::svc::UserInfo* msg)
 	CL_CheckDisplayPlayer();
 }
 
-static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr)
+void CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr, bool isTeleport = false)
 {
 	if (not mo)
 	{
 		mo = P_FindThingById(msg->actor().netid());
+
 		if (not mo)
+			return;
+	}
+
+	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
+	//                   we're not going backwards with it!  This avoids rare ghosts.
+	if (ThisMessageServerTic() < mo->updatedDuringServerTic)
+	{
+		return;
+	}
+
+	// Keep action-internal tic checks in sync, and +1 because mobjtic was already advanced on the server
+	// beyond gametic by the time the message was sent.
+	mo->mobjtic = ThisMessageServerTic() + 1;
+
+	const auto mode = static_cast<MobjModeEnum>(msg->mode());
+	if (mode != mo->mode)
+	{
+		switch (mode)
 		{
-			return mo;
+			case MobjModeEnum::SPAWN:
+				P_SetMobjState(mo, mo->info->spawnstate);
+				break;
+			case MobjModeEnum::SEE:
+				P_SetMobjState(mo, mo->info->seestate);
+				break;
+			case MobjModeEnum::PAIN:
+				P_SetMobjState(mo, mo->info->painstate);
+				break;
+			case MobjModeEnum::MELEE:
+				P_SetMobjState(mo, mo->info->meleestate);
+				break;
+			case MobjModeEnum::MISSILE:
+				P_SetMobjState(mo, mo->info->missilestate);
+				break;
+			case MobjModeEnum::DEATH:
+				P_SetMobjState(mo, mo->info->deathstate);
+				break;
+			case MobjModeEnum::XDEATH:
+				P_SetMobjState(mo, mo->info->xdeathstate);
+				break;
+			case MobjModeEnum::RAISE:
+				P_SetMobjState(mo, mo->info->raisestate);
+				break;
+			default:
+				break;
 		}
 	}
+
+	if (mo->state->statenum != msg->state())
+	{
+		P_SetMobjState(mo, msg->state());
+	}
+	mo->tics = msg->tics();
 
 	mo->updatedDuringServerTic = ThisMessageServerTic();
 	mo->updatedDuringLocalTic = gametic;
@@ -1229,6 +1335,7 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 		PlayerSnapshot newsnap(snaptime);
 		newsnap.setAuthoritative(true);
 
+		newsnap.setClientTic(::lastEchoedClientTic);
 		newsnap.setX(update.pos.x);
 		newsnap.setY(update.pos.y);
 		newsnap.setZ(update.pos.z);
@@ -1241,7 +1348,14 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 	}
 	else
 	{
-		CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		if (isTeleport)
+		{
+			CL_TeleportThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
+		else
+		{
+			CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
 		if ((flags & baseline_t::POSZ) && (mo->flags2 & MF2_FLOATBOB))
 			mo->special1 = mo->z - mo->floorz;
 		mo->angle = update.angle;
@@ -1266,66 +1380,14 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 		mo->tracer = tracer->ptr();
 	else
 		mo->tracer = AActor::AActorPtr();
-
-	return mo;
 }
 
-void CL_UpdateMobjWithMode(const odaproto::svc::UpdateMobjWithMode* msg)
+void CL_TeleportMobj(const odaproto::svc::TeleportMobj* msg)
 {
-	AActor* mo = P_FindThingById(msg->update().actor().netid());
-
-	if (not mo)
-		return;
-
-	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
-	//                   we're not going backwards with it!  This avoids rare ghosts.
-	if (ThisMessageServerTic() < mo->updatedDuringServerTic)
+	if (AActor* mo = P_FindThingById(msg->update().actor().netid()))
 	{
-		return;
+		CL_UpdateMobj(& msg->update(), mo, true);
 	}
-
-	const MobjModeEnum mode = static_cast<MobjModeEnum>(msg->mode());
-	if (mode != mo->mode)
-	{
-		switch (mode)
-		{
-			case MobjModeEnum::SPAWN:
-				P_SetMobjState(mo, mo->info->spawnstate);
-				break;
-			case MobjModeEnum::SEE:
-				P_SetMobjState(mo, mo->info->seestate);
-				break;
-			case MobjModeEnum::PAIN:
-				P_SetMobjState(mo, mo->info->painstate);
-				break;
-			case MobjModeEnum::MELEE:
-				P_SetMobjState(mo, mo->info->meleestate);
-				break;
-			case MobjModeEnum::MISSILE:
-				P_SetMobjState(mo, mo->info->missilestate);
-				break;
-			case MobjModeEnum::DEATH:
-				P_SetMobjState(mo, mo->info->deathstate);
-				break;
-			case MobjModeEnum::XDEATH:
-				P_SetMobjState(mo, mo->info->xdeathstate);
-				break;
-			case MobjModeEnum::RAISE:
-				P_SetMobjState(mo, mo->info->raisestate);
-				break;
-			default:
-				break;
-		}
-		if (mo->state->statenum != msg->state())
-		{
-			P_SetMobjState(mo, msg->state());
-		}
-		mo->tics = msg->tics();
-	}
-
-	// Now apply the update mobj, on the off chance that a mode change caused
-	// us to mispredict the fine-grained position, momentum, angle, etc.
-	CL_UpdateMobj(& msg->update(), mo);
 }
 
 //
@@ -1344,12 +1406,22 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 
 	P_ClearId(netid);
 
-	// first disassociate the corpse
+	// First, disassociate the corpse or the temporary placeholder mobj.
 	if (p.mo)
 	{
 		p.mo->player = nullptr;
 		p.mo->health = 0;
+
+		// Don't leave a stale placeholder mobj hanging around forever, if that's what it is!
+		if (p.mo->oflags & MFO_ISAWAITINGSPAWN)
+		{
+			p.mo->Destroy();
+		}
 	}
+
+	// The server decides whether this spawn keeps the loadout.
+	if (msg->keepweapons())
+		KeepWeaponsManager::getInstance().setLoadout(p.id, p);
 
 	G_PlayerReborn(p);
 
@@ -1405,7 +1477,7 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 		UnpackBoolArray(p.cards, cards);
 	}
 
-	if (p.id == consoleplayer_id)
+	if (p.id == cmdstate.GetConsolePlayerId())
 	{
 		// denis - if this concerns the local player, restart the status bar
 		ST_Start();
@@ -1416,6 +1488,8 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 
 		// [SL] 2012-04-23 - Clear predicted sectors
 		movingsectors.clear();
+
+		CL_ResetWorldPrediction();
 
 		// Rollback history from time-of-respawn to now is full of the dead state.
 		// Instead of doing complex rollbacks, just wipe history and start fresh.
@@ -1429,8 +1503,8 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 
 		if (not netdemo.isPlaying() && not consoleplayer().spectator)
 		{
-				::displayplayer_id = ::consoleplayer_id;
-				CL_CheckDisplayPlayer();
+			cmdstate.ResetDisplayPlayer();
+			CL_CheckDisplayPlayer();
 		}
 	}
 
@@ -1451,7 +1525,7 @@ void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 	}
 
 	const int snaptime = ThisMessageServerTic();
-	PlayerSnapshot newsnap(snaptime, p);
+	PlayerSnapshot newsnap(snaptime, p, ::lastEchoedClientTic);
 	newsnap.setAuthoritative(true);
 	newsnap.setContinuous(false);
 	p.snapshots.clearSnapshots();
@@ -1482,7 +1556,7 @@ void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 	if (attacker != NULL)
 		player.attacker = attacker->ptr();
 
-	if (player.id == consoleplayer_id)
+	if (player.id == cmdstate.GetConsolePlayerId())
 	{
 		rollerState.ResolveHealth      (oldTic, health,      player);
 		rollerState.ResolveArmorpoints (oldTic, armorpoints, player);
@@ -1552,6 +1626,9 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 		PlayerSnapshot newsnap(snaptime);
 		newsnap.setAuthoritative(true);
 
+		newsnap.setPlayerTic(target->player->tic);
+		newsnap.setClientTic(::lastEchoedClientTic);
+
 		newsnap.setX(msg->target_pos().x());
 		newsnap.setY(msg->target_pos().y());
 		newsnap.setZ(msg->target_pos().z());
@@ -1592,6 +1669,17 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 		target->player->lives = lives;
 
 	P_KillMobj(source, target, inflictor, joinkill, MOD_NONE);
+
+	freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
+
+	if (freecam and
+		not netdemo.isInPlayback() and
+	    target->player == &consoleplayer() and
+	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
+	{
+		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
+		freecam->moveToPosition(spot.x, spot.y, spot.z, spot.angle);
+	}
 }
 
 //
@@ -1687,7 +1775,8 @@ void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 
 	P_ChangeSector(sector, false);
 
-	const SectorSnapshot snap(ThisMessageServerTic(), sector);
+	SectorSnapshot snap(ThisMessageServerTic(), sector);
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -1770,7 +1859,7 @@ void CL_PlayerMembers(const odaproto::svc::PlayerMembers* msg)
 
 	// Our own weapon is driven by prediction and the rollback state, so this is only
 	// here to tell us what everyone else is holding.
-	if ((flags & SVC_PM_WEAPON) && p.id != consoleplayer_id)
+	if ((flags & SVC_PM_WEAPON) and p.id != cmdstate.GetConsolePlayerId())
 	{
 		const int32_t ready = msg->readyweapon();
 		const int32_t pending = msg->pendingweapon();
@@ -1855,6 +1944,7 @@ void CL_MovingSectorElevator(const odaproto::svc::MovingSectorElevator* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -1889,6 +1979,7 @@ void CL_MovingSectorPillar(const odaproto::svc::MovingSectorPillar* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -1921,6 +2012,7 @@ void CL_MovingSectorCeiling(const odaproto::svc::MovingSectorCeiling* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -1954,6 +2046,7 @@ void CL_MovingSectorDoor(const odaproto::svc::MovingSectorDoor* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -1996,6 +2089,7 @@ void CL_MovingSectorFloor(const odaproto::svc::MovingSectorFloor* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -2027,6 +2121,7 @@ void CL_MovingSectorPlat(const odaproto::svc::MovingSectorPlat* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
@@ -2424,12 +2519,13 @@ void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 
 void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	cvar_t *var = NULL, *prev = NULL;
+	// NOLINTNEXTLINE(misc-const-correctness) - false positive
+	cvar_t* prev = nullptr;
 
-	std::string CvarKey = msg->key();
-	std::string CvarValue = msg->value();
+	const std::string& CvarKey = msg->key();
+	const std::string& CvarValue = msg->value();
 
-	var = cvar_t::FindCVar(CvarKey.c_str(), &prev);
+	cvar_t* var = cvar_t::FindCVar(CvarKey, &prev);
 
 	// GhostlyDeath <June 19, 2008> -- Read CVAR or dump it
 	if (var)
@@ -2479,21 +2575,17 @@ void CL_MidPrint(const odaproto::svc::MidPrint* msg)
 }
 
 //
-// CL_SaveSvGametic
+// CL_ServerGametic
+// Announces that the server has advanced its gametic.  Please see the schema / protocol
+// file for detailed notes.
 //
-// Receives the server's gametic at the time the packet was sent.  It will be
-// sent back to the server with the next cmd.
-//
-// [SL] 2011-05-11
 void CL_ServerGametic(const odaproto::svc::ServerGametic* msg)
 {
-	::last_svgametic = msg->tic();
+	::lastEchoedClientTic = msg->client_tic();
+
+	CL_AdvanceWorldPredictionTic(ThisMessageServerTic());
 
 	netgraph.addServerSideMetrics(msg->reliable_messages_in_flight(), msg->throttle());
-
-#ifdef _WORLD_INDEX_DEBUG_
-	PrintFmt(PRINT_HIGH, "Gametic {}, received world index {}\n", gametic, last_svgametic);
-#endif // _WORLD_INDEX_DEBUG_
 }
 
 //
@@ -2631,6 +2723,12 @@ void CL_PlayerState(const odaproto::svc::PlayerState* msg)
 
 	for (int i = 0; i < NUMPSPRITES; i++)
 	{
+		// S_LIGHTDONE wont be sent by server bc it has length of 0 tics, so reset like this
+		if (i == ps_flash and pspupdates[ps_flash].statenum == S_NULL and player.psprites[ps_flash].statenum != S_NULL)
+		{
+			player.extralight = 0;
+		}
+
 		P_SetPsprite(player, i, pspupdates[i].statenum);
 
 		if (pspupdates[i].positioned && player.psprites[i].statenum != S_NULL)
@@ -2672,6 +2770,7 @@ void CL_ResetMap( [[ maybe_unused ]] const odaproto::svc::ResetMap* msg)
 	G_ClearRoundKillStats();
 
 	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Destroy every actor with a netid that isn't a player.  We're going to
 	// get the contents of the map with a full update later on anyway.
@@ -2739,7 +2838,7 @@ void CL_PlayerQueuePos(const odaproto::svc::PlayerQueuePos* msg)
 	player_t& player = idplayer(msg->pid());
 	byte queuePos = msg->queuepos();
 
-	if (player.id == consoleplayer_id)
+	if (player.id == cmdstate.GetConsolePlayerId())
 	{
 		if (queuePos > 0 && player.QueuePosition == 0)
 		{
@@ -3365,7 +3464,7 @@ void CL_Spree(const odaproto::svc::Spree* msg)
 		return;
 
 	// No need to check cl_showofflinesprees here since this will only fire online or during a netdemo.
-	if (cl_showsprees && sv_showsprees && displayplayer_id == playerId && update)
+	if (cl_showsprees and sv_showsprees and std::cmp_equal(cmdstate.GetDisplayPlayerId(), playerId) and update)
 	{
 		// Play the sound for the new multi kill
 		// S_Sound(CHAN_ANNOUNCER, '', 1, ATTN_NONE);
@@ -3565,6 +3664,42 @@ void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 	}
 }
 
+void CL_ShareKeys(const odaproto::svc::ShareKeys* msg)
+{
+	static std::unordered_set<uint32_t, std::identity> s_playerIds;
+
+	s_playerIds.clear();
+	s_playerIds.insert(msg->pids().begin(),
+	                   msg->pids().end());
+
+	std::array<bool, NUMCARDS> cards;       // NOLINT (cppcoreguidelines-pro-type-member-init)
+	UnpackBoolArray(cards, msg->cards());
+
+	for (auto& player : players)
+	{
+		if (s_playerIds.contains(player.id))
+		{
+			// When the local player is getting their key, keep the rollback history accurate.
+			// Remote players just get a simple assignment - we don't rollback their inventories
+			// because we don't predict changes to them.
+			if (player.id == cmdstate.GetConsolePlayerId())
+			{
+				const int  oldTic                = ThisMessageClientTic();
+				const bool rollbackWasSuccessful = rollerState.ResolveCards(oldTic, cards, player);
+
+				if (not rollbackWasSuccessful)
+				{
+					player.cards = cards;
+				}
+			}
+			else
+			{
+				player.cards = cards;
+			}
+		}
+	}
+}
+
 void CL_NetdemoCap(const odaproto::clc::NetdemoCap* msg)
 {
 	odaproto::clc::PlayerInput& currentInputMessage = localcmds[gametic % MAXSAVETICS];
@@ -3620,10 +3755,10 @@ void RecordProto(const msg_t header, google::protobuf::Message* msg)
 {
 	static int protostic;
 
-	if (protostic != last_received)
+	if (protostic != gametic)
 	{
 		::protos.clear();
-		protostic = last_received;
+		protostic = gametic;
 	}
 
 	Proto proto;
@@ -3654,15 +3789,31 @@ const Protos& CL_GetTicProtos()
 	return ::protos;
 }
 
+namespace
+{
+	// multimap because:
+	//  1.  Packets can technically arrive well out-of-order, and
+	//      we want ordered handling.
+	//  2.  c++11 and up guarantee that ordering between
+	//      values that share a given key is the order of iteration.
+	//
+	// ParseResultType contains a unique_ptr to a parsed message.
+	//
+	// The key is the server tic that the message originated on.
+	// It is expected that the first value for a given tic is the header.
+	std::multimap<int32_t, ParseResultType> s_deferredMessages;
+}
+
+
 /**
  * @brief Read a server message off the wire.
  */
-ParseResultType CL_ParseCommand()
+ParseResultType CL_ParseCommand(buf_t& buffer)
 {
 	ParseResultType result;
 
 	// What type of message we have.
-	result.cmd = static_cast<msg_t>(MSG_ReadUnVarint());
+	result.cmd = static_cast<msg_t>(buffer.ReadUnVarint());
 
 	if (result.cmd == msg_ack)
 	{
@@ -3674,7 +3825,7 @@ ParseResultType CL_ParseCommand()
 		// proper way of defering ack handling to ProcessCommand.  It's just a lot
 		// easier and less complication overall to say that acks get special handling,
 		// especially as something that has to operate as part of the protocol itself.
-		const int sequence = MSG_ReadLong();
+		const int sequence = buffer.ReadLong();
 		messenger.Acknowledge(sequence);
 		result.code = PERR_OK;
 		return result;
@@ -3682,8 +3833,21 @@ ParseResultType CL_ParseCommand()
 
 	// Turn the message into a protobuf.
 	google::protobuf::Message* msg = nullptr;
-	result.code = MSG_ParseMessage(msg, result.cmd);
+	result.code = MSG_ParseMessage(msg, result.cmd, buffer);
 	result.msg.reset(msg);                      // This does the right thing even if nullptr.
+
+	// Process headers immediately so that if, somehow, we have a netdemo with multiple
+	// tics worth of messages in a single step, including the headers, we have the current
+	// header state set immediately to know that we need to actually process the header
+	// again in the future IAW the logic that pushes any message into the future.
+	//
+	// Also, this is just more technically correct because the header's information applies
+	// to *itself* just as much as the messages that follow it.
+	//
+	if (result.code == PERR_OK and result.cmd == msg_header)
+	{
+		CL_Header(static_cast<const odaproto::Header*>(result.msg.get()));
+	}
 
 	// Because the result type contains a unique_ptr, which is uncopyable,
 	// we can be sure that either copy elision or a move happens here.
@@ -3711,6 +3875,10 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(msg_noop, CL_Noop, odaproto::Noop);
 		SV_MSG(msg_header, CL_Header, odaproto::Header);
 
+		SV_MSG(msg_largemessagestart,    CL_LargeMessageStart,    odaproto::LargeMessageStart);
+		SV_MSG(msg_largemessagefragment, CL_LargeMessageFragment, odaproto::LargeMessageFragment);
+		SV_MSG(msg_largemessageend,      CL_LargeMessageEnd,      odaproto::LargeMessageEnd);
+
 		SV_MSG(svc_disconnect, CL_Disconnect, odaproto::svc::Disconnect);
 		SV_MSG(svc_playerinfo, CL_PlayerInfo, odaproto::svc::PlayerInfo);
 		SV_MSG(svc_moveplayer, CL_MovePlayer, odaproto::svc::MovePlayer);
@@ -3726,7 +3894,7 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_removemobj, CL_RemoveMobj, odaproto::svc::RemoveMobj);
 		SV_MSG(svc_userinfo, CL_UserInfo, odaproto::svc::UserInfo);
 		SV_MSG(svc_updatemobj, CL_UpdateMobj, odaproto::svc::UpdateMobj);
-		SV_MSG(svc_updatemobjwithmode, CL_UpdateMobjWithMode, odaproto::svc::UpdateMobjWithMode);
+		SV_MSG(svc_teleportmobj, CL_TeleportMobj, odaproto::svc::TeleportMobj);
 		SV_MSG(svc_spawnplayer, CL_SpawnPlayer, odaproto::svc::SpawnPlayer);
 		SV_MSG(svc_damageplayer, CL_DamagePlayer, odaproto::svc::DamagePlayer);
 		SV_MSG(svc_killmobj, CL_KillMobj, odaproto::svc::KillMobj);
@@ -3791,6 +3959,8 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_playerpowers, CL_PlayerPowers, odaproto::svc::PlayerPowers);
 		SV_MSG(svc_playerpsprites, CL_PlayerPsprites, odaproto::svc::PlayerPsprites);
 		SV_MSG(svc_configureavatar, CL_ConfigureAvatar, odaproto::svc::ConfigureAvatar);
+		SV_MSG(svc_sharekeys, CL_ShareKeys, odaproto::svc::ShareKeys);
+
 		SV_MSG(clc_netdemocap, CL_NetdemoCap, odaproto::clc::NetdemoCap);
 		SV_MSG(clc_netdemostop, CL_NetDemoStop, odaproto::clc::NetDemoStop);
 		SV_MSG(clc_netdemoloadsnap, CL_NetDemoLoadSnap, odaproto::clc::NetDemoLoadSnap);
@@ -3814,42 +3984,46 @@ namespace
 		}
 		return svc;
 	}
-}
 
-//
-// CL_ParseCommands
-//
-void CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader)
-{
-	if (optionalHeader)
+	void CL_ParseOne(buf_t& buffer, int currentExpectedNewestPacket)
 	{
-		s_currentHeader = *optionalHeader;
-	}
+		ParseResultType result = CL_ParseCommand(buffer);
 
-	while (connected)
-	{
-		if (::net_message.BytesLeftToRead() == 0)
+		parseError_e processResult = result.code;
+		if (result.code == PERR_OK)
 		{
-			break;
+			// Any messages that exceed the expected newest packet are deferred.
+			//
+			// Special exception: clc_netdemocap.  It must always be handled immediately because the
+			//                    NetDemo class always delineates local tics with it, and it contains
+			//                    critical information for the next tic, particularly PlayerInputs.
+			if (ThisMessageServerTic() <= currentExpectedNewestPacket
+				or result.cmd == clc_netdemocap)
+			{
+				// When echoing server gametic back to it, use the tic that comes from the High Priority packet.
+				// This is because the High Priority packet is always live and comes out every tic.  It's totally
+				// possible for the server to go without sending anything Reliable or Best-Effort if things are
+				// all-quiet.
+				if (ThisMessageIsHighPriority())
+				{
+					messenger.SetDestinationTic(ThisMessageServerTic());
+				}
+
+				processResult = CL_ProcessCommand(result);
+			}
+			else
+			{
+				// Acks have already been handled by CL_ParseCommand and are processed without regard to tic.
+				// Don't bother deferring them.
+				if (result.cmd != msg_ack)
+				{
+					s_deferredMessages.emplace(ThisMessageServerTic(), std::move(result));
+				}
+				return;
+			}
 		}
 
-		// When echoing server gametic back to it, use the tic that comes from the High Priority packet.
-		// This is because the High Priority packet is always live and comes out every tic.  It's totally
-		// possible for the server to go without sending anything Reliable or Best-Effort if things are
-		// all-quiet.
-		if (messenger.GetCurrentReceivedIsHighPriority())
-		{
-			messenger.SetDestinationTic(messenger.GetCurrentReceivedRemoteTic());
-		}
-
-		const size_t          byteStart = ::net_message.BytesRead();
-		const ParseResultType result    = CL_ParseCommand();
-
-		const parseError_e processResult = result.code == PERR_OK ?
-			CL_ProcessCommand(result) :
-			result.code;
-
-		if (processResult != PERR_OK or ::net_message.overflowed)
+		if (processResult != PERR_OK or buffer.overflowed)
 		{
 			const Protos& protos = CL_GetTicProtos();
 
@@ -3866,7 +4040,7 @@ void CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader)
 			{
 				err = "Could not decode message";
 			}
-			else if (::net_message.overflowed)
+			else if (buffer.overflowed)
 			{
 				err = "Message overflowed";
 			}
@@ -3896,14 +4070,86 @@ void CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader)
 
 			CL_QuitNetGame(NQ_PROTO);
 		}
+	}
 
-		// Measure length of each message, so we can keep track of bandwidth.
-		if (::net_message.BytesRead() < byteStart)
+	void CL_ParseBuffer(buf_t& buffer, int currentExpectedNewestPacket)
+	{
+		while (connected)
 		{
-			PrintFmt("CL_ParseCommands: end byte ({}) < start byte ({})\n",
-			         ::net_message.BytesRead(), byteStart);
+			if (buffer.BytesLeftToRead() == 0)
+			{
+				break;
+			}
+
+			const size_t byteStart = buffer.BytesRead();
+			CL_ParseOne(buffer, currentExpectedNewestPacket);
+
+			// Measure length of each message, so we can keep track of bandwidth.
+			if (buffer.BytesRead() < byteStart)
+			{
+				PrintFmt("CL_ParseCommands: end byte ({}) < start byte ({})\n",
+				        buffer.BytesRead(), byteStart);
+			}
 		}
+	}
+
+	int CL_HandleCurrentDeferredMessages()
+	{
+		const bool syncValuesAreSet           = world_index != 0 and last_svgametic != 0;
+		const bool worldIsCycling             = gamestate == GS_LEVEL;
+		const int currentExpectedNewestPacket = syncValuesAreSet and worldIsCycling ? (world_index + int(cl_interp)) : std::numeric_limits<int>::max();
+
+		for (auto deferredMessageIter  = s_deferredMessages.begin();
+		          deferredMessageIter != s_deferredMessages.end();
+		          deferredMessageIter  = s_deferredMessages.erase(deferredMessageIter)
+		    )
+		{
+			if (deferredMessageIter->first > currentExpectedNewestPacket)
+			{
+				break;
+			}
+			CL_ProcessCommand(deferredMessageIter->second);
+		}
+		return currentExpectedNewestPacket;
 	}
 }
 
-VERSION_CONTROL (cl_parse_cpp, "$Id$")
+
+void CL_ProcessDeferredCommands()
+{
+	CL_HandleCurrentDeferredMessages();
+}
+
+//
+// CL_ParseCommands
+//
+void CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader)
+{
+	// Before we move onto anything new in the net_message buffer, deal with any
+	// previously-received deferred messages that have become current.
+	const int currentExpectedNewestPacket = CL_HandleCurrentDeferredMessages();
+
+	if (optionalHeader)
+	{
+		s_currentHeader = *optionalHeader;
+		if (ThisMessageIsHighPriority())
+		{
+			last_svgametic = s_currentHeader.originatorTic;
+		}
+
+		// If this packet is "from the future," we'll put its decoded messages into the deferredMessages container
+		// in ParseOne via ParseBuffer, but we need to make sure that we put the corresponding header in, too.  We
+		// do that here, right away, so that when we eventually process the future tic's deferred messages, we handle
+		// the header first.
+		if (s_currentHeader.originatorTic > currentExpectedNewestPacket)
+		{
+			auto headerProto = MSG_Header(s_currentHeader);
+			ParseResultType futureReception { .msg  = std::make_unique<decltype(headerProto)>(std::move(headerProto)),
+			                                  .code = PERR_OK,
+			                                  .cmd  = msg_header };
+			s_deferredMessages.emplace(s_currentHeader.originatorTic, std::move(futureReception));
+		}
+	}
+
+	CL_ParseBuffer(::net_message, currentExpectedNewestPacket);
+}

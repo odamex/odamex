@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -44,7 +42,7 @@ buf_t& MessageQueue::Obtain()
 	}
 	else
 	{
-		m_queue.emplace_back(MAX_UDP_PACKET);
+		m_queue.emplace_back(m_maxMessageBufferSize);
 	}
 	return m_queue.back();
 }

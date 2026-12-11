@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -96,7 +94,7 @@ void P_SpawnPlayer(player_t& player, const fixed_t x, const fixed_t y,
 	// set color translations for player sprites
 	// [RH] Different now: MF_TRANSLATION is not used.
 	mobj->translation = translationref_t(translationtables + 256 * player.id, player.id);
-	if (player.id == consoleplayer_id)
+	if (player.id == cmdstate.GetConsolePlayerId())
 	{
 		// NOTE(jsd): Copy the player setup menu's translation to the player_id's:
 		// [SL] don't screw with vanilla demo player colors
@@ -227,5 +225,3 @@ void P_ShowSpawns(const mapthing2_t& mthing)
 		}
 	}
 }
-
-VERSION_CONTROL (cl_mobj_cpp, "$Id$")

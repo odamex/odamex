@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -852,6 +850,8 @@ void D_UndoDehPatch()
 	SoundMap = std::move(doomBackup.backupSoundMap);
 
 	D_BuildSpawnMap();
+
+	isFast = false;
 
 	weaponinfo = doomBackup.backupWeaponInfo;
 	clipammo   = doomBackup.backupClipAmmo;
@@ -1930,7 +1930,7 @@ static void PatchMisc(DehScanner& scanner)
 
 		// [SL] manually check if BFG Cells/Shot is being changed and
 		// update weaponinfo accordingly. BFGCells should be considered depricated.
-		if (iequals(key, "BFG Cells/Shot") == 0)
+		if (iequals(key, "BFG Cells/Shot"))
 		{
 			weaponinfo[wp_bfg].ammouse = deh.BFGCells;
 			weaponinfo[wp_bfg].minammo = deh.BFGCells;
@@ -2863,5 +2863,3 @@ BEGIN_COMMAND(playstate)
 	}
 }
 END_COMMAND(playstate)
-
-VERSION_CONTROL(d_dehacked_cpp, "$Id$")

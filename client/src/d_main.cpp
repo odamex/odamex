@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -76,6 +74,7 @@ END_DISABLE_WARNING_GNU
 #include "p_setup.h"
 #include "r_local.h"
 #include "r_sky.h"
+#include "r_voxel.h"
 #include "d_main.h"
 #include "d_dehacked.h"
 #include "cl_download.h"
@@ -91,6 +90,7 @@ END_DISABLE_WARNING_GNU
 #include "g_episode.h"
 #include "g_multikill.h"
 #include "g_spreedef.h"
+#include "freecam.h"
 
 extern size_t got_heapsize;
 
@@ -215,8 +215,8 @@ void D_ProcessEvents (void)
 //
 void D_PostEvent(const event_t& ev)
 {
-	if (ev.type == ev_mouse && !menuactive && gamestate == GS_LEVEL &&
-		(!paused || displayplayer().isFreecam) && ConsoleState != c_down && ConsoleState != c_falling)
+	if (ev.type == ev_mouse and not menuactive and gamestate == GS_LEVEL and
+		(not paused or cmdstate.IsFreecam()) and ConsoleState != c_down and ConsoleState != c_falling)
 	{
 		G_Responder(ev);
 		return;
@@ -292,7 +292,8 @@ void D_Display()
 			V_DoPaletteEffects();
 
 			// Drawn to R_GetRenderingSurface()
-			R_RenderPlayerView(&displayplayer());
+			R_RenderView(&CL_GetDisplayCamera());
+
 			R_DrawViewBorder();
 			ST_Drawer();
 
@@ -375,7 +376,7 @@ void D_DoomLoop()
 		{
 			D_RunTics(CL_RunTics, CL_DisplayTics);
 		}
-		catch (CRecoverableError &error)
+		catch (const CRecoverableError& error)
 		{
 			PrintFmt(PRINT_ERROR, "\nERROR: {}\n", error.GetMsg());
 
@@ -389,6 +390,7 @@ void D_DoomLoop()
 			DThinker::DestroyAllThinkers();
 
 			::players.clear();
+			::freecams.clear();
 
 			::gameaction = ga_fullconsole;
 			::gamestate = GS_FULLCONSOLE;
@@ -768,6 +770,10 @@ void D_Init()
 		PrintFmt(PRINT_HIGH, "ST_Init: Init status bar.\n");
 	ST_Init();
 
+	if (first_time)
+		PrintFmt(PRINT_HIGH, "VX_Init: scanning voxels directory.\n");
+	VX_Init();
+
 	first_time = false;
 }
 
@@ -1042,7 +1048,7 @@ void D_DoomMain()
 	EXTERN_CVAR(cl_colorpreset);
 	EXTERN_CVAR(cl_color);
 	R_BuildPlayerTranslation(menuplayer_id, V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
-	R_BuildPlayerTranslation(consoleplayer_id, V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
+	R_BuildPlayerTranslation(cmdstate.GetConsolePlayerId(), V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
 
 	I_FinishClockCalibration();
 
@@ -1147,9 +1153,12 @@ void D_DoomMain()
 		sv_allowredscreen = 1;
 
 		players.clear();
+		freecams.clear();
 		players.emplace_back();
 		players.back().playerstate = PST_REBORN;
-		consoleplayer_id = displayplayer_id = players.back().id = 1;
+		players.back().id = 1;
+		cmdstate.SetConsolePlayerId(1);
+		cmdstate.SetDisplayPlayerId(1);
 
 		G_InitNew(startmap);
 	}
@@ -1164,5 +1173,3 @@ void D_DoomMain()
 
 	D_DoomLoop();		// never returns
 }
-
-VERSION_CONTROL (d_main_cpp, "$Id$")
