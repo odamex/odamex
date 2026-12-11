@@ -609,7 +609,7 @@ AActor::AActor(fixed_t ix, fixed_t iy, fixed_t iz, int32_t itype)
 	}
 	else if (iz == ONCEILINGZ)
 	{
-		z = ceilingz - P_CeilingHangHeight(this);
+		z = ceilingz - height;
 	}
 	else if (flags2 & MF2_FLOATBOB)
 	{
@@ -1587,17 +1587,23 @@ int P_ThingInfoHeight(mobjinfo_t *mi)
 }
 
 //
-// P_CeilingHangHeight
+// P_CeilingHangSpriteOffset
 //
-// An actor's height gets changed if co_realactorheight is 1, which messes
-// up the calculation for ceiling hang height.
-// 
-// This function will return the correct value for ceiling hang height
-// in all instances.
+// With co_realactorheight 1, ceiling-hanging actors use their shorter
+// cdheight as their real height, so their hitbox sits flush with the
+// ceiling.
 //
-fixed_t P_CeilingHangHeight(const AActor* mo)
+// Their sprites are still drawn for the original (taller) height,
+// so return how far the sprite must be lowered to look the same as it does
+// with co_realactorheight 0.
+//
+fixed_t P_CeilingHangSpriteOffset(const AActor* mo)
 {
-	return (mo->flags & MF_SPAWNCEILING) ? mo->info->height : mo->height;
+	if (!(mo->flags & MF_SPAWNCEILING) || !(mo->flags & MF_NOGRAVITY))
+		return 0;
+
+	const fixed_t offset = mo->info->height - P_ThingInfoHeight(mo->info);
+	return offset > 0 ? offset : 0;
 }
 
 static std::optional<MobjModeEnum> IdentifyMode(const AActor& mobj, int32_t state)
@@ -2320,7 +2326,7 @@ static bool P_ClipMovementToFloor(AActor* mo)
 //
 static bool P_ClipMovementToCeiling(AActor* mo)
 {
-	if (mo->z + P_CeilingHangHeight(mo) > mo->ceilingz)
+	if (mo->z + mo->height > mo->ceilingz)
 	{
 		// [AM] If there is a actor special for hitting the floor, activate it.
 		if (mo->subsector->sector->SecActTarget &&
@@ -2330,7 +2336,7 @@ static bool P_ClipMovementToCeiling(AActor* mo)
 		if (mo->momz > 0)
 			mo->momz = 0;
 
-		mo->z = mo->ceilingz - P_CeilingHangHeight(mo);
+		mo->z = mo->ceilingz - mo->height;
 
 		// Lost Soul hit the ceiling
 		if (mo->flags & MF_SKULLFLY)

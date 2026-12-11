@@ -1607,9 +1607,9 @@ void P_FakeZMovement(AActor *mo)
 		mo->z = mo->floorz;
 	}
 
-	if (mo->z + P_CeilingHangHeight(mo) > mo->ceilingz)
+	if (mo->z + mo->height > mo->ceilingz)
 	{ // hit the ceiling
-		mo->z = mo->ceilingz - P_CeilingHangHeight(mo);
+		mo->z = mo->ceilingz - mo->height;
 	}
 }
 
@@ -2033,13 +2033,13 @@ bool P_ThingHeightClip (AActor& thing)
 	else
 	{
 		// don't adjust a floating monster unless forced to
-		if (thing.z + P_CeilingHangHeight(&thing) > thing.ceilingz)
+		if (thing.z + thing.height > thing.ceilingz)
 		{
 			if (not predicting)
 			{
 				thing.prevz = thing.z;
 			}
-			thing.z = thing.ceilingz - P_CeilingHangHeight(&thing);
+			thing.z = thing.ceilingz - thing.height;
 		}
 	}
 
