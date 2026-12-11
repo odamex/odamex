@@ -229,18 +229,12 @@ class OdaMessenger
 		LargeMessageQueue& LargeMessage() { return m_outgoingLargeMessageQueue; }
 
 		/// Discard all outgoing data that has yet to be sent.
-		void ClearAllOutboundButHighPriority()
+		void Clear()
 		{
 			m_outgoingReliableQueue.Clear();
 			m_outgoingNonReliableQueue.Clear();
-			m_outgoingLargeMessageQueue.Clear();
-		}
-
-		void Clear()
-		{
-			ClearAllOutboundButHighPriority();
-
 			m_outgoingHighNonReliableQueue.Clear();
+			m_outgoingLargeMessageQueue.Clear();
 		}
 
 		bool RecordingIsEnabled() const { return m_recordingIsEnabled; }

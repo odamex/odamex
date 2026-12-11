@@ -3931,9 +3931,6 @@ void SV_WriteCommands(void)
 	{
 		if (player.client.isFlushing and player.playerstate != PST_DISCONNECT)
 		{
-			// Discard any new messages that might have been queued up during the tic.
-			player.client.messenger->ClearAllOutboundButHighPriority();
-
 			if (player.client.messenger->GetPendingAckCount())
 			{
 				// Flushing clients get a longer period of time before they timeout.
@@ -3945,9 +3942,8 @@ void SV_WriteCommands(void)
 				}
 				else
 				{
-					// Only send retransmissions and high-priority packets until the unacked packet count goes down to 0.
+					// Only send retransmissions until the unacked packet count goes down to 0.
 					OdaMessenger::Sender guard(*player.client.messenger, gametic, player.client.address);
-					guard.SendHighPriority();       // We still need to ack the client, in case we get something from them that needs it.
 					guard.SendRetransmissions();
 				}
 			}
