@@ -1599,7 +1599,7 @@ int P_ThingInfoHeight(mobjinfo_t *mi)
 //
 fixed_t P_CeilingHangSpriteOffset(const AActor* mo)
 {
-	if (!(mo->flags & MF_SPAWNCEILING) || !(mo->flags & MF_NOGRAVITY))
+	if (not (mo->flags & MF_SPAWNCEILING) or not (mo->flags & MF_NOGRAVITY))
 		return 0;
 
 	const fixed_t offset = mo->info->height - P_ThingInfoHeight(mo->info);
