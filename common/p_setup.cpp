@@ -1469,11 +1469,11 @@ int P_GroupLines()
 
 		// Set the soundorg to the middle of the bounding box.
 		// Distribute the division so that we avoid overflow on the addition.
-		sector->soundorg[0] = bbox.Right() / 2
-		                    + bbox.Left()  / 2;
+		sector->soundorg[0] = (bbox.Right() / 2)
+		                    + (bbox.Left()  / 2);
 
-		sector->soundorg[1] = bbox.Top()    / 2
-		                    + bbox.Bottom() / 2;
+		sector->soundorg[1] = (bbox.Top()    / 2)
+		                    + (bbox.Bottom() / 2);
 
 		// adjust bounding box to map blocks
 		sector->blockbox[BOXTOP] = std::min((bbox.Top()-blockmap.originy()+MAXRADIUS)>>MAPBLOCKSHIFT, blockmap.height() - 1);
