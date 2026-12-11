@@ -562,7 +562,7 @@ TEST_F(LivesRewriteRegressionTestFixture, LivesRewriteTest)
     // Now a server message comes in that sets lives to 1 a little before our prediction.
     // (the prediction was accurate but slightly late)
 
-    PlayerItemDataType playerInfoMessage { clientPlayer };
+    const PlayerItemDataType playerInfoMessage { clientPlayer };
 
     EXPECT_EQ(1, playerInfoMessage.lives);
 
