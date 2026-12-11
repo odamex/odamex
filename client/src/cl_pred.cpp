@@ -24,6 +24,7 @@
 
 #include "d_player.h"
 #include "p_local.h"
+#include "p_localhistory.h"
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "cl_netgraph.h"
@@ -43,6 +44,12 @@ void P_CalcHeight (player_t& player);
 void P_HeightClipAllSectorThings(sector_t& sector);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
+
+namespace
+{
+// Last tic the local player stood on a plane this client simulates itself.
+int cl_lastLocalPlaneTic = -1;
+} // namespace
 
 bool predicting;
 
@@ -426,6 +433,8 @@ void CL_ResetWorldPrediction()
 	s_playerInfluencedBySectorNumbers.clear();
 	s_previousPredictingSectorNumbers.clear();
 	s_currentPredictingSectorNumbers.clear();
+
+	cl_lastLocalPlaneTic = -1;
 }
 
 void CL_AdvanceWorldPredictionTic(int serverTic)
@@ -567,6 +576,28 @@ bool CL_PredictWorld()
 
 	const bool isReadyToRollback = sectorsAreReady and startingLocalTicIsInRange;
 
+	// A locally simulated plane runs behind the server's copy by however long an
+	// update takes to arrive, so the z the server reports for a player riding one
+	// is for a phase this client has not reached.
+	//
+	// Taking it fights the replay, which drives z from the local plane history -
+	// and while the plane is rising P_ThingHeightClip cannot pull the player
+	// back down, because it decides "was I on the floor" from a z that now sits
+	// above it.
+	// This is what MFO_NOSNAPZ is for: keep the local z and let the replay own it.
+	const sector_t* standingOn = p.mo->floorsector;
+	if (not standingOn and p.mo->subsector)
+		standingOn = p.mo->subsector->sector;
+
+	if (LocalSectorHistory::getInstance().watching(standingOn))
+		cl_lastLocalPlaneTic = gametic;
+
+	// Hold this for as long as the replay still reaches back to a tic where the
+	// player was riding such a plane.  The snapshot's player state is from
+	// idealInputTic, the tic before the first one replayed.
+	if (cl_lastLocalPlaneTic >= idealInputTic)
+		p.mo->oflags |= MFO_NOSNAPZ;
+
 	if (isReadyToRollback)
 	{
 		// Move the client to the last position received from the server.
@@ -605,10 +636,18 @@ bool CL_PredictWorld()
 	bool playerHasBeenPredicted = false;
 	bool playerHasBeenAcceleratedByNewlyPredictedSector = false;
 
+	// Planes the client simulates itself have no server snapshot for
+	// CL_ResetSectors to rewind them to, so borrow them for the replay and give
+	// them back afterwards.
+	LocalSectorHistory& localSectors = LocalSectorHistory::getInstance();
+	localSectors.beginReplay();
+
 	for (int i = startingLocalTic; i < gametic; ++i)
 	{
 		if (i >= inputTic)
 		{
+			localSectors.restore(i);
+
 			if (CL_PredictLocalPlayer(i))
 			{
 				playerHasBeenPredicted = true;
@@ -627,10 +666,20 @@ bool CL_PredictWorld()
 				// that the server almost certainly had when it ran the tic for real.
 				predicting = false;
 
+				// This step moves locally simulated planes for real, so hand them
+				// back first or endReplay would later restore the height they had
+				// before it.  Then put them back on the tic being replayed: the
+				// step's own P_ChangeSector has just pulled the player to the new
+				// height, and on the last replayed tic nothing else would undo that.
+				localSectors.endReplay();
+
 				// On the server, players are updated before the other thinkers.
 				CL_SimulatePlayers(snaptime);
 
 				DThinker::RunThinkers();
+
+				localSectors.beginReplay();
+				localSectors.restore(i);
 				predicting = true;
 			}
 
@@ -677,6 +726,11 @@ bool CL_PredictWorld()
 			lerpedsnap.toPlayer(p);
 		}
 	}
+
+	// Only now give the planes back.  The check above compares against where the
+	// player ended last tic, which was on the height recorded for gametic - 1; the
+	// live height may already be a step past that if the thinkers ran above.
+	localSectors.endReplay();
 
 	// Now we're doing the big final canonical client side update of player state,
 	// all thinkers, and sectors.  Disable the predicting control and do the gametic.
