@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -30,48 +28,79 @@
 #include "r_defs.h"
 #include "cl_demo.h"
 
+#include "client.pb.h"
+
+#include "OdaMessenger.h"
+#include "PlayerStateRoller.h"
+
 extern netadr_t  serveraddr;
 extern bool      connected;
 extern int       connecttimeout;
 
-extern bool      noservermsgs;
-extern int       last_received;
+extern int   last_received;
 
-extern buf_t     net_buffer;
-
-extern NetDemo	netdemo;
+extern NetDemo           netdemo;
+extern OdaMessenger      messenger;
+extern PlayerStateRoller rollerState;
 
 #define MAXSAVETICS 70
+extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
 extern bool predicting;
 
-enum netQuitReason_e
+enum commandingMobj_e
 {
-	NQ_SILENT,     // Don't print a message.
-	NQ_DISCONNECT, // Generic message for "typical" forced disconnects initiated by the client.
-	NQ_ABORT,      // Connection attempt was aborted
-	NQ_PROTO,      // Encountered something unexpected in the protocol
+	PLAYER,
+	FREECAM,
+	UNKNOWN
 };
 
-#define CL_QuitNetGame(reason) CL_QuitNetGame2(reason, __FILE__, __LINE__)
-void CL_QuitNetGame2(const netQuitReason_e reason, const char* file, const int line);
-void CL_Reconnect();
-void CL_InitNetwork (void);
-void CL_RequestConnectInfo(void);
+enum netQuitReason_e
+{
+	NQ_SILENT,          // Don't print a message.
+	NQ_DISCONNECT,      // Generic message for "typical" forced disconnects initiated by the client.
+	NQ_ABORT,           // Connection attempt was aborted
+	NQ_PROTO,           // Encountered something unexpected in the protocol
+	NQ_SERVER_DROP,     // Server dropped us on the floor, so just ack and drop our side of the connection.
+	NQ_SERVER_ABORT,    // Server aborted.  We know it won't talk to us anymore, just bail out.
+};
+
+struct PlayerItemDataType;
+
+void CL_QuitNetGame(const netQuitReason_e reason);
+void CL_CompleteDisconnect(netQuitReason_e reason);
+void CL_Reconnect(netQuitReason_e reason);
+void CL_InitNetwork ();
+void CL_RequestConnectInfo();
 bool CL_PrepareConnect();
-void CL_ParseCommands(void);
-bool CL_ReadPacketHeader();
-void CL_SendCmd(void);
-void CL_SaveCmd(void);
+MessageResultEnum CL_ReadPacketHeader();
+MessageResultEnum CL_AcceptNetMessage();
+MessageResultEnum CL_ProcessCurrentAvailableMessages();
+void CL_SendCmd();
+void CL_SaveCmd();
 void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z);
-void CL_PredictWorld(void);
-void CL_SendUserInfo(void);
+void CL_TeleportThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z);
+void CL_SimulatePlayers(int serverTic);
+bool CL_PredictWorld();
+void CL_ResetWorldPrediction();
+void CL_AdvanceWorldPredictionTic(int serverTic);
+void CL_SelectPotentialDesynchedMobjs(player_t& player);
+void CL_SendUserInfo(buf_t& netBuf);
 bool CL_Connect();
+
+bool CL_PacketLossHaltIsInEffect();
+bool CL_NetworkErrorIsIndicated();
 
 void CL_SendCheat(int cheats);
 void CL_SendGiveCheat(const char* item);
 void CL_SendSummonCheat(const char* summon);
 void CL_SendSummonFriendCheat(const char* summon);
+
+bool CL_FreecamAllowedOnLevel();
+bool CL_FreecamAllowSpy();
+AActor::AActorPtr& CL_GetDisplayCamera();
+AActor::AActorPtr& CL_GetDisplayMobj();
+commandingMobj_e CL_ActiveCommandingMobj();
 
 void CL_DisplayTics();
 void CL_RunTics();

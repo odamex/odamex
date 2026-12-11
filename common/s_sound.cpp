@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -153,12 +151,12 @@ void S_ParseSndInfo()
 	int lump = -1;
 	while ((lump = W_FindLump("SNDINFO", lump)) != -1)
 	{
-		char* buffer = static_cast<char*>(W_CacheLumpNum(lump, PU_CACHE));
+		char* buffer = W_CacheLumpNum<char>(lump, PU_CACHE);
 
 		const OScannerConfig config = {
-		    "SNDINFO", // lumpName
-		    true,      // semiComments
-		    true,      // cComments
+		    .lumpName     = "SNDINFO",
+		    .semiComments = true,
+		    .cComments    = true,
 		};
 		OScanner os = OScanner::openBuffer(config, buffer, buffer + W_LumpLength(lump));
 
@@ -205,7 +203,7 @@ void S_ParseSndInfo()
 						ambient->type = amb_type_t::POINT;
 						os.mustScan();
 
-						if (IsRealNum(os.getToken().c_str()))
+						if (IsRealNum(os.getToken()))
 						{
 							if (os.getTokenFloat() > 0.0f)
 							{
@@ -249,8 +247,8 @@ void S_ParseSndInfo()
 						os.warning("Unknown ambient type ({})\n", os.getToken());
 					}
 
-					ambient->periodmin = MAX(0, ambient->periodmin);
-					ambient->periodmax = MAX(ambient->periodmin, ambient->periodmax);
+					ambient->periodmin = std::max(0, ambient->periodmin);
+					ambient->periodmax = std::max(ambient->periodmin, ambient->periodmax);
 
 					os.mustScanFloat();
 					ambient->volume = std::clamp(os.getTokenFloat(), 0.0f, 1.0f);
@@ -278,7 +276,7 @@ void S_ParseSndInfo()
 				else if (os.compareTokenNoCase("alias"))
 				{
 					os.mustScan();
-					const int sfxfrom = S_AddSound(os.getToken().c_str(), NULL);
+					const int sfxfrom = S_AddSound(os.getToken().c_str(), nullptr);
 					os.mustScan();
 					S_sfx[sfxfrom].link = FindSoundTentative(os.getToken().c_str());
 				}

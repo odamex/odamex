@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -83,8 +81,8 @@ struct TeamInfo
 	int RoundWins;
 	flagdata FlagData;
 
-	const std::string ColorizedTeamName();
-	int LivesPool();
+	const std::string ColorizedTeamName() const;
+	int LivesPool() const;
 };
 
 /**

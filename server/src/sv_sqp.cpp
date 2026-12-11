@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -50,7 +48,7 @@ struct CvarField_t
 #define TAG_ID 0xAD0
 
 // When a change to the protocol is made, this value must be incremented
-#define PROTOCOL_VERSION 7
+constexpr int PROTOCOL_VERSION = 9;
 
 /*
     Inclusion/Removal macros of certain fields, it is MANDATORY to remove these
@@ -84,17 +82,8 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// bond - real protocol
 	MSG_WriteLong(&ml_message, PROTOCOL_VERSION);
 
-	// Built revision of server
-	// TODO: Remove guard before next release
-	QRYNEWINFO(7)
-	{
-		// Send the detailed version - version number was in PROTOCOL_VERSION.
-		MSG_WriteString(&ml_message, NiceVersionDetails());
-	}
-	else
-	{
-		MSG_WriteLong(&ml_message, -1);
-	}
+    // Send the detailed version - version number was in PROTOCOL_VERSION.
+    MSG_WriteString(&ml_message, NiceVersionDetails());
 
 
 
@@ -143,19 +132,19 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		{
 		case CVARTYPE_BYTE:
 		{
-			MSG_WriteByte(&ml_message, static_cast<byte>(atoi(Cvar.Value.c_str())));
+			MSG_WriteByte(&ml_message, ParseNum<byte>(Cvar.Value).value_or(0));
 		}
 		break;
 
 		case CVARTYPE_WORD:
 		{
-			MSG_WriteShort(&ml_message, static_cast<int16_t>(atoi(Cvar.Value.c_str())));
+			MSG_WriteShort(&ml_message, ParseNum<int16_t>(Cvar.Value).value_or(0));
 		}
 		break;
 
 		case CVARTYPE_INT:
 		{
-			MSG_WriteLong(&ml_message, atoi(Cvar.Value.c_str()));
+			MSG_WriteLong(&ml_message, ParseNum<int>(Cvar.Value).value_or(0));
 		}
 		break;
 
@@ -177,21 +166,16 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 
 	MSG_WriteString(&ml_message, level.mapname.c_str());
 
-	int timeleft = (int)(sv_timelimit - level.time/(TICRATE*60));
-
-	if(timeleft < 0)
-		timeleft = 0;
-
-	// TODO: Remove guard on next release and reset protocol version
-	// TODO: Incorporate code above into block
 	// Only send timeleft if sv_timelimit has been set
-	QRYNEWINFO(6)
-	{
-		if (sv_timelimit.asInt())
-			MSG_WriteShort(&ml_message, timeleft);
-	}
-	else
-		MSG_WriteShort(&ml_message, timeleft);
+    if (sv_timelimit.asInt())
+    {
+        int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
+
+        if (timeleft < 0)
+            timeleft = 0;
+
+        MSG_WriteShort(&ml_message, timeleft);
+    }
 
 	// Teams
 	if(G_IsTeamGame())
@@ -202,7 +186,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 
 		for (int i = 0; i < teams; i++)
 		{
-			TeamInfo* teamInfo = GetTeamInfo((team_t)i);
+			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
 			MSG_WriteString(&ml_message, teamInfo->ColorString.c_str());
 			MSG_WriteLong(&ml_message, teamInfo->Color);
 			MSG_WriteShort(&ml_message, teamInfo->Points);
@@ -235,8 +219,10 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	{
 		MSG_WriteString(&ml_message, player.userinfo.netname.c_str());
 
-		for (int i = 3; i >= 0; i--)
-			MSG_WriteByte(&ml_message, player.userinfo.color[i]);
+		MSG_WriteByte(&ml_message, player.userinfo.color.geta());
+		MSG_WriteByte(&ml_message, player.userinfo.color.getr());
+		MSG_WriteByte(&ml_message, player.userinfo.color.getg());
+		MSG_WriteByte(&ml_message, player.userinfo.color.getb());
 
 		if(G_IsTeamGame())
 			MSG_WriteByte(&ml_message, player.userinfo.team);
@@ -426,5 +412,3 @@ uint32_t SV_QryParseEnquiry(const uint32_t& Tag)
 
 	return IntQrySendResponse(TagId, TagApplication, TagQRId, TagPacketType);
 }
-
-VERSION_CONTROL(sv_sqp_cpp, "$Id$")

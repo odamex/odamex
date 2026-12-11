@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -33,6 +31,7 @@
 #include <vector>
 
 #include "doomtype.h"
+#include "util.h"
 
 /*
 ==========================================================
@@ -127,7 +126,7 @@ typedef enum
 
     ,CVARTYPE_MAX = 255
 } cvartype_t;
-
+// TODO: make cvar_t an abstract class with subclasses for string/float/integral type
 class cvar_t
 {
 public:
@@ -156,15 +155,33 @@ public:
 	[[nodiscard]] int asInt() const { return static_cast<int>(std::round(m_Value)); }
 	[[nodiscard]] bool asBool() const { return m_Value != 0; }
 
+	template <OUtil::Enum E>
+	[[nodiscard]] E asEnum() const { return static_cast<E>(asInt()); }
+
+	template <typename E>
+		requires std::is_enum_v<E> || std::is_integral_v<E>
+	[[nodiscard]] auto operator<=>(E e) const
+	{
+		return static_cast<E>(asInt()) <=> e;
+	}
+
+
+	template <typename E>
+		requires std::is_enum_v<E> || std::is_integral_v<E>
+	[[nodiscard]] bool operator==(E e) const
+	{
+		return static_cast<E>(asInt()) == e;
+	}
+
 	[[nodiscard]] explicit operator bool () const { return asBool(); }
 
 	inline void Callback (){ if (m_Callback) m_Callback (*this); }
 
 	void SetDefault (const char *value);
 	void RestoreDefault ();
-	void Set (const char *value);
+	void Set (std::string_view value);
 	void Set (float value);
-	void ForceSet (const char *value);
+	void ForceSet (std::string_view value);
 	void ForceSet (float value);
 
 	static void Transfer(const char *fromname, const char *toname);
@@ -278,4 +295,4 @@ cvar_t* GetFirstCvar(void);
 
 #define CVAR_FUNC_IMPL(name) \
     EXTERN_CVAR(name) \
-    void cvarfunc_##name(cvar_t &var)
+    void cvarfunc_##name([[maybe_unused]]cvar_t& var)

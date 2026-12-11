@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -27,6 +25,10 @@
 #include <ctime>
 #include <optional>
 #include <charconv>
+#include <vector>
+#include <string_view>
+#include <string>
+#include <concepts>
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4244)     // MIPS
@@ -43,25 +45,22 @@
 #include <ctype.h>
 #include <stdarg.h>
 
+#include "istring.h"
 #include "doomdef.h"
 
 struct OTimespan
 {
-	int csecs;
-	int tics;
-	int seconds;
-	int minutes;
-	int hours;
-	OTimespan() : csecs(0), tics(0), seconds(0), minutes(0), hours(0) { }
+	int csecs   = 0;
+	int tics    = 0;
+	int seconds = 0;
+	int minutes = 0;
+	int hours   = 0;
 };
 
-int		ParseHex(const char *str);
-int 	ParseNum(const char *str);
-bool	IsNum(const char* str);		// [RH] added
-bool	IsNum(std::string_view str);
-bool	IsRealNum(const char* str);
+bool IsNum(std::string_view str);
+bool IsRealNum(std::string_view str);
 
-template<typename T>
+template <std::integral T>
 std::optional<T> ParseNum(std::string_view str, int base = 10)
 {
     T out;
@@ -75,9 +74,71 @@ std::optional<T> ParseNum(std::string_view str, int base = 10)
     return out;
 }
 
+namespace cmd_detail
+{
+
+template <typename T>
+concept has_from_chars_float =
+requires(const char* f, const char* l, T v)
+{
+    std::from_chars(f, l, v);
+};
+
+template <typename T>
+inline constexpr bool always_false = false;
+
+}
+
+template <typename T>
+requires std::is_floating_point_v<T>
+std::optional<T> ParseNum(std::string_view str)
+{
+	if constexpr (cmd_detail::has_from_chars_float<T>)
+	{
+    	T out;
+		while (!str.empty() && std::isspace(static_cast<unsigned char>(str.front())))
+			str.remove_prefix(1);
+
+    	const std::from_chars_result result = std::from_chars(str.data(), str.data() + str.size(), out);
+    	if (result.ec != std::errc())
+    	{
+    	    return std::nullopt;
+    	}
+    	return out;
+	}
+	else
+	{
+		std::string nulltermstr(str);
+		char* endptr = nullptr;
+		errno = 0;
+		const auto strtof_template = [](const char* str, char** str_end)
+		{
+			if constexpr (std::is_same_v<T, float>)
+				return strtof(str, str_end);
+			else if constexpr (std::is_same_v<T, double>)
+				return strtod(str, str_end);
+			else if constexpr (std::is_same_v<T, long double>)
+				return strtold(str, str_end);
+			else
+			{
+				static_assert(cmd_detail::always_false<T>, "Unknown floating point type");
+			}
+		};
+
+		const auto out = strtof_template(nulltermstr.c_str(), &endptr);
+		if (errno == ERANGE || endptr == nulltermstr.c_str())
+			return std::nullopt;
+		else
+			return out;
+	}
+}
+
+
 // [Russell] Returns 0 if strings are the same, optional parameter for case
 // sensitivity
 bool iequals(std::string_view, std::string_view);
+bool iequals(const char*, const char*);
+bool iequals(IStringView, IStringView);
 
 size_t  StdStringFind(const std::string& haystack, const std::string& needle,
     size_t pos = 0, size_t n = std::string::npos, bool CIS = false);

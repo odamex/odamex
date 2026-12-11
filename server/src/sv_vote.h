@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -79,7 +77,15 @@ public:
 	}
 };
 
-void SV_Callvote(player_t &player);
+namespace odaproto
+{
+    namespace clc
+    {
+        class CallVote;
+    }
+}
+
+void SV_Callvote(player_t &player, const odaproto::clc::CallVote& msg);
 void SV_VoteCmd(player_t& player, const std::vector<std::string>& args);
 void Vote_Disconnect(player_t &player);
 void Vote_Runtic();

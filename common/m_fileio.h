@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -36,13 +34,143 @@ std::string M_FindUserFileName(const std::string& file, const char* ext);
 void M_FixPathSep(std::string& path);
 std::string M_GetCWD();
 
-int64_t M_FileLength (FILE *f);
+template <typename CharType, typename ElementType>
+bool M_ReadLE(std::basic_istream<CharType>& io_stream, ElementType& o_data)
+{
+	if (io_stream.good())
+	{
+		io_stream.read(reinterpret_cast<CharType*>(&o_data), sizeof(o_data));   // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+		if (io_stream.gcount() == sizeof(o_data))
+		{
+			using namespace nonstd::bit;
+			o_data = to_native_endian(o_data,
+			                          little_endian_type());    // from
+			return true;
+		}
+
+		// We enter this condition if everything was good(), but we tried to read past the
+		// end-of-file.  In that case, both the eofbit and the failbit are set, either of
+		// which invalidate the .good() check.
+		//
+		// We want to be able to seek back from the EOF, and the seekg function clears
+		// the eofbit but not the failbit, preventing further reads from working.  Therefore
+		// we want to clear just the failbit here.  We're still safeguarded from past-EOF
+		// reads by the eofbit, so we're okay to do this.
+		//
+		// The end result is that the stream is left in the state as though the last read
+		// was successful (even though it really wasn't) and left us right at the EOF.
+		io_stream.clear(std::ios_base::eofbit);
+	}
+	return false;
+}
+
+template <typename CharType, typename ElementType, size_t N>
+bool M_ReadLE(std::basic_istream<CharType>& io_stream, ElementType (&o_dataArray)[N])   // NOLINT(modernize-avoid-c-arrays)
+{
+	for (size_t i = 0; i < N; ++i)
+	{
+		if (not M_ReadLE(io_stream, o_dataArray[i]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+template <typename CharType, typename ElementType, size_t N>
+bool M_ReadLE(std::basic_istream<CharType>& io_stream, std::array<ElementType, N>& o_dataArray)
+{
+	for (size_t i = 0; i < N; ++i)
+	{
+		if (not M_ReadLE(io_stream, o_dataArray[i]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+template <typename StreamCharType, typename CharType>
+bool M_ReadString(std::basic_istream<StreamCharType>& io_stream, std::basic_string<CharType>& o_string)
+{
+	uint32_t stringLength = 0;
+	if (M_ReadLE(io_stream, stringLength))
+	{
+		o_string.resize(stringLength);
+		for (auto& o_character : o_string)
+		{
+			if (not M_ReadLE(io_stream, o_character))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+template <typename CharType, typename ElementType>
+bool M_WriteLE(std::basic_ostream<CharType>& io_stream, const ElementType& i_data)
+{
+	if (io_stream.good())
+	{
+		ElementType temp = nonstd::bit::as_little_endian(i_data);
+		io_stream.write(reinterpret_cast<CharType*>(&temp), sizeof(temp));  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+		return true;
+	}
+	return false;
+}
+
+template <typename CharType, typename ElementType, size_t N>
+bool M_WriteLE(std::basic_ostream<CharType>& io_stream, const ElementType (&i_dataArray)[N])    // NOLINT(modernize-avoid-c-arrays)
+{
+	for (size_t i = 0; i < N; ++i)
+	{
+		if (not M_WriteLE(io_stream, i_dataArray[i]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+template <typename CharType, typename ElementType, size_t N>
+bool M_WriteLE(std::basic_ostream<CharType>& io_stream, const std::array<ElementType, N>& i_dataArray)
+{
+	for (size_t i = 0; i < N; ++i)
+	{
+		if (not M_WriteLE(io_stream, i_dataArray[i]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+template <typename StreamCharType, typename CharType>
+bool M_WriteString(std::basic_ostream<StreamCharType>& io_stream, const std::basic_string<CharType>& i_string)
+{
+	if (M_WriteLE(io_stream, static_cast<uint32_t>(i_string.length())))
+	{
+		for (const auto& i_character : i_string)
+		{
+			if (not M_WriteLE(io_stream, i_character))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+uintmax_t M_FileLength (std::istream& f);
 bool M_FileExists(const std::string& filename);
 bool M_FileExistsExt(const std::string& filename, const char* ext);
 bool M_DirectoryExists(const std::string& filename);
 
 bool M_WriteFile(std::string filename, void *source, size_t length);
-size_t M_ReadFile(std::string filename, byte **buffer);
+size_t M_ReadFile(const std::string& filename, byte **buffer);
 
 bool M_AppendExtension (std::string &filename, std::string extension, bool if_needed = true);
 void M_ExtractFilePath(const std::string& filename, std::string &dest);
@@ -144,6 +272,19 @@ std::string M_GetScreenshotFileName(const std::string& file, const std::string& 
  * @return An absolute path pointing to the resolved file.
  */
 std::string M_GetNetDemoFileName(const std::string& file, const std::string& altpath = "");
+
+/**
+ * @brief   Resolve an existing file name into a user netdemo directory.
+ *
+ * @detail  Same thing as M_GetNetDemoFileName, except that it returns an empty
+ *          string if the requested file does not exist.
+ *
+ * @param   file    Filename to resolve.
+ * @param   altpath Optional alternate netdemo directory
+ *
+ * @return  An absolute path pointing to the resolved, existing file.
+ */
+std::string M_FindNetDemoFileName(const std::string& file, const std::string& altpath = "");
 
 /**
  * @brief Attempt to find a file in a directory - case insensitive.

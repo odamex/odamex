@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1997-2000 by id Software Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -655,10 +653,10 @@ void M_RotatePointAroundVector(v3double_t *dest, const v3double_t *dir, const v3
 	memset( zrot, 0, sizeof( zrot ) );
 	zrot[0][0] = zrot[1][1] = zrot[2][2] = 1.0;
 
-	zrot[0][0] = (float)cos(DEG2RAD(degrees));
-	zrot[0][1] = (float)sin(DEG2RAD(degrees));
-	zrot[1][0] = (float)-sin(DEG2RAD(degrees));
-	zrot[1][1] = (float)cos(DEG2RAD(degrees));
+	zrot[0][0] = static_cast<float>(cos(DEG2RAD(degrees)));
+	zrot[0][1] = static_cast<float>(sin(DEG2RAD(degrees)));
+	zrot[1][0] = static_cast<float>(-sin(DEG2RAD(degrees)));
+	zrot[1][1] = static_cast<float>(cos(DEG2RAD(degrees)));
 
 	M_ConcatRotations(tmpmat, m, zrot);
 	M_ConcatRotations(rot, tmpmat, im);
@@ -719,5 +717,3 @@ rectInt_t M_RectFromDimensions(const v2int_t& origin, const v2int_t& dims)
 	rvo.max.y += dims.y;
 	return rvo;
 }
-
-VERSION_CONTROL (m_vectors_cpp, "$Id$")

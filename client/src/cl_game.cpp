@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -25,7 +23,9 @@
 
 #include "odamex.h"
 
+BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
+END_DISABLE_WARNING_GNU
 #include "m_alloc.h"
 #include "z_zone.h"
 #include "f_finale.h"
@@ -62,15 +62,15 @@
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "cl_replay.h"
+#include "cl_netgraph.h"
 #include "gi.h"
 #include "hu_mousegraph.h"
-#include "g_spawninv.h"
 #include "g_gametype.h"
 #include "p_horde.h"
 #include "g_musinfo.h"
 #include "g_spree.h"
 #include "g_multikill.h"
-#include "cl_freecam.h"
+#include "freecam.h"
 
 #include <math.h> // for pow()
 
@@ -81,7 +81,6 @@
 bool	G_CheckDemoStatus (void);
 void	G_ReadDemoTiccmd ();
 void	G_WriteDemoTiccmd ();
-void	G_PlayerReborn (player_t &player);
 
 void	G_DoNewGame (void);
 void	G_DoLoadGame (void);
@@ -89,8 +88,8 @@ void	G_DoCompleted (void);
 void	G_DoWorldDone (void);
 void	G_DoSaveGame();
 
-bool	C_DoNetDemoKey(event_t *ev);
-bool	C_DoSpectatorKey(event_t *ev);
+bool	C_DoNetDemoKey(const event_t& ev);
+bool	C_DoSpectatorKey(const event_t& ev);
 
 void	CL_QuitCommand();
 
@@ -104,8 +103,6 @@ EXTERN_CVAR (sv_itemsrespawn)
 EXTERN_CVAR (sv_respawnsuper)
 EXTERN_CVAR (sv_respawnbarrels)
 EXTERN_CVAR (sv_weaponstay)
-EXTERN_CVAR (sv_keepkeys)
-EXTERN_CVAR (sv_sharekeys)
 EXTERN_CVAR (co_nosilentspawns)
 EXTERN_CVAR (in_autosr50)
 
@@ -126,6 +123,7 @@ int 			gametic;
 
 extern fixed_t bobx;
 extern fixed_t boby;
+extern NetGraph netgraph;
 
 enum demoversion_t
 {
@@ -193,6 +191,26 @@ CVAR_FUNC_IMPL(joy_freelook)
 	R_InitSkyMap();
 }
 
+CVAR_FUNC_IMPL(cl_noclip_spectator)
+{
+	player_t& c = consoleplayer();
+
+	if (c.spectator and not netdemo.isInPlayback())
+	{
+		if (var.asInt())
+			c.cheats |= CF_NOCLIP;
+		else
+			c.cheats &= ~CF_NOCLIP;
+	}
+	for (auto& freecam : freecams)
+	{
+		if (var.asInt())
+			freecam.mo->flags |= MF_NOCLIP;
+		else
+			freecam.mo->flags &= ~MF_NOCLIP;
+	}
+}
+
 char			demoname[256];
 
 extern bool		simulated_connection;
@@ -252,17 +270,13 @@ std::string		savedescription;
 
 player_t		&consoleplayer()
 {
-	return idplayer(consoleplayer_id);
+	return idplayer(cmdstate.GetConsolePlayerId());
 }
 
+// Player displaying. Warning - this returns the nullplayer when freecam is active
 player_t		&displayplayer()
 {
-	return idplayer(displayplayer_id);
-}
-
-player_t		&listenplayer()
-{
-	return displayplayer();
+	return idplayer(cmdstate.GetDisplayPlayerId());
 }
 
 // [RH] Name of screenshot file to generate (usually NULL)
@@ -358,27 +372,31 @@ extern constate_e ConsoleState;
 // or reads it from the demo buffer.
 // If recording a demo, write it out
 //
-void G_BuildTiccmd(ticcmd_t *cmd)
+void G_BuildTiccmd(ticcmd_t& cmd)
 {
 	::localview.skipangle = false;
 	::localview.skippitch = false;
 
-	ticcmd_t* base = I_BaseTiccmd();	// empty or external driver
-	memcpy(cmd, base, sizeof(*cmd));
+	cmd = *I_BaseTiccmd();       // empty or external driver
 
 	int strafe = Actions[ACTION_STRAFE];
 	int speed = Actions[ACTION_SPEED];
 	if (cl_run)
 		speed ^= 1;
 
-	int forward = 0, side = 0, look = 0, fly = 0;
+	int forward = 0;
+	int side    = 0;
+	int look    = 0;
+	int fly     = 0;
 
-	if ((&consoleplayer())->spectator && Actions[ACTION_USE] && connected)
+	player_t& player = consoleplayer();
+
+	if (player.spectator and Actions[ACTION_USE] and connected)
 		AddCommandString("join");
 
 	// [RH] only use two stage accelerative turning on the keyboard
-	//		and not the joystick, since we treat the joystick as
-	//		the analog device it is.
+	//      and not the joystick, since we treat the joystick as
+	//      the analog device it is.
 	if ((Actions[ACTION_LEFT]) || (Actions[ACTION_RIGHT]))
 		turnheld += 1;
 	else
@@ -412,7 +430,7 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 		{
 			if (::angleturn[tspeed] != 0)
 			{
-				cmd->yaw -= ::angleturn[tspeed];
+				cmd.yaw -= ::angleturn[tspeed];
 				::localview.skipangle = true;
 			}
 		}
@@ -420,14 +438,19 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 		{
 			if (::angleturn[tspeed] != 0)
 			{
-				cmd->yaw += ::angleturn[tspeed];
+				cmd.yaw += ::angleturn[tspeed];
 				::localview.skipangle = true;
 			}
 		}
 	}
 
+	const auto joy_to_int = [](int input, int speed)
+	{
+		return static_cast<int>((static_cast<float>(input) / static_cast<float>(SHRT_MAX)) * speed);
+	};
+
 	// Joystick analog strafing -- Hyper_Eye
-	side += (int)(((float)joystrafe / (float)SHRT_MAX) * sidemove[speed]);
+	side += joy_to_int(joystrafe, sidemove[speed]);
 
 	if (Actions[ACTION_LOOKUP])
 	{
@@ -467,12 +490,12 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 	}
 
 	// Joystick analog look -- Hyper_Eye
-	if ((joy_freelook && sv_freelook) || consoleplayer().spectator)
+	if ((joy_freelook and sv_freelook) or player.spectator or cmdstate.IsFreecam())
 	{
 		if (joy_invert)
-			look += (int)(((float)joylook / (float)SHRT_MAX) * lookspeed[speed]);
+			look += joy_to_int(joylook, lookspeed[speed]);
 		else
-			look -= (int)(((float)joylook / (float)SHRT_MAX) * lookspeed[speed]);
+			look -= joy_to_int(joylook, lookspeed[speed]);
 
 		::localview.skippitch = true;
 	}
@@ -489,52 +512,54 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 	// buttons
 	// john - only add attack when console up
 	if (Actions[ACTION_ATTACK] && ConsoleState == c_up && HU_ChatMode() == CHAT_INACTIVE)
-		cmd->buttons |= BT_ATTACK;
+		cmd.buttons |= BT_ATTACK;
 
 	if (Actions[ACTION_USE])
-		cmd->buttons |= BT_USE;
+		cmd.buttons |= BT_USE;
 
 	// Ch0wW : Forbid writing ACTION_JUMP to the demofile if recording a vanilla-compatible demo.
 	if (Actions[ACTION_JUMP])
-		cmd->buttons |= BT_JUMP;
+		cmd.buttons |= BT_JUMP;
 
 	// [RH] Handle impulses. If they are between 1 and 7,
 	//		they get sent as weapon change events.
 	// FIXME : "weapnext/weapprev" doesn't handle this properly, desyncing the demos.
 	if (Impulse >= 1 && Impulse <= 8)
 	{
-		cmd->buttons |= BT_CHANGE;
-		cmd->buttons |= (Impulse - 1) << BT_WEAPONSHIFT;
+		cmd.buttons |= BT_CHANGE;
+		cmd.buttons |= (Impulse - 1) << BT_WEAPONSHIFT;
 	}
 	else
 	{
-		cmd->impulse = Impulse;
+		cmd.impulse = Impulse;
 	}
 	Impulse = 0;
 
 	// [SL] 2012-03-31 - Let the server know when the client is predicting a
 	// weapon change due to a weapon pickup
-	if (!serverside && cl_predictpickup)
+	if (not serverside and cl_predictpickup and not cmdstate.IsFreecam())
 	{
-		if (!cmd->impulse && !(cmd->buttons & BT_CHANGE) &&
-			consoleplayer().pendingweapon != wp_nochange)
-			cmd->impulse = 50 + static_cast<int>(consoleplayer().pendingweapon);
+		if (not (cmd.impulse
+		        or (cmd.buttons & BT_CHANGE)
+		        or player.pendingweapon == wp_nochange
+		        or (player.mo != nullptr and player.mo->oflags & MFO_ISAWAITINGSPAWN)))
+		{
+			cmd.impulse = 50 + static_cast<int>(player.pendingweapon);
+		}
 	}
 
 	if (::joyturn)
 	{
 		if (strafe || lookstrafe)
 		{
-			side += (int)(((float)::joyturn / (float)SHRT_MAX) * ::sidemove[speed]);
+			side += joy_to_int(::joyturn, ::sidemove[speed]);
 		}
 		else
 		{
 			if (Actions[ACTION_FASTTURN])
-				cmd->yaw -= (short)((((float)joyturn / (float)SHRT_MAX) * angleturn[1]) *
-				                    (joy_fastsensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_fastsensitivity / 10));
 			else
-				cmd->yaw -= (short)((((float)joyturn / (float)SHRT_MAX) * angleturn[1]) *
-				                    (joy_sensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_sensitivity / 10));
 		}
 		::localview.skipangle = true;
 	}
@@ -542,24 +567,26 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 	if (Actions[ACTION_MLOOK])
 	{
 		if (joy_invert)
-			look += (int)(((float)joyforward / (float)SHRT_MAX) * lookspeed[speed]);
+			look += joy_to_int(joyforward, lookspeed[speed]);
 		else
-			look -= (int)(((float)joyforward / (float)SHRT_MAX) * lookspeed[speed]);
+			look -= joy_to_int(joyforward, lookspeed[speed]);
 		::localview.skippitch = true;
 	}
 	else
 	{
-		forward -= (int)(((float)joyforward / (float)SHRT_MAX) * forwardmove[speed]);
+		forward -= joy_to_int(joyforward, forwardmove[speed]);
 	}
 
-	if (!consoleplayer().spectator
-		&& !Actions[ACTION_MLOOK] && !cl_mouselook && novert == 0)		// [Toke - Mouse] acts like novert.exe
+	if (not player.spectator
+	    and not Actions[ACTION_MLOOK]
+	    and not cl_mouselook
+	    and novert == 0)            // [Toke - Mouse] acts like novert.exe
 	{
-		forward += (int)(float(mousey) * m_forward);
+		forward += static_cast<int>(static_cast<float>(mousey) * m_forward);
 	}
 
 	if (strafe || lookstrafe)
-		side += (int)(float(mousex) * m_side);
+		side += static_cast<int>(static_cast<float>(mousex) * m_side);
 
 	mousex = mousey = 0;
 
@@ -572,54 +599,59 @@ void G_BuildTiccmd(ticcmd_t *cmd)
 	else if (side < -MAXPLMOVE)
 		side = -MAXPLMOVE;
 
-	cmd->forwardmove += forward;
-	cmd->sidemove += side;
-	cmd->upmove = fly;
+	cmd.forwardmove += forward;
+	cmd.sidemove += side;
+	cmd.upmove = fly;
 
 	// special buttons
 	if (sendpause)
 	{
 		sendpause = false;
-		cmd->buttons = BT_SPECIAL | BTS_PAUSE;
+		cmd.buttons = BT_SPECIAL | BTS_PAUSE;
 	}
 
 	if (sendsave)
 	{
 		sendsave = false;
-		cmd->buttons = BT_SPECIAL | BTS_SAVEGAME | (savegameslot << BTS_SAVESHIFT);
+		cmd.buttons = BT_SPECIAL | BTS_SAVEGAME | (savegameslot << BTS_SAVESHIFT);
 	}
 
-	cmd->forwardmove <<= 8;
-	cmd->sidemove <<= 8;
+	// Modifiers only ever qualify a button, and do nothing on their own.
+	if (cmd.buttons and Actions[ACTION_SPEED])
+		cmd.modifiers |= MOD_RUN;
+
+	cmd.forwardmove <<= 8;
+	cmd.sidemove <<= 8;
 
 	//// [RH] 180-degree turn overrides all other yaws
 	if (turntick)
 	{
 		turntick--;
-		cmd->yaw = (ANG180 / TURN180_TICKS) >> 16;
+		cmd.yaw = (ANG180 / TURN180_TICKS) >> 16;
 		::localview.skipangle = true;
 	}
 
 	if (sendcenterview && ConsoleState == c_up && !menuactive)
 	{
 		sendcenterview = false;
-		cmd->pitch = CENTERVIEW;
+		const short CENTERVIEW = -32768;
+		cmd.pitch = CENTERVIEW;
 	}
 	else
 	{
 		// [AM] LocalViewPitch is an offset on look.
-		cmd->pitch = look + (::localview.pitch >> 16);
+		cmd.pitch = look + (::localview.pitch >> 16);
 	}
 
 	if (::localview.setangle)
 	{
 		// [AM] LocalViewAngle is a global angle, only pave over the existing
 		//      yaw if we have local yaw.
-		cmd->yaw = ::localview.angle >> 16;
+		cmd.yaw = ::localview.angle >> 16;
 	}
 
 	if (!longtics)
-		cmd->yaw = (cmd->yaw + 128) & 0xFF00;
+		cmd.yaw = (cmd.yaw + 128) & 0xFF00;
 
 	::localview.angle = 0;
 	::localview.setangle = false;
@@ -649,11 +681,11 @@ float G_ZDoomDIMouseScaleY(float y)
 	return (y * mouse_sensitivity);
 }
 
-void G_ProcessMouseMovementEvent(const event_t *ev)
+void G_ProcessMouseMovementEvent(const event_t& ev)
 {
 	static float fprevx = 0.0f, fprevy = 0.0f;
-	float fmousex = (float)ev->data2;
-	float fmousey = (float)ev->data3;
+	float fmousex = static_cast<float>(ev.data2);
+	float fmousey = static_cast<float>(ev.data3);
 
 	if (m_filter)
 	{
@@ -668,8 +700,8 @@ void G_ProcessMouseMovementEvent(const event_t *ev)
 	fmousex = G_ZDoomDIMouseScaleX(fmousex);
 	fmousey = G_ZDoomDIMouseScaleY(fmousey);
 
-	mousex = (int)fmousex;
-	mousey = (int)fmousey;
+	mousex = static_cast<int>(fmousex);
+	mousey = static_cast<int>(fmousey);
 
 	G_AddViewAngle(fmousex * 8.0f * m_yaw);
 	G_AddViewPitch(fmousey * 16.0f * m_pitch);
@@ -695,8 +727,8 @@ void G_AddViewPitch(int pitch)
 	if (invertmouse)
 		pitch = -pitch;
 
-	if ((Actions[ACTION_MLOOK]) || (cl_mouselook && sv_freelook) ||
-	    consoleplayer().spectator || displayplayer().isFreecam)
+	if ((Actions[ACTION_MLOOK]) or (cl_mouselook and sv_freelook) or
+	    consoleplayer().spectator or cmdstate.IsFreecam())
 	{
 		localview.pitch += pitch << 16;
 		localview.setpitch = true;
@@ -705,8 +737,8 @@ void G_AddViewPitch(int pitch)
 
 bool G_ShouldIgnoreMouseInput()
 {
-	if ((consoleplayer().id != displayplayer().id || consoleplayer().playerstate == PST_DEAD) &&
-		not displayplayer().isFreecam)
+	if ((consoleplayer().id != displayplayer().id or consoleplayer().playerstate == PST_DEAD) and
+		not cmdstate.IsFreecam())
 		return true;
 
 	return false;
@@ -716,71 +748,74 @@ bool G_ShouldIgnoreMouseInput()
 // G_Responder
 // Get info needed to make ticcmd_ts for the players.
 //
-bool G_Responder (event_t *ev)
+bool G_Responder (const event_t& ev)
 {
 	// any other key pops up menu if in demos
 	// [RH] But only if the key isn't bound to a "special" command
 	if (gameaction == ga_nothing &&
 		(demoplayback || gamestate == GS_DEMOSCREEN))
 	{
-		const char *cmd = Bindings.GetBind(ev->data1).c_str();
+		const IStringView cmd = Bindings.GetBind(ev.data1);
 
-		if (ev->type == ev_keydown)
+		if (ev.type == ev_keydown)
 		{
 
-			if (!cmd || (
-				strnicmp (cmd, "menu_", 5) &&
-				stricmp (cmd, "toggleconsole") &&
-				stricmp (cmd, "sizeup") &&
-				stricmp (cmd, "sizedown") &&
-				stricmp (cmd, "togglemap") &&
-				stricmp (cmd, "spynext") &&
-				stricmp (cmd, "chase") &&
-				stricmp (cmd, "+showscores") &&
-				stricmp (cmd, "bumpgamma") &&
-				stricmp (cmd, "screenshot") &&
-                stricmp (cmd, "stepmode") &&
-                stricmp (cmd, "step")))
+			static constexpr std::array idk {
+				"toggleconsole",
+				"sizeup",
+				"sizedown",
+				"togglemap",
+				"spynext",
+				"chase",
+				"+showscores",
+				"bumpgamma",
+				"screenshot",
+				"stepmode",
+				"step",
+			};
+			if (cmd.empty() or
+			    (not cmd.starts_with("menu_") and
+				 std::ranges::none_of(idk, [&cmd](const auto& str){ return cmd == str; })))
 			{
 				M_StartControlPanel ();
 				return true;
 			}
 			else
 			{
-				return C_DoKey (ev, &Bindings, &DoubleBindings);
+				return C_DoKey(ev, &Bindings, &DoubleBindings);
 			}
 		}
-		if (cmd && cmd[0] == '+')
+		if (not cmd.empty() and cmd[0] == '+')
 			return C_DoKey(ev, &Bindings, &DoubleBindings);
 
 		return false;
 	}
 
-	if (gamestate == GS_LEVEL || gamestate == GS_INTERMISSION)
+	if (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
 	{
 		if (C_DoNetDemoKey(ev))	// netdemo playback ate the event
 			return true;
 		if (C_DoSpectatorKey(ev))
 			return true;
 
-		if (HU_Responder (ev))
+		if (HU_Responder(ev))
 			return true;		// chat ate the event
-		if (ST_Responder (ev))
+		if (ST_Responder(ev))
 			return true;		// status window ate it
 		if (!viewactive)
-			if (AM_Responder (ev))
+			if (AM_Responder(ev))
 				return true;	// automap ate it
 	}
 	else if (gamestate == GS_FINALE)
 	{
-		if (F_Responder (ev))
+		if (F_Responder(ev))
 			return true;		// finale ate the event
 	}
 
-	switch (ev->type)
+	switch (ev.type)
 	{
 	  case ev_keydown:
-		if (C_DoKey (ev, &Bindings, &DoubleBindings))
+		if (C_DoKey(ev, &Bindings, &DoubleBindings))
 			return true;
 		break;
 
@@ -798,16 +833,16 @@ bool G_Responder (event_t *ev)
 		break;
 
 	  case ev_joystick:
-	  	if(ev->data1 == 0) // Axis Movement
+	  	if(ev.data1 == 0) // Axis Movement
 		{
-			if(ev->data2 == joy_strafeaxis) // Strafe
-				joystrafe = ev->data3;
-			else if(ev->data2 == joy_forwardaxis) // Move
-				joyforward = ev->data3;
-			else if(ev->data2 == joy_turnaxis) // Turn
-				joyturn = ev->data3;
-			else if(ev->data2 == joy_lookaxis) // Look
-				joylook = ev->data3;
+			if(ev.data2 == joy_strafeaxis) // Strafe
+				joystrafe = ev.data3;
+			else if(ev.data2 == joy_forwardaxis) // Move
+				joyforward = ev.data3;
+			else if(ev.data2 == joy_turnaxis) // Turn
+				joyturn = ev.data3;
+			else if(ev.data2 == joy_lookaxis) // Look
+				joylook = ev.data3;
 			else
 				break; // The default case will be to treat the analog control as a button -- Hyper_Eye
 		}
@@ -822,9 +857,9 @@ bool G_Responder (event_t *ev)
 	if (gamestate == GS_LEVEL && viewactive)
 		return AM_Responder (ev);
 
-	if (ev->type == ev_keydown ||
-		ev->type == ev_mouse ||
-		ev->type == ev_joystick)
+	if (ev.type == ev_keydown ||
+		ev.type == ev_mouse ||
+		ev.type == ev_joystick)
 		return true;
 	else
 		return false;
@@ -851,8 +886,9 @@ void P_CheckInterpPause()
 {
 	// Game pauses when in the menu and not online/demo
 	OInterpolation &oi = OInterpolation::getInstance();
-	if ((paused && not displayplayer().isFreecam) || (!multiplayer && !demoplayback &&
-		(menuactive || ConsoleState == c_down || ConsoleState == c_falling)))
+
+	if ((paused and not cmdstate.IsFreecam()) or (not multiplayer and not demoplayback and
+		(menuactive or ConsoleState == c_down or ConsoleState == c_falling)))
 	{
 		if (oi.enabled())
 		{
@@ -876,6 +912,7 @@ void CL_CheckDisplayPlayer();
 //
 extern DCanvas *page;
 extern int connecttimeout;
+extern int world_index;
 
 void G_Ticker (void)
 {
@@ -972,15 +1009,9 @@ void G_Ticker (void)
 
 	// The freecam is only valid while dead and out of lives (or in a netdemo)
 	// Nothing checks the inverse, so check it here and reset the view when we hit it.
-	// MERGE ALERT
-	// When merging to protobreak, change:
-	// && not netdemo.isPlaying() && not netdemo.isPaused()
-	// to
-	// && not netdemo.isInPlayback()
-	if (displayplayer().isFreecam && not netdemo.isPlaying() && not netdemo.isPaused() &&
-	    not demoplayback && not Freecam::allowSpy())
+	if (cmdstate.IsFreecam() and not netdemo.isInPlayback() and not demoplayback and not CL_FreecamAllowSpy())
 	{
-		displayplayer_id = consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 		CL_CheckDisplayPlayer();
 	}
 
@@ -995,21 +1026,13 @@ void G_Ticker (void)
 			memcpy(&player.cmd, &player.netcmds[buf], sizeof(ticcmd_t));
 		}
 	}
-	// Rude - allow controlling displayplayer if freecam
-	else if (displayplayer().isFreecam)
-	{
-		memcpy(&displayplayer().cmd, &consoleplayer().netcmds[buf], sizeof(ticcmd_t));
-
-		// Clear consoleplayer.cmd since they reapply every tic.
-		consoleplayer().cmd.clear();
-	}
 	else
 	{
 		memcpy(&consoleplayer().cmd, &consoleplayer().netcmds[buf], sizeof(ticcmd_t));
 	}
 
-    static int realrate = 0;
-    int packet_size;
+	static int realrate = 0;
+	int packet_size;
 
 	if (demoplayback)
 		G_ReadDemoTiccmd(); // play all player commands
@@ -1019,48 +1042,63 @@ void G_Ticker (void)
 		netdemo.readMessages(&net_message);
 	}
 
-	if (connected && !simulated_connection)
+	netgraph.start(I_GetTime());
+
+	if (connected and not simulated_connection)
 	{
 		while ((packet_size = NET_GetPacket()) )
 		{
 			// denis - don't accept candy from strangers
-			if(!NET_CompareAdr(serveraddr, net_from))
+			if (not NET_CompareAdr(serveraddr, net_from))
+			{
+				net_message.clear();
 				break;
+			}
 
 			realrate += packet_size;
 			last_received = gametic;
-			noservermsgs = false;
 
-			if (!CL_ReadPacketHeader())
-				continue;
+			const MessageResultEnum initialReadResult = CL_ReadPacketHeader();
 
-			if (netdemo.isRecording())
-				netdemo.capture(&net_message);
+			switch (initialReadResult)
+			{
+				case MessageResultEnum::DEFER:
+					netgraph.addPacketIn();
+					continue;
+				case MessageResultEnum::ABORT:
+					return;
+				case MessageResultEnum::ACCEPT:    // fall-thru: have a purely non-reliable message.
+					netgraph.addPacketIn();
+				default:
+					break;
+			}
 
-			CL_ParseCommands();
-
-			if (gameaction == ga_fullconsole) // Host_EndGame was called
+			// If we're here it's because we need to accept messages right away.
+			const MessageResultEnum immediateResult = CL_ProcessCurrentAvailableMessages();
+			if (immediateResult == MessageResultEnum::ABORT)
 				return;
 		}
 
-		if (!(gametic%TICRATE))
+		// With all the latest packets received, process the reliable message in proper sequence.
+		const MessageResultEnum reliableResult = CL_ProcessCurrentAvailableMessages();
+		if (reliableResult == MessageResultEnum::ABORT)
+			return;
+
+		if ((gametic % TICRATE) == 0)
 		{
 			netin = realrate;
 			realrate = 0;
 		}
 
-		CL_SaveCmd();      // save console commands
-		if (!noservermsgs)
-			CL_SendCmd();  // send console commands to the server
+		CL_SaveCmd();      // save player commands
+		if (not CL_PacketLossHaltIsInEffect())
+			CL_SendCmd();  // send player commands to the server
 
 		if (!(gametic%TICRATE))
 		{
 			netout = outrate;
 			outrate = 0;
 		}
-
-		if (gametic - last_received > 65)
-			noservermsgs = true;
 	}
 	else if (NET_GetPacket() && !simulated_connection)
 	{
@@ -1079,18 +1117,16 @@ void G_Ticker (void)
 			else if(type == 0)
 			{
 				if (!CL_Connect())
-					memset (&serveraddr, 0, sizeof(serveraddr));
+					serveraddr = {};
 
 				connecttimeout = 0;
 			}
 			else
 			{
 				// we are already connected to this server, quit first
-				MSG_WriteMarker(&net_buffer, clc_disconnect);
-				NET_SendPacket(net_buffer, serveraddr);
-
 				PrintFmt(PRINT_WARNING,
 				         "Got unknown challenge {} while connecting, disconnecting.\n", type);
+				CL_CompleteDisconnect(NQ_ABORT);
 			}
 		}
 	}
@@ -1100,7 +1136,7 @@ void G_Ticker (void)
 
 	// check for special buttons
 	if(serverside && consoleplayer().ingame())
-    {
+	{
 		// [Blair] Let's get all player's commands in a demo playback.
 		// Otherwise we might miss a pause and desync!
 		if (demoplayback)
@@ -1165,32 +1201,85 @@ void G_Ticker (void)
 	switch (gamestate)
 	{
 	case GS_LEVEL:
-		if(clientside && !serverside)
 		{
-			if (!consoleplayer().mo)
+			player_t& player = consoleplayer();
+
+			const bool isClientSideOnly    = clientside and not serverside;
+			const bool isActuallyConnected = connected  and not simulated_connection;
+
+			// We're about to locally tick the client-side sim - aka predict.
+			//
+			// Enable the generation of inventory and mobj refresh requests to the server if
+			// we're actually connected to a live server.  This is required for player inventory
+			// rollbacks and forcing suspected-ghost mobjs to be updated.
+
+			player.serverRefreshRequestsAreEnabled = isClientSideOnly and isActuallyConnected;
+
+			// The client populates sortedMobjs in the main mobj thinker routine.
+			// Make sure we start off with a clean slate every tic.  Note: the contained objects
+			// are intentionally trivially-destructible thus the clear operation is constant-time.
+			player.sortedMobjs.clear();
+
+			bool thinkersHaveRun = false;
+
+			if (isClientSideOnly)
 			{
-				// [SL] 2011-12-14 - Spawn message from server has not arrived
-				// yet.  Fake it and hope it arrives soon.
-				AActor *mobj = new AActor (0, 0, 0, MT_PLAYER);
-				mobj->flags &= ~MF_SOLID;
-				mobj->flags2 |= MF2_DONTDRAW;
-				consoleplayer().mo = consoleplayer().camera = mobj->ptr();
-				consoleplayer().mo->player = &consoleplayer();
-				G_PlayerReborn(consoleplayer());
-				DPrintFmt("Did not receive spawn for consoleplayer.\n");
+				if (not player.mo)
+				{
+					// [SL] 2011-12-14 - Spawn message from server has not arrived
+					// yet.  Fake it and hope it arrives soon.
+					AActor *mobj = new AActor (0, 0, 0, MT_PLAYER);
+
+					// Clear all flags that need to be cleared to trigger the "can't hit thing"
+					// case in PIT_CheckThing.
+					mobj->flags &= ~(MF_SOLID | MF_SPECIAL | MF_SHOOTABLE | MF_TOUCHY | MF_PICKUP);
+					mobj->flags2 |= MF2_DONTDRAW;
+					mobj->oflags |= MFO_ISAWAITINGSPAWN;
+					player.mo = player.camera = mobj->ptr();
+					player.mo->player = & player;
+					G_PlayerReborn(player);
+					DPrintFmt("Did not receive spawn for consoleplayer.\n");
+				}
+
+				CL_SimulateWorld();
+				thinkersHaveRun = CL_PredictWorld();
+				if (not thinkersHaveRun and not netdemo.isPaused())
+				{
+					CL_SimulatePlayers(world_index);
+				}
+
+				// Replay item pickups if the items arrived now.
+				ClientReplay::getInstance().itemReplay();
 			}
+			P_CheckInterpPause();
+			P_Ticker (not thinkersHaveRun);
+			P_BobTicker();
+			ST_Ticker ();
+			AM_Ticker ();
 
-			CL_SimulateWorld();
-			CL_PredictWorld();
+			CL_SelectPotentialDesynchedMobjs(player);
 
-			// Replay item pickups if the items arrived now.
-			ClientReplay::getInstance().itemReplay();
+			player.serverRefreshRequestsAreEnabled = false;
+
+			if (not netdemo.isPaused())
+			{
+				const RollerRecordResultEnum recordResult = rollerState.Record(gametic, player);
+				switch (recordResult)
+				{
+					case RollerRecordResultEnum::CURRENT_REPLACED:
+						DPrintFmt("Successive roller state update on tic {}\n", gametic);
+						break;
+					case RollerRecordResultEnum::INVALID_TIC_FUTURE:
+						DPrintFmt("Rejected roller state update on future tic {}, expected {}\n", gametic, rollerState.ExpectedTic());
+						break;
+					case RollerRecordResultEnum::INVALID_TIC_PAST:
+						DPrintFmt("Rejected roller state update on past tic {}, expected {}\n", gametic, rollerState.ExpectedTic());
+						break;
+					case RollerRecordResultEnum::SUCCESS:
+						break;
+				}
+			}
 		}
-		P_CheckInterpPause();
-		P_Ticker ();
-		P_BobTicker();
-		ST_Ticker ();
-		AM_Ticker ();
 		break;
 
 	case GS_INTERMISSION:
@@ -1241,63 +1330,34 @@ void G_PlayerFinishLevel (player_t& player)
 
 
 //
-// G_PlayerReborn
-// Called after a player dies
-// almost everything is cleared and initialized
-//
-void G_PlayerReborn (player_t &p) // [Toke - todo] clean this function
-{
-	size_t i;
-	for (i = 0; i < NUMAMMO; i++)
-	{
-		p.maxammo[i] = maxammo[i];
-		p.ammo[i] = 0;
-	}
-	for (i = 0; i < NUMWEAPONS; i++)
-		p.weaponowned[i] = false;
-
-	if (!sv_keepkeys && !sv_sharekeys)
-		P_ClearPlayerCards(p);
-
-	P_ClearPlayerPowerups(p);
-
-	for (i = 0; i < NUMTEAMS; i++)
-		p.flags[i] = false;
-	p.backpack = false;
-
-	G_GiveSpawnInventory(p);
-
-	p.usedown = p.attackdown = true;	// don't do anything immediately
-	p.playerstate = PST_LIVE;
-	p.weaponowned[NUMWEAPONS] = true;
-
-	if (!p.spectator)
-		p.cheats = 0; // Reset cheat flags
-
-	p.death_time = 0;
-	p.tic = 0;
-}
-
-//
 // G_CheckSpot
 // Returns false if the player cannot be respawned
 // at the given mapthing2_t spot
 // because something is occupying it
 //
 void P_SpawnPlayer(player_t &player, const mapthing2_t& mthing);
+void P_SpawnPlayer(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle);
 
+bool G_CheckSpot(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle);
 bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
+{
+	return G_CheckSpot(player, INT2FIXED(mthing.x), INT2FIXED(mthing.y),
+	                   INT2FIXED(mthing.z), MapThingToAngle(mthing.angle));
+}
+
+bool G_CheckSpot(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle)
 {
 	unsigned			an;
 	AActor* 			mo;
-	fixed_t 			xa,ya;
+	fixed_t 			xa;
+	fixed_t 			ya;
 
-	const fixed_t x = mthing.x << FRACBITS;
-	const fixed_t y = mthing.y << FRACBITS;
+	constexpr int FOG_OFFSET = 20;
+
 	fixed_t z = P_FloorHeight(x, y);
 
 	if (level.flags & LEVEL_USEPLAYERSTARTZ)
-		z = mthing.z << FRACBITS;
+		z = startz;
 
 	if (!player.mo)
 	{
@@ -1311,9 +1371,7 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 				return false;
 		}
 
-		// MERGE ALERT
-		// Keep protobreak's changes
-		return !P_AvatarBlocksSpot(x, y, z);
+		return not P_AvatarBlocksSpot(x, y, z);
 	}
 
 	fixed_t oldz = player.mo->z;	// [RH] Need to save corpse's z-height
@@ -1358,16 +1416,18 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 
 		if (co_nosilentspawns)
 		{
-			an = ( ANG45 * ((unsigned int)mthing.angle/45) ) >> ANGLETOFINESHIFT;
+			an = angle >> ANGLETOFINESHIFT;
 			xa = finecosine[an];
 			ya = finesine[an];
 		}
 		else
 		{
-			angle_t mtangle = (angle_t)(mthing.angle / 45);
+			const angle_t mtangle = angle / ANG45;
 
 			an = ANG45 * mtangle;
 
+			// Need to stay this way to emulate vanilla spawn west silently bug
+			// NOLINTBEGIN(readability-magic-numbers)
 			switch(mtangle)
 			{
 				case 4: // 180 degrees (0x80000000 >> 19 == -4096)
@@ -1391,9 +1451,11 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 					ya = finesine[an >> ANGLETOFINESHIFT];
 					break;
 			}
+			// NOLINTEND(readability-magic-numbers)
 		}
 
-		mo = new AActor(x + 20 * xa, y + 20 * ya, z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
+		mo = new AActor(x + (FOG_OFFSET * xa), y + (FOG_OFFSET * ya),
+		                z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
 
 		if (level.time)
 			S_Sound (mo, CHAN_VOICE, "misc/teleport", 1, ATTN_NORM);	// don't start sound on first frame
@@ -1483,21 +1545,25 @@ void G_DeathMatchSpawnPlayer (player_t &player)
 	// [Toke - dmflags] Old location of DF_SPAWN_FARTHEST
 	mapthing2_t* spot = SelectRandomDeathmatchSpot (player, static_cast<int>(selections));
 
-	// MERGE ALERT
-	// Keep protobreak's changes
 	const mapthing2_t* spawnspot = spot;
 
-	if (!spot && !playerstarts.empty())
+	if (spot)
+	{
+		if (player.id < 4)
+			spot->type = player.id+1;
+		else
+			spot->type = player.id+4001-4;	// [RH] > 4 players
+	}
+	else if (not playerstarts.empty())
 	{
 		// no good spot, so the player will probably get stuck
 		spawnspot = &P_GetPlayerStart(player.id - 1);
 	}
 	else
 	{
-		if (player.id < 4)
-			spot->type = player.id+1;
-		else
-			spot->type = player.id+4001-4;	// [RH] > 4 players
+		// There is at least one deathmatch start or we would
+		// have errored out above, so telefrag into it.
+		spawnspot = &DeathMatchStarts.front();
 	}
 
 	P_SpawnPlayer (player, *spawnspot);
@@ -1533,8 +1599,6 @@ void G_DoReborn (player_t &player)
 	if(playerstarts.empty())
 		I_Error("No player starts");
 
-	// MERGE ALERT
-	// Keep protobreak's changes
 	const mapthing2_t& start = P_GetPlayerStart(player.id - 1);
 
 	if (G_CheckSpot(player, start) )
@@ -1652,12 +1716,11 @@ void G_DoLoadGame (void)
 	savegamerestore = true;		// Use the player actors in the savegame
 	serverside = true;
 	G_InitNew(text);
-	displayplayer_id = consoleplayer_id = 1;
+	cmdstate.SetConsolePlayerId(1);
+	cmdstate.SetDisplayPlayerId(1);
 	savegamerestore = false;
 
 	arc >> level.time;
-
-	P_SerializeMusInfo(arc);
 
 	for (i = 0; i < NUM_WORLDVARS; i++)
 	{
@@ -1760,7 +1823,6 @@ void G_DoSaveGame()
 	P_SerializeHorde(arc);
 
 	arc << level.time;
-	P_SerializeMusInfo(arc);
 
 	for (int i = 0; i < NUM_WORLDVARS; i++)
 	{
@@ -1786,7 +1848,7 @@ void G_DoSaveGame()
 		}
 	}
 
-	arc << (byte)0x1d;			// consistancy marker
+	arc << static_cast<byte>(0x1d);		// consistancy marker
 
 	gameaction = ga_nothing;
 	savedescription[0] = 0;
@@ -1825,19 +1887,19 @@ void G_ReadDemoTiccmd()
 				return;
 			}
 
-			player.cmd.forwardmove = ((signed char)*demo_p++) << 8;
-			player.cmd.sidemove = ((signed char)*demo_p++) << 8;
+			player.cmd.forwardmove = (static_cast<int8_t>(*demo_p++)) << 8;
+			player.cmd.sidemove = (static_cast<int8_t>(*demo_p++)) << 8;
 
 			if (demoversion == LMP_DOOM_1_9)
 			{
-				player.cmd.yaw = ((unsigned char)*demo_p++) << 8;
+				player.cmd.yaw = (static_cast<byte>(*demo_p++)) << 8;
 			}
 			else
 			{
-				player.cmd.yaw = ((unsigned short)*demo_p++);
-				player.cmd.yaw |= ((unsigned short)*demo_p++) << 8;
+				player.cmd.yaw = (static_cast<uint16_t>(*demo_p++));
+				player.cmd.yaw |= (static_cast<uint16_t>(*demo_p++)) << 8;
 			}
-			player.cmd.buttons = (unsigned char)*demo_p++;
+			player.cmd.buttons = static_cast<byte>(*demo_p++);
 		}
 	}
 }
@@ -1920,7 +1982,7 @@ void G_DoPlayDemo(bool justStreamInput)
 	int demolump = W_CheckNumForName(defdemoname);
 	if (demolump != -1)
 	{
-		demobuffer = demo_p = (byte*)W_CacheLumpNum(demolump, PU_STATIC);
+		demobuffer = demo_p = W_CacheLumpNum<byte>(demolump, PU_STATIC);
 		bytelen = W_LumpLength(demolump);
 	}
 	else
@@ -1982,13 +2044,13 @@ void G_DoPlayDemo(bool justStreamInput)
 		if (!justStreamInput)
 			players.clear();
 
-		for (size_t i = 0 ; i < MAXPLAYERS_VANILLA; i++)
+		for (byte i = 0 ; i < MAXPLAYERS_VANILLA; i++)
 		{
 			if (*demo_p++ && !justStreamInput)
 			{
 				player_t* player = &players.emplace_back();
 				player->playerstate = PST_REBORN;
-				player->id = (byte)i + 1;
+				player->id = i + 1;
 			}
 		}
 
@@ -2006,7 +2068,8 @@ void G_DoPlayDemo(bool justStreamInput)
 				return;
 			}
 
-			consoleplayer_id = displayplayer_id = con.id;
+			cmdstate.SetConsolePlayerId(con.id);
+			cmdstate.SetDisplayPlayerId(con.id);
 
 			if (players.size() > 1)
 				multiplayer = true;
@@ -2060,11 +2123,7 @@ void G_DoPlayDemo(bool justStreamInput)
 			R_BuildClassicPlayerTranslation(player.id, player.id - 1);
 			argb_t color(translationRGB[player.id][0]);
 
-			player.userinfo.color[0] = color.geta();
-			player.userinfo.color[1] = color.getr();
-			player.userinfo.color[2] = color.getg();
-			player.userinfo.color[3] = color.getb();
-
+			player.userinfo.color   = color;
 			player.userinfo.netname = fmt::format("Players {}", player.id);
 		}
 
@@ -2203,5 +2262,3 @@ bool G_CheckDemoStatus (void)
 	return false;
 }
 
-
-VERSION_CONTROL (g_game_cpp, "$Id$")

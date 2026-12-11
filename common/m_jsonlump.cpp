@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -45,7 +43,7 @@ jsonlumpresult_t M_ParseJSONLump(int lumpindex, const char* lumptype, const JSON
 		return jsonlumpresult_t::NOTFOUND;
 	}
 
-	const char* jsondata = (const char*)W_CacheLumpNum(lumpindex, PU_STATIC);
+	const char* jsondata = W_CacheLumpNum<const char>(lumpindex, PU_STATIC);
 
     Json::CharReaderBuilder builder;
     builder["collectComments"] = false;

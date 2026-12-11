@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -30,7 +28,6 @@
 #pragma once
 
 #include "doomdata.h"
-#include "d_net.h"
 #include "g_level.h"
 
 // We also need the definition of a cvar
@@ -155,13 +152,22 @@ extern	int 			gametic;
 extern std::vector<mapthing2_t> DeathMatchStarts;
 
 // Player spawn spots.
+struct VoodooStartInfoType
+{
+	mapthing2_t         mapThing;
+	AActor::AActorPtr   mobj;       // Map-lifetime pointer.
+
+	explicit VoodooStartInfoType(const mapthing2_t& i_mapThing) :
+		mapThing (i_mapThing)
+	{
+	}
+};
+
 inline constexpr int MAXPLAYERSTARTS = 64;
 inline constexpr OUtil::inclusive_range<int16_t> VANILLA_COOP_PLAYER_STARTS{1, 4};
-// MERGE ALERT
-// When merging stable into protobreak, keep protobreak's version.
 inline constexpr OUtil::exclusive_range<int16_t> EXTRA_COOP_PLAYER_STARTS{4001, 4001 + MAXPLAYERSTARTS - 4};
-extern std::vector<mapthing2_t> playerstarts;
-extern std::vector<mapthing2_t> voodoostarts;
+extern std::vector<mapthing2_t>         playerstarts;
+extern std::vector<VoodooStartInfoType> voodoostarts;
 
 // ----------------------------------------------
 
@@ -172,7 +178,7 @@ extern	struct wbstartstruct_s wminfo;
 
 // LUT of ammunition limits for each kind.
 // This doubles with BackPack powerup item.
-extern	int 			maxammo[NUMAMMO];
+extern std::array<int, NUMAMMO> maxammo;
 
 //-----------------------------------------
 // Internal parameters, used for engine.

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -206,6 +204,7 @@ void P_InitMobjNameMap()
 	MapMobj(MT_CAREPACK, "CarePackage");
 	MapMobj(MT_EXTRALIFE, "ExtraLifePowerUp");
 	MapMobj(MT_RESTEAMMATE, "ResurrectTeammatePowerUp");
+	MapMobj(MT_FREECAM, "Freecam");
 	MapMobj(MT_BRIDGE, "Bridge");
 	MapMobj(MT_ZDOOMBRIDGE, "ZBridge");
 	MapMobj(MT_BRIDGE8, "InvisibleBridge8");

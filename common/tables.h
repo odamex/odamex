@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -106,5 +104,5 @@ void Table_SetTanToAngle(int version);
 // These are straight from Eternity so demos stay in sync.
 inline static angle_t FixedToAngle(fixed_t a)
 {
-	return (angle_t)(((uint64_t)a * ANG(1)) >> FRACBITS);
+	return static_cast<angle_t>((static_cast<uint64_t>(a) * ANG(1)) >> FRACBITS);
 }

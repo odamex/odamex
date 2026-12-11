@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -111,7 +109,7 @@ bool R_IsStackPairActive(const AActor* mo)
 		return active == mo || (mate != nullptr && mate == mo);
 	};
 
-	return std::any_of(r_ActiveStackPortals.begin(), r_ActiveStackPortals.end(), samepair);
+	return std::ranges::any_of(r_ActiveStackPortals, samepair);
 }
 
 // Does this plane render a portal pass, or only its own boundary flat?
@@ -128,7 +126,7 @@ visplane_t				*skyplane;
 // Empirically verified to be fairly uniform:
 
 #define visplane_hash(picnum,lightlevel,secplane) \
-  ((unsigned)((picnum)*3+(lightlevel)+(secplane.d)*7) & (MAXVISPLANES-1))
+  (static_cast<unsigned>((picnum)*3+(lightlevel)+(secplane.d)*7) & (MAXVISPLANES-1))
 
 //
 // Clip values are the solid pixel bounding the range.
@@ -232,7 +230,7 @@ void R_MapSlopedPlane(int y, int x1, int x2)
 
 		for (int i = 0; i < len; i++)
 		{
-			int index = (int)(map >> FRACBITS) + 1;
+			int index = static_cast<int>(map >> FRACBITS) + 1;
 			index -= (foggy ? 0 : extralight << 2);
 
 			if (index < 0)
@@ -273,17 +271,20 @@ void R_MapSlopedPlane(int y, int x1, int x2)
 void R_MapLevelPlane(int y, int x1, int x2)
 {
 	fixed_t distance = FixedMul(planeheight, yslope[y]);
-	fixed_t slope = (fixed_t)(focratio * FixedDiv(planeheight, abs(centery - y) << FRACBITS));
+	const fixed_t slope = FixedDiv(distance, FocalLengthX);
 
-	dspan.xstep = FixedMul(pl_xstepscale, slope);
-	dspan.ystep = FixedMul(pl_ystepscale, slope);
+	const fixed_t xstep = FixedMul(pl_xstepscale, slope);
+	const fixed_t ystep = FixedMul(pl_ystepscale, slope);
+	dspan.xstep = xstep;
+	dspan.ystep = ystep;
 
+	// Sample at column centers (+ half a step)
 	dspan.xfrac = pl_viewxtrans +
 				FixedMul(FixedMul(pl_viewcos, distance), pl_xscale) +
-				(x1 - centerx) * dspan.xstep;
+				((x1 - centerx) * xstep) + (xstep >> 1);
 	dspan.yfrac = pl_viewytrans -
 				FixedMul(FixedMul(pl_viewsin, distance), pl_yscale) +
-				(x1 - centerx) * dspan.ystep;
+				((x1 - centerx) * ystep) + (ystep >> 1);
 
 	if (fixedlightlev)
 		dspan.colormap = basecolormap.with(fixedlightlev);
@@ -336,7 +337,7 @@ static visplane_t *new_visplane(unsigned hash)
 
 	if (!check)
 	{
-		check = (visplane_t *)M_Calloc(1, sizeof(*check) + sizeof(*check->top)*2*I_GetSurfaceWidth());
+		check = static_cast<visplane_t*>(M_Calloc(1, sizeof(*check) + sizeof(*check->top)*2*I_GetSurfaceWidth()));
 		check->bottom = &check->top[I_GetSurfaceWidth() + 2];
 	}
 	else
@@ -454,7 +455,7 @@ visplane_t* R_CheckPlane(visplane_t* pl, int start, int stop)
 		intrh = stop;
 	}
 
-	for (x = intrl ; x <= intrh && pl->top[x] == (unsigned int)viewheight; x++)
+	for (x = intrl ; x <= intrh && pl->top[x] == static_cast<unsigned int>(viewheight); x++)
 		;
 
 	if (x > intrh)
@@ -588,7 +589,7 @@ void R_DrawSlopedPlane(visplane_t *pl)
 
 	// Translate the points to their position relative to viewx, viewy and
 	// rotate them based on viewangle
-	angle_t rotation = (angle_t)(-(int)viewangle + ANG90);
+	angle_t rotation = static_cast<angle_t>(-static_cast<int>(viewangle) + ANG90);
 	M_TranslateVec3f(&p, &viewpos, rotation);
 	M_TranslateVec3f(&t, &viewpos, rotation);
 	M_TranslateVec3f(&s, &viewpos, rotation);
@@ -700,12 +701,12 @@ static void R_DrawSingleFlatPlane(visplane_t* pl)
 	int useflatnum = flattranslation[pl->picnum < numflats ? pl->picnum : 0];
 
 	dspan.color += 4;	// [RH] color if r_drawflat is 1
-	dspan.source = (byte *)W_CacheLumpNum (firstflat + useflatnum, PU_STATIC);
+	dspan.source = W_CacheLumpNum<byte>(firstflat + useflatnum, PU_STATIC);
 
 	// [RH] warp a flat if desired
 	if (flatwarp[useflatnum])
 	{
-		if (warpedflats[useflatnum] && flatwarpedwhen[useflatnum] == level.time)
+		if (warpedflats[useflatnum] and flatwarpedwhen[useflatnum] == level.time)
 		{
 			Z_ChangeTag(dspan.source, PU_CACHE);
 			dspan.source = warpedflats[useflatnum];
@@ -713,8 +714,8 @@ static void R_DrawSingleFlatPlane(visplane_t* pl)
 		}
 		else
 		{
-			if (!warpedflats[useflatnum])
-				warpedflats[useflatnum] = (byte*)Z_Malloc(64*64, PU_STATIC, &warpedflats[useflatnum]);
+			if (not warpedflats[useflatnum])
+				warpedflats[useflatnum] = Z_Malloc<byte>(64_uz * 64_uz, PU_STATIC, static_cast<void*>(&warpedflats[useflatnum]));
 
 			static byte buffer[64];
 			int timebase = level.time*23;
@@ -958,7 +959,7 @@ static void R_RenderPortalView(visplane_t* pl)
 	// Set up ceiling/floor clip arrays for this visplane.
 	for (i = pl->minx; i <= pl->maxx; i++)
 	{
-		if (pl->top[i] == (unsigned int)viewheight)
+		if (std::cmp_equal(pl->top[i], viewheight))
 		{
 			ceilingclip[i] = viewheight;
 			floorclip[i] = -1;
@@ -1075,5 +1076,3 @@ bool R_PlaneInitData(IWindowSurface* surface)
 
 	return true;
 }
-
-VERSION_CONTROL (r_plane_cpp, "$Id$")

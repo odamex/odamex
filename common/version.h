@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -75,10 +73,10 @@
 // Used by configuration files.  upversion.py will update thie field
 // deterministically and unambiguously so newer versions always compare
 // greater.
-#define CONFIGVERSIONSTR "012030"
+#define CONFIGVERSIONSTR "013000"
 
-#define DOTVERSIONSTR "12.3.0"
-#define GAMEVER (MAKEVER(12, 3, 0))
+#define DOTVERSIONSTR "13.0.0"
+#define GAMEVER (MAKEVER(13, 0, 0))
 
 #define COPYRIGHTSTR "Copyright (C) 2006-2026 The Odamex Team"
 
@@ -94,21 +92,12 @@
 // earlier than this version.  Needs to be exactly 16 chars long.
 //
 // upversion.py will update thie field deterministically and unambiguously.
-#define SAVESIG "ODAMEXSAVE012030"
+#define SAVESIG "ODAMEXSAVE013000"
 
-#define NETDEMOVER 3
+#define NETDEMOVER 4
 
 int VersionCompat(const int server, const int client);
 std::string VersionMessage(const int server, const int client, const char* email);
-
-// denis - per-file svn version stamps
-class file_version
-{
-public:
-	file_version(const char *uid, const char *id, const char *p, int l, const char *t, const char *d);
-};
-
-#define VERSION_CONTROL(uid, id) namespace { file_version file_version_unique_##uid(#uid, id, __FILE__, __LINE__, __TIME__, __DATE__); }
 
 const char* GitHash();
 const char* GitBranch();

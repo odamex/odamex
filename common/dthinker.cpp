@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -38,6 +36,7 @@ IMPLEMENT_SERIAL (DThinker, DObject)
 DThinker *DThinker::FirstThinker = NULL;
 DThinker *DThinker::LastThinker = NULL;
 
+std::vector<DThinker *> DThinker::s_thinkers;
 std::vector<DThinker *> LingerDestroy;
 
 void DThinker::Serialize (FArchive &arc)
@@ -56,14 +55,20 @@ void DThinker::SerializeAll (FArchive &arc, bool hubLoad)
 		thinker = FirstThinker;
 		while (thinker)
 		{
+			if (P_ThinkerIsFreecamType(thinker))
+			{
+				thinker = thinker->m_Next;
+				continue;
+			}
+
 			if (!(arc.IsReset() && P_ThinkerIsPlayerType(thinker)))
 			{
-				arc << (byte)1;
+				arc << 1_u8;
 				arc << thinker;
 			}
 			thinker = thinker->m_Next;
 		}
-		arc << (byte)0;
+		arc << 0_u8;
 	}
 	else
 	{
@@ -81,16 +86,16 @@ void DThinker::SerializeAll (FArchive &arc, bool hubLoad)
 			arc >> more;
 		}
 
+		P_ResolveMobjToMobjPointers();
+
 		// killough 3/26/98: Spawn icon landings:
 		P_SpawnBrainTargets ();
 	}
 }
 
-DThinker::DThinker ()
+DThinker::DThinker() : m_Next(nullptr), m_Prev(LastThinker)
 {
 	// Add a new thinker at the end of the list.
-	m_Prev = LastThinker;
-	m_Next = NULL;
 	if (LastThinker)
 		LastThinker->m_Next = this;
 	if (!FirstThinker)
@@ -98,28 +103,26 @@ DThinker::DThinker ()
 	LastThinker = this;
 	refCount = 0;
 	destroyed = false;
+
+	s_thinkers.push_back(this);
+	m_optionalVectorIndex = s_thinkers.size() - 1;
 }
 
-DThinker::~DThinker ()
-{
-}
+DThinker::~DThinker() = default;
 
 // This method is necessary if you construct the Thinker in an unconventional way,
 // like via a copy ctor.  Otherwise, DThinker::Destroy() runs the risk of stomping
 // all over the thinker list.
 void DThinker::Orphan()
 {
-	m_Next = NULL;
-	m_Prev = NULL;
+	m_optionalVectorIndex.reset();
+	m_Next = nullptr;
+	m_Prev = nullptr;
 	refCount = 0;
 }
 
-void DThinker::Destroy ()
+void DThinker::Unlink()
 {
-	// denis - allow this function to be safely called multiple times
-	if(destroyed)
-		return;
-
 	if (FirstThinker == this)
 		FirstThinker = m_Next;
 	if (LastThinker == this)
@@ -128,6 +131,80 @@ void DThinker::Destroy ()
 		m_Next->m_Prev = m_Prev;
 	if (m_Prev)
 		m_Prev->m_Next = m_Next;
+
+	// Please note that we do NOT set m_Next or m_Prev to nullptr because in the event that
+	// during a single RunThink(), multiple nodes could be Destroyed / Unlinked, we want to
+	// be able to advance through those harmlessly in RunThinkers by just following m_Next.
+}
+
+bool DThinker::SpliceBefore(DThinker* io_node)
+{
+	if (io_node and io_node != this and not (this->WasDestroyed() or io_node->WasDestroyed()))
+	{
+		if (not (this->m_Next == io_node and io_node->m_Prev == this))  // Are we not already linked in where we want to be?
+		{
+			Unlink();
+
+			if (FirstThinker == io_node)
+			{
+				FirstThinker = this;
+			}
+			m_Next = io_node;
+			m_Prev = io_node->m_Prev;
+			if (m_Prev)
+			{
+				m_Prev->m_Next = this;
+			}
+			io_node->m_Prev = this;
+		}
+		return true;
+	}
+	return false;
+}
+
+bool DThinker::SpliceAfter(DThinker* io_node)
+{
+	if (io_node and io_node != this and not (this->WasDestroyed() or io_node->WasDestroyed()))
+	{
+		if (not (this->m_Prev == io_node and io_node->m_Next == this))  // Are we not already linked in where we want to be?
+		{
+			Unlink();
+
+			if (LastThinker == io_node)
+			{
+				LastThinker = this;
+			}
+			m_Next = io_node->m_Next;
+			if (m_Next)
+			{
+				m_Next->m_Prev = this;
+			}
+			m_Prev = io_node;
+			io_node->m_Next = this;
+		}
+		return true;
+	}
+	return false;
+}
+
+void DThinker::Destroy ()
+{
+	// denis - allow this function to be safely called multiple times
+	if(destroyed)
+		return;
+
+	Unlink();
+
+	if (m_optionalVectorIndex.has_value())
+	{
+		if (s_thinkers.size() > 0)
+		{
+			s_thinkers.back()->m_optionalVectorIndex = m_optionalVectorIndex;
+			std::swap(s_thinkers.back(), s_thinkers[* m_optionalVectorIndex]);
+			s_thinkers.pop_back();
+		}
+		m_optionalVectorIndex.reset();
+	}
 
 	destroyed = true;
 
@@ -150,11 +227,6 @@ void DThinker::Destroy ()
 			delete obj;
 		}
 	}
-}
-
-bool DThinker::WasDestroyed ()
-{
-	return destroyed;
 }
 
 // Destroy every thinker
@@ -244,14 +316,17 @@ bool IndependentThinker(DThinker *thinker)
 
 void DThinker::RunThinkers ()
 {
-	DThinker *currentthinker;
+	DThinker* currentthinker;
 
 	BEGIN_STAT (ThinkCycles);
 	currentthinker = FirstThinker;
 	while (currentthinker)
 	{
 		if (!IndependentThinker(currentthinker))
+		{
 			currentthinker->RunThink();
+			currentthinker->PostThink();
+		}
 		currentthinker = currentthinker->m_Next;
 	}
 	END_STAT (ThinkCycles);
@@ -260,23 +335,29 @@ void DThinker::RunThinkers ()
 
 void *DThinker::operator new (size_t size)
 {
-	return Z_Malloc (size, PU_LEVSPEC, 0);
+	return Z_Malloc<void>(size, PU_LEVSPEC, nullptr);
 }
 
 // Deallocation is lazy -- it will not actually be freed
 // until its thinking turn comes up.
 void DThinker::operator delete (void *mem)
 {
-	Z_Free (mem);
+	Z_Free(mem);
 }
 
 bool P_ThinkerIsPlayerType(DThinker* thinker)
 {
-	if (thinker == NULL)
+	if (thinker == nullptr)
 		return false;
 
-	return thinker->IsKindOf(RUNTIME_CLASS(AActor)) &&
-	       static_cast<AActor*>(thinker)->type == MT_PLAYER;
+	return thinker->IsKindOf(RUNTIME_CLASS(AActor)) and static_cast<AActor*>(thinker)->type == MT_PLAYER;
 }
 
-VERSION_CONTROL (dthinker_cpp, "$Id$")
+bool P_ThinkerIsFreecamType(DThinker* thinker)
+{
+	if (thinker == nullptr)
+		return false;
+
+	return thinker->IsKindOf(RUNTIME_CLASS(AActor)) and static_cast<AActor*>(thinker)->type == MT_FREECAM;
+}
+

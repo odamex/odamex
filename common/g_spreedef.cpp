@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -28,26 +26,6 @@
 #include "g_spree.h"
 #include "oscanner.h"
 #include "gstrings.h"
-
-static std::string UseStringTableOrToken(std::string token)
-{
-	if (token.find_first_of("$") == 0)
-	{
-		std::string text = GStrings(token.substr(1));
-		if (text.empty())
-		{
-			return token;
-		}
-		else
-		{
-			return text;
-		}
-	}
-	else
-	{
-		return token;
-	}
-}
 
 static void ParseSpreeKillInterval(OScanner& os, int& killinterval)
 {
@@ -106,7 +84,7 @@ static void ParseSpree(OScanner& os, std::vector<Spree_s>& spreeLevels)
 			os.assertTokenIs("=");
 			os.mustScan();
 			std::string text = os.getToken();
-			spree.spreeText = UseStringTableOrToken(text);
+			spree.spreeText = GStrings.maybeLookup(text);
 		}
 		else if (os.compareTokenNoCase("broadcasttext"))
 		{
@@ -114,7 +92,7 @@ static void ParseSpree(OScanner& os, std::vector<Spree_s>& spreeLevels)
 			os.assertTokenIs("=");
 			os.mustScan();
 			std::string broadcastText = os.getToken();
-			spree.spreeBroadcastText = UseStringTableOrToken(broadcastText);
+			spree.spreeBroadcastText = GStrings.maybeLookup(broadcastText);
 		}
 		else if (os.compareTokenNoCase("gamesfx"))
 		{
@@ -127,8 +105,7 @@ static void ParseSpree(OScanner& os, std::vector<Spree_s>& spreeLevels)
 		else
 		{
 			// We don't know what this token is.
-			std::string buffer = fmt::sprintf("Unknown Spree Token \"%s\".", os.getToken());
-			os.warning(buffer);
+			os.warning("Unknown Spree Token \"{:s}\".", os.getToken());
 		}
 		os.mustScan();
 	}
@@ -166,7 +143,7 @@ static void ParseMulti(OScanner& os, std::vector<MultiKillLevel_s>& multiKillLev
 			os.assertTokenIs("=");
 			os.mustScan();
 			std::string text = os.getToken();
-			level.multikilltext = UseStringTableOrToken(text);
+			level.multikilltext = GStrings.maybeLookup(text);
 		}
 		else if (os.compareTokenNoCase("gamesfx"))
 		{
@@ -179,9 +156,7 @@ static void ParseMulti(OScanner& os, std::vector<MultiKillLevel_s>& multiKillLev
 		else
 		{
 			// We don't know what this token is.
-			std::string buffer =
-			    fmt::sprintf("Unknown Multi Kill Token \"%s\".", os.getToken());
-			os.warning(buffer);
+			os.warning("Unknown Multi Kill Token \"{:s}\".", os.getToken());
 		}
 		os.mustScan();
 	}
@@ -196,7 +171,7 @@ static void ParseSpreeText(OScanner& os, std::string& text, std::string token)
 	os.assertTokenIs("=");
 	os.mustScan();
 	std::string newText = os.getToken();
-	text = UseStringTableOrToken(newText);
+	text = GStrings.maybeLookup(newText);
 }
 
 void G_ParseSpreeDefBuffer(const char* buffer, const size_t length)
@@ -269,8 +244,7 @@ void G_ParseSpreeDefBuffer(const char* buffer, const size_t length)
 		else
 		{
 			// We don't know what this token is.
-			std::string buffer = fmt::sprintf("Unknown Token \"%s\".", os.getToken());
-			os.error(buffer);
+			os.error("Unknown Token \"{:s}\".", os.getToken());
 		}
 	}
 
@@ -333,7 +307,7 @@ void G_ParseSpreeDef()
 
 	while ((lump = W_FindLump("SPREEDEF", lump)) != -1)
 	{
-		const char* buffer = static_cast<const char*>(W_CacheLumpNum(lump, PU_CACHE));
+		const char* buffer = W_CacheLumpNum<char>(lump, PU_CACHE);
 		G_ParseSpreeDefBuffer(buffer, W_LumpLength(lump));
 	}
 }

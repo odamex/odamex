@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -46,7 +44,7 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles);
 
     // Called by IO functions when input is detected.
-void D_PostEvent(const event_t* ev);
+void D_PostEvent(const event_t& ev);
 
 //
 // BASE LEVEL
@@ -82,6 +80,7 @@ extern OWantFiles missingfiles;
 extern bool capfps;
 extern float maxfps;
 void D_ClearTaskSchedulers();
+void D_DiscardElapsedTime();
 void D_RunTics(void (*sim_func)(), void(*display_func)());
 
 void D_AddWadCommandLineFiles(OWantFiles& out);

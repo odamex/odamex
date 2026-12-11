@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -29,6 +27,8 @@
 #include <assert.h>
 #include <cmath>
 #include <algorithm>
+#include <map>
+#include <tuple>
 
 #include "i_sdl.h"
 #include "r_intrin.h"
@@ -42,8 +42,14 @@
 #include "gi.h"
 #include "v_text.h"
 #include "st_stuff.h"
+#include "g_gametype.h"
 
 #undef RANGECHECK
+
+EXTERN_CVAR(r_forceenemycolor)
+EXTERN_CVAR(r_forceteamcolor)
+EXTERN_CVAR(r_enemycolor)
+EXTERN_CVAR(r_teamcolor)
 
 // status bar height at bottom of screen
 // [RH] status bar position at bottom of screen
@@ -215,7 +221,11 @@ algorithm that uses RGB tables.
 
 argb_t translationRGB[MAXPLAYERS+1][16];
 byte *Ranges;
-static byte *translationtablesmem = NULL;
+struct alignas(256) TranslationTables {
+	// 1 player setup menu + 255 players + 3 classic translations + 21 font translations
+    byte data[256 * (1 + MAXPLAYERS + 3 + 21)];
+};
+static std::unique_ptr<TranslationTables> translationtablesmem = nullptr;
 
 static void R_BuildFontTranslation(int color_num, argb_t start_color, argb_t end_color)
 {
@@ -229,7 +239,7 @@ static void R_BuildFontTranslation(int color_num, argb_t start_color, argb_t end
 	static constexpr palindex_t end_index = 0xBF;
 	const int index_range = end_index - start_index + 1;
 
-	palindex_t* dest = (palindex_t*)Ranges + color_num * 256;
+	palindex_t* dest = static_cast<palindex_t*>(Ranges) + color_num * 256;
 
 	if (IsChexMission(gamemission))
 	{
@@ -413,11 +423,12 @@ void R_InitTranslationTables()
 		::friendtable[i] = V_BestColor(V_GetDefaultPalette()->basecolors, mul);
 	}
 
-	translationtablesmem = new byte[256*(MAXPLAYERS+3+22)+255]; // denis - fixme - magic numbers?
+	translationtablesmem = std::make_unique<TranslationTables>();
 
 	// [Toke - fix13]
 	// denis - cleaned this up somewhat
-	translationtables = (byte *)(((ptrdiff_t)translationtablesmem + 255) & ~255);
+	// [EB] alignment now ensured by alignas on the type
+	translationtables = translationtablesmem->data;
 
 	// [RH] Each player now gets their own translation table
 	//		(soon to be palettes). These are set up during
@@ -477,38 +488,53 @@ void R_InitTranslationTables()
 	R_BuildFontTranslation(CR_PURPLE,	argb_t(0xCF, 0x00, 0xCF), argb_t(0x23, 0x00, 0x23));
 	R_BuildFontTranslation(CR_DARKGRAY,	argb_t(0x8B, 0x8B, 0x8B), argb_t(0x23, 0x23, 0x23));
 	R_BuildFontTranslation(CR_CYAN,		argb_t(0x00, 0xF0, 0xF0), argb_t(0x00, 0x1F, 0x1F));
+
+	R_ExpireTranslations(TRANSLIFE_WAD);
+	R_RebuildTranslations();
 }
 
 void R_FreeTranslationTables (void)
 {
-    delete[] translationtablesmem;
-    translationtablesmem = NULL;
+	translationtablesmem.reset();
 }
 
 // [Nes] Vanilla player translation table.
 void R_BuildClassicPlayerTranslation (int player, int color)
 {
 	const palette_t* pal = V_GetDefaultPalette();
-	int i;
 
-	if (color == 1) // Indigo
-		for (i = 0x70; i < 0x80; i++)
+	const auto buildtranslation = [&](int base)
+	{
+		for (int i = 0x70; i < 0x80; i++)
 		{
-			translationtables[i+(player * 256)] = 0x60 + (i&0xf);
-			translationRGB[player][i - 0x70] = pal->basecolors[translationtables[i+(player * 256)]];
+			translationtables[i + (player * 256)] = base + (i & 0xf);
+			translationRGB[player][i - 0x70] = pal->basecolors[translationtables[i + (player * 256)]];
 		}
-	else if (color == 2) // Brown
-		for (i = 0x70; i < 0x80; i++)
-		{
-			translationtables[i+(player * 256)] = 0x40 + (i&0xf);
-			translationRGB[player][i - 0x70] = pal->basecolors[translationtables[i+(player * 256)]];
-		}
-	else if (color == 3) // Red
-		for (i = 0x70; i < 0x80; i++)
-		{
-			translationtables[i+(player * 256)] = 0x20 + (i&0xf);
-			translationRGB[player][i - 0x70] = pal->basecolors[translationtables[i+(player * 256)]];
-		}
+	};
+
+	switch (color)
+	{
+		case COLOR_GREEN:
+			buildtranslation(0x70);
+			break;
+		case COLOR_INDIGO:
+			buildtranslation(0x60);
+			break;
+		case COLOR_BROWN:
+			buildtranslation(0x40);
+			break;
+		case COLOR_RED:
+			buildtranslation(0x20);
+			break;
+		case COLOR_BLUE:
+			buildtranslation(0xC0);
+			break;
+		case COLOR_ORANGE:
+			buildtranslation(0xD0);
+			break;
+		default:
+			break;
+	}
 }
 
 void R_RebuildPlayerTintTables(int playerid)
@@ -528,33 +554,92 @@ void R_CopyTranslationRGB (int fromplayer, int toplayer)
 	R_RebuildPlayerTintTables(toplayer);
 }
 
-// [RH] Create a player's translation table based on
-//		a given mid-range color.
-void R_BuildPlayerTranslation(int player, argb_t dest_color)
+/*
+[Acts 19 quiz] Check if a specific color is being enforced on a sprite due to CVARs or gametype.
+- G_IsTeamGame(): Team modes (CTF and Team DM/LMS) enforce blue, red, or green on all sprites, no exceptions.
+- r_forceteamcolor 1 enforces a user-specified color on teammates in Coop/Horde, but not DM.
+- r_forceenemycolor 1 enforces a user-specified color on rival players in DM, but not Coop/Horde.
+- player != displayplayer_id: r_forceXXXXcolor is ignored on the display player.
+- !consoleplayer().spectator: r_forceXXXXcolor is ignored on others from a spectating display player's POV.
+- player != 0: r_forceXXXXcolor is ignored on the player preview in PLAYER SETUP.
+*/
+bool R_IsForcedColor(int player, bool forceteamcolor, bool forceenemycolor)
+{
+	return G_IsTeamGame() or (std::cmp_not_equal(player, cmdstate.GetDisplayPlayerId()) and not consoleplayer().spectator and
+	       std::cmp_not_equal(player, nullplayer_id) and ((forceteamcolor and G_IsCoopGame()) or (forceenemycolor and G_IsFFAGame())));
+}
+
+CVAR_FUNC_IMPL(cl_customcolor)
+{
+	EXTERN_CVAR(cl_color)
+	cl_color.ForceSet(var.cstring());
+}
+
+//
+// R_GetPlayerDrawColor
+//
+// The color a player is drawn in, once the game mode and the r_force*color
+// cvars have had their say.
+// isconsoleplayer is asked because playerids are recycled between the players
+// who hold them (depending on connect/disconnect during a game).
+argb_t R_GetPlayerDrawColor(argb_t user_color, team_t team, bool isconsoleplayer)
+{
+	argb_t base_color(255, user_color.getr(), user_color.getg(), user_color.getb());
+	const argb_t shade_color = base_color;
+
+	bool teammate = false;
+	if (G_IsCoopGame())
+		teammate = true;
+	if (G_IsFFAGame())
+		teammate = false;
+	if (G_IsTeamGame())
+	{
+		// P_AreTeammates, spelled out against a bare team rather than a player.
+		teammate = not isconsoleplayer and (G_IsCoopGame() or team == consoleplayer().userinfo.team);
+		base_color = GetTeamInfo(team)->Color;
+	}
+	if (not isconsoleplayer and not consoleplayer().spectator)
+	{
+		if (r_forceteamcolor and teammate)
+			base_color = V_GetColorFromString(r_teamcolor);
+		else if (r_forceenemycolor and not teammate)
+			base_color = V_GetColorFromString(r_enemycolor);
+	}
+
+	return V_ShadePlayerColor(base_color, shade_color);
+}
+
+// Recolor a palette range towards a given color range, writing the
+//		8bpp remap into table and the matching 32bpp colors into rgb, which is
+//		indexed starting from rgb_base rather than from zero.
+void R_BuildColorRamp(argb_t dest_color, palindex_t start, palindex_t end,
+                             palindex_t* table, argb_t* rgb, palindex_t rgb_base)
 {
 	const palette_t* pal = V_GetDefaultPalette();
-	byte* table = &translationtables[player * 256];
+
+	constexpr float ramp_length = 16.0f;
+	constexpr float sat_offset = 0.23f;
+	constexpr float val_offset = 0.1f;
+	constexpr float sat_step = 0.014375f;
+	constexpr float val_step = -0.05882f;
 
 	const fahsv_t hsv_temp = V_RGBtoHSV(dest_color);
 	const float h = hsv_temp.geth();
-	float s = hsv_temp.gets(), v = hsv_temp.getv();
+	float s = std::max(hsv_temp.gets() - sat_offset, 0.0f);
+	float v = std::min(hsv_temp.getv() + val_offset, 1.0f);
 
-	s -= 0.23f;
-	if (s < 0.0f)
-		s = 0.0f;
-	float sdelta = 0.014375f;
+	const float scale = ramp_length / static_cast<float>(end - start + 1);
+	float sdelta = sat_step * scale;
+	float vdelta = val_step * scale;
 
-	v += 0.1f;
-	if (v > 1.0f)
-		v = 1.0f;
-	float vdelta = -0.05882f;
-
-	for (int i = 0x70; i < 0x80; i++)
+	const int last = end;
+	for (int i = start; i <= last; i++)
 	{
-		const argb_t color(V_HSVtoRGB(fahsv_t(h, s, v)));
+		argb_t color(V_HSVtoRGB(fahsv_t(h, s, v)));
+		color.seta(255);
 
 		// Set up RGB values for 32bpp translation:
-		translationRGB[player][i - 0x70] = color;
+		rgb[i - rgb_base] = color;
 		table[i] = V_BestColor(pal->basecolors, color);
 
 		s += sdelta;
@@ -571,6 +656,164 @@ void R_BuildPlayerTranslation(int player, argb_t dest_color)
 			vdelta = 0.0f;
 		}
 	}
+}
+
+// [RH] Create a player's translation table based on
+//		a given mid-range color.
+void R_BuildPlayerTranslation(int player, argb_t dest_color, int colorpreset)
+{
+	if (!R_IsForcedColor(player, r_forceteamcolor, r_forceenemycolor) && colorpreset < NUMVANILLACOLOR)
+	{
+		return R_BuildClassicPlayerTranslation(player, colorpreset);
+	}
+
+	R_BuildColorRamp(dest_color, PLAYER_COLOR_START, PLAYER_COLOR_END,
+	                 &translationtables[static_cast<ptrdiff_t>(player) * 256],
+	                 translationRGB[player], PLAYER_COLOR_START);
+}
+
+void R_ClearTranslation(translationtable_t& tlate)
+{
+	for (size_t i = 0; i < tlate.remap.size(); i++)
+		tlate.remap[i] = static_cast<palindex_t>(i);
+
+	tlate.rgb.fill(argb_t(0, 0, 0, 0));
+}
+
+void R_BuildTranslationRamp(translationtable_t& tlate, palindex_t start, palindex_t end,
+                            argb_t dest_color)
+{
+	R_BuildColorRamp(dest_color, start, end, tlate.remap.data(), tlate.rgb.data(), 0);
+}
+
+//
+// Shared translations
+//
+// Entries are keyed on the recipe that built them, which is also what lets them
+// be rebuilt in place when the palette changes.
+//
+// The map owns the tables that translationrefs point into, so it has to be a
+// container with stable references - a ref outlives any number of later insertions.
+//
+namespace
+{
+enum translationkind_t
+{
+	TRANSLATE_RAMP,
+	TRANSLATE_PLAYER,
+};
+
+struct translationrecipe_t
+{
+	translationkind_t kind;
+	palindex_t        start;
+	palindex_t        end;
+	uint32_t          color;
+	int               team;   // TRANSLATE_PLAYER: who they were, so that
+	bool              isself; // R_GetPlayerDrawColor can be redone on demand
+
+	bool operator<(const translationrecipe_t& other) const
+	{
+		return std::tie(kind, start, end, color, team, isself) <
+		       std::tie(other.kind, other.start, other.end, other.color, other.team,
+		                other.isself);
+	}
+};
+
+struct cachedtranslation_t
+{
+	translationtable_t table;
+	translationlife_t life = translationlife_t::TRANSLIFE_MAP;
+};
+
+using translationcache_t = std::map<translationrecipe_t, cachedtranslation_t>;
+
+// Built on first use rather than during static initialization, so that a throw
+// while constructing it is catchable.
+translationcache_t& CachedTranslations()
+{
+	static translationcache_t cachedtranslations;
+	return cachedtranslations;
+}
+
+void R_BuildRecipe(translationtable_t& tlate, const translationrecipe_t& recipe)
+{
+	R_ClearTranslation(tlate);
+
+	switch (recipe.kind)
+	{
+	case TRANSLATE_RAMP:
+		R_BuildTranslationRamp(tlate, recipe.start, recipe.end, recipe.color);
+		break;
+	case TRANSLATE_PLAYER:
+		R_BuildTranslationRamp(tlate, recipe.start, recipe.end,
+		                       R_GetPlayerDrawColor(recipe.color,
+		                                            static_cast<team_t>(recipe.team),
+		                                            recipe.isself));
+		break;
+	}
+}
+
+translationref_t R_GetTranslation(translationlife_t life, const translationrecipe_t& recipe)
+{
+	translationcache_t& cache = CachedTranslations();
+
+	auto it = cache.find(recipe);
+	if (it == cache.end())
+	{
+		it = cache.emplace(recipe, cachedtranslation_t()).first;
+		it->second.life = life;
+		R_BuildRecipe(it->second.table, recipe);
+	}
+	else if (it->second.life < life)
+	{
+		// Someone needs this to outlast whoever asked for it first.
+		it->second.life = life;
+	}
+
+	return it->second.table.ref();
+}
+} // namespace
+
+translationref_t R_GetRampTranslation(translationlife_t life, palindex_t start, palindex_t end,
+                                      argb_t color)
+{
+	return R_GetTranslation(life, {.kind = TRANSLATE_RAMP,
+	                               .start = start,
+	                               .end = end,
+	                               .color = color,
+	                               .team = TEAM_NONE,
+	                               .isself = false});
+}
+
+translationref_t R_GetPlayerTranslation(translationlife_t life, argb_t user_color, team_t team,
+                                        bool isconsoleplayer)
+{
+	return R_GetTranslation(life, {.kind = TRANSLATE_PLAYER,
+	                               .start = PLAYER_COLOR_START,
+	                               .end = PLAYER_COLOR_END,
+	                               .color = user_color,
+	                               .team = team,
+	                               .isself = isconsoleplayer});
+}
+
+void R_ExpireTranslations(translationlife_t life)
+{
+	translationcache_t& cache = CachedTranslations();
+
+	for (auto it = cache.begin(); it != cache.end();)
+	{
+		if (it->second.life <= life)
+			it = cache.erase(it);
+		else
+			++it;
+	}
+}
+
+void R_RebuildTranslations()
+{
+	for (auto& [recipe, cached] : CachedTranslations())
+		R_BuildRecipe(cached.table, recipe);
 }
 
 
@@ -893,8 +1136,8 @@ static forceinline void R_DrawSlopedSpanGeneric(PIXEL_T* dest, const drawspan_t&
 		const float ustart = iu * mulstart;
 		const float vstart = iv * mulstart;
 
-		fixed_t ufrac = (fixed_t)ustart;
-		fixed_t vfrac = (fixed_t)vstart;
+		fixed_t ufrac = static_cast<fixed_t>(ustart);
+		fixed_t vfrac = static_cast<fixed_t>(vstart);
 
 		iu += ius * SPANJUMP;
 		iv += ivs * SPANJUMP;
@@ -902,8 +1145,8 @@ static forceinline void R_DrawSlopedSpanGeneric(PIXEL_T* dest, const drawspan_t&
 		const float uend = iu * mulend;
 		const float vend = iv * mulend;
 
-		const fixed_t ustep = (fixed_t)((uend - ustart) * INTERPSTEP);
-		const fixed_t vstep = (fixed_t)((vend - vstart) * INTERPSTEP);
+		const fixed_t ustep = static_cast<fixed_t>((uend - ustart) * INTERPSTEP);
+		const fixed_t vstep = static_cast<fixed_t>((vend - vstart) * INTERPSTEP);
 
 		int incount = SPANJUMP;
 		while (incount--)
@@ -929,8 +1172,8 @@ static forceinline void R_DrawSlopedSpanGeneric(PIXEL_T* dest, const drawspan_t&
 		const float ustart = iu * mulstart;
 		const float vstart = iv * mulstart;
 
-		fixed_t ufrac = (fixed_t)ustart;
-		fixed_t vfrac = (fixed_t)vstart;
+		fixed_t ufrac = static_cast<fixed_t>(ustart);
+		fixed_t vfrac = static_cast<fixed_t>(vstart);
 
 		iu += ius * count;
 		iv += ivs * count;
@@ -938,8 +1181,8 @@ static forceinline void R_DrawSlopedSpanGeneric(PIXEL_T* dest, const drawspan_t&
 		const float uend = iu * mulend;
 		const float vend = iv * mulend;
 
-		const fixed_t ustep = (fixed_t)((uend - ustart) / count);
-		const fixed_t vstep = (fixed_t)((vend - vstart) / count);
+		const fixed_t ustep = static_cast<fixed_t>((uend - ustart) / count);
+		const fixed_t vstep = static_cast<fixed_t>((vend - vstart) / count);
 
 		int incount = count;
 		while (incount--)
@@ -1154,7 +1397,7 @@ private:
 //
 // ----------------------------------------------------------------------------
 
-#define FB_COLDEST_P ((palindex_t*)dcol.destination + dcol.yl * dcol.pitch_in_pixels + dcol.x)
+#define FB_COLDEST_P (static_cast<palindex_t*>(dcol.destination) + dcol.yl * dcol.pitch_in_pixels + dcol.x)
 
 //
 // R_FillColumnP
@@ -1533,7 +1776,7 @@ private:
 //
 // ----------------------------------------------------------------------------
 
-#define FB_COLDEST_D ((argb_t*)dcol.destination + dcol.yl * dcol.pitch_in_pixels + dcol.x)
+#define FB_COLDEST_D (reinterpret_cast<argb_t*>(dcol.destination) + dcol.yl * dcol.pitch_in_pixels + dcol.x)
 
 //
 // R_FillColumnD
@@ -1634,7 +1877,7 @@ void R_DrawSkyForegroundColumnD()
 //
 // ----------------------------------------------------------------------------
 
-#define FB_SPANDEST_D ((argb_t*)dspan.destination + dspan.y * dspan.pitch_in_pixels + dspan.x1)
+#define FB_SPANDEST_D (reinterpret_cast<argb_t*>(dspan.destination) + dspan.y * dspan.pitch_in_pixels + dspan.x1)
 
 //
 // R_FillSpanD
@@ -1725,7 +1968,7 @@ void R_InitializeScreenblocksCanvas()
 
 	if (screenblockWidth < surface_width)
 	{
-		float width_scale_ratio = (float)surface_width / (float)screenblockWidth;
+		float width_scale_ratio = static_cast<float>(surface_width) / static_cast<float>(screenblockWidth);
 		screenblockWidth *= width_scale_ratio;
 		screenblockHeight *= width_scale_ratio;
 	}
@@ -1747,7 +1990,7 @@ void R_InitializeScreenblocksCanvas()
 	{
 		// Support high resolution flats
 		unsigned int length = W_LumpLength(lumpnum);
-		const byte* patch_data = (byte*)W_CacheLumpNum(lumpnum, PU_CACHE);
+		const byte* patch_data = W_CacheLumpNum<byte>(lumpnum, PU_CACHE);
 
 		screenblocks_surface->getDefaultCanvas()->FlatFill(0, 0, 320, 200, length, patch_data);
 	}
@@ -2056,5 +2299,3 @@ void R_InitColumnDrawers ()
 		R_FillTranslucentSpan	= R_FillTranslucentSpanD;
 	}
 }
-
-VERSION_CONTROL (r_draw_cpp, "$Id$")

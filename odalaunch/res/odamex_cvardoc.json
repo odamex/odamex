@@ -147,21 +147,12 @@
          "type" : "string"
       },
       {
-         "default" : 0.5,
-         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "Scale height of overlay minimap",
-         "max" : 1.0,
-         "min" : 0.0,
-         "name" : "am_ovscaleheight",
-         "type" : "number"
-      },
-      {
          "default" : 0.25,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "Scale width of overlay minimap",
+         "helptext" : "Scale size of overlay minimap",
          "max" : 1.0,
          "min" : 0.0,
-         "name" : "am_ovscalewidth",
+         "name" : "am_ovscalesize",
          "type" : "number"
       },
       {
@@ -261,6 +252,15 @@
          "helptext" : "",
          "name" : "am_rotate",
          "type" : "boolean"
+      },
+      {
+         "default" : 2,
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "How the map author is shown on the automap.\n// 0 - Off\n// 1 - Static\n// 2 - Fade in/out with map name\n// 3 - Marquee in/out with map name\n// 4 - Teletype effect with map name",
+         "max" : 4,
+         "min" : 0,
+         "name" : "am_showauthor",
+         "type" : "integer"
       },
       {
          "default" : true,
@@ -575,14 +575,14 @@
       },
       {
          "default" : "40 cf 00",
-         "flags" : [ "USERINFO", "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "flags" : [ "USERINFO", "NOSET", "NOENABLEDISABLE" ],
          "helptext" : "",
          "name" : "cl_color",
          "type" : "string"
       },
       {
          "default" : "custom",
-         "flags" : [ "CLIENTARCHIVE" ],
+         "flags" : [ "USERINFO", "NOENABLEDISABLE", "CLIENTARCHIVE" ],
          "helptext" : "",
          "name" : "cl_colorpreset",
          "type" : "string"
@@ -596,7 +596,7 @@
       },
       {
          "default" : "40 cf 00",
-         "flags" : [ "CLIENTARCHIVE" ],
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
          "helptext" : "",
          "name" : "cl_customcolor",
          "type" : "string"
@@ -687,6 +687,13 @@
          "flags" : [],
          "helptext" : "Show a graph of network related statistics",
          "name" : "cl_netgraph",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Allows the spectator/freecam to move through walls",
+         "name" : "cl_noclip_spectator",
          "type" : "boolean"
       },
       {
@@ -928,6 +935,13 @@
       {
          "default" : false,
          "flags" : [ "SERVERINFO", "SERVERARCHIVE", "CLIENTARCHIVE" ],
+         "helptext" : "Fix the vanilla bug where Arch-vile fire is spawned in the wrong location, causing motion and interpolation column-of-fire-type visual glitches",
+         "name" : "co_archvilefirefix",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "Use MBF monster_avoid_hazards behavior -- monsters will avoid some damaging sectors and crushers.",
          "name" : "co_avoidhazards",
          "type" : "boolean"
@@ -1085,8 +1099,22 @@
       {
          "default" : false,
          "flags" : [ "SERVERINFO", "SERVERARCHIVE", "CLIENTARCHIVE" ],
+         "helptext" : "Use MBF21's comp_voodooscroller behavior -- Enable voodoo dolls on slow scrollers to move too slowly.",
+         "name" : "co_voodooscroller",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "Enable/disable ZDoom 1.23b33-based ammo checks",
          "name" : "co_zdoomammo",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE", "CLIENTARCHIVE" ],
+         "helptext" : "Use ZDoom's monster targeting when it comes to friendlies. This is much less taxing than MBF friendly targeting, so enable if your system is struggling on slaughter maps with friendlies.",
+         "name" : "co_zdoomfriendtargeting",
          "type" : "boolean"
       },
       {
@@ -1154,7 +1182,7 @@
          "type" : "boolean"
       },
       {
-         "default" : "012030",
+         "default" : "013000",
          "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "",
          "name" : "configver",
@@ -1342,6 +1370,13 @@
          "flags" : [ "SERVERINFO", "LATCH", "SERVERARCHIVE" ],
          "helptext" : "Turns on offensive vs defensive sides for team-based game modes - teams on offense don't have to defend any team objective, teams on defense win if time expires, and if rounds are enabled the team on defense changes every round",
          "name" : "g_sides",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Players respawn on the spot where they died instead of at a player start.",
+         "name" : "g_spawnatdeathspot",
          "type" : "boolean"
       },
       {
@@ -1734,6 +1769,20 @@
          "type" : "string"
       },
       {
+         "default" : false,
+         "flags" : [ "SERVERARCHIVE", "CLIENTARCHIVE" ],
+         "helptext" : "Extended timestamp info in the log file (dd/mm/yyyy hh:mm:ss)",
+         "name" : "log_fulltimestamps",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERARCHIVE", "CLIENTARCHIVE" ],
+         "helptext" : "Print debugging messages for each packet sent",
+         "name" : "log_packetdebug",
+         "type" : "boolean"
+      },
+      {
          "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Generate centerview when mlook encountered",
@@ -1889,22 +1938,11 @@
          "type" : "boolean"
       },
       {
-         "default" : 131072,
-         "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
-         "helptext" : "Net receive buffer size in bytes",
-         "max" : 268435456,
-         "min" : 1500,
-         "name" : "net_rcvbuf",
-         "type" : "integer"
-      },
-      {
-         "default" : 131072,
-         "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
-         "helptext" : "Net send buffer size in bytes",
-         "max" : 268435456,
-         "min" : 1500,
-         "name" : "net_sndbuf",
-         "type" : "integer"
+         "default" : false,
+         "flags" : [],
+         "helptext" : "Enables display of various netcode debugging information on the automap.  Requires iddt level 2 cheat.",
+         "name" : "netdebug_automap",
+         "type" : "boolean"
       },
       {
          "default" : false,
@@ -1946,6 +1984,13 @@
          "flags" : [],
          "helptext" : "Disables all texturing of walls, floors and ceilings",
          "name" : "r_drawflat",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [],
+         "helptext" : "Add a particle to each actor indicating how credible the client considers the actor's position",
+         "name" : "r_drawnetcredibility",
          "type" : "boolean"
       },
       {
@@ -2073,7 +2118,7 @@
       {
          "default" : false,
          "flags" : [],
-         "helptext" : "Things are lit according to the average of the transferred light levels (mimics MBF behavior)",
+         "helptext" : "Things are lit according to the average of the transfered light levels (mimics MBF behavior)",
          "name" : "r_thingsectorlight",
          "type" : "boolean"
       },
@@ -2083,6 +2128,20 @@
          "helptext" : "Set to the current video resolution",
          "name" : "r_viewsize",
          "type" : "string"
+      },
+      {
+         "default" : "voxels",
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "Directory containing raw .kvx voxel files. Relative paths are resolved against the user directory.",
+         "name" : "r_voxeldir",
+         "type" : "string"
+      },
+      {
+         "default" : true,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Enable software voxel rendering",
+         "name" : "r_voxels",
+         "type" : "boolean"
       },
       {
          "default" : 1,
@@ -2299,6 +2358,13 @@
       {
          "default" : true,
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to use crosshair",
+         "name" : "sv_allowcrosshair",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Allow use of Exit switch/teleports in all game modes",
          "name" : "sv_allowexit",
          "type" : "boolean"
@@ -2350,6 +2416,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "When set, names of players appear in the FOV",
          "name" : "sv_allowtargetnames",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to load custom voxel models from external directory. Does not affect voxels contained within server loaded wads.",
+         "name" : "sv_allowvoxels",
          "type" : "boolean"
       },
       {
@@ -2511,6 +2584,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Keep keys on death",
          "name" : "sv_keepkeys",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Keep weapons and ammo when respawning after a death.\n// All weapons and ammo are lost when you become a spectator, or run out of lives in a g_lives game.\n// The weapons and ammo from sv_keepweapons are awarded after g_spawninv provides the spawn inventory.\n// Keeping weapons and ammo through level exits are still governed by g_resetinvonexit.",
+         "name" : "sv_keepweapons",
          "type" : "boolean"
       },
       {
@@ -2803,7 +2883,7 @@
          "type" : "boolean"
       },
       {
-         "default" : false,
+         "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Enable 32-bit color rendering",
          "name" : "vid_32bpp",
@@ -2923,6 +3003,6 @@
    ],
    "odamex_branchname" : "",
    "odamex_commithash" : "",
-   "odamex_version" : "12.3.0",
+   "odamex_version" : "13.0.0",
    "schema_version" : 1
 }

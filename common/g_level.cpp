@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -34,6 +32,7 @@
 #include "d_event.h"
 #include "d_main.h"
 #include "g_game.h"
+#include "g_mapinfo.h"
 #include "gi.h"
 #include "i_system.h"
 #include "p_acs.h"
@@ -539,7 +538,12 @@ BEGIN_COMMAND (map)
 	}
 	else
 	{
-		PrintFmt(PRINT_HIGH, "The current map is {}: \"{}\"\n", level.mapname, level.level_name);
+		std::string current =
+		    fmt::format("The current map is {}: \"{}\"", level.mapname, level.level_name);
+		if (!level.author.empty())
+			current += fmt::format(" by {}", G_StripAuthorPrefix(level.author));
+
+		PrintFmt(PRINT_HIGH, "{}\n", current);
 	}
 }
 END_COMMAND (map)
@@ -565,8 +569,8 @@ void G_AirControlChanged()
 	else
 	{
 		// Friction is inversely proportional to the amount of control
-		float fric = ((float)level.aircontrol/65536.f) * -0.0941f + 1.0004f;
-		level.airfriction = (fixed_t)(fric * 65536.f);
+		float fric = (static_cast<float>(level.aircontrol)/65536.f) * -0.0941f + 1.0004f;
+		level.airfriction = static_cast<fixed_t>(fric * 65536.f);
 	}
 }
 
@@ -577,15 +581,12 @@ void G_AirControlChanged()
 // serialization and unserialization.
 void G_SerializeLevel(FArchive &arc, bool hubLoad)
 {
-	const byte freecamplayer_id = 255;
-	player_t *p = &idplayer(freecamplayer_id);
-
 	if (arc.IsStoring ())
 	{
-		// note never serialize the freecam player
-		unsigned int playernum = p->isFreecam ? players.size() - 1 : players.size();
+		const unsigned int playernum = players.size();
 		arc << level.flags
 			<< level.flags2
+			<< level.metadataflags
 			<< level.fadeto_color[0] << level.fadeto_color[1] << level.fadeto_color[2] << level.fadeto_color[3]
 			<< level.found_secrets
 			<< level.found_items
@@ -605,6 +606,7 @@ void G_SerializeLevel(FArchive &arc, bool hubLoad)
 	{
 		arc >> level.flags
 			>> level.flags2
+			>> level.metadataflags
 			>> level.fadeto_color[0] >> level.fadeto_color[1] >> level.fadeto_color[2] >> level.fadeto_color[3]
 			>> level.found_secrets
 			>> level.found_items
@@ -737,7 +739,7 @@ void P_SerializeACSDefereds(FArchive &arc)
 		}
 
 		// Signal end of defereds
-		arc << (byte)0;
+		arc << 0_u8;
 	}
 	else
 	{
@@ -814,7 +816,7 @@ void G_InitLevelLocals()
 
 	// [ML] 5/11/06 - Remove sky scrolling and sky2
 	// [SL] 2012-03-19 - Add sky2 back
-	::level.info = (level_info_t*)&info;
+	::level.info = reinterpret_cast<level_info_t*>(&info); // TODO: this is UB, should rework so static_cast is valid
 	::level.skypic2 = info.skypic2;
 	::level.fadeto_color = info.fadeto_color;
 
@@ -844,6 +846,7 @@ void G_InitLevelLocals()
 	::level.cluster = info.cluster;
 	::level.flags = info.flags;
 	::level.flags2 = info.flags2;
+	::level.metadataflags = info.metadataflags;
 	::level.levelnum = info.levelnum;
 	::level.level_fingerprint = info.level_fingerprint;
 
@@ -1042,6 +1045,7 @@ BEGIN_COMMAND(mapinfo)
 	PrintFmt(PRINT_HIGH, "Map Name: {}\n", info.mapname);
 	PrintFmt(PRINT_HIGH, "Level Number: {}\n", info.levelnum);
 	PrintFmt(PRINT_HIGH, "Level Name: {}\n", info.level_name);
+	PrintFmt(PRINT_HIGH, "Author: {}\n", info.author);
 	PrintFmt(PRINT_HIGH, "Intermission Graphic: {}\n", info.pname);
 	PrintFmt(PRINT_HIGH, "Next Map: {}\n", info.nextmap);
 	PrintFmt(PRINT_HIGH, "Secret Map: {}\n", info.secretmap);
@@ -1169,7 +1173,7 @@ ClusterInfos& getClusterInfos()
 // P_AllowDropOff()
 bool P_AllowDropOff()
 {
-	return co_allowdropoff && !(level.flags & LEVEL2_COMPAT_CROSSDROPOFF);
+	return co_allowdropoff && !(level.flags2 & LEVEL2_COMPAT_CROSSDROPOFF);
 }
 
 bool P_AllowPassover()
@@ -1179,5 +1183,3 @@ bool P_AllowPassover()
 
 	return co_realactorheight;
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -269,22 +267,22 @@ static void I_InitializeKeyNameTable()
 //
 // Returns the key code for the given key name
 //
-int I_GetKeyFromName(const std::string& name)
+std::optional<int32_t> I_GetKeyFromName(IStringView name)
 {
 	if (key_names.empty())
 		I_InitializeKeyNameTable();
 
 	// Names of the form #xxx are translated to key xxx automatically
 	if (name[0] == '#' && name[1] != 0)
-		return atoi(name.c_str() + 1);
+		return ParseNum<int32_t>(name.data() + 1);
 
 	// Otherwise, we scan the KeyNames[] array for a matching name
 	for (const auto& [key, key_name] : key_names)
 	{
-		if (iequals(name, key_name))
+		if (name == key_name)
 			return key;
 	}
-	return 0;
+	return std::nullopt;
 }
 
 
@@ -466,7 +464,7 @@ static EInputMode I_GetDesiredInputMode()
 		return INPUT_MODE_GAME;
 
 	// If paused, in the menu or in the console, don't grab
-	if (menuactive || ConsoleState == c_down || (paused && not displayplayer().isFreecam))
+	if (menuactive or ConsoleState == c_down or (paused and not cmdstate.IsFreecam()))
 		return INPUT_MODE_RELEASED;
 
 	// If playing the game, always grab
@@ -787,10 +785,7 @@ void I_GetEvents(bool mouseOnly)
 	{
 		input_subsystem->getEvent(&ev);
 		I_TrackLastInputDevice(ev);
-		// MERGE ALERT
-		// this conflicts when merging stable into protobreak
-		// take protobreak's version (D_PostEvent takes a reference there).
-		D_PostEvent(&ev);
+		D_PostEvent(ev);
 	}
 }
 
@@ -919,12 +914,12 @@ void IInputSubsystem::disableTextEntry()
 // concurrently as long as they are held down. Thus a unique value is returned
 // for each of them.
 //
-static int I_GetEventRepeaterKey(const event_t* ev)
+static int I_GetEventRepeaterKey(const event_t& ev)
 {
-	if (ev->type != ev_keydown && ev->type != ev_keyup)
+	if (ev.type != ev_keydown && ev.type != ev_keyup)
 		return 0;
 
-	int button = ev->data1;
+	const int button = ev.data1;
 	if (button == OKEY_CAPSLOCK || button == OKEY_SCRLCK ||
 		button == OKEY_LSHIFT || button == OKEY_LCTRL || button == OKEY_LALT ||
 		button == OKEY_RSHIFT || button == OKEY_RCTRL || button == OKEY_RALT ||
@@ -947,7 +942,7 @@ static int I_GetEventRepeaterKey(const event_t* ev)
 void IInputSubsystem::addToEventRepeaters(event_t& ev)
 {
 	// Check if the event needs to be added/removed from the list of repeatable events
-	const int key = I_GetEventRepeaterKey(&ev);
+	const int key = I_GetEventRepeaterKey(ev);
 	if (ev.type == ev_keydown && key)
 	{
 		// If there is an existing repeater event for "key",
@@ -1051,5 +1046,3 @@ void IInputSubsystem::getEvent(event_t* ev)
 	mEvents.pop();
 }
 
-
-VERSION_CONTROL (i_input_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -137,7 +135,7 @@ void M_LogWDLPlayerSpawn(const mapthing2_t& mthing);
 void M_RemoveWDLPlayerSpawn(const mapthing2_t& mthing);
 void M_LogWDLItemRespawnEvent(AActor* activator);
 void M_LogWDLFlagLocation(const mapthing2_t& activator, team_t team);
-void M_LogWDLPickupEvent(const player_t* activator, AActor* target, WDLPowerups pickuptype, bool dropped);
+void M_LogWDLPickupEvent(const player_t* activator, AActor* target, WDLPowerups pickuptype, OUtil::SafeBool dropped);
 void M_LogWDLItemSpawn(const AActor& target, WDLPowerups type);
 int M_GetPlayerSpawn(int x, int y);
 void M_HandleWDLNameChange(team_t team, std::string oldname, std::string newname, int netid);

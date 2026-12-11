@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -96,7 +94,7 @@ void R_ReallocDrawSegs(void)
 		unsigned pos = ds_p - drawsegs;	// jff 8/9/98 fix from ZDOOM1.14a
 		unsigned firstofs = firstdrawseg - drawsegs;
 		unsigned newmax = maxdrawsegs ? maxdrawsegs*2 : 128; // killough
-		drawsegs = (drawseg_t*)M_Realloc(drawsegs, newmax*sizeof(*drawsegs));
+		drawsegs = static_cast<drawseg_t*>(M_Realloc(drawsegs, newmax*sizeof(*drawsegs)));
 		firstdrawseg = drawsegs + firstofs;
 		ds_p = drawsegs + pos;				// jff 8/9/98 fix from ZDOOM1.14a
 		maxdrawsegs = newmax;
@@ -112,7 +110,7 @@ void R_ClearDrawSegs(void)
 	if (drawsegs == NULL)
 	{
 		maxdrawsegs = 256;
-		firstdrawseg = drawsegs = (drawseg_t*)Malloc(maxdrawsegs * sizeof(drawseg_t));
+		firstdrawseg = drawsegs = static_cast<drawseg_t*>(M_Malloc(maxdrawsegs * sizeof(drawseg_t)));
 	}
 	ds_p = drawsegs;
 }
@@ -135,7 +133,7 @@ static void R_ClipWallSegment(int first, int last, bool makesolid)
 		{
 			// find the first remaining non-solid column
 			// if all columns remaining are solid, we're done
-			byte* p = (byte*)memchr(solidcol + first, 0, last - first + 1);
+			byte* p = static_cast<byte*>(memchr(solidcol + first, 0, last - first + 1));
 			if (p == NULL)
 				return;
 
@@ -145,7 +143,7 @@ static void R_ClipWallSegment(int first, int last, bool makesolid)
 		{
 			int to;
 			// find where the span of non-solid columns ends
-			byte* p = (byte*)memchr(solidcol + first, 1, last - first + 1);
+			byte* p = static_cast<byte*>(memchr(solidcol + first, 1, last - first + 1));
 			if (p == NULL)
 				to = last;
 			else
@@ -236,8 +234,8 @@ sector_t *R_FakeFlat(sector_t *sec, sector_t *tempsec,
 
 	// Gate r_fakingunderwater to only apply to heightsecs with
 	// possible deep water, since it applies to every heightsec in frame.
-	bool underwater = (r_fakingunderwater && s->floorheight > sec->floorheight) ||
-		(heightsec && viewz <= P_FloorHeight(viewx, viewy, heightsec));
+	const bool underwater = (r_fakingunderwater and P_FloorHeight(s) >P_FloorHeight(sec)) or
+		(heightsec and viewz <= P_FloorHeight(viewx, viewy, heightsec));
 	bool doorunderwater = false;
 	int diffTex = (s->MoreFlags & SECF_CLIPFAKEPLANES);
 
@@ -305,7 +303,7 @@ sector_t *R_FakeFlat(sector_t *sec, sector_t *tempsec,
 	// sectors at the same time.
 
 	if (back && !r_fakingunderwater && curline->frontsector->heightsec == NULL &&
-		s->floorheight > sec->floorheight)
+		P_FloorHeight(s) > P_FloorHeight(sec))
 	{
 		fixed_t fcz1 = P_CeilingHeight(curline->v1->x, curline->v1->y, frontsector);
 		fixed_t fcz2 = P_CeilingHeight(curline->v2->x, curline->v2->y, frontsector);
@@ -462,8 +460,8 @@ static void R_CheckClippedSegForFakeFlat(const seg_t* line)
 
 	// segs entirely behind the view plane cannot occupy the view
 	v2fixed64_t t1, t2;
-	R_RotatePoint64(int64_t(line->v1->x) - viewx, int64_t(line->v1->y) - viewy, ANG90 - viewangle, t1.x, t1.y);
-	R_RotatePoint64(int64_t(line->v2->x) - viewx, int64_t(line->v2->y) - viewy, ANG90 - viewangle, t2.x, t2.y);
+	R_RotateToView64(static_cast<int64_t>(line->v1->x) - viewx, static_cast<int64_t>(line->v1->y) - viewy, t1.x, t1.y);
+	R_RotateToView64(static_cast<int64_t>(line->v2->x) - viewx, static_cast<int64_t>(line->v2->y) - viewy, t2.x, t2.y);
 	if (t1.y < 0 && t2.y < 0)
 		return;
 
@@ -508,14 +506,14 @@ void R_AddLine (const seg_t *line)
 		return;
 	}
 
-	dcol.color = ((line - segs) & 31) * 4;	// [RH] Color if not texturing line
+	dcol.color = ((line - R_GetSegs().data()) & 31) * 4;	// [RH] Color if not texturing line
 
 	// translate the line seg endpoints from world-space to camera-space,
 	// keeping full 64-bit precision (t1, t2) so distant walls on huge maps
 	// (Planisphere 2) do not lose precision.
 	v2fixed64_t t1, t2;
-	R_RotatePoint64(int64_t(line->v1->x) - viewx, int64_t(line->v1->y) - viewy, ANG90 - viewangle, t1.x, t1.y);
-	R_RotatePoint64(int64_t(line->v2->x) - viewx, int64_t(line->v2->y) - viewy, ANG90 - viewangle, t2.x, t2.y);
+	R_RotateToView64(static_cast<int64_t>(line->v1->x) - viewx, static_cast<int64_t>(line->v1->y) - viewy, t1.x, t1.y);
+	R_RotateToView64(static_cast<int64_t>(line->v2->x) - viewx, static_cast<int64_t>(line->v2->y) - viewy, t2.x, t2.y);
 
 	// Clip the line seg to the viewing window
 	int32_t lclip, rclip;
@@ -553,7 +551,12 @@ void R_AddLine (const seg_t *line)
 	static constexpr int64_t maxwalldist = int64_t(16384) * FRACUNIT;
 	const fixed_t d1 = static_cast<fixed_t>(t1.y > maxwalldist ? maxwalldist : t1.y);
 	const fixed_t d2 = static_cast<fixed_t>(t2.y > maxwalldist ? maxwalldist : t2.y);
-	R_PrepWall(w1.x, w1.y, w2.x, w2.y, d1, d2, x1, x2);
+
+	// within columns x1 and x2 + 1, find the clipped endpoints
+	// R_PrepWall re-anchors its per column interpolation at the column centers
+	const double fracscreenx1 = R_ProjectPointXFrac(t1.x, t1.y);
+	const double fracscreenx2 = R_ProjectPointXFrac(t2.x, t2.y);
+	R_PrepWall(w1.x, w1.y, w2.x, w2.y, d1, d2, fracscreenx1, fracscreenx2, x1, x2);
 
 	// [SL] Check for single-sided line, closed doors or other scenarios that
 	// would make this line seg solid.
@@ -671,8 +674,8 @@ static bool R_CheckBBox(const fixed_t *bspcoord)
 	// translate the bounding box vertices from world-space to camera-space
 	// and store in (t1.x, t1.y) and (t2.x, t2.y)
 	// if we scale it down here, don't let it cull any bsp subtrees
-	if (R_RotatePointSafe(int64_t(xl) - viewx, int64_t(yl) - viewy, ANG90 - viewangle, t1.x, t1.y) ||
-	    R_RotatePointSafe(int64_t(xh) - viewx, int64_t(yh) - viewy, ANG90 - viewangle, t2.x, t2.y))
+	if (R_RotateToViewSafe(static_cast<int64_t>(xl) - viewx, static_cast<int64_t>(yl) - viewy, t1.x, t1.y) or
+	    R_RotateToViewSafe(static_cast<int64_t>(xh) - viewx, static_cast<int64_t>(yh) - viewy, t2.x, t2.y))
 		return true;
 
 	v2fixed_t box_pts[4][2];
@@ -737,7 +740,7 @@ void R_Subsector (int num)
 	const subsector_t& sub = subsectors[num];
 	frontsector = sub.sector;
 	int count = sub.numlines;
-	const seg_t* line = &segs[sub.firstline];
+	const seg_t* line = &R_GetSegs()[sub.firstline];
 
 	// killough 3/8/98, 4/4/98: Deep water / fake ceiling effect
 	frontsector = R_FakeFlat(frontsector, &tempsec, &floorlightlevel,
@@ -847,5 +850,3 @@ void R_RenderBSPNode (int bspnum)
 	R_Subsector(bspnum == -1 ? 0 : bspnum & ~NF_SUBSECTOR);
 }
 
-
-VERSION_CONTROL (r_bsp_cpp, "$Id$")

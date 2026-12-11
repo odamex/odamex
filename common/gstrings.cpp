@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2011 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -73,7 +71,7 @@ BEGIN_COMMAND(stringinfo)
 
 	if (stricmp(argv[1], "name") == 0)
 	{
-		PrintFmt(PRINT_HIGH, "{} = \"{}\"\n", argv[2], GStrings(argv[2]));
+		PrintFmt(PRINT_HIGH, "{} = \"{}\"\n", argv[2], GStrings(OString(argv[2])));
 		return;
 	}
 	else if (stricmp(argv[1], "index") == 0)

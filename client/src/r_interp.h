@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -51,7 +49,7 @@ public:
 	void beginConsoleInterpolation(fixed_t amount);
 	fixed_t getInterpolatedConsoleBottom(fixed_t amount);
 	// View interpolation
-	void interpolateView(player_t* player, fixed_t amount);
+	void interpolateView(AActor::AActorPtr* cam, fixed_t amount);
 	// State
 	void disable(); // enable gamesim interpolation
 	void enable();  // disable gamesim interpolation

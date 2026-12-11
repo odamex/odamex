@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -30,7 +28,7 @@
 //
 
 // Called by main loop.
-bool F_Responder(event_t* ev);
+bool F_Responder(const event_t& ev);
 
 // Called by main loop.
 void F_Ticker();

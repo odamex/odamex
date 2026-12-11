@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1997-2000 by id Software Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -84,68 +82,19 @@ char *copystring (const char *s)
 	return b;
 }
 
-//
-// ParseNum / ParseHex
-//
-int ParseHex(const char* hex)
-{
-	int num = 0;
-	const char* str = hex;
-
-	while (*str)
-	{
-		num <<= 4;
-		if (*str >= '0' && *str <= '9')
-			num += *str-'0';
-		else if (*str >= 'a' && *str <= 'f')
-			num += 10 + *str-'a';
-		else if (*str >= 'A' && *str <= 'F')
-			num += 10 + *str-'A';
-		else {
-			DPrintFmt("Bad hex number: {}\n",hex);
-			return 0;
-		}
-		str++;
-	}
-
-	return num;
-}
-
-//
-// ParseNum
-//
-int ParseNum(const char* str)
-{
-	if (str[0] == '$')
-		return ParseHex(str+1);
-	if (str[0] == '0' && str[1] == 'x')
-		return ParseHex(str+2);
-	return atol(str);
-}
-
-// [RH] Returns true if the specified string is a valid decimal number
-
-bool IsNum(const char* str)
-{
-	bool result = true;
-
-	while (*str)
-	{
-		if (((*str < '0') || (*str > '9')) && (*str != '-'))
-		{
-			result = false;
-			break;
-		}
-		str++;
-	}
-	return result;
-}
+// [RH] Returns true if the specified string is a valid decimal integer
 
 bool IsNum(std::string_view str)
 {
-	return std::all_of(str.begin(), str.end(), [](char c)
+	if (str.empty())
+		return false;
+
+	if (str.starts_with('-'))
+		str.remove_prefix(1);
+
+	return std::ranges::all_of(str, [](char c)
 	{
-		if (((c < '0') || (c > '9')) && (c != '-'))
+		if (((c < '0') or (c > '9')))
 		{
 			return false;
 		}
@@ -158,29 +107,27 @@ bool IsNum(std::string_view str)
 //
 // [SL] Returns true if the specified string is a valid real number
 //
-bool IsRealNum(const char* str)
+bool IsRealNum(std::string_view str)
 {
 	bool seen_decimal = false;
 
-	if (str == NULL || *str == 0)
+	if (str.empty())
 		return false;
 
-	if (str[0] == '+' || str[0] == '-')
-		str++;
+	if (str.starts_with('+') || str.starts_with('-'))
+		str.remove_prefix(1);
 
-	while (*str)
+	for (char c : str)
 	{
-		if (*str == '.')
+		if (c == '.')
 		{
 			if (seen_decimal)
 				return false;		// second decimal point
 			else
 				seen_decimal = true;
 		}
-		else if (*str < '0' || *str > '9')
+		else if (c < '0' || c > '9')
 			return false;
-
-		str++;
 	}
 
 	return true;
@@ -190,9 +137,17 @@ bool IsRealNum(const char* str)
 // sensitivity
 bool iequals(std::string_view s1, std::string_view s2)
 {
-	if (s1.size() != s2.size())
-		return false;
-	return strnicmp(s1.data(), s2.data(), s1.size()) == 0;
+	return IStringView{s1.data(), s1.length()} == IStringView{s2.data(), s2.length()};
+}
+
+bool iequals(const char* s1, const char* s2)
+{
+	return IStringView(s1) == s2;
+}
+
+bool iequals(IStringView s1, IStringView s2)
+{
+	return s1 == s2;
 }
 
 size_t StdStringFind(const std::string& haystack, const std::string& needle,
@@ -328,6 +283,7 @@ void StrFormatBytes(std::string& out, size_t bytes)
 		out = fmt::sprintf("%.0f %s", checkbytes, BYTE_MAGS[magnitude]);
 }
 
+// TODO: update these to use c++20 std::chrono types and drop strptime
 // [AM] Format a tm struct as an ISO8601-compliant extended format string.
 //      Assume that the input time is in UTC.
 bool StrFormatISOTime(std::string& s, const tm* utc_tm) {
@@ -720,5 +676,3 @@ uint32_t Log2(uint32_t n)
 	else
 		return (t = (n >> 8)) ? 8 + LogTable256[t] : LogTable256[n];
 }
-
-VERSION_CONTROL (cmdlib_cpp, "$Id$")

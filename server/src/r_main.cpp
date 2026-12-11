@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -161,7 +159,7 @@ angle_t R_PointToAngle2(fixed_t viewx, fixed_t viewy, fixed_t x, fixed_t y)
 	}
 	else
 	{
-      return (angle_t)(atan2((double)y, (double)x) * (ANG180 / PI));
+      return static_cast<angle_t>(atan2(static_cast<double>(y), static_cast<double>(x)) * (ANG180 / PI));
 	}
 
    return 0;
@@ -196,5 +194,3 @@ void R_Init (void)
 {
 	R_InitData ();
 }
-
-VERSION_CONTROL (r_main_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -36,12 +34,15 @@
 #include "f_finale.h"
 #include "g_game.h"
 #include "g_levelstate.h"
+#include "g_mapinfo.h"
 #include "gi.h"
 #include "g_skill.h"
 #include "i_system.h"
 #include "i_music.h"
 #include "i_time.h"
+BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
+END_DISABLE_WARNING_GNU
 #include "m_argv.h"
 #include "m_random.h"
 #include "p_acs.h"
@@ -60,8 +61,11 @@
 #include "z_zone.h"
 #include "m_wdlstats.h"
 #include "g_spree.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_gametype.h"
-#include "cl_freecam.h"
+#include "freecam.h"
+
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
 #define cioffset(x)		offsetof(cluster_info_t,x)
@@ -75,6 +79,7 @@ EXTERN_CVAR(sv_monstersrespawn)
 EXTERN_CVAR(sv_gravity)
 EXTERN_CVAR(sv_aircontrol)
 EXTERN_CVAR(g_resetinvonexit)
+EXTERN_CVAR(cl_noclip_spectator)
 
 // Start time for timing demos
 dtime_t starttime;
@@ -181,7 +186,9 @@ void G_DoNewGame (void)
 	players.clear();
 	players.emplace_back();
 	players.front().doreborn = true;
-	consoleplayer_id = displayplayer_id = players.back().id = 1;
+	players.back().id = 1;
+	cmdstate.SetConsolePlayerId(1);
+	cmdstate.SetDisplayPlayerId(1);
 
 	G_InitNew(d_mapname);
 	gameaction = ga_nothing;
@@ -213,10 +220,13 @@ void G_InitNew (const char *mapname)
 		}
 	}
 
-	if (Freecam::allowAdd() && Freecam::prevmap != mapname)
+	if (CL_FreecamAllowedOnLevel() and freecam_t::prevmap != mapname)
 	{
-		Freecam::reset();
-		Freecam::prevmap = mapname;
+		for (auto& freecam : freecams)
+		{
+			freecam.reset();
+		}
+		freecam_t::prevmap = mapname;
 	}
 
 	cvar_t::UnlatchCVars ();
@@ -382,7 +392,7 @@ void G_DoCompleted (void)
 			wminfo.winner = consoleplayer().userinfo.team == win.id;
 			break;
 		case WinInfo::WIN_PLAYER:
-			wminfo.winner = consoleplayer_id == win.id;
+		    wminfo.winner = std::cmp_equal(cmdstate.GetConsolePlayerId(), win.id);
 			break;
 		default:
 			wminfo.winner = false;
@@ -516,6 +526,8 @@ void G_DoCompleted (void)
 	WI_Start (&wminfo);
 }
 
+
+
 //
 // G_DoLoadLevel
 //
@@ -535,9 +547,14 @@ void G_DoLoadLevel (int position)
 
 	G_InitLevelLocals ();
 
+	std::string title =
+	    fmt::format("{}: \"{}" TEXTCOLOR_BOLD "\"", level.mapname, level.level_name);
+	if (!level.author.empty())
+		title += fmt::format(" by {}" TEXTCOLOR_BOLD, G_StripAuthorPrefix(level.author));
+
     PrintFmt_Bold ("\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36"
                  "\36\36\36\36\36\36\36\36\36\36\36\36\37\n"
-                 "{}: \"{}\"\n\n", level.mapname, level.level_name);
+                 "{}\n\n", title);
 
 	if (wipegamestate == GS_LEVEL)
 		wipegamestate = GS_FORCEWIPE;
@@ -545,6 +562,9 @@ void G_DoLoadLevel (int position)
 	const bool demoscreen = (gamestate == GS_DEMOSCREEN);
 
 	gamestate = GS_LEVEL;
+
+	// We're entering the level state - reset the rollback history.
+	rollerState = PlayerStateRoller {};
 
 	// [SL] Hide the console unless this is just part of the demo loop
 	// It's annoying to have the console close every time a new demo starts...
@@ -554,7 +574,10 @@ void G_DoLoadLevel (int position)
 	// [SL] clear the saved sector data from the last level
 	OInterpolation::getInstance().resetGameInterpolation();
 
-	SpreeManager::getInstance().clearSprees();
+	G_ClearRoundKillStats();
+
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Set the sky map.
 	// First thing, we have a dummy sky texture name,
@@ -653,7 +676,7 @@ void G_DoLoadLevel (int position)
 
 		for (int iTeam = 0; iTeam < NUMTEAMS; iTeam++)
 		{
-			TeamInfo* teamInfo = GetTeamInfo((team_t)iTeam);
+			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(iTeam));
 			for (auto& teamstart : teamInfo->Starts)
 			{
 				if (G_CheckSpot(consoleplayer(), teamstart))
@@ -662,13 +685,13 @@ void G_DoLoadLevel (int position)
 		}
 	}
 
-	if (not displayplayer().isFreecam)
+	if (not cmdstate.IsFreecam())
 	{
 		// view the guy you are playing..
 		// unless level load is from a netdemo snapshot and display is freecam
-		displayplayer_id = consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 	}
-	
+
 	ST_Start();		// [RH] Make sure status bar knows who we are
 	gameaction = ga_nothing;
 
@@ -695,25 +718,25 @@ void G_DoLoadLevel (int position)
 	level.starttime = I_MSTime() * TICRATE / 1000;
 	G_UnSnapshotLevel (!savegamerestore);	// [RH] Restore the state of the level.
 
-	// clientside only freecam, added after demo players are added in G_UnSnapshotLevel
-	if (Freecam::allowAdd())
+	// clientside freecam
+	if (CL_FreecamAllowedOnLevel())
 	{
-		if (Freecam::needPosition())
-		{
-			const std::optional<mapthing2_t> start = P_GetFirstAvailableSpawn();
+		freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
+		const std::optional<mapthing2_t> start = P_GetFirstAvailableSpawn();
 
-			if (start.has_value())
-			{
-				Freecam::setStartPosition(INT2FIXED(start->x), INT2FIXED(start->y),
-				    level.flags & LEVEL_USEPLAYERSTARTZ ? INT2FIXED(start->z) : ONFLOORZ,
-				    MapThingToAngle(start->angle));
-			}
+		if (freecam and start.has_value() and freecam->wipedOnLevelChange())
+		{
+			freecam->build(start.value(), freecam->needsPosition(), cl_noclip_spectator != 0.0f);
 		}
 
-		Freecam::addFreecamPlayer();
-	}
+		if (not freecam and start.has_value())
+		{
+			auto* f = new freecam_t(firstcam_id, start.value(), cl_noclip_spectator != 0.0f);
+			freecams.push_back(*f);
+		}
+	}	
 
-    P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
+	P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
 
 	::levelstate.reset();
 
@@ -738,12 +761,15 @@ void G_WorldDone()
 	cluster_info_t& thiscluster = clusters.findByCluster(level.cluster);
 
 	// Sort out default options to pass to F_StartFinale
-	finale_options_t options = { "", "", "", "" };
+	finale_options_t options = { .music = "", .flat = "", .text = "", .pic = "" };
 	options.music = !level.intermusic.empty() ? level.intermusic : thiscluster.messagemusic;
 
 	if (!level.interbackdrop.empty())
 	{
-		options.flat = level.interbackdrop;
+		if (W_CheckNumForName(level.interbackdrop, ns_flats) == -1)
+			options.pic = level.interbackdrop;
+		else
+			options.flat = level.interbackdrop;
 	}
 	else if (!thiscluster.finalepic.empty())
 	{
@@ -768,7 +794,7 @@ void G_WorldDone()
 		AM_Stop();
 		if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 		{
-			options.text = static_cast<const char*>(W_CacheLumpName(thiscluster.exittext, PU_STATIC));
+			options.text = W_CacheLumpName<const char>(thiscluster.exittext, PU_STATIC);
 		}
 		F_StartFinale(options);
 	}
@@ -804,12 +830,10 @@ void G_WorldDone()
 				AM_Stop();
 				if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 				{
-					options.text = static_cast<const char*>(W_CacheLumpName(thiscluster.exittext, PU_STATIC));
+					options.text = W_CacheLumpName<const char>(thiscluster.exittext, PU_STATIC);
 				}
 				F_StartFinale(options);
 			}
 		}
 	}
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -33,6 +31,7 @@
 #include "r_state.h"
 #include "m_random.h"
 #include "v_palette.h"
+#include "s_sound.h"
 
 //
 // P_ArchivePlayers
@@ -43,19 +42,16 @@ void P_SerializePlayers (FArchive &arc)
 	{
 		for (const auto& player : players)
 		{
-			if (not player.isFreecam) // dont serialize the freecam
-			{
-				arc << (int)(player.playerstate);
-			}
-		}	
+			arc << static_cast<int>(player.playerstate);
+		}
 	}
 	else
 	{
-		int playerstate = (playerstate_t)0;
+		int playerstate = static_cast<playerstate_t>(0);
 		for (auto& player : players)
 		{
 			arc >> playerstate;
-			player.playerstate = (playerstate_t)playerstate;
+			player.playerstate = static_cast<playerstate_t>(playerstate);
 		}
 	}
 
@@ -77,16 +73,18 @@ void P_SerializeWorld (FArchive &arc)
 		// do sectors
 		for (sector_t& sec : R_GetSectors())
 		{
-			arc << sec.floorheight
-				<< sec.ceilingheight
+			arc << sec.floortexz
+				<< sec.ceilingtexz
 				<< sec.floorplane.a
 				<< sec.floorplane.b
 				<< sec.floorplane.c
 				<< sec.floorplane.d
+				<< sec.floorplane.invc
 				<< sec.ceilingplane.a
 				<< sec.ceilingplane.b
 				<< sec.ceilingplane.c
 				<< sec.ceilingplane.d
+				<< sec.ceilingplane.invc
 				<< sec.floorpic
 				<< sec.ceilingpic
 				<< sec.lightlevel
@@ -147,7 +145,7 @@ void P_SerializeWorld (FArchive &arc)
 				<< line.special
 				<< line.lucency
 				<< line.id
-				<< line.args[0] << line.args[1] << line.args[2] << line.args[3] << line.args[4] << (uint16_t)0;
+				<< line.args[0] << line.args[1] << line.args[2] << line.args[3] << line.args[4] << 0_u16;
 
 			for (int i = 0; i < 2; i++)
 			{
@@ -173,16 +171,18 @@ void P_SerializeWorld (FArchive &arc)
 			AActor* SkyboxCeiling;
 			AActor* SkyboxFloor;
 
-			arc >> sec.floorheight
-				>> sec.ceilingheight
+			arc >> sec.floortexz
+				>> sec.ceilingtexz
 				>> sec.floorplane.a
 				>> sec.floorplane.b
 				>> sec.floorplane.c
 				>> sec.floorplane.d
+				>> sec.floorplane.invc
 				>> sec.ceilingplane.a
 				>> sec.ceilingplane.b
 				>> sec.ceilingplane.c
 				>> sec.ceilingplane.d
+				>> sec.ceilingplane.invc
 				>> sec.floorpic
 				>> sec.ceilingpic
 				>> sec.lightlevel
@@ -240,9 +240,7 @@ void P_SerializeWorld (FArchive &arc)
 				>> SkyboxFloor
 				>> sec.MoreFlags;
 
-			sec.floorplane.invc = FixedDiv(FRACUNIT, sec.floorplane.c);
 			sec.floorplane.sector = &sec;
-			sec.ceilingplane.invc = FixedDiv(FRACUNIT, sec.ceilingplane.c);
 			sec.ceilingplane.sector = &sec;
 			sec.SecActTarget.init(SecActTarget);
 			sec.SkyboxCeiling.init(SkyboxCeiling);
@@ -288,7 +286,7 @@ void P_SerializeThinkers (FArchive &arc, bool hubLoad)
 //
 void P_SerializeSounds (FArchive &arc)
 {
-	// denis - todo
+	P_SerializeMusic(arc);
 }
 
 //
@@ -303,7 +301,7 @@ void P_SerializePolyobjs (FArchive &arc)
 
 	if (arc.IsStoring ())
 	{
-		arc << (int)ASEG_POLYOBJS << po_NumPolyobjs;
+		arc << static_cast<int>(ASEG_POLYOBJS) << po_NumPolyobjs;
 		for(i = 0, po = polyobjs; i < po_NumPolyobjs; i++, po++)
 		{
 			arc << po->tag << po->angle << po->startSpot[0] <<
@@ -342,5 +340,3 @@ void P_SerializePolyobjs (FArchive &arc)
 		}
 	}
 }
-
-VERSION_CONTROL (p_saveg_cpp, "$Id$")

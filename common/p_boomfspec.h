@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -24,6 +22,9 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+
+void SV_OnActivatedLine(line_t* line, AActor* mo, const int side,
+                        const LineActivationType activationType, const bool bossaction);
 
 void OnChangedSwitchTexture(line_t* line, int useAgain);
 void G_SecretExitLevel(int position, int drawscores, bool resetinv);

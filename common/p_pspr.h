@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -50,24 +48,15 @@
 // drawn directly on the view screen,
 // coordinates are given for a 320*200 view screen.
 //
-typedef enum
+enum psprnum_t : uint8_t
 {
 	ps_weapon,
 	ps_flash,
 	NUMPSPRITES
 
-} psprnum_t;
+};
 
 void A_ForceWeaponFire(AActor *mo, weapontype_t weapon, int tic);
-
-inline FArchive &operator<< (FArchive &arc, psprnum_t i)
-{
-	return arc << (byte)i;
-}
-inline FArchive &operator>> (FArchive &arc, psprnum_t &out)
-{
-	byte in; arc >> in; out = (psprnum_t)in; return arc;
-}
 
 struct pspdef_t
 {
@@ -77,7 +66,7 @@ struct pspdef_t
 	fixed_t 	sx;
 	fixed_t 	sy;
 
-	[[nodiscard]] state_t* state() const
+	[[nodiscard]] const state_t* state() const
 	{
 		if (statenum == S_NULL)
 			return nullptr;

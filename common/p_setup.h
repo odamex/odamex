@@ -1,7 +1,5 @@
-// Emacs style mode select   -*- C++ -*- 
+// Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
-//
-// $Id$
 //
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -27,8 +25,7 @@
 
 #include "doomdata.h"
 
-struct line_s;
-using line_t = line_s;
+struct line_t;
 
 // NOT called by W_Ticker. Fixme.
 //

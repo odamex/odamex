@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -45,7 +43,7 @@ static bool ScanAndCompareString(OScanner& os, std::string cmp)
 static bool ScanAndSetRealNum(OScanner& os, fixed64_t& num)
 {
 	os.scan();
-	if (!IsRealNum(os.getToken().c_str()))
+	if (not IsRealNum(os.getToken()))
 	{
 		os.warning("Expected number, got \"{}\". Aborting parsing", os.getToken());
 		return false;
@@ -58,12 +56,12 @@ static bool ScanAndSetRealNum(OScanner& os, fixed64_t& num)
 // Scans through and interprets a file of lines
 nonstd::expected<std::vector<mline_t>, am_lump_parse_error_t> AM_ParseVectorLump(const OLumpName& name)
 {
-	const int lump = W_CheckNumForName(name, 0);
+	const int lump = W_CheckNumForName(name);
 	if (lump == -1)
 		return nonstd::make_unexpected(am_lump_parse_error_t::LUMP_NOT_FOUND);
 
 
-	const char* buffer = static_cast<char*>(W_CacheLumpNum(lump, PU_STATIC));
+	const char* buffer = W_CacheLumpNum<char>(lump, PU_STATIC);
 
 	const OScannerConfig config = {
 	    name,  // lumpName

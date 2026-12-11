@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -29,6 +27,8 @@ dtime_t I_GetTime();
 
 // [RH] Returns current time in milliseconds.
 dtime_t I_MSTime (void);
+
+constexpr dtime_t MSECS_PER_SEC = 1000;
 
 dtime_t I_ConvertTimeToMs(dtime_t value);
 dtime_t I_ConvertTimeFromMs(dtime_t value);

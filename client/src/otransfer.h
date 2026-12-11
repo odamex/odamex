@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -97,8 +95,8 @@ class OTransfer
 	bool m_shouldCheckAgain;
 
 	OTransfer(const OTransfer&);
-	static int curlProgress(void* clientp, double dltotal, double dlnow, double ultotal,
-	                        double ulnow);
+	static int curlProgress(void* clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
+	                        curl_off_t ulnow);
 
   public:
 	OTransfer(OTransferDoneProc done, OTransferErrorProc err)

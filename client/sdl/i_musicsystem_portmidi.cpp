@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -198,7 +196,7 @@ void PortMidiMusicSystem::writeSysEx(int time, const byte *data, size_t length)
 
 void PortMidiMusicSystem::writeVolume(int time, byte channel, byte volume)
 {
-	byte scaled = (byte)(volume * m_volumeScale + 0.5f) & 0x7F;
+	byte scaled = static_cast<byte>(volume * m_volumeScale + 0.5f) & 0x7F;
 	writeControl(time, channel, MIDI_CONTROLLER_VOLUME_MSB, scaled);
 	m_channelVolume[channel] = volume & 0x7F;
 }

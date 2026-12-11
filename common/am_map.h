@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -88,6 +86,15 @@ typedef struct am_default_colors_s
 	std::string ExitColor;
 } am_default_colors_t;
 
+enum authordisplay_t
+{
+	AM_AUTHOR_OFF = 0,
+	AM_AUTHOR_STATIC,
+	AM_AUTHOR_FADE,
+	AM_AUTHOR_MARQUEE,
+	AM_AUTHOR_TELETYPE,
+};
+
 typedef v2fixed64_t mpoint_t;
 
 typedef struct
@@ -100,7 +107,7 @@ inline bool automapactive = false;
 inline bool minimapactive = false;
 
 // Called by main loop.
-bool AM_Responder(event_t* ev);
+bool AM_Responder(const event_t& ev);
 
 // Called by main loop.
 void AM_Ticker();

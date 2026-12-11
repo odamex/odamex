@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -325,7 +323,7 @@ void SpreeManager::setSpreeBreaker(const AActor* source, const player_t* target)
 	if (sv_showsprees)
 	{
 		// Broadcast to all clients
-		MSG_BroadcastSVC(CLBUF_NET, SVC_SpreeBreaker(breaker, level, type), -1);
+		MSG_BroadcastSVC(CLBUF_RELIABLE, SVC_SpreeBreaker(breaker, level, type, 0), -1);
 	}
 	#endif
 
@@ -445,7 +443,7 @@ bool SpreeManager::checkForSpreeUpdates(const int playerId, const std::string pl
 		if (sv_showsprees)
 		{
 			// Broadcast to all clients
-			MSG_BroadcastSVC(CLBUF_NET, SVC_Spree(newRecord), -1);
+			MSG_BroadcastSVC(CLBUF_RELIABLE, SVC_Spree(newRecord, 0), -1);
 		}
 #endif
 		return true;
@@ -477,7 +475,7 @@ bool SpreeManager::checkForSpreeUpdates(const int playerId, const std::string pl
 			if (sv_showsprees)
 			{
 				// Broadcast to all clients
-				MSG_BroadcastSVC(CLBUF_NET, SVC_Spree(record), -1);
+				MSG_BroadcastSVC(CLBUF_RELIABLE, SVC_Spree(record, 0), -1);
 			}
 #endif
 			return true;
@@ -528,21 +526,11 @@ void SpreeManager::expireOldSprees()
 		spreeBreaker = SpreeBreaker_t();
 	}
 
-	// C++17 equivalent of std::erase_if - erasing through the returned iterator
-	// keeps the traversal valid.
-	for (auto it = spreeRecord.begin(); it != spreeRecord.end();)
-	{
+	std::erase_if(spreeRecord, [](const auto& pair){
 		// Spree happened in the future, indicating we're in a rewinded demo
 		// Remove it
-		if (it->second.spreeStartTic > ::gametic)
-		{
-			it = spreeRecord.erase(it);
-		}
-		else
-		{
-			++it;
-		}
-	}
+		return pair.second.spreeStartTic > ::gametic;
+	});
 }
 
 const SpreeRecord_t& SpreeManager::getLatestSpreeRecord(const int notPlayerId)
@@ -704,25 +692,19 @@ void SpreeManager::serialize(FArchive& arc)
 
 		for (const auto& [playerId, record] : spreeRecord)
 		{
-			arc << playerId << record.playerName.c_str() << record.spreeLevel
-			    << record.spreeStartTic << record.stillDominating
-			    << record.spree.spreeText.c_str()
-			    << record.spree.spreeBroadcastText.c_str()
-			    << record.spree.gameSfxToken.c_str()
-			    << static_cast<int32_t>(record.spree.color);
+			arc << playerId << record.playerName << record.spreeLevel
+			    << record.spreeStartTic << record.stillDominating << record.spree.spreeText
+			    << record.spree.spreeBroadcastText << record.spree.gameSfxToken
+			    << record.spree.color;
 		}
 
-		arc << spreeBreaker.spreeEndedName.c_str() << spreeBreaker.spreeEndedPlayerId
-		    << static_cast<int32_t>(spreeBreaker.spreeEndedTeam)
-		    << spreeBreaker.spreeEnderName.c_str() << spreeBreaker.spreeEnderPlayerId
-		    << static_cast<int32_t>(spreeBreaker.spreeEnderTeam)
-		    << spreeBreaker.spreeEndedBroadcastText.c_str()
-		    << spreeBreaker.spreeEnded.c_str()
-		    << static_cast<int32_t>(spreeBreaker.spreeEndedColor)
-		    << spreeBreaker.spreeEnderMonster
+		arc << spreeBreaker.spreeEndedName << spreeBreaker.spreeEndedPlayerId
+		    << spreeBreaker.spreeEndedTeam << spreeBreaker.spreeEnderName
+		    << spreeBreaker.spreeEnderPlayerId << spreeBreaker.spreeEnderTeam
+		    << spreeBreaker.spreeEndedBroadcastText << spreeBreaker.spreeEnded
+		    << spreeBreaker.spreeEndedColor << spreeBreaker.spreeEnderMonster
 		    << spreeBreaker.endedPoints << spreeBreaker.spreeEndedTic
-		    << spreeBreaker.spreeEndedLevel
-		    << static_cast<int32_t>(spreeBreaker.spreeEndedType);
+		    << spreeBreaker.spreeEndedLevel << spreeBreaker.spreeEndedType;
 	}
 	else
 	{
@@ -734,30 +716,21 @@ void SpreeManager::serialize(FArchive& arc)
 		for (uint32_t i = 0; i < count; i++)
 		{
 			SpreeRecord_t record;
-			int32_t color = 0;
 			arc >> record.playerId >> record.playerName >> record.spreeLevel >>
 			    record.spreeStartTic >> record.stillDominating >> record.spree.spreeText >>
-			    record.spree.spreeBroadcastText >> record.spree.gameSfxToken >> color;
-			record.spree.color = static_cast<EColorRange>(color);
+			    record.spree.spreeBroadcastText >> record.spree.gameSfxToken >>
+			    record.spree.color;
 
 			spreeRecord[record.playerId] = record;
 		}
 
-		int32_t endedTeam = 0;
-		int32_t enderTeam = 0;
-		int32_t endedColor = 0;
-		int32_t endedType = 0;
 		arc >> spreeBreaker.spreeEndedName >> spreeBreaker.spreeEndedPlayerId >>
-		    endedTeam >> spreeBreaker.spreeEnderName >>
-		    spreeBreaker.spreeEnderPlayerId >> enderTeam >>
+		    spreeBreaker.spreeEndedTeam >> spreeBreaker.spreeEnderName >>
+		    spreeBreaker.spreeEnderPlayerId >> spreeBreaker.spreeEnderTeam >>
 		    spreeBreaker.spreeEndedBroadcastText >> spreeBreaker.spreeEnded >>
-		    endedColor >> spreeBreaker.spreeEnderMonster >>
+		    spreeBreaker.spreeEndedColor >> spreeBreaker.spreeEnderMonster >>
 		    spreeBreaker.endedPoints >> spreeBreaker.spreeEndedTic >>
-		    spreeBreaker.spreeEndedLevel >> endedType;
-		spreeBreaker.spreeEndedTeam = static_cast<team_t>(endedTeam);
-		spreeBreaker.spreeEnderTeam = static_cast<team_t>(enderTeam);
-		spreeBreaker.spreeEndedColor = static_cast<EColorRange>(endedColor);
-		spreeBreaker.spreeEndedType = static_cast<SpreeBreakerType>(endedType);
+		    spreeBreaker.spreeEndedLevel >> spreeBreaker.spreeEndedType;
 	}
 }
 
@@ -809,7 +782,7 @@ void P_ProcessSpreeKill(const AActor* source, const player_t* target)
 		return;
 #endif
 
-	if (displayplayer_id == source->player->id && update)
+	if (cmdstate.GetDisplayPlayerId() == source->player->id and update)
 	{
 		// Play the game sfx first.
 		const SpreeRecord_t& record = manager.getSpreeRecord(source->player->id);
@@ -853,7 +826,7 @@ void P_ProcessSpreeDamage(const player_t* source, const AActor* target,
 		return;
 #endif
 
-	if (displayplayer_id == source->id && update)
+	if (cmdstate.GetDisplayPlayerId() == source->id and update)
 	{
 		// Play the game sfx first.
 		const SpreeRecord_t& record = manager.getSpreeRecord(source->id);
@@ -919,3 +892,7 @@ void P_TicSprees()
 	SpreeManager::getInstance().expireOldSprees();
 }
 
+void P_SerializeSprees(FArchive& arc)
+{
+	SpreeManager::getInstance().serialize(arc);
+}

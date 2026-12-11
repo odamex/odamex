@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -32,9 +30,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <array>
 #include <map>
 
-#include <nonstd/span.hpp>
+#include <span>
 #include "fmt/format.h"
 #include "fmt/printf.h"
 

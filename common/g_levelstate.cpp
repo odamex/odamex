@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -76,7 +74,7 @@ team_t LevelState::getDefendingTeam() const
 
 	// Blue always goes first, then red, then so on...
 	const int teams = std::clamp(sv_teamsinplay.asInt(), 2, 3);
-	int round0 = MAX(::levelstate.getRound() - 1, 0);
+	int round0 = std::max(::levelstate.getRound() - 1, 0);
 	return static_cast<team_t>(round0 % teams);
 }
 
@@ -277,12 +275,12 @@ void LevelState::readyToggle()
 		return;
 
 	float f_calc = total * sv_warmup_autostart;
-	size_t i_calc = (int)floor(f_calc + 0.5f);
+	size_t i_calc = static_cast<int>(std::round(f_calc));
 	if (f_calc > i_calc - MPEPSILON && f_calc < i_calc + MPEPSILON)
 	{
 		needed = i_calc + 1;
 	}
-	needed = (int)ceil(f_calc);
+	needed = static_cast<int>(ceil(f_calc));
 
 	if (ready >= needed)
 	{
@@ -451,7 +449,7 @@ void LevelState::tic()
 
 		// If autostart is zeroed out, start immediately.
 		// unless there are no players, so that we don't keep looping between warmup and countdown
-		if (sv_warmup_autostart == 0.0f && P_NumPlayersInGame() != 0)
+		if (sv_warmup_autostart == 0.0f and P_NumPlayersInGame() != 0)
 		{
 			setState(LevelState::WARMUP_COUNTDOWN);
 			return;
@@ -467,7 +465,10 @@ void LevelState::tic()
 			G_DeferedFullReset();
 
 			m_roundNumber += 1;
-			setState(LevelState::getStartOfRoundState());
+			if (sv_warmup && G_IsMatchDuelGame())
+				setState(LevelState::INGAME);
+			else
+				setState(LevelState::getStartOfRoundState());
 
 			if (g_rounds)
 				printRoundStart();
@@ -696,5 +697,3 @@ BEGIN_COMMAND(levelstateinfo)
 	PrintFmt("Last WinInfo ID: {}\n", sls.last_wininfo_id);
 }
 END_COMMAND(levelstateinfo)
-
-VERSION_CONTROL(g_levelstate, "$Id$")

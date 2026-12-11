@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -71,11 +69,10 @@ using SArrayId = size_t;
 // SArray interface & implementation
 // ----------------------------------------------------------------------------
 
-template <typename VT, int N = 16
-		// VT has to be default constructible, but this check breaks OString
-		// see https://www.open-std.org/JTC1/SC22/WG21/docs/cwg_active.html#2335
-		// , typename = std::enable_if_t< std::is_default_constructible_v<VT>>
-	>
+template <typename VT, int N = 16>
+// VT has to be default constructible, but this check breaks OString
+// see https://www.open-std.org/JTC1/SC22/WG21/docs/cwg_active.html#2335
+// requires std::is_default_constructible_v<VT>
 class SArray
 {
 private:
@@ -131,6 +128,7 @@ public:
 		}
 
 		// allow implicit converstion from iterator to const_iterator
+		// NOLINTNEXTLINE(misc-explicit-constructor)
 		operator ConstThisClass() const noexcept
 		{
 			return ConstThisClass(mSArray, mSlot);
@@ -198,28 +196,11 @@ public:
 			return temp.operator* ();
 		}
 
-		bool operator< (const ThisClass& other) const noexcept
+		[[nodiscard]]
+		auto operator<=>(const ThisClass& other) const noexcept
 		{
 			assert(&mSArray == &other.mSArray);
-			return mSlot < other.mSlot;
-		}
-
-		bool operator<= (const ThisClass& other) const noexcept
-		{
-			assert(&mSArray == &other.mSArray);
-			return mSlot <= other.mSlot;
-		}
-
-		bool operator> (const ThisClass& other) const noexcept
-		{
-			assert(&mSArray == &other.mSArray);
-			return mSlot > other.mSlot;
-		}
-
-		bool operator>= (const ThisClass& other) const noexcept
-		{
-			assert(&mSArray == &other.mSArray);
-			return mSlot >= other.mSlot;
+			return mSlot <=> other.mSlot;
 		}
 
 	private:

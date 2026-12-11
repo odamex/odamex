@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -133,7 +131,7 @@ void I_Quit() {}
 //
 bool gameisdead;
 
-void I_BaseError(const std::string& errortext)
+[[noreturn]] void I_BaseError(const std::string& errortext)
 {
 	throw CRecoverableError(errortext);
 }
@@ -162,5 +160,3 @@ void I_BaseError(const std::string& errortext)
 }
 
 std::string I_ConsoleInput (void) { return ""; }
-
-VERSION_CONTROL (i_system_cpp, "$Id$")

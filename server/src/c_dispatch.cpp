@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -32,7 +30,7 @@
 void C_RunCVarScriptHook(const cvar_t& var)
 {
 	// TODO: allow array cvars that can have multiple script callbacks
-	if (!var.str().empty())
+	if (not var.str().empty())
 	{
 		AddCommandString(var.str());
 	}
@@ -104,10 +102,49 @@ BEGIN_COMMAND (rand)
 	else if (strcmp(argv[1], "float") == 0)
 	{
 		EXTERN_CVAR(result_float)
-		// TODO: when merging to protobreak, implement this with ParseNum<float>
-		// I can't be bothered to do the proper error checking with atof right now
-		PrintFmt("Sorry, rand is not yet implemented for floats");
-		return;
+		float min;
+		float max;
+		if (useMin)
+		{
+			const auto minopt = ParseNum<float>(argv[2]);
+			const auto maxopt = ParseNum<float>(argv[3]);
+
+			if (not minopt.has_value())
+			{
+				PrintFmt("Minimum ({}) is not a valid float", argv[2]);
+				return;
+			}
+
+			if (not maxopt.has_value())
+			{
+				PrintFmt("Maximum ({}) is not a valid float", argv[3]);
+				return;
+			}
+
+			min = *minopt;
+			max = *maxopt;
+		}
+		else
+		{
+			const auto maxopt = ParseNum<float>(argv[2]);
+
+			if (not maxopt.has_value())
+			{
+				PrintFmt("Maximum ({}) is not a valid float", argv[2]);
+				return;
+			}
+
+			min = 0.0f;
+			max = *maxopt;
+		}
+
+		if (max <= min)
+		{
+			PrintFmt("Maximum must be greater than minimum");
+			return;
+		}
+
+		result_float = min + (M_RandomFloat() * (max - min));
 	}
 	else
 	{
@@ -117,5 +154,3 @@ BEGIN_COMMAND (rand)
 	}
 }
 END_COMMAND (rand)
-
-VERSION_CONTROL (c_dispatch_cpp, "$Id$")

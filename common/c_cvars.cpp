@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -148,7 +146,7 @@ cvar_t::~cvar_t ()
 	}
 }
 
-void cvar_t::ForceSet(const char* valstr)
+void cvar_t::ForceSet(std::string_view valstr)
 {
 	// [SL] 2013-04-16 - Latched CVARs do not change values until the next map.
 	// Servers and single-player games should abide by this behavior but
@@ -157,10 +155,10 @@ void cvar_t::ForceSet(const char* valstr)
 		(gamestate == GS_LEVEL || gamestate == GS_INTERMISSION))
 	{
 		m_Flags |= CVAR_MODIFIED;
-		if (valstr)
-			m_LatchedString = valstr;
-		else
+		if (valstr.empty())
 			m_LatchedString.clear();
+		else
+			m_LatchedString = valstr;
 	}
 	else
 	{
@@ -168,7 +166,7 @@ void cvar_t::ForceSet(const char* valstr)
 		bool integral_type = m_Type == CVARTYPE_BOOL || m_Type == CVARTYPE_BYTE ||
 					m_Type == CVARTYPE_WORD || m_Type == CVARTYPE_INT;
 		bool floating_type = m_Type == CVARTYPE_FLOAT;
-		float valf = numerical_value ? atof(valstr) : 0.0f;
+		float valf = numerical_value ? ParseNum<float>(valstr).value_or(0.0f) : 0.0f;
 
 		// perform rounding to nearest integer for integral types
 		if (integral_type)
@@ -184,10 +182,10 @@ void cvar_t::ForceSet(const char* valstr)
 		else
 		{
 			// just set m_String to valstr
-			if (valstr)
-				m_String = valstr;
-			else
+			if (valstr.empty())
 				m_String.clear();
+			else
+				m_String = valstr;
 		}
 
 		m_Value = valf;
@@ -212,10 +210,10 @@ void cvar_t::ForceSet(float val)
 	ForceSet(string);
 }
 
-void cvar_t::Set (const char *val)
+void cvar_t::Set(std::string_view val)
 {
 	if (!(m_Flags & CVAR_NOSET) || !m_DoNoSet)
-		ForceSet (val);
+		ForceSet(val);
 }
 
 void cvar_t::Set (float val)
@@ -224,7 +222,7 @@ void cvar_t::Set (float val)
 		ForceSet (val);
 }
 
-void cvar_t::SetDefault (const char *val)
+void cvar_t::SetDefault(const char *val)
 {
 	if(val)
 		m_Default = val;
@@ -334,7 +332,7 @@ void cvar_t::C_WriteCVars (byte **demo_p, uint32_t filter, size_t array_size, bo
 	if (compact)
 	{
 		std::vector<cvar_t *> cvars;
-		chars = snprintf((char*)ptr, array_size, "\\\\%ux", (unsigned int)filter);
+		chars = snprintf(reinterpret_cast<char*>(ptr), array_size, "\\\\%ux", static_cast<unsigned int>(filter));
 
 		ptr += chars;
 		array_size -= chars;
@@ -348,7 +346,7 @@ void cvar_t::C_WriteCVars (byte **demo_p, uint32_t filter, size_t array_size, bo
 				return;
 			}
 
-			chars = snprintf ((char *)ptr, array_size, "\\%s", cvar->cstring());
+			chars = snprintf (reinterpret_cast<char *>(ptr), array_size, "\\%s", cvar->cstring());
 
 			ptr += chars;
 			array_size -= chars;
@@ -369,7 +367,7 @@ void cvar_t::C_WriteCVars (byte **demo_p, uint32_t filter, size_t array_size, bo
 					return;
 				}
 
-				chars = snprintf((char*)ptr, array_size, "\\%s\\%s",
+				chars = snprintf(reinterpret_cast<char*>(ptr), array_size, "\\%s\\%s",
 								cvar->name().c_str(), cvar->cstring());
 
 				ptr += chars;
@@ -384,7 +382,7 @@ void cvar_t::C_WriteCVars (byte **demo_p, uint32_t filter, size_t array_size, bo
 
 void cvar_t::C_ReadCVars (byte **demo_p)
 {
-	char *ptr = *((char **)demo_p);
+	char *ptr = *(reinterpret_cast<char**>(demo_p));
 	char *breakpt;
 
 	if (*ptr++ != '\\')
@@ -444,7 +442,7 @@ void cvar_t::C_ReadCVars (byte **demo_p)
 			}
 		}
 	}
-	*demo_p += strlen (*((char **)demo_p)) + 1;
+	*demo_p += strlen (*(reinterpret_cast<char**>(demo_p))) + 1;
 }
 
 static struct backup_s
@@ -572,8 +570,8 @@ void cvar_t::C_ArchiveCVars (void *f)
 		if ((baseapp == client && (cvar->m_Flags & CVAR_CLIENTARCHIVE))
 			|| (baseapp == server && (cvar->m_Flags & CVAR_SERVERARCHIVE)))
 		{
-			fmt::print((FILE *)f, "// {}\n", cvar->helptext());
-			fmt::print((FILE *)f, "set {} {}\n\n", C_QuoteString(cvar->name()), C_QuoteString(cvar->str()));
+			fmt::print(static_cast<FILE*>(f), "// {}\n", cvar->helptext());
+			fmt::print(static_cast<FILE*>(f), "set {} {}\n\n", C_QuoteString(cvar->name()), C_QuoteString(cvar->str()));
 		}
 		cvar = cvar->m_Next;
 	}
@@ -697,12 +695,12 @@ BEGIN_COMMAND (set)
 			if (strcmp("enabled", argv[2]) == 0 ||
 			    strcmp("true", argv[2]) == 0)
 			{
-				argv[2] = (char *)"1";
+				argv[2] = const_cast<char*>("1");
 			}
 			else if (strcmp("disabled", argv[2]) == 0 ||
 			         strcmp("false", argv[2]) == 0)
 			{
-				argv[2] = (char *)"0";
+				argv[2] = const_cast<char*>("0");
 			}
 		}
 
@@ -728,7 +726,7 @@ BEGIN_COMMAND (unset)
 	{
 		cvar_t *prev;
 		const cvar_t* var = cvar_t::FindCVar(argv[1], &prev);
-		if (!var)
+		if (not var)
 		{
 			PrintFmt(PRINT_HIGH, "{} is not a variable.\n", argv[1]);
 			return;
@@ -899,5 +897,3 @@ BEGIN_COMMAND(crashout)
 END_COMMAND(crashout)
 
 #endif
-
-VERSION_CONTROL (c_cvars_cpp, "$Id$")

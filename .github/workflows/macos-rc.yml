@@ -24,12 +24,12 @@ jobs:
           persist-credentials: false # otherwise, the token used is the GITHUB_TOKEN, instead of your personal token
           fetch-depth: 0 # Required due to the way Git works, without it this action won't be able to find any or the correct tags
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v4.5
+        uses: gittools/actions/gitversion/setup@v5.0
         with:
-          versionSpec: '6.x'
+          versionSpec: '7.0.x'
       - name: Determine Version
         id:   gitversion
-        uses: gittools/actions/gitversion/execute@v4.5
+        uses: gittools/actions/gitversion/execute@v5.0
       - name: Get Commits From Source
         id:   revlist
         shell: bash
@@ -41,9 +41,9 @@ jobs:
           echo "Major: ${{ steps.gitversion.outputs.major }}"
           echo "Minor: ${{ steps.gitversion.outputs.minor }}"
           echo "Patch: ${{ steps.gitversion.outputs.patch }}"
-          echo "PreReleaseTag: ${{ steps.gitversion.outputs.preReleaseTag }}"
-          echo "PreReleaseTagWithDash: ${{ steps.gitversion.outputs.preReleaseTagWithDash }}"
           echo "PreReleaseLabel: ${{ steps.gitversion.outputs.preReleaseLabel }}"
+          echo "PreReleaseLabelWithDash: ${{ steps.gitversion.outputs.preReleaseLabelWithDash }}"
+          echo "PreReleaseLabelName: ${{ steps.gitversion.outputs.preReleaseLabelName }}"
           echo "PreReleaseNumber: ${{ steps.gitversion.outputs.preReleaseNumber }}"
           echo "WeightedPreReleaseNumber: ${{ steps.gitversion.outputs.weightedPreReleaseNumber }}"
           echo "BuildMetaData: ${{ steps.gitversion.outputs.buildMetaData }}"
@@ -59,14 +59,14 @@ jobs:
           echo "Sha: ${{ steps.gitversion.outputs.sha }}"
           echo "ShortSha: ${{ steps.gitversion.outputs.shortSha }}"
           echo "VersionSourceSha: ${{ steps.gitversion.outputs.versionSourceSha }}"
-          echo "CommitsSinceVersionSource: ${{ steps.gitversion.outputs.commitsSinceVersionSource }}"
+          echo "VersionSourceDistance: ${{ steps.gitversion.outputs.versionSourceDistance }}"
           echo "UncommittedChanges: ${{ steps.gitversion.outputs.uncommittedChanges }}"
           echo "CommitDate: ${{ steps.gitversion.outputs.commitDate }}"
           echo "TotalCommits: ${{ steps.revlist.outputs.totalCommits }}"
   build-macos-universal:
     name: Build
     needs: pre_job
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       build_number: ${{ needs.pre_job.outputs.build_number }}
       new_version: ${{ needs.pre_job.outputs.new_version }}
@@ -93,7 +93,7 @@ jobs:
         MINORVERSION: ${{ needs.pre_job.outputs.minor }}
         PATCHVERSION: ${{ needs.pre_job.outputs.patch }}
     - name: Cache macOS universal deps
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: deps/universal
         key: macos-universal-deps-${{ env.sdl2_version }}-${{ env.sdl2_mixer_version }}-${{ env.pcre2_version }}-${{ env.wxwidgets_version }}-${{ env.zlib_version }}-${{ env.libpng_version }}-${{ env.zstd_version }}-${{ env.macos_deployment_target }}
@@ -208,6 +208,7 @@ jobs:
           --prefix="${DEPS_PREFIX}" \
           --with-cocoa \
           --without-libtiff \
+          --with-libwebp=builtin \
           --enable-monolithic \
           --enable-universal_binary=arm64,x86_64 \
           --with-macosx-version-min="${{ env.macos_deployment_target }}"
@@ -318,14 +319,14 @@ jobs:
           done
         }
         for app_bin in \
-          "build/client/odamex.app/Contents/MacOS/odamex" \
-          "build/odalaunch/odalaunch.app/Contents/MacOS/odalaunch"
+          "build/odamex/odamex.app/Contents/MacOS/odamex" \
+          "build/odamex/odalaunch.app/Contents/MacOS/odalaunch"
         do
           if [ ! -f "${app_bin}" ]; then
             continue
           fi
           is_odamex=0
-          if [[ "${app_bin}" == *"/client/odamex.app/"* ]]; then
+          if [[ "${app_bin}" == *"/odamex/odamex.app/"* ]]; then
             is_odamex=1
           fi
           bundle_dir="$(dirname "${app_bin}")/../Frameworks"

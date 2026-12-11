@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2012 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -79,7 +77,7 @@ public:
 	bool lobbyempty();
 };
 
-void SV_Maplist(player_t &player);
+void SV_Maplist(player_t &player, const odaproto::clc::Maplist& msg);
 void SV_MaplistUpdate(player_t &player);
 
 void Maplist_Disconnect(player_t &player);

@@ -159,7 +159,7 @@ void wxAdvancedListCtrl::InsertIconColumn(int Column)
 		ListView_SetColumn(GetHwnd(), Column, &lvc);
 	}
 	#else
-	if(!m_IconColumnPainter)
+	if(not m_IconColumnPainter)
 	{
 		m_IconColumnPainter = new IconColumnPainter(this);
 		GetTargetWindow()->PushEventHandler(m_IconColumnPainter);
@@ -200,7 +200,7 @@ void wxAdvancedListCtrl::DrawIconColumnImage(wxDC& dc, int Item,
 	Info.SetColumn(m_IconColumn);
 	Info.SetMask(wxLIST_MASK_IMAGE);
 
-	if(!GetItem(Info))
+	if(not GetItem(Info))
 		return;
 
 	const auto Image = m_IconColumnImages.find(Info.GetImage());
@@ -225,7 +225,7 @@ void wxAdvancedListCtrl::DrawIconColumnImage(wxDC& dc, int Item,
 
 void wxAdvancedListCtrl::PaintIconColumn() const
 {
-	if(m_IconColumn < 0 || m_IconColumn >= GetColumnCount())
+	if(m_IconColumn < 0 or m_IconColumn >= GetColumnCount())
 		return;
 
 	wxWindow* Rows = GetTargetWindow();
@@ -241,7 +241,7 @@ void wxAdvancedListCtrl::PaintIconColumn() const
 	{
 		wxRect Cell;
 
-		if(!GetSubItemRect(Item, m_IconColumn, Cell))
+		if(not GetSubItemRect(Item, m_IconColumn, Cell))
 			continue;
 
 		Cell.Offset(-Offset.x, -Offset.y);

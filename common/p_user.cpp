@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -45,18 +43,16 @@
 
 #include "p_mapformat.h"
 #include "g_multikill.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
 
-#include <nonstd/span.hpp>
+#include "freecam.h"
 
-#ifdef CLIENT_APP
-#include "cl_freecam.h"
-#endif
+#include <span>
+
 //
 // Movement.
 //
-
-// 16 pixels of bob
-#define MAXBOB			0x100000
 
 EXTERN_CVAR (sv_allowjump)
 EXTERN_CVAR (cl_mouselook)
@@ -75,6 +71,7 @@ static player_t nullplayer;		// used to indicate 'player not found' when searchi
 EXTERN_CVAR (sv_allowmovebob)
 EXTERN_CVAR (sv_showplayerpowerups)
 EXTERN_CVAR (cl_movebob)
+EXTERN_CVAR (sv_keepweapons)
 
 player_t &idplayer(byte id)
 {
@@ -172,21 +169,6 @@ void P_ClearPlayerScores(player_t& p, byte flags)
 	}
 }
 
-static bool cmpFrags(player_t* a, player_t* b)
-{
-	return a->fragcount < b->fragcount;
-}
-
-static bool cmpLives(player_t* a, player_t* b)
-{
-	return a->lives < b->lives;
-}
-
-static bool cmpWins(player_t* a, const player_t* b)
-{
-	return a->roundwins < b->roundwins;
-}
-
 /**
  * @brief Execute the query.
  *
@@ -239,69 +221,42 @@ PlayerResults PlayerQuery::execute()
 	case SORT_NONE:
 		break;
 	case SORT_FRAGS:
-		std::sort(results.players.rbegin(), results.players.rend(), cmpFrags);
+		std::sort(results.players.rbegin(), results.players.rend(),
+			[](const player_t* a, const player_t* b){ return a->fragcount < b->fragcount; });
 		if (m_sortFilter == SFILTER_MAX || m_sortFilter == SFILTER_NOT_MAX)
 		{
 			// Since it's sorted, we know the top fragger is at the front.
 			int top = results.players.at(0)->fragcount;
-			for (PlayersView::iterator it = results.players.begin();
-			     it != results.players.end();)
-			{
-				bool cmp = (m_sortFilter == SFILTER_MAX) ? (*it)->fragcount != top
-				                                         : (*it)->fragcount == top;
-				if (cmp)
-				{
-					it = results.players.erase(it);
-				}
-				else
-				{
-					++it;
-				}
-			}
+			std::erase_if(results.players, [this, top](const player_t* player){
+				return (m_sortFilter == SFILTER_MAX) ? player->fragcount != top
+				                                     : player->fragcount == top;
+			});
 		}
 		break;
 	case SORT_LIVES:
-		std::sort(results.players.rbegin(), results.players.rend(), cmpLives);
+		std::sort(results.players.rbegin(), results.players.rend(),
+			[](const player_t* a, const player_t* b){ return a->lives < b->lives; });
 		if (m_sortFilter == SFILTER_MAX || m_sortFilter == SFILTER_NOT_MAX)
 		{
-			// Since it's sorted, we know the top fragger is at the front.
+			// Since it's sorted, we know the player with top lives is at the front.
 			int top = results.players.at(0)->lives;
-			for (PlayersView::iterator it = results.players.begin();
-			     it != results.players.end();)
-			{
-				bool cmp = (m_sortFilter == SFILTER_MAX) ? (*it)->lives != top
-				                                         : (*it)->lives == top;
-				if (cmp)
-				{
-					it = results.players.erase(it);
-				}
-				else
-				{
-					++it;
-				}
-			}
+			std::erase_if(results.players, [this, top](const player_t* player){
+				return (m_sortFilter == SFILTER_MAX) ? player->lives != top
+				                                     : player->lives == top;
+			});
 		}
 		break;
 	case SORT_WINS:
-		std::sort(results.players.rbegin(), results.players.rend(), cmpWins);
+		std::sort(results.players.rbegin(), results.players.rend(),
+			[](const player_t* a, const player_t* b){ return a->roundwins < b->roundwins; });
 		if (m_sortFilter == SFILTER_MAX || m_sortFilter == SFILTER_NOT_MAX)
 		{
 			// Since it's sorted, we know the top winner is at the front.
 			int top = results.players.at(0)->roundwins;
-			for (PlayersView::iterator it = results.players.begin();
-			     it != results.players.end();)
-			{
-				bool cmp = (m_sortFilter == SFILTER_MAX) ? (*it)->roundwins != top
-				                                         : (*it)->roundwins == top;
-				if (cmp)
-				{
-					it = results.players.erase(it);
-				}
-				else
-				{
-					++it;
-				}
-			}
+			std::erase_if(results.players, [this, top](const player_t* player){
+				return (m_sortFilter == SFILTER_MAX) ? player->roundwins != top
+				                                     : player->roundwins == top;
+			});
 		}
 		break;
 	}
@@ -389,7 +344,7 @@ void P_ForwardThrust (player_t& player, angle_t angle, fixed_t move)
 	if ((player.mo->waterlevel || (player.mo->flags2 & MF2_FLY))
 		&& player.mo->pitch != 0)
 	{
-		angle_t pitch = (angle_t)player.mo->pitch >> ANGLETOFINESHIFT;
+		angle_t pitch = static_cast<angle_t>(player.mo->pitch) >> ANGLETOFINESHIFT;
 		fixed_t zpush = FixedMul (move, finesine[pitch]);
 		if (player.mo->waterlevel && player.mo->waterlevel < 2 && zpush < 0)
 			zpush = 0;
@@ -451,7 +406,7 @@ void P_CalcHeight (player_t& player)
 		bob = 0;
 
 	// move viewheight
-	if (player.playerstate == PST_LIVE || player.playerstate == PST_FREECAM)
+	if (player.playerstate == PST_LIVE)
 	{
 		player.viewheight += player.deltaviewheight;
 
@@ -532,9 +487,95 @@ void P_PlayerLookUpDown (player_t& p)
 
 CVAR_FUNC_IMPL (sv_aircontrol)
 {
-	level.aircontrol = (fixed_t)((float)var * 65536.f);
-	G_AirControlChanged ();
+	level.aircontrol = static_cast<fixed_t>(static_cast<float>(var) * 65536.f);
+	G_AirControlChanged();
 }
+
+//
+// P_MoveFreecam
+//
+void P_MoveFreecam (freecam_t& freecam)
+{
+	if (not freecam.mo)
+		return;
+
+	AActor *freecamMobj = freecam.mo;
+
+	// Reactiontime is used to prevent movement
+	//	for a bit after a teleport.
+	if (freecamMobj->reactiontime)
+	{
+		freecamMobj->reactiontime--;
+		return;
+	}
+
+	if (freecam.cmd.upmove != 0)
+	{
+    const int upmovefactor = 9;
+		freecamMobj->momz = freecam.cmd.upmove << upmovefactor;
+	}
+
+	// Look left/right
+	freecamMobj->angle += freecam.cmd.yaw << 16;
+
+	// Look up/down stuff
+	const int look = freecam.cmd.pitch << 16;
+
+	if (look)
+	{
+		if (look == INT_MIN)
+		{ // center view
+			freecamMobj->pitch = 0;
+		}
+		else if (look > 0)
+		{ // look up
+			freecamMobj->pitch -= look;
+			if (freecamMobj->pitch < -ANG(32))
+				freecamMobj->pitch = -ANG(32);
+		}
+		else
+		{ // look down
+			freecamMobj->pitch -= look;
+			if (freecamMobj->pitch > ANG(56))
+				freecamMobj->pitch = ANG(56);
+		}
+	}
+
+	if (freecam.cmd.forwardmove | freecam.cmd.sidemove)
+	{
+		int friction;
+		const int movefactor = P_GetMoveFactor(freecamMobj, &friction);
+		
+		fixed_t forwardmove = (freecam.cmd.forwardmove * movefactor) >> 8;
+		const fixed_t sidemove = (freecam.cmd.sidemove * movefactor) >> 8;
+
+		if (forwardmove)
+		{
+			const angle_t ang = freecamMobj->angle >> ANGLETOFINESHIFT;
+
+			if (freecamMobj->pitch != 0)
+			{
+				const angle_t pitch = static_cast<angle_t>(freecamMobj->pitch) >> ANGLETOFINESHIFT;
+				fixed_t zpush = FixedMul(forwardmove, finesine[pitch]);
+				if (freecamMobj->waterlevel and freecamMobj->waterlevel < 2 and zpush < 0)
+					zpush = 0;
+
+				freecamMobj->momz -= zpush;
+				forwardmove = FixedMul(forwardmove, finecosine[pitch]);
+			}
+			freecamMobj->momx += FixedMul(forwardmove, finecosine[ang]);
+			freecamMobj->momy += FixedMul(forwardmove, finesine[ang]);
+		}
+		if (sidemove)
+		{
+			const fixed_t ang = (freecamMobj->angle - ANG90) >> ANGLETOFINESHIFT;
+
+			freecamMobj->momx += FixedMul(sidemove, finecosine[ang]);
+			freecamMobj->momy += FixedMul(sidemove, finesine[ang]);
+		}
+	}
+}
+
 
 //
 // P_MovePlayer
@@ -587,13 +628,10 @@ void P_MovePlayer (player_t& player)
 	}
 
 	// Look left/right
-	if(clientside || step_mode)
-	{
-		mo->angle += player.cmd.yaw << 16;
+	mo->angle += player.cmd.yaw << 16;
 
-		// Look up/down stuff
-		P_PlayerLookUpDown(player);
-	}
+	// Look up/down stuff
+	P_PlayerLookUpDown(player);
 
 	// killough 10/98:
 	//
@@ -626,8 +664,8 @@ void P_MovePlayer (player_t& player)
 		const fixed_t sidemove = (player.cmd.sidemove * movefactor) >> 8;
 
 		// [ML] Check for these conditions unless advanced physics is on
-		if(co_zdoomphys ||
-			(!co_zdoomphys && (mo->onground || (mo->flags2 & MF2_FLY) || mo->waterlevel)))
+		if(co_zdoomphys or
+		    (not co_zdoomphys and (mo->onground or (mo->flags2 & MF2_FLY) or mo->waterlevel)))
 		{
 			if (forwardmove)
 			{
@@ -668,14 +706,16 @@ void P_MovePlayer (player_t& player)
 		}
 		else if (sv_allowjump && player.mo->onground && !player.jumpTics)
 		{
-			player.mo->momz += 8*FRACUNIT;
+			const bool springpad = player.mo->floorsector->flags & SECF_SPRINGPAD;
+      const int nextJumpDelay = 18;
+			player.mo->momz += springpad ? 4*FRACUNIT : 8*FRACUNIT;
 
 //			[SL] No jumping sound...
 //			if(!player.spectator)
 //				UV_SoundAvoidPlayer(player.mo, CHAN_VOICE, "player/male/jump1", ATTN_NORM);
 
-            player.mo->flags2 &= ~MF2_ONMOBJ;
-            player.jumpTics = 18;
+			player.mo->flags2 &= ~MF2_ONMOBJ;
+			player.jumpTics = springpad ? 0 : nextJumpDelay;
 		}
 	}
 }
@@ -699,13 +739,13 @@ void P_FallingDamage (AActor *ent)
 		&& (!(ent->flags2 & MF2_ONMOBJ)
 			|| !(ent->z <= ent->floorz)))
 	{
-		delta = (float)ent->player->oldvelocity[2];
+		delta = static_cast<float>(ent->player->oldvelocity[2]);
 	}
 	else
 	{
 		if (!(ent->flags2 & MF2_ONMOBJ))
 			return;
-		delta = (float)(ent->momz - ent->player->oldvelocity[2]);
+		delta = static_cast<float>(ent->momz - ent->player->oldvelocity[2]);
 	}
 	delta = delta*delta * 2.03904313e-11f;
 
@@ -720,7 +760,7 @@ void P_FallingDamage (AActor *ent)
 
 	if (delta > 30)
 	{
-		damage = (int)((delta-30)/2);
+		damage = static_cast<int>((delta-30)/2);
 		if (damage < 1)
 			damage = 1;
 
@@ -769,7 +809,7 @@ void P_DeathThink (player_t& player)
 
 		angle_t delta = angle - player.mo->angle;
 
-		if (delta < ANG5 || delta > (unsigned)-ANG5)
+		if (delta < ANG5 || delta > static_cast<unsigned>(-ANG5))
 			player.mo->angle = angle;
 		else
 		{
@@ -800,7 +840,26 @@ void P_DeathThink (player_t& player)
 		    ((player.cmd.buttons & BT_USE && !delay_respawn) || force_respawn) &&
 		    ((g_lives && player.lives > 0) || !g_lives))
 		{
+			// Run (shift) + Use (space) erases your death spot so you spawn
+			// at the beginning.
+			if ((player.cmd.buttons & BT_USE) and (player.cmd.modifiers & MOD_RUN))
+				DeathSpotManager::getInstance().eraseDeathSpot(player.id);
+
+			// Something is standing where we would come back, so there is
+			// nowhere to go yet. Stay dead until it moves.
+			// A forced respawn gives up on the spot and instead uses a normal start.
+			if (multiplayer and not force_respawn and
+			    G_IsDeathSpotBlocked(G_CheckDeathSpot(player)))
+			{
+				return;
+			}
+
 			player.playerstate = PST_REBORN;
+
+			// Granting the respawn is what earns the loadout back, so only a
+			// death stashes one.
+			if (::sv_keepweapons)
+				KeepWeaponsManager::getInstance().setLoadout(player.id, player);
 		}
 	}
 }
@@ -818,12 +877,6 @@ bool P_AreTeammates(const player_t &a, const player_t &b)
 
 bool P_CanSpy(player_t &viewer, player_t &other, bool demo)
 {
-	// server doesnt know or care about the freecam
-	#ifdef CLIENT_APP
-	if (other.isFreecam && Freecam::allowSpy())
-		return true;
-	#endif
-
 	// skip if out of lives in survival
 	if (G_IsLivesGame() && other.lives < 1)
 		return false;
@@ -879,9 +932,7 @@ bool P_CanSpy(player_t &viewer, player_t &other, bool demo)
 	return false;
 }
 
-void SV_SendPlayerInfo(player_t &);
-
-void P_SetPlayerInvulnBleed(player_t& player, nonstd::span<const int, NUMPOWERS> powers)
+void P_SetPlayerInvulnBleed(player_t& player, std::span<const int, NUMPOWERS> powers)
 {
 	if (sv_showplayerpowerups)
 	{
@@ -899,9 +950,9 @@ void P_SwitchSpyOnNoLives(const player_t& player)
 	{
 		// [AM] If the player runs out of lives in an LMS gamemode, having
 		//      them spectate another player after a beat is expected.
-		if (::g_lives && player.lives < 1 &&
-		    player.id == displayplayer_id &&
-		    level.time >= player.death_time + (TICRATE * 2) &&
+		if (::g_lives and player.lives < 1 and
+		    player.id == cmdstate.GetDisplayPlayerId() and
+		    level.time >= player.death_time + (TICRATE * 2) and
 		    ::levelstate.getState() == LevelState::INGAME)
 		{
 			// CL_SpyCycle is located in cl and templated, so we use this
@@ -941,7 +992,7 @@ void P_BumpPlayerCounters(player_t& player)
 		player.hazardcount--;
 }
 
-void P_SetPlayerPowerupStatuses(player_t& player, nonstd::span<const int, NUMPOWERS> powers)
+void P_SetPlayerPowerupStatuses(player_t& player, std::span<const int, NUMPOWERS> powers)
 {
 	if (!player.mo)
 		return;
@@ -982,6 +1033,31 @@ void P_SetPlayerPowerupStatuses(player_t& player, nonstd::span<const int, NUMPOW
 
 	P_SetPlayerInvulnBleed(player, powers);
 }
+
+//
+// P_FreecamThink
+//
+void P_FreecamThink(freecam_t& freecam)
+{
+	if (not freecam.mo)
+	{
+		PrintFmt("Warning: freecam does not have a valid Actor, resetting to consoleplayer\n");
+		cmdstate.ResetDisplayPlayer();
+		return;
+	}
+
+	P_MoveFreecam(freecam);
+
+	// calc height
+	freecam.mo->z = std::min(freecam.mo->z, freecam.mo->ceilingz - (freecam.mo->height * 2));
+	freecam.mo->z = std::max(freecam.mo->z, freecam.mo->floorz);
+	freecam.mo->viewz = freecam.mo->z + freecam.mo->height;
+
+	// A special event has no other buttons.
+	if (freecam.cmd.buttons & BT_SPECIAL)
+		freecam.cmd.buttons = 0;
+}
+
 
 //
 // P_PlayerThink
@@ -1055,12 +1131,12 @@ void P_PlayerThink (player_t& player)
 	{
 		// [RH] Support direct weapon changes
 		if (player.cmd.impulse) {
-			newweapon = (weapontype_t)(player.cmd.impulse - 50);
+			newweapon = static_cast<weapontype_t>(player.cmd.impulse - 50);
 		} else {
 			// The actual changing of the weapon is done
 			//	when the weapon psprite can do it
 			//	(read: not in the middle of an attack).
-			newweapon = (weapontype_t)((player.cmd.buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT);
+			newweapon = static_cast<weapontype_t>((player.cmd.buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT);
 
 			if (newweapon == wp_fist
 				&& player.weaponowned[wp_chainsaw]
@@ -1264,7 +1340,7 @@ BEGIN_COMMAND(cheat_players)
 }
 END_COMMAND(cheat_players)
 
-void player_s::Serialize (FArchive &arc)
+void player_t::Serialize (FArchive &arc)
 {
 	size_t i;
 
@@ -1381,12 +1457,12 @@ void player_s::Serialize (FArchive &arc)
 	}
 }
 
-player_s::player_s() :
+player_t::player_t() :
 	id(0),
 	playerstate(PST_LIVE),
 	mo(AActor::AActorPtr()),
 	cmd(ticcmd_t()),
-	cmdqueue(std::queue<NetCommand>()),
+	cmdqueue(),
 	userinfo(UserInfo()),
 	fov(90.0),
 	viewz(0 << FRACBITS),
@@ -1409,8 +1485,14 @@ player_s::player_s() :
 	secretcount(0),
 	pendingweapon(wp_fist),
 	readyweapon(wp_fist),
-	attackdown(0),
-	usedown(0),
+	psprnum(0),
+	pendingweaponMonitor{ pendingweapon },
+	readyweaponMonitor  { readyweapon },
+	weaponOwnedMonitors { weaponowned },
+	ammoMonitors        { ammo },
+	maxAmmoMonitors     { maxammo },
+	powerMonitors       { powers },
+	pspriteMonitors     { psprites },
 	cheats(0),
 	refire(0),
 	damagecount(0),
@@ -1418,7 +1500,6 @@ player_s::player_s() :
 	extralight(0),
 	fixedcolormap(0),
 	xviewshift(0),
-	psprnum(0),
 	jumpTics(0),
 	death_time(0),
 	suicidedelay(0),
@@ -1428,7 +1509,7 @@ player_s::player_s() :
 	JoinTime(time_t()),
 	ping(0),
 	last_received(0),
-	tic(0),
+	tic(-1),
 	snapshots(PlayerSnapshotManager()),
 	spying(0),
 	spectator(false),
@@ -1437,14 +1518,16 @@ player_s::player_s() :
 	timeout_vote(0),
 	ready(false),
 	timeout_ready(0),
+	prefcolor(argb_t(0, 0, 0, 0)),
 	blend_color(argb_t(0, 0, 0, 0)),
 	doreborn(false),
 	QueuePosition(0),
 	hazardcount(0),
 	hazardinterval(0),
 	LastMessage(LastMessage_s()),
-	to_spawn(std::queue<AActor::AActorPtr>()),
-	client(player_s::client_t())
+	playerInfoIsRequested(false),
+	serverRefreshRequestsAreEnabled(false),
+	client{}
 {
 	cmd.clear();
 	powers.fill(0);
@@ -1457,10 +1540,9 @@ player_s::player_s() :
 	// Can't put this in initializer list?
 	attacker = AActor::AActorPtr();
 
-	const pspdef_t zeropsp = { S_NULL, 0, 0, 0 };
-	ArrayInit(psprites, zeropsp);
+	const pspdef_t zeropsp = { .statenum = S_NULL, .tics = 0, .sx = 0, .sy = 0 };
+	psprites.fill(zeropsp);
 	ArrayInit(oldvelocity, 0);
-	ArrayInit(prefcolor, 0);
 
 	LastMessage.Time = 0;
 	LastMessage.Message = "";
@@ -1468,122 +1550,6 @@ player_s::player_s() :
 	ArrayInit(netcmds, ticcmd_t());
 }
 
-player_s &player_s::operator =(const player_s &other)
-{
-	if (this == &other)
-		return *this;
-
-	id = other.id;
-	playerstate = other.playerstate;
-	mo = other.mo;
-	cmd = other.cmd;
-	cmdqueue = other.cmdqueue;
-	userinfo = other.userinfo;
-	fov = other.fov;
-	viewz = other.viewz;
-	viewheight = other.viewheight;
-	deltaviewheight = other.deltaviewheight;
-	bob = other.bob;
-
-	health = other.health;
-	armorpoints = other.armorpoints;
-	armortype = other.armortype;
-
-	powers = other.powers;
-	cards = other.cards;
-
-	lives = other.lives;
-	roundwins = other.roundwins;
-
-	flags = other.flags;
-
-	points = other.points;
-	backpack = other.backpack;
-
-	fragcount = other.fragcount;
-	deathcount = other.deathcount;
-	monsterdmgcount = other.monsterdmgcount;
-	killcount = other.killcount;
-	totalpoints = other.totalpoints;
-	totaldeaths = other.totaldeaths;
-
-	pendingweapon = other.pendingweapon;
-	readyweapon = other.readyweapon;
-
-	weaponowned = other.weaponowned;
-	ammo = other.ammo;
-	maxammo = other.maxammo;
-
-	attackdown = other.attackdown;
-	usedown = other.usedown;
-
-	cheats = other.cheats;
-
-	refire = other.refire;
-
-	damagecount = other.damagecount;
-	bonuscount = other.bonuscount;
-
-	attacker = other.attacker;
-
-	extralight = other.extralight;
-	fixedcolormap = other.fixedcolormap;
-
-	xviewshift = other.xviewshift;
-
-	ArrayCopy(psprites, other.psprites);
-
-    jumpTics = other.jumpTics;
-
-	death_time = other.death_time;
-
-	ArrayCopy(oldvelocity, other.oldvelocity);
-
-	camera = other.camera;
-	air_finished = other.air_finished;
-
-	GameTime = other.GameTime;
-	JoinTime = other.JoinTime;
-	ping = other.ping;
-
-	last_received = other.last_received;
-
-	tic = other.tic;
-	spying = other.spying;
-	spectator = other.spectator;
-//	deadspectator = other.deadspectator;
-	joindelay = other.joindelay;
-	timeout_callvote = other.timeout_callvote;
-	timeout_vote = other.timeout_vote;
-
-	ready = other.ready;
-	timeout_ready = other.timeout_ready;
-
-	ArrayCopy(prefcolor, other.prefcolor);
-	ArrayCopy(netcmds, other.netcmds);
-
-    LastMessage.Time = other.LastMessage.Time;
-	LastMessage.Message = other.LastMessage.Message;
-
-	blend_color = other.blend_color;
-
-	client = other.client;
-
-	snapshots = other.snapshots;
-
-	to_spawn = other.to_spawn;
-
-	doreborn = other.doreborn;
-	QueuePosition = other.QueuePosition;
-
-	hazardcount = other.hazardcount;
-	hazardinterval = other.hazardinterval;
-
-	return *this;
-}
-
-player_s::~player_s()
+player_t::~player_t()
 {
 }
-
-VERSION_CONTROL (p_user_cpp, "$Id$")

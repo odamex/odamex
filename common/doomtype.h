@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -25,9 +23,11 @@
 
 #pragma once
 
-#include <nonstd/span.hpp>
-
 // Standard libc/STL includes we use in countless places
+
+#include <array>
+#include <limits>
+#include <span>
 
 #include "version.h"
 #include "errors.h"
@@ -45,7 +45,7 @@
 
 using byte = uint8_t;
 
-using OByteSpan = nonstd::span<byte>;
+using OByteSpan = std::span<byte>;
 
 // Predefined with some OS.
 #if !defined(UNIX) && !defined(_WIN32)
@@ -104,7 +104,11 @@ using dtime_t = uint64_t;
 /**
  * @brief Returns a bitfield with a specific bit set.
  */
-#define BIT(a) (1U << (a))
+template <std::integral T = uint32_t>
+constexpr T BIT(const int a)
+{
+	return static_cast<T>(1) << a;
+}
 
 /**
  * @brief Returns a bitfield with a range of bits set from a to b, inclusive.
@@ -112,7 +116,7 @@ using dtime_t = uint64_t;
  * @param a Low bit in the mask.
  * @param b High bit in the mask.
  */
-static constexpr uint32_t BIT_MASK(uint32_t a, uint32_t b)
+constexpr uint32_t BIT_MASK(uint32_t a, uint32_t b)
 {
     return (static_cast<uint32_t>(-1) >> (31 - b)) & ~(BIT(a) - 1);
 }
@@ -141,30 +145,16 @@ enum printlevel_t {
 //
 // MIN
 //
-// Returns the minimum of a and b.
-//
 #ifdef MIN
 	#undef MIN
 #endif
-template<class T>
-forceinline constexpr T MIN(const T a, const T b)
-{
-	return a < b ? a : b;
-}
 
 //
 // MAX
 //
-// Returns the maximum of a and b.
-//
 #ifdef MAX
 	#undef MAX
 #endif
-template<class T>
-forceinline constexpr T MAX (const T a, const T b)
-{
-	return a > b ? a : b;
-}
 
 //
 // ARRAY_LENGTH
@@ -172,11 +162,11 @@ forceinline constexpr T MAX (const T a, const T b)
 // Safely counts the number of items in an C array.
 //
 template <typename T, size_t N>
-constexpr size_t ARRAY_LENGTH(T (&arr)[N])
+// NOLINTNEXTLINE(modernize-avoid-c-arrays) - the array it measures
+constexpr size_t ARRAY_LENGTH(T (&)[N]) noexcept
 {
 	return std::extent_v<T[N]>;
 }
-
 
 // ----------------------------------------------------------------------------
 //
@@ -268,7 +258,14 @@ public:
 	{	seta(_a); setr(_r); setg(_g); setb(_b);	}
 
 	inline operator argb_t () const
-	{	return argb_t((uint8_t)(a * 255.0f), (uint8_t)(r * 255.0f), (uint8_t)(g * 255.0f), (uint8_t)(b * 255.0f));	}
+	{
+		return argb_t(
+			static_cast<uint8_t>(a * 255.0f),
+			static_cast<uint8_t>(r * 255.0f),
+			static_cast<uint8_t>(g * 255.0f),
+			static_cast<uint8_t>(b * 255.0f)
+		);
+	}
 
 	inline float geta() const
 	{	return a;	}
@@ -355,18 +352,26 @@ class translationref_t
 {
 	const palindex_t *m_table;
 	int               m_player_id;
+	const argb_t     *m_rgb;
 
 public:
 	translationref_t();
 	translationref_t(const palindex_t *table);
 	translationref_t(const palindex_t *table, const int player_id);
+	translationref_t(const palindex_t *table, const argb_t *rgb);
 
-	palindex_t tlate(const byte c) const;
-	int getPlayerID() const;
-	const palindex_t *getTable() const;
+	[[nodiscard]] palindex_t tlate(const byte c) const;
+	[[nodiscard]] int getPlayerID() const;
+	[[nodiscard]] const palindex_t *getTable() const;
+	[[nodiscard]] const argb_t* getRGB() const;
 
-	operator bool() const;
+	explicit operator bool() const;
 };
+
+forceinline translationref_t::translationref_t(const palindex_t *table, const argb_t *rgb)
+	: m_table(table), m_player_id(-1), m_rgb(rgb)
+{
+}
 
 forceinline palindex_t translationref_t::tlate(const byte c) const
 {
@@ -385,6 +390,11 @@ forceinline int translationref_t::getPlayerID() const
 forceinline const byte *translationref_t::getTable() const
 {
 	return m_table;
+}
+
+forceinline const argb_t *translationref_t::getRGB() const
+{
+	return m_rgb;
 }
 
 forceinline translationref_t::operator bool() const

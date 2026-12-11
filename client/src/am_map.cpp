@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -34,6 +32,7 @@
 #include "c_dispatch.h"
 #include "cl_demo.h"
 #include "g_gametype.h"
+#include "g_mapinfo.h"
 #include "m_cheat.h"
 
 // Needs access to LFB.
@@ -56,12 +55,38 @@
 #include "g_skill.h"
 #include "p_mapformat.h"
 
+AActor::AActorPtr& CL_GetDisplayCamera();
 argb_t CL_GetPlayerColor(const player_t&);
 
 EXTERN_CVAR(am_followplayer)
 
 static int lockglow = 0;
 static int bossglow = 0;
+
+// Tics the map name and the author each rest before handing the line over.
+static constexpr int AM_AUTHORHOLD = 4 * TICRATE;
+
+// Tics a crossfade takes.
+static constexpr int AM_AUTHORFADE = 1 * TICRATE;
+
+// Unscaled pixels the marquee travels per tic.
+static constexpr int AM_AUTHORSCROLLPX = 2;
+
+// Tics the teletype spends on each character it types or takes back.
+static constexpr int AM_AUTHORTYPETICS = 2;
+
+static constexpr int AM_LINE_MAPNAME = 1;
+static constexpr int AM_LINE_AUTHOR = 2;
+
+static constexpr int AM_LINE_TIME = 1;
+static constexpr int AM_LINE_SECRETS = 2;
+static constexpr int AM_LINE_MONSTERS = 2;
+static constexpr int AM_LINE_ITEMS = 3;
+
+static constexpr int AM_OVLINE_TIME = 2;
+static constexpr int AM_OVLINE_SECRETS = 3;
+static constexpr int AM_OVLINE_MONSTERS = 4;
+static constexpr int AM_OVLINE_ITEMS = 5;
 
 EXTERN_CVAR(am_rotate)
 EXTERN_CVAR(am_overlay)
@@ -71,6 +96,8 @@ EXTERN_CVAR(am_showmonsters)
 EXTERN_CVAR(am_showitems)
 EXTERN_CVAR(am_showtime)
 EXTERN_CVAR(am_classicmapstring)
+EXTERN_CVAR(am_showauthor)
+EXTERN_CVAR(hud_transparency)
 EXTERN_CVAR(am_usecustomcolors)
 EXTERN_CVAR(am_showlocked)
 EXTERN_CVAR(am_ovshare)
@@ -116,9 +143,10 @@ EXTERN_CVAR(am_ovteleportcolor)
 EXTERN_CVAR(am_ovminimap)
 EXTERN_CVAR(am_ovbackcolor)
 EXTERN_CVAR(am_ovbackalpha)
-EXTERN_CVAR(am_ovscalewidth)
-EXTERN_CVAR(am_ovscaleheight)
+EXTERN_CVAR(am_ovscalesize)
 EXTERN_CVAR(am_ovlocation)
+
+EXTERN_CVAR(netdebug_automap)
 
 BEGIN_COMMAND(resetcustomcolors)
 {
@@ -177,10 +205,10 @@ EXTERN_CVAR(screenblocks)
 #define F_PANINC (140 / TICRATE)
 // how much zoom-in per tic
 // goes to 2x in 1 second
-#define M_ZOOMIN ((int)(1.02 * FRACUNIT64))
+#define M_ZOOMIN (static_cast<int>(1.02 * FRACUNIT64))
 // how much zoom-out per tic
 // pulls out to 0.5x in 1 second
-#define M_ZOOMOUT ((int)(FRACUNIT64 / 1.02))
+#define M_ZOOMOUT (static_cast<int>(FRACUNIT64 / 1.02))
 
 // translates between frame-buffer and map distances
 #define FTOM(x) FixedMul64((INT2FIXED64((x))), scale_ftom)
@@ -358,6 +386,8 @@ void AM_saveScaleAndLoc()
 //
 void AM_restoreScaleAndLoc()
 {
+	const AActor* camera = CL_GetDisplayCamera();
+
 	m_wh = old_m_wh;
 	if (!am_followplayer)
 	{
@@ -365,8 +395,7 @@ void AM_restoreScaleAndLoc()
 	}
 	else
 	{
-		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(displayplayer().camera->x) - m_wh.x / 2,
-			                  FIXED2FIXED64(displayplayer().camera->y) - m_wh.y / 2);
+		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(camera->x) - (m_wh.x / 2), FIXED2FIXED64(camera->y) - (m_wh.y / 2));
 	}
 	M_AddVec2Fixed64(&m_ur, &m_ll, &m_wh);
 
@@ -517,17 +546,20 @@ void AM_initVariables()
 		}
 	}
 
-	if (!pl->camera)
+	// prioritize active freecam
+	const AActor* camera = cmdstate.IsFreecam() ? CL_GetDisplayCamera() : pl->camera;
+
+	if (not camera)
 		return;
 
-	m_ll.x = FIXED2FIXED64(pl->camera->x) - m_wh.x / 2;
-	m_ll.y = FIXED2FIXED64(pl->camera->y) - m_wh.y / 2;
+	m_ll.x = FIXED2FIXED64(camera->x) - (m_wh.x / 2);
+	m_ll.y = FIXED2FIXED64(camera->y) - (m_wh.y / 2);
 	AM_changeWindowLoc();
 
 	AM_saveScaleAndLoc();
 
 	// inform the status bar of the change
-	ST_Responder(&st_notify);
+	ST_Responder(st_notify);
 }
 
 am_color_t AM_GetColorFromString(const argb_t* palette_colors, const std::string& colorstring)
@@ -784,7 +816,7 @@ void AM_Stop()
 	automapactive = false;
 
 	static event_t st_notify(ev_keyup, AM_MSGEXITED, 0, 0);
-	ST_Responder(&st_notify);
+	ST_Responder(st_notify);
 
 	stopped = true;
 	viewactive = true;
@@ -860,34 +892,32 @@ END_COMMAND(togglemap)
 //
 // Handle events (user inputs) in automap mode
 //
-bool AM_Responder(event_t* ev)
+bool AM_Responder(const event_t& ev)
 {
-	if (automapactive && (ev->type == ev_keydown || ev->type == ev_keyup))
+	if (automapactive && (ev.type == ev_keydown || ev.type == ev_keyup))
 	{
 		if (am_followplayer)
 		{
 			// check for am_pan* and ignore in follow mode
-			const std::string defbind = AutomapBindings.Binds[ev->data1];
-			// don't replace this with iequals, we're checking a prefix
-			static constexpr auto pan_prefix = "+am_pan"sv;
-			if (!strnicmp(defbind.c_str(), pan_prefix.data(), pan_prefix.size()))
+			const auto defbind = AutomapBindings.Binds[ev.data1];
+			if (defbind.starts_with("+am_pan"))
 				return false;
 		}
 
-		if (ev->type == ev_keydown)
+		if (ev.type == ev_keydown)
 		{
-			const std::string defbind = Bindings.Binds[ev->data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
 				return false;
 		}
 
 		const bool res = C_DoKey(ev, &AutomapBindings, NULL);
-		if (res && ev->type == ev_keyup)
+		if (res && ev.type == ev_keyup)
 		{
 			// If this is a release event we also need to check if it released a button in
 			// the main Bindings so that that button does not get stuck.
-			const std::string defbind = Bindings.Binds[ev->data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
@@ -1253,7 +1283,7 @@ static inline void PUTDOT_THICK(
 
 static inline void PUTDOT_THICK(int x, int y, argb_t color)
 {
-	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *((argb_t*)(fb + y * f_p + (x << 2))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2);
+	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *(reinterpret_cast<argb_t*>(fb + y * f_p + (x << 2))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2);
 }
 
 static inline void PUTDOT_THICK(int x, int y, byte color)
@@ -1447,13 +1477,13 @@ void AM_drawWalls()
 					else
 						AM_drawMline(&l, gameinfo.currentAutomapColors.WallColor);
 				}
-				else if (line.backsector->floorheight !=
-				         line.frontsector->floorheight)
+				else if (P_FloorHeight(line.backsector) !=
+				         P_FloorHeight(line.frontsector))
 				{
 					AM_drawMline(&l, gameinfo.currentAutomapColors.FDWallColor); // floor level change
 				}
-				else if (line.backsector->ceilingheight !=
-				         line.frontsector->ceilingheight)
+				else if (P_CeilingHeight(line.backsector) !=
+				         P_CeilingHeight(line.frontsector))
 				{
 					AM_drawMline(&l, gameinfo.currentAutomapColors.CDWallColor); // ceiling level change
 				}
@@ -1581,7 +1611,7 @@ void AM_rotate(mpoint_t& pt, angle_t a)
 
 void AM_rotatePoint(mpoint_t& pt)
 {
-	player_t* player = &displayplayer();
+	const AActor* camera = CL_GetDisplayCamera();
 
 	OInterpolation& oi = OInterpolation::getInstance();
 
@@ -1592,21 +1622,21 @@ void AM_rotatePoint(mpoint_t& pt)
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			player->camera->prevx +
-			FixedMul(player->camera->x - player->camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			player->camera->prevy +
-			FixedMul(player->camera->y - player->camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		pangle = player->camera->prevangle +
-			FixedMul(player->camera->angle - player->camera->prevangle, render_lerp_amount);
+		pangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(player->camera->x);
-		y = FIXED2FIXED64(player->camera->y);
-		pangle = player->camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		pangle = camera->angle;
 	}
 
 	pt.x -= x;
@@ -1616,7 +1646,7 @@ void AM_rotatePoint(mpoint_t& pt)
 	pt.y += y;
 }
 
-void AM_drawLineCharacter(nonstd::span<const mline_t> lineguy, fixed64_t scale,
+void AM_drawLineCharacter(std::span<const mline_t> lineguy, fixed64_t scale,
                           angle_t angle, am_color_t color, fixed64_t x, fixed64_t y)
 {
 	for (const auto& mline : lineguy)
@@ -1650,11 +1680,10 @@ void AM_drawLineCharacter(nonstd::span<const mline_t> lineguy, fixed64_t scale,
 
 void AM_drawPlayers()
 {
-	angle_t angle;
-	player_t& conplayer = displayplayer();
-
+	const AActor* camera = CL_GetDisplayCamera();
 	OInterpolation& oi = OInterpolation::getInstance();
 
+	angle_t angle;
 	fixed64_t x;
 	fixed64_t y;
 	fixed_t cangle;
@@ -1662,21 +1691,21 @@ void AM_drawPlayers()
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			conplayer.camera->prevx +
-			FixedMul(conplayer.camera->x - conplayer.camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			conplayer.camera->prevy +
-			FixedMul(conplayer.camera->y - conplayer.camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		cangle = conplayer.camera->prevangle +
-			FixedMul(conplayer.camera->angle - conplayer.camera->prevangle, render_lerp_amount);
+		cangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(conplayer.camera->x);
-		y = FIXED2FIXED64(conplayer.camera->y);
-		cangle = conplayer.camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		cangle = camera->angle;
 	}
 
 	if (!multiplayer)
@@ -1699,12 +1728,19 @@ void AM_drawPlayers()
 	{
 		am_color_t color;
 
-		if (!(p.ingame()) || !p.mo ||
-		    (((G_IsFFAGame() && &p != &conplayer) ||
-		      (G_IsTeamGame() && p.userinfo.team != conplayer.userinfo.team)) &&
-		     !(netdemo.isPlaying() || netdemo.isPaused()) && !demoplayback &&
-		     !(conplayer.spectator)) ||
-		    p.spectator)
+		if (not p.ingame() or not p.mo or p.spectator)
+			continue;
+
+		if (camera->player
+			and not netdemo.isInPlayback()
+			and not demoplayback
+			and not camera->player->spectator
+			and
+			(
+				(G_IsFFAGame() and &p != camera->player) or
+				(G_IsTeamGame() and p.userinfo.team != camera->player->userinfo.team)
+			)
+		)
 		{
 			continue;
 		}
@@ -1774,6 +1810,53 @@ void AM_drawPlayers()
 	}
 }
 
+void AM_drawFreecams()
+{
+	const AActor* camera = CL_GetDisplayCamera();
+	OInterpolation& oi = OInterpolation::getInstance();
+	const argb_t* palette = V_GetDefaultPalette()->colors;
+	const am_color_t fcam_color = AM_GetColorFromString(palette, "FF FF FF");
+
+	for (auto& f : freecams)
+	{
+		mpoint_t pt;
+
+		angle_t angle;
+		fixed_t cangle;
+		fixed_t moangle;
+		fixed_t mox;
+		fixed_t moy;
+
+		if (oi.enabled())
+		{
+			moangle = f.mo->prevangle + FixedMul(f.mo->angle - f.mo->prevangle, render_lerp_amount);
+			mox = f.mo->prevx + FixedMul(f.mo->x - f.mo->prevx, render_lerp_amount);
+			moy = f.mo->prevy + FixedMul(f.mo->y - f.mo->prevy, render_lerp_amount);
+			cangle = camera->prevangle +
+			         FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
+		}
+		else
+		{
+			moangle = f.mo->angle;
+			mox = f.mo->x;
+			moy = f.mo->y;
+			cangle = camera->angle;
+		}
+
+		M_SetVec2Fixed64(&pt, FIXED2FIXED64(mox), FIXED2FIXED64(moy));
+
+		angle = moangle;
+
+		if (am_rotate)
+		{
+			AM_rotatePoint(pt);
+			angle -= cangle - ANG90;
+		}
+
+		AM_drawLineCharacter(gameinfo.mapArrow, INT2FIXED64(8), angle, fcam_color, pt.x, pt.y);
+	}
+}
+
 bool AM_actorIsKey(const AActor* t)
 {
 	if (t->sprite == SPR_BKEY || t->sprite == SPR_YKEY || t->sprite == SPR_RKEY ||
@@ -1817,7 +1900,7 @@ void AM_drawHordeBoss(const AActor* t)
 {
 	OInterpolation& oi = OInterpolation::getInstance();
 
-	if (t->oflags & MFO_BOSSPOOL && t->health > 0)
+	if (t->oflags & MFO_ISHORDEBOSS && t->health > 0)
 	{
 		fixed_t thingx;
 		fixed_t thingy;
@@ -1893,22 +1976,22 @@ void AM_drawCheatThing(const AActor* t)
 	angle_t rotate_angle = 0;
 	angle_t triangle_angle = tangle;
 
+	const fixed64_t radius = FIXED2FIXED64(t->radius);
+
 	if (am_rotate)
 	{
 		AM_rotatePoint(p);
+		const AActor* camera = CL_GetDisplayCamera();
 
 		fixed_t conangle;
 
 		if (oi.enabled())
 		{
-			conangle = displayplayer().camera->prevangle +
-				FixedMul(displayplayer().camera->angle -
-				displayplayer().camera->prevangle,
-				render_lerp_amount);
+			conangle = camera->prevangle + FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 		}
 		else
 		{
-			conangle = displayplayer().camera->angle;
+			conangle = camera->angle;
 		}
 
 		rotate_angle = ANG90 - conangle;
@@ -1921,16 +2004,14 @@ void AM_drawCheatThing(const AActor* t)
 		{
 			const am_color_t key_color = AM_getKeyColor(t);
 
-			AM_drawLineCharacter(gameinfo.cheatKey, FIXED2FIXED64(t->radius), 0, key_color, p.x,
-			                     p.y);
+			AM_drawLineCharacter(gameinfo.cheatKey, radius, 0, key_color, p.x, p.y);
 		}
 	}
 	else
 	{
 		am_color_t color = gameinfo.currentAutomapColors.ThingColor;
 
-		AM_drawLineCharacter(thintriangle_guy, FIXED2FIXED64(t->radius), triangle_angle, color,
-		                     p.x, p.y);
+		AM_drawLineCharacter(thintriangle_guy, radius, triangle_angle, color, p.x, p.y);
 
 		if (t->flags & MF_MISSILE)
 		{
@@ -1953,8 +2034,18 @@ void AM_drawCheatThing(const AActor* t)
 				color = gameinfo.currentAutomapColors.ThingColor_NoCountMonster;
 		}
 
-		AM_drawLineCharacter(thinrectangle_guy, FIXED2FIXED64(t->radius), rotate_angle, color,
-		                     p.x, p.y);
+		AM_drawLineCharacter(thinrectangle_guy, radius, rotate_angle, color, p.x, p.y);
+	}
+
+	if (netdebug_automap)
+	{
+
+		const int mostRecentGametic =  gametic - 1; // Because gametic is incremented before the renderer runs.
+		screen->DrawTextStretched(CR_GREY,
+		                          CXMTOF(p.x - radius),
+		                          CYMTOF(p.y + radius) - V_LineHeight() * 2,
+		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str(),
+		                          2, 2);
 	}
 }
 
@@ -2013,10 +2104,350 @@ void AM_drawCrosshair(am_color_t color)
 
 	// single point for now
 	if (I_GetPrimarySurface()->getBitsPerPixel() == 8)
-		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, (byte)color.index);
+		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, color.index);
 	else
 		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, color.rgb);
 }
+
+namespace
+{
+
+//
+// AM_authorLine
+//
+// The author as it appears on the automap.
+// Strips any prefix before displaying.
+//
+std::string AM_authorLine()
+{
+	return TEXTCOLOR_RED "Author:" TEXTCOLOR_NORMAL " " +
+	       G_StripAuthorPrefix(level.author);
+}
+
+//
+// Resting position of a line of automap text, matching the map name's column.
+//
+int AM_textRestX(const std::string& line, int surface_width)
+{
+	if (!AM_OverlayAutomapVisible())
+		return 0;
+
+	return surface_width - (V_StringWidth(line.c_str()) * CleanXfac);
+}
+
+//
+// Draws a line of automap text at the given translucency.
+//
+// The translucent drawers read their blend straight off
+// hud_transparency, the same way the toasts fade themselves out.
+//
+void AM_drawTextLuc(int color, int x, int y, const std::string& line, float alpha)
+{
+	if (alpha <= 0.0f)
+		return;
+
+	const float oldtrans = ::hud_transparency;
+	::hud_transparency.ForceSet(alpha);
+
+	screen->DrawTextCleanLuc(color, x, y, line.c_str());
+
+	::hud_transparency.ForceSet(oldtrans);
+}
+
+struct amchar_t
+{
+	char c;
+	int color;
+};
+
+std::vector<amchar_t> AM_explodeLine(const std::string& line, int basecolor)
+{
+	std::vector<amchar_t> chars;
+	int color = basecolor;
+
+	for (size_t i = 0; i < line.length(); i++)
+	{
+		if (line[i] == TEXTCOLOR_ESCAPE && i + 1 < line.length())
+		{
+			const int newcolor = V_GetTextColor(line.substr(i, 2));
+			if (newcolor != -1)
+				color = newcolor;
+			i++;
+			continue;
+		}
+
+		chars.push_back({.c = line[i], .color = color});
+	}
+
+	return chars;
+}
+
+// Unscaled width of a character in the console font, matching what V_DrawText
+// advances by (including spaces).
+int AM_charWidth(char c)
+{
+	const int index = toupper(c) - HU_FONTSTART;
+
+	if (index < 0 || index >= HU_FONTSIZE)
+		return 4;
+
+	return W_ResolvePatchHandle(hu_font[index])->width();
+}
+
+int AM_lineWidth(const std::vector<amchar_t>& chars)
+{
+	int width = 0;
+	for (const amchar_t& ch : chars)
+		width += AM_charWidth(ch.c);
+
+	return width;
+}
+
+//
+// AM_assembleLine
+//
+// Puts the first so many characters of a line back together, with the color
+// escapes the teletype needs to have typed out along the way.
+//
+std::string AM_assembleLine(const std::vector<amchar_t>& chars, size_t count)
+{
+	std::string result;
+	int state = -1;
+
+	for (size_t i = 0; i < count && i < chars.size(); i++)
+	{
+		if (chars[i].color != state)
+		{
+			state = chars[i].color;
+			result += TextColorFromRange(static_cast<EColorRange>(state));
+		}
+
+		result += chars[i].c;
+	}
+
+	return result;
+}
+
+//
+// AM_drawClipped
+//
+// Draws as much of a line as fits between two edges, given where its first
+// character would sit.
+//
+// Characters falling outside are dropped whole rather than clipped.
+//
+void AM_drawClipped(const std::vector<amchar_t>& chars, int color, int x, int y,
+                           int clipleft, int clipright)
+{
+	std::string display;
+	int state = -1;
+	int drawx = 0;
+	int pos = x;
+
+	for (const amchar_t& ch : chars)
+	{
+		const int charwidth = AM_charWidth(ch.c) * CleanXfac;
+
+		if (pos >= clipleft && pos + charwidth <= clipright)
+		{
+			if (display.empty())
+				drawx = pos;
+
+			if (ch.color != state)
+			{
+				state = ch.color;
+				display += TextColorFromRange(static_cast<EColorRange>(ch.color));
+			}
+
+			display += ch.c;
+		}
+		else if (!display.empty())
+		{
+			// Past the far edge, so nothing after this fits either.
+			break;
+		}
+
+		pos += charwidth;
+	}
+
+	if (!display.empty())
+		screen->DrawTextClean(color, drawx, y, display.c_str());
+}
+
+//
+// AM_drawMapNameLine
+//
+// Draws the map name in the animation mode that was selected.
+//
+void AM_drawMapNameLine(const std::string& mapline, int mapcolor, int y,
+                               int surface_width)
+{
+	const bool animated =
+	    am_showauthor == AM_AUTHOR_FADE || am_showauthor == AM_AUTHOR_MARQUEE ||
+	    am_showauthor == AM_AUTHOR_TELETYPE;
+
+	if (!animated || level.author.empty())
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	const std::string authorline = AM_authorLine();
+	const bool marquee = am_showauthor == AM_AUTHOR_MARQUEE;
+	const bool teletype = am_showauthor == AM_AUTHOR_TELETYPE;
+
+	std::vector<amchar_t> mapchars;
+	std::vector<amchar_t> authorchars;
+	int region = 0;
+	int toauthor = AM_AUTHORFADE;
+	int tomap = AM_AUTHORFADE;
+
+	if (marquee || teletype)
+	{
+		mapchars = AM_explodeLine(mapline, mapcolor);
+		authorchars = AM_explodeLine(authorline, CR_GREY);
+	}
+
+	if (marquee)
+	{
+		// The marquee runs in the width of the longer line plus a blank, so that
+		// whichever line is showing, the next one starts arriving from the same
+		// place.
+		region =
+		    std::max(AM_lineWidth(mapchars), AM_lineWidth(authorchars)) + AM_charWidth(' ');
+
+		// Both directions carry a line the width of that same space.
+		toauthor = tomap = std::max(1, region / AM_AUTHORSCROLLPX);
+	}
+	else if (teletype)
+	{
+		// One line is taken back a character at a time and the other typed out,
+		// so either direction is the same amount of typing.
+		const int characters =
+		    static_cast<int>(mapchars.size() + authorchars.size()) * AM_AUTHORTYPETICS;
+
+		toauthor = tomap = std::max(1, characters);
+	}
+
+	const int cycle = (2 * AM_AUTHORHOLD) + toauthor + tomap;
+	if (cycle <= 0)
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	const int t = amclock % cycle;
+
+	// Which line is on its way out, and how far along the handover is.
+	const std::string* out = &mapline;
+	const std::string* in = &authorline;
+	const std::vector<amchar_t>* outchars = &mapchars;
+	const std::vector<amchar_t>* inchars = &authorchars;
+	int outcolor = mapcolor;
+	int incolor = CR_GREY;
+	double progress;
+
+	if (t < AM_AUTHORHOLD)
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	if (t >= AM_AUTHORHOLD + toauthor && t < (2 * AM_AUTHORHOLD) + toauthor)
+	{
+		screen->DrawTextClean(CR_GREY, AM_textRestX(authorline, surface_width), y,
+		                      authorline.c_str());
+		return;
+	}
+
+	if (t < AM_AUTHORHOLD + toauthor)
+	{
+		progress = static_cast<double>(t - AM_AUTHORHOLD) / toauthor;
+	}
+	else
+	{
+		std::swap(out, in);
+		std::swap(outchars, inchars);
+		std::swap(outcolor, incolor);
+		progress = static_cast<double>(t - ((2 * AM_AUTHORHOLD) + toauthor)) / tomap;
+	}
+
+	if (teletype)
+	{
+		// The outgoing line is taken back a character at a time, and once it has
+		// gone the incoming one is typed out the same way.
+		const auto typed = static_cast<size_t>(
+		    progress * static_cast<double>(outchars->size() + inchars->size()));
+
+		const bool typing = typed >= outchars->size();
+		const std::vector<amchar_t>& line = typing ? *inchars : *outchars;
+		const size_t count = typing ? typed - outchars->size() : outchars->size() - typed;
+
+		const std::string display = AM_assembleLine(line, count);
+
+		// Where the typing happens is the same place the line comes to rest, so
+		// it works from the left edge normally and the right edge on the overlay.
+		screen->DrawTextClean(typing ? incolor : outcolor,
+		                      AM_textRestX(display, surface_width), y, display.c_str());
+		return;
+	}
+
+	if (!marquee)
+	{
+		// The outgoing line is gone before the incoming one starts to arrive,
+		// so the two are never on the line together.
+		if (progress < 0.5)
+		{
+			AM_drawTextLuc(outcolor, AM_textRestX(*out, surface_width), y, *out,
+			               static_cast<float>(1.0 - (progress / 0.5)));
+		}
+		else
+		{
+			AM_drawTextLuc(incolor, AM_textRestX(*in, surface_width), y, *in,
+			               static_cast<float>((progress - 0.5) / 0.5));
+		}
+		return;
+	}
+
+	// The pair is carried a steady number of pixels per tic, the incoming line
+	// trailing the outgoing one by the width of the space they run in.
+	const int scrolled = static_cast<int>(progress * region) * CleanXfac;
+	const int width = region * CleanXfac;
+
+	const int outwidth = AM_lineWidth(*outchars) * CleanXfac;
+	const int inwidth = AM_lineWidth(*inchars) * CleanXfac;
+
+	int clipleft = 0;
+	int clipright = 0;
+	int outx = 0;
+	int inx = 0;
+
+	if (AM_OverlayAutomapVisible())
+	{
+		// Right aligned text travels the other way.
+		clipright = surface_width;
+		clipleft = surface_width - width;
+
+		outx = clipright - outwidth + scrolled;
+		inx = clipleft - inwidth + scrolled;
+	}
+	else
+	{
+		clipleft = 0;
+		clipright = width;
+
+		outx = clipleft - scrolled;
+		inx = clipright - scrolled;
+	}
+
+	AM_drawClipped(*outchars, outcolor, outx, y, clipleft, clipright);
+	AM_drawClipped(*inchars, incolor, inx, y, clipleft, clipright);
+}
+
+} // namespace
 
 //
 // AM_Drawer
@@ -2061,8 +2492,8 @@ void AM_Drawer()
 		int x_offset = 0;
 		int y_offset = 0;
 
-		f_w = v_width * am_ovscalewidth;
-		f_h = v_height * am_ovscaleheight;
+		f_w = v_width * am_ovscalesize;
+		f_h = std::min(f_w, v_height);
 
 		switch (loc)
 		{
@@ -2124,6 +2555,8 @@ void AM_Drawer()
 
 	AM_drawWalls();
 	AM_drawPlayers();
+	AM_drawFreecams();
+
 	if (G_IsHordeMode() || G_GetCurrentSkill().easy_key || (am_cheating == 2))
 		AM_drawThings();
 
@@ -2138,6 +2571,9 @@ void AM_Drawer()
 
 		const int text_height = (W_ResolvePatchHandle(hu_font[0])->height() + 1) * CleanYfac;
 		const int OV_Y = surface_height - (surface_height * 32 / 200);
+
+		const bool showauthor = am_showauthor != AM_AUTHOR_OFF && !level.author.empty();
+		const int authorline = (showauthor && am_showauthor == AM_AUTHOR_STATIC) ? 1 : 0;
 
 		if (G_IsCoopGame())
 		{
@@ -2161,7 +2597,7 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 4) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_MONSTERS + authorline)) + 1;
 					if (G_IsHordeMode())
 					{
 						y -= text_height * 2;
@@ -2170,7 +2606,7 @@ void AM_Drawer()
 				else
 				{
 					x = 0;
-					y = OV_Y - (text_height * 2) + 1;
+					y = OV_Y - (text_height * (AM_LINE_MONSTERS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -2188,12 +2624,12 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 5) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_ITEMS + authorline)) + 1;
 				}
 				else
 				{
 					x = 0;
-					y = OV_Y - (text_height * 3) + 1;
+					y = OV_Y - (text_height * (AM_LINE_ITEMS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -2209,12 +2645,12 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 3) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_SECRETS + authorline)) + 1;
 				}
 				else
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 2) + 1;
+					y = OV_Y - (text_height * (AM_LINE_SECRETS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -2246,25 +2682,13 @@ void AM_Drawer()
 
 			line = GStrings.getIndex(firstmap + level.levelnum - mapoffset);
 
-			int x, y;
-			const int text_width = V_StringWidth(line.c_str()) * CleanXfac;
-
-			if (AM_OverlayAutomapVisible())
+			int y = OV_Y - (text_height * AM_LINE_MAPNAME) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
 			{
-				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
-				if (G_IsHordeMode())
-				{
-					y -= text_height * 3;
-				}
-			}
-			else
-			{
-				x = 0;
-				y = OV_Y - (text_height * 1) + 1;
+				y -= text_height * 3;
 			}
 
-			screen->DrawTextClean(CR_RED, x, y, line.c_str());
+			AM_drawMapNameLine(line, CR_RED, y, surface_width);
 		}
 		else
 		{
@@ -2291,25 +2715,27 @@ void AM_Drawer()
 
 			line += level.level_name;
 
-			int x, y;
-			const int text_width = V_StringWidth(line.c_str()) * CleanXfac;
-
-			if (AM_OverlayAutomapVisible())
+			int y = OV_Y - (text_height * AM_LINE_MAPNAME) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
 			{
-				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
-				if (G_IsHordeMode())
-				{
-					y -= text_height * 3;
-				}
-			}
-			else
-			{
-				x = 0;
-				y = OV_Y - (text_height * 1) + 1;
+				y -= text_height * 3;
 			}
 
-			screen->DrawTextClean(CR_GREY, x, y, line.c_str());
+			AM_drawMapNameLine(line, CR_GREY, y, surface_width);
+		}
+
+		if (showauthor && am_showauthor == AM_AUTHOR_STATIC)
+		{
+			const std::string authorline = AM_authorLine();
+
+			int y = OV_Y - (text_height * AM_LINE_AUTHOR) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
+			{
+				y -= text_height * 3;
+			}
+
+			screen->DrawTextClean(CR_GREY, AM_textRestX(authorline, surface_width), y,
+			                      authorline.c_str());
 		}
 
 		if (am_showtime)
@@ -2322,12 +2748,12 @@ void AM_Drawer()
 			if (AM_OverlayAutomapVisible())
 			{
 				x = surface_width - text_width;
-				y = OV_Y - (text_height * 2) + 1;
+				y = OV_Y - (text_height * (AM_OVLINE_TIME + authorline)) + 1;
 			}
 			else
 			{
 				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
+				y = OV_Y - (text_height * AM_LINE_TIME) + 1;
 			}
 			if (G_IsHordeMode())
 			{
@@ -2338,5 +2764,3 @@ void AM_Drawer()
 		}
 	}
 }
-
-VERSION_CONTROL(am_map_cpp, "$Id$")

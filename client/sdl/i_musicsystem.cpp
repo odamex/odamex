@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -134,7 +132,7 @@ static MidiSong* I_RegisterMidiSong(byte* data, size_t length)
 
 		if (!mus2mid(mus, midi))
 		{
-			regdata = (byte*)mem_fgetbuf(midi);
+			regdata = reinterpret_cast<byte*>(mem_fgetbuf(midi));
 			reglength = mem_fsize(midi);
 		}
 		else
@@ -396,5 +394,3 @@ void MidiMusicSystem::playChunk()
 			stopSong();
 	}
 }
-
-VERSION_CONTROL(i_musicsystem_cpp, "$Id$")

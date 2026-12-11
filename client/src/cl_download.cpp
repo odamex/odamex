@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -29,6 +27,10 @@
 #define CURL_STATICLIB
 #endif
 #include "curl/curl.h"
+
+#ifdef min
+#   undef min
+#endif
 
 #include "c_dispatch.h"
 #include "cl_main.h"
@@ -344,7 +346,7 @@ static void TransferDone(const OTransferInfo& info)
 	PrintFmt("Download completed at {}/s.\n", bytes);
 
 	if (::dlstate.flags & DL_RECONNECT)
-		CL_Reconnect();
+		CL_Reconnect(NQ_SILENT);
 }
 
 static void TransferError(const char* msg)
@@ -533,5 +535,3 @@ BEGIN_COMMAND(download)
 	DownloadHelp();
 }
 END_COMMAND(download)
-
-VERSION_CONTROL(cl_download_cpp, "$Id$")

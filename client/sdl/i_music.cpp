@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -192,7 +190,7 @@ void I_InitMusic(MusicSystemType musicsystem_type)
 		return;
 	}
 
-	switch ((int)musicsystem_type)
+	switch (musicsystem_type)
 	{
 		#ifdef OSX
 		case MS_AUDIOUNIT:
@@ -340,5 +338,3 @@ bool I_QrySongPlaying (int handle)
 
 	return false;
 }
-
-VERSION_CONTROL (i_music_cpp, "$Id$")

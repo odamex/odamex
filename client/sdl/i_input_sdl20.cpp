@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -234,7 +232,7 @@ int ISDL20KeyboardInputDevice::getTextEventValue()
 			char* dst = SDL_iconv_string(output_type, "UTF-8", src, SDL_strlen(src) + 1);
 			if (dst)
 			{
-				utf32 = *((uint32_t *)dst);
+				utf32 = *(reinterpret_cast<uint32_t*>(dst));
 				SDL_free(dst);
 			}
 			return utf32;
@@ -802,11 +800,11 @@ int ISDL20JoystickInputDevice::calcAxisValue(int raw_value)
 	// Normalize.
 	if (raw_value > 0)
 	{
-		value = (float)raw_value / (float)SDL_JOYSTICK_AXIS_MAX;
+		value = static_cast<float>(raw_value) / static_cast<float>(SDL_JOYSTICK_AXIS_MAX);
 	}
 	else if (raw_value < 0)
 	{
-		value = (float)raw_value / (float)abs(SDL_JOYSTICK_AXIS_MIN);
+		value = static_cast<float>(raw_value) / static_cast<float>(abs(SDL_JOYSTICK_AXIS_MIN));
 	}
 	else
 	{
@@ -1106,5 +1104,3 @@ void ISDL20InputSubsystem::grabInputForUI()
 }
 
 #endif	// SDL20
-
-VERSION_CONTROL(i_input_sdl20_cpp, "$Id$")

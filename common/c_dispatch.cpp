@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -317,86 +315,89 @@ void C_DoCommand(std::string_view cmd, uint32_t key)
 	}
 }
 
-void AddCommandString(const std::string &str, uint32_t key)
+void AddCommandString(const std::string_view str, uint32_t key)
 {
-	size_t totallen = str.length();
-	if (!totallen)
+	if (str.empty())
 		return;
 
-	// pointers to the start and end of the current substring in str.c_str()
-	const char* cstart = str.c_str();
-	const char* cend;
+	size_t start = 0;
 
-	// stores a copy of the current substring
-	auto command = std::make_unique<char[]>(totallen + 1);
+	const auto next2chars = [str](const size_t end, const char c1, const char c2)
+	{
+		return end + 1 < str.size() and str[end] == c1 and str[end + 1] == c2;
+	};
 
 	// scan for a command ending
-	while (*cstart)
+	while (start < str.size())
 	{
-		const char* cp = cstart;
+		size_t end = start;
 
 		// read until the next command (separated by semicolon) or until comment (two slashes)
-		while (*cp != ';' && !(cp[0] == '/' && cp[1] == '/') && *cp != 0)
+		while (end < str.size())
 		{
-			if (cp[0] == '\\' && cp[1] != 0)
+			if (str[end] == ';')
+				break;
+
+			if (next2chars(end, '/', '/'))
+				break;
+
+			if (str[end] == '\\' and end + 1 < str.size())
 			{
 				// [AM] Skip two chars if escaped.
-				cp += 2;
+				end += 2;
+				continue;
 			}
-			else if (*cp == '"')
+
+			if (str[end] == '"')
 			{
+				end++;
+
 				// Ignore ';' if it is inside a pair of quotes.
-				while (1)
+				while (end < str.size())
 				{
-					cp++;
-					if (*cp == 0)
-					{
-						// End of string.
-						break;
-					}
-					if (cp[0] == '\\' && cp[1] == '"')
+					if (next2chars(end, '\\', '"'))
 					{
 						// [AM] Skip over escaped quote.
-						cp++;
+						end += 2;
+						continue;
 					}
-					else if (*cp == '"')
+
+					if (str[end] == '"')
 					{
 						// End of quote.  Skip over ending quote.
-						cp++;
+						end++;
 						break;
 					}
+
+					end++;
 				}
+
+				continue;
 			}
-			else
-			{
-				// Advance to next char.
-				cp++;
-			}
+
+			// Advance to next char.
+			end++;
 		}
 
-		cend = cp - 1;
+		auto command = str.substr(start, end - start);
 
 		// remove leading and trailing whitespace
-		while (cstart < cend && *cstart == ' ')
-			cstart++;
-		while (cend > cstart && *cend == ' ')
-			cend--;
+		while (command.starts_with(' '))
+			command.remove_prefix(1);
+		while (command.ends_with(' '))
+			command.remove_suffix(1);
 
-		size_t clength = cend - cstart + 1;
-		memcpy(command.get(), cstart, clength);
-		command[clength] = '\0';
-
-		C_DoCommand(command.get(), key);
+		C_DoCommand(command, key);
 
 		// don't parse anymore if there's a comment
-		if (cp[0] == '/' && cp[1] == '/')
+		if (next2chars(end, '/', '/'))
 			break;
 
 		// are there more commands following this one?
-		if (*cp == ';')
-			cstart = cp + 1;
-		else
-			cstart = cp;
+		if (end < str.size() and str[end] == ';')
+			end++;
+
+		start = end;
 	}
 }
 
@@ -628,8 +629,14 @@ BEGIN_COMMAND (if)
 	}
 	else if (var->type() == CVARTYPE_FLOAT)
 	{
-		// TODO: use ParseNum<float> when merging to protobreak
-		const auto compval = atof(argv[3]);
+		const auto compvalopt = ParseNum<float>(argv[3]);
+		if (not compvalopt.has_value())
+		{
+			PrintFmt(PRINT_HIGH, "if: {} is not a valid float\n", argv[3]);
+			return;
+		}
+
+		const float compval = *compvalopt;
 
 		if (op == "eq")
 		{
@@ -684,7 +691,7 @@ BEGIN_COMMAND (if)
 
 	if(if_command_result && argc > 4)
 	{
-		std::string param = C_ArgCombine(argc - 4, (const char **)&argv[4]);
+		std::string param = C_ArgCombine(argc - 4, const_cast<const char**>(&argv[4]));
 		AddCommandString(param);
 	}
 }
@@ -905,7 +912,7 @@ std::string BuildString (size_t argc, std::vector<std::string> args)
 
 // [AM] Take a string, quote it, and escape it, making it suitable for parsing
 //      as an argument.
-std::string C_QuoteString(const std::string &argstr)
+std::string C_QuoteString(const std::string_view argstr)
 {
 	std::ostringstream buffer;
 	buffer << "\"";
@@ -1017,7 +1024,7 @@ BEGIN_COMMAND (alias)
 		if(argc > 2)
 		{
 			// Build the new alias
-			std::string param = C_ArgCombine(argc - 2, (const char **)&argv[2]);
+			std::string param = C_ArgCombine(argc - 2, const_cast<const char**>(&argv[2]));
 			new DConsoleAlias (argv[1], param.c_str());
 		}
 	}
@@ -1209,9 +1216,7 @@ END_COMMAND (puke)
 
 BEGIN_COMMAND (error)
 {
-	std::string text = C_ArgCombine(argc - 1, (const char **)(argv + 1));
+	std::string text = C_ArgCombine(argc - 1, const_cast<const char**>(argv + 1));
 	I_Error ("{}", text);
 }
 END_COMMAND (error)
-
-VERSION_CONTROL (c_dispatch_cpp, "$Id$")

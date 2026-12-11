@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2012 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -25,6 +23,7 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <ranges>
 #include <sstream>
 
 #include "c_bind.h"
@@ -34,6 +33,7 @@
 #include "d_netinf.h"
 #include "d_player.h"
 #include "g_gametype.h"
+#include "g_deathspot.h"
 #include "g_levelstate.h"
 #include "hu_drawers.h"
 #include "p_ctf.h"
@@ -43,6 +43,7 @@
 
 size_t P_NumPlayersInGame(void);
 argb_t CL_GetPlayerColor(const player_t&);
+AActor::AActorPtr& CL_GetDisplayMobj();
 
 extern NetDemo netdemo;
 extern fixed_t FocalLengthX;
@@ -67,9 +68,7 @@ EXTERN_CVAR (sv_timelimit)
 EXTERN_CVAR(sv_warmup)
 EXTERN_CVAR (g_lives)
 EXTERN_CVAR (g_rounds)
-// MERGE ALERT
-// this conflicts when merging stable into protobreak - take protobreak's version
-// (it also declares g_spawnatdeathspot here).
+EXTERN_CVAR (g_spawnatdeathspot)
 EXTERN_CVAR (sv_forcerespawn)
 EXTERN_CVAR (sv_forcerespawntime)
 EXTERN_CVAR (sv_spawndelaytime)
@@ -140,7 +139,7 @@ bool inTeamPlayer(const player_t& player, const byte team)
 // Returns true if a player is a spectator
 bool spectatingPlayer(const player_t& player)
 {
-	return (not player.ingame() || player.spectator) && not player.isFreecam;
+	return (not player.ingame() or player.spectator);
 }
 
 // Returns a sorted player list.  Calculates at most once a gametic.
@@ -373,9 +372,26 @@ std::string HelpText()
 	return fmt::sprintf("Press %s to join", KeyPrompt("+use"));
 }
 
-// MERGE ALERT
-// this conflicts when merging stable into protobreak - take protobreak's version
-// (RespawnText and DrawRespawnText there include the death spot prompts).
+/**
+ * @brief Say why a dead player cannot go back to where they fell.
+ *
+ * Only reached for a blocked verdict, so the clear cases have no wording.
+ */
+const char* BlockedText(const deathSpotBlock_t block)
+{
+	switch (block)
+	{
+	case DEATHSPOT_BLOCKED_DEADLY:
+		return "Death spot blocked - insta kill floor";
+	case DEATHSPOT_BLOCKED_NOROOM:
+		return "Death spot blocked - no room to spawn";
+	case DEATHSPOT_BLOCKED_PLAYER:
+		return "Death spot blocked - player in the way";
+	default:
+		return "Death spot blocked - object in the way";
+	}
+}
+
 /**
  * @brief Return the lines telling a dead player how to get back into the game,
  *        or nothing at all if they're in no position to respawn.
@@ -424,14 +440,47 @@ std::vector<std::string> RespawnText()
 		return lines;
 	}
 
-	lines.push_back(fmt::sprintf("Press %s to respawn", KeyPrompt("+use")));
+	const deathSpotBlock_t deathspot =
+	    ::g_spawnatdeathspot ? G_CheckDeathSpot(plyr) : DEATHSPOT_NOSPOT;
+	const bool deathspotblocked = G_IsDeathSpotBlocked(deathspot);
+
+	// Someone or something is standing on the spot, so there is no point
+	// offering the key that would put us there - say what it is instead.
+	if (deathspotblocked)
+	{
+		lines.push_back(std::string(TEXTCOLOR_RED) + BlockedText(deathspot));
+	}
+	else
+	{
+		std::string spawnline =
+		    fmt::sprintf("Press %s to respawn", KeyPrompt("+use"));
+
+		spawnline += ::g_spawnatdeathspot ? " at death spot" : "";
+
+		lines.push_back(spawnline);
+	}
 
 	if (::sv_forcerespawn)
 	{
 		const std::string wait = CountdownText(force_left);
-		lines.push_back(fmt::sprintf("Or wait " TEXTCOLOR_GREEN "%s" TEXTCOLOR_NORMAL
-		                             "%s",
-		                             wait, SecondsWord(wait)));
+		if (deathspotblocked)
+		{
+			lines.push_back(fmt::sprintf("Respawning normally in " TEXTCOLOR_GREEN "%s" TEXTCOLOR_NORMAL
+			                             "%s",
+			                             wait, SecondsWord(wait)));
+		}
+		else
+		{
+			lines.push_back(fmt::sprintf("Or wait " TEXTCOLOR_GREEN "%s" TEXTCOLOR_NORMAL
+			                             "%s",
+			                             wait, SecondsWord(wait)));
+		}
+	}
+
+	if (::g_spawnatdeathspot)
+	{
+		lines.push_back(fmt::sprintf("Press %s + %s to respawn normally",
+		                             KeyPrompt("+speed"), KeyPrompt("+use")));
 	}
 
 	return lines;
@@ -449,10 +498,10 @@ int DrawRespawnText(int y)
 
 	// The stack grows upwards from the bottom edge, so walk the lines backwards
 	// to leave them reading top-down with the plain respawn first.
-	for (auto it = lines.rbegin(); it != lines.rend(); ++it)
+	for (const std::string& line : std::views::reverse(lines))
 	{
 		hud::DrawTextMono(0, y, ::hud_scale, hud::X_CENTER, hud::Y_BOTTOM,
-		                  hud::X_CENTER, hud::Y_BOTTOM, it->c_str(), CR_GREY);
+		                  hud::X_CENTER, hud::Y_BOTTOM, line.c_str(), CR_GREY);
 		y += V_LineHeight() + 1;
 	}
 
@@ -466,7 +515,8 @@ int DrawRespawnText(int y)
 std::string SpyPlayerName()
 {
 	const player_t& plyr = displayplayer();
-	if (plyr.id == consoleplayer().id)
+
+	if (plyr.id == cmdstate.GetConsolePlayerId() or cmdstate.IsFreecam())
 	{
 		return "";
 	}
@@ -868,7 +918,7 @@ std::string PersonalMatchDuelPlacement()
 
 // Return the amount of time elapsed in a netdemo.
 std::string NetdemoElapsed() {
-	if (!(netdemo.isPlaying() || netdemo.isPaused())) {
+	if (not netdemo.isInPlayback()) {
 		return "";
 	}
 
@@ -943,17 +993,15 @@ int CountSpectators()
 
 std::string TeamPlayers(int& color, byte team)
 {
-	color = V_GetTextColor(GetTeamInfo((team_t)team)->TextColor.c_str());
+	color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(team))->TextColor);
 
-	std::ostringstream buffer;
-	buffer << (short)CountTeamPlayers(team);
-	return buffer.str();
+	return fmt::format("{:d}", CountTeamPlayers(team));
 }
 
 std::string TeamName(int& color, byte team)
 {
-	TeamInfo* teamInfo = GetTeamInfo((team_t)team);
-	color = V_GetTextColor(teamInfo->TextColor.c_str());
+	TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(team));
+	color = V_GetTextColor(teamInfo->TextColor);
 	std::string name = teamInfo->ColorStringUpper;
 	return name.append(" TEAM");
 }
@@ -965,7 +1013,7 @@ std::string TeamFrags(int& color, byte team)
 		return "---";
 	}
 
-	color = V_GetTextColor(GetTeamInfo((team_t)team)->TextColor.c_str());
+	color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(team))->TextColor);
 
 	int fragcount = 0;
 	for (const auto& player : sortedPlayers()) {
@@ -985,8 +1033,8 @@ std::string TeamPoints(int& color, byte team) {
 		return "---";
 	}
 
-	TeamInfo* teamInfo = GetTeamInfo((team_t)team);
-	color = V_GetTextColor(teamInfo->TextColor.c_str());
+	TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(team));
+	color = V_GetTextColor(teamInfo->TextColor);
 
 	std::ostringstream buffer;
 	buffer << teamInfo->Points;
@@ -1009,8 +1057,8 @@ void TeamLives(std::string& str, int& color, byte team)
 		return;
 	}
 
-	TeamInfo* teamInfo = GetTeamInfo((team_t)team);
-	color = V_GetTextColor(teamInfo->TextColor.c_str());
+	TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(team));
+	color = V_GetTextColor(teamInfo->TextColor);
 
 	PlayerResults results = PlayerQuery().hasLives().onTeam(static_cast<team_t>(team)).execute();
 	int lives = 0;
@@ -1026,7 +1074,7 @@ std::string TeamKD(int& color, byte team) {
 		return "---";
 	}
 
-	color = V_GetTextColor(GetTeamInfo((team_t)team)->TextColor.c_str());
+	color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(team))->TextColor);
 
 	int killcount = 0;
 	unsigned int deathcount = 0;
@@ -1042,9 +1090,9 @@ std::string TeamKD(int& color, byte team) {
 	buffer << std::fixed;
 	float kd;
 	if (deathcount == 0)
-		kd = (float)killcount / 1.0f;
+		kd = static_cast<float>(killcount) / 1.0f;
 	else {
-		kd = (float)killcount / (float)deathcount;
+		kd = static_cast<float>(killcount) / static_cast<float>(deathcount);
 	}
 	buffer << kd;
 	return buffer.str();
@@ -1280,7 +1328,7 @@ static EColorRange GetTeamPlayerColor(player_t* player)
 		for (int i = 0; i < NUMTEAMS; i++)
 		{
 			if (player->flags[i])
-				return (EColorRange)V_GetTextColor(GetTeamInfo((team_t)i)->TextColor.c_str());
+				return static_cast<EColorRange>(V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor));
 		}
 	}
 
@@ -1357,10 +1405,9 @@ void EASpectatorNames(int x, int y, const float scale,
 				std::string drawName = player->userinfo.netname;
 				if (player->QueuePosition)
 				{
-					std::ostringstream ss;
-					ss << (int)player->QueuePosition << ". " << player->userinfo.netname;
+					std::string buffer = fmt::format("{:d}. {}", player->QueuePosition, player->userinfo.netname);
 					hud::DrawText(x, y, scale, x_align, y_align, x_origin, y_origin,
-						ss.str().c_str(), color, force_opaque);
+						buffer.c_str(), color, force_opaque);
 				}
 				else
 				{
@@ -1672,9 +1719,9 @@ void EAPlayerKD(int x, int y, const float scale,
 			buffer << std::fixed;
 			float kd;
 			if (player->deathcount == 0)
-				kd = (float)player->fragcount / 1.0f;
+				kd = static_cast<float>(player->fragcount) / 1.0f;
 			else {
-				kd = (float)player->fragcount / (float)player->deathcount;
+				kd = static_cast<float>(player->fragcount) / static_cast<float>(player->deathcount);
 			}
 			buffer << kd;
 
@@ -1708,9 +1755,9 @@ void EATeamPlayerKD(int x, int y, const float scale,
 			buffer << std::fixed;
 			float kd;
 			if (player->deathcount == 0)
-				kd = (float)player->fragcount / 1.0f;
+				kd = static_cast<float>(player->fragcount) / 1.0f;
 			else {
-				kd = (float)player->fragcount / (float)player->deathcount;
+				kd = static_cast<float>(player->fragcount) / static_cast<float>(player->deathcount);
 			}
 			buffer << kd;
 
@@ -1880,8 +1927,11 @@ void EATargets(int x, int y, const float scale,
 		return;
 	}
 
-	if(!displayplayer().mo) {
-		// For some reason, the displayed player doesn't have a mobj, so
+	const AActor* displaymobj = CL_GetDisplayMobj();
+
+	if (not displaymobj)
+	{
+		// For some reason, the displayed object doesn't have a mobj, so
 		// if we let this function run we're going to crash.
 		return;
 	}
@@ -1891,8 +1941,10 @@ void EATargets(int x, int y, const float scale,
 		return;
 	}
 
-	const bool netdemoplaying = ::netdemo.isPlaying() || ::netdemo.isPaused();
+	const bool netdemoplaying = ::netdemo.isInPlayback();
 	std::vector<TargetInfo_t> Targets;
+	const float fov = 45.0f;
+	const fixed_t distance = 512 * FRACUNIT;
 
 	// What players should be drawn?
 	for (auto& player : players)
@@ -1901,15 +1953,18 @@ void EATargets(int x, int y, const float scale,
 			continue;
 
 		// We don't care about the player whose eyes we are looking through.
-		if (&player == &(displayplayer()))
+		if (player.id == cmdstate.GetDisplayPlayerId())
 			continue;
 
-		if (!P_ActorInFOV(displayplayer().mo, player.mo, 45.0f, 512 * FRACUNIT))
+		if (not P_ActorInFOV(displaymobj, player.mo, fov, distance))
 			continue;
 
 		// The server doesn't want us to see enemy target names.
-		if (!netdemoplaying && !::sv_allowtargetnames && !consoleplayer().spectator &&
-		    !P_AreTeammates(displayplayer(), player))
+		if (cmdstate.IsPlayer()
+			and not netdemoplaying
+			and not ::sv_allowtargetnames
+			and not consoleplayer().spectator
+			and not P_AreTeammates(displayplayer(), player))
 		{
 			continue;
 		}
@@ -1926,7 +1981,7 @@ void EATargets(int x, int y, const float scale,
 		// Ok, make the temporary player info then add it
 		TargetInfo_t temp = {
 			&player,
-			P_AproxDistance2(displayplayer().mo, player.mo) >> FRACBITS,
+			P_AproxDistance2(displaymobj, player.mo) >> FRACBITS,
 			color
 		};
 		Targets.push_back(temp);
@@ -1959,7 +2014,7 @@ void EATargets(int x, int y, const float scale,
 			break;
 		}
 
-		if (target.PlayPtr == &(consoleplayer()) && not displayplayer().isFreecam)
+		if (target.PlayPtr == &(consoleplayer()) and not cmdstate.IsFreecam())
 		{
 			// You're looking at yourself.
 			hud::DrawText(x, y, scale, x_align, y_align, x_origin, y_origin, "You",

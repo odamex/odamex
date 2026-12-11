@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2012 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -120,7 +118,7 @@ bool Maplist::insert(const size_t &position, maplist_entry_t &maplist_entry) {
 			// loaded WAD files.  Add one to the beginning of wadfiles, since
 			// position 0 stores odamex.wad.
 			maplist_entry.wads.clear();
-			for (const auto& file : OUtil::drop(::wadfiles, 1))
+			for (const auto& file : std::views::drop(::wadfiles, 1))
 			{
 				maplist_entry.wads.push_back(file.getBasename());
 			}
@@ -389,16 +387,11 @@ bool Maplist::query(const std::vector<std::string> &query,
 			}
 		} else {
 			// Discard any map that doesn't match
-			std::vector<std::pair<size_t, maplist_entry_t*> >::iterator itr;
-			for (itr = result.begin();itr != result.end();) {
-				bool f_map = CheckWildcards(pattern.c_str(), this->maplist[itr->first].map.c_str());
-				bool f_wad = CheckWildcards(pattern.c_str(), JoinStrings(this->maplist[itr->first].wads).c_str());
-				if (f_map || f_wad) {
-					++itr;
-				} else {
-					itr = result.erase(itr);
-				}
-			}
+			std::erase_if(result, [this, &pattern](const auto& pair){
+				bool f_map = CheckWildcards(pattern.c_str(), this->maplist[pair.first].map.c_str());
+				bool f_wad = CheckWildcards(pattern.c_str(), JoinStrings(this->maplist[pair.first].wads).c_str());
+				return !(f_map || f_wad);
+			});
 		}
 
 		if (result.empty()){
@@ -509,7 +502,7 @@ void SV_Maplist(player_t &player, maplist_status_t status) {
 	case MAPLIST_OK:
 		// Valid statuses
 		DPrintFmt("SV_Maplist: Sending status {} to pid {}\n", status, player.id);
-		MSG_WriteSVC(&cl->reliablebuf, SVC_Maplist(status));
+		cl->messenger->Reliable().Write (SVC_Maplist(status));
 	default:
 		// Invalid statuses
 		return;
@@ -534,7 +527,7 @@ void SV_MaplistIndex(player_t &player) {
 		}
 	}
 
-	MSG_WriteSVC(&cl->reliablebuf, SVC_MaplistIndex(count, this_index, next_index));
+	cl->messenger->Reliable().Write (SVC_MaplistIndex(count, this_index, next_index));
 }
 
 // Send a full maplist update to a specific player
@@ -546,7 +539,7 @@ void SV_MaplistUpdate(player_t &player, maplist_status_t status) {
 	case MAPLIST_TIMEOUT:
 		// Valid statuses that don't require the packet logic
 		DPrintFmt("SV_MaplistUpdate: Sending status {} to pid {}\n", status, player.id);
-		MSG_WriteSVC(&cl->reliablebuf, SVC_MaplistUpdate(status, NULL));
+		cl->messenger->Reliable().Write (SVC_MaplistUpdate(status, nullptr));
 		return;
 	case MAPLIST_OUTDATED:
 		// Valid statuses that need the packet logic
@@ -560,13 +553,7 @@ void SV_MaplistUpdate(player_t &player, maplist_status_t status) {
 	maplist_qrows_t maplist;
 	Maplist::instance().query(maplist);
 
-	odaproto::svc::MaplistUpdate update = SVC_MaplistUpdate(MAPLIST_OUTDATED, &maplist);
-
-	// Attempt to make room on the wire if we're running out.
-	if (cl->reliablebuf.size() + update.ByteSizeLong() >= MAX_UDP_SIZE)
-		SV_SendPacket(player);
-
-	MSG_WriteSVC(&cl->reliablebuf, update);
+	cl->messenger->LargeMessage().Write (SVC_MaplistUpdate(MAPLIST_OUTDATED, &maplist));
 
 	// Update the timeout to ensure the player doesn't abuse the server
 	Maplist::instance().set_timeout(player.id);
@@ -575,8 +562,9 @@ void SV_MaplistUpdate(player_t &player, maplist_status_t status) {
 //////// CLIENT COMMANDS ////////
 
 // Client wants to know the status of the maplist.
-void SV_Maplist(player_t &player) {
-	maplist_status_t status = (maplist_status_t)MSG_ReadByte();
+void SV_Maplist(player_t &player, const odaproto::clc::Maplist& msg)
+{
+	maplist_status_t status = static_cast<maplist_status_t>(msg.status());
 
 	// If the maplist is empty, say so
 	if (Maplist::instance().empty()) {
@@ -778,13 +766,13 @@ BEGIN_COMMAND (addmaprange) {
 		};
 
 	const auto firstmap = parseMapName(StdStringToUpper(arguments[0]));
-	if (!firstmap) {
+	if (not firstmap) {
 		PrintFmt("addmaprange: Invalid map name {}\n", arguments[0]);
 		return;
 	}
 
 	const auto lastmap = parseMapName(StdStringToUpper(arguments[1]));
-	if (!lastmap) {
+	if (not lastmap) {
 		PrintFmt("addmaprange: Invalid map name {}\n", arguments[1]);
 		return;
 	}
@@ -802,7 +790,7 @@ BEGIN_COMMAND (addmaprange) {
 		return;
 	}
 
-	if (lastmaptype == MapNameType::ExMy && lastepisodenum != firstepisodenum) {
+	if (lastmaptype == MapNameType::ExMy and lastepisodenum != firstepisodenum) {
 		PrintFmt("addmaprange: Invalid map range. All maps must be in the same episode\n");
 		return;
 	}
@@ -819,7 +807,7 @@ BEGIN_COMMAND (addmaprange) {
 		// Grab the map lump.
 		maplist_entry.map = lastmaptype == MapNameType::MAPxx ? fmt::format("MAP{:02d}", i) : fmt::format("E{}M{}", lastepisodenum, i);
 		maplist_entry.wads = wads;
-		if (!Maplist::instance().add(maplist_entry)) {
+		if (not Maplist::instance().add(maplist_entry)) {
 			PrintFmt(PRINT_HIGH, "{}\n", Maplist::instance().get_error());
 			return;
 		}

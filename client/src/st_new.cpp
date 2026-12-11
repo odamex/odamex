@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -620,7 +618,7 @@ static void drawTeamGametype()
 
 	for (int i = 0; i < sv_teamsinplay; i++)
 	{
-		TeamInfo* teamInfo = GetTeamInfo((team_t)i);
+		TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
 		if (shouldShowScores)
 		{
 			patchPosY -= FLAG_ICON_HEIGHT;
@@ -785,6 +783,21 @@ static void drawGametype()
 
 size_t proto_selected;
 
+static int ProtoRowColor(int cmd)
+{
+	// Give each protocol header its own unique color.
+	int rowColor = cmd % (NUM_TEXT_COLORS - 2);
+	if (rowColor >= CR_WHITE)
+	{
+		rowColor++;
+	}
+	if (rowColor >= CR_UNTRANSLATED)
+	{
+		rowColor++;
+	}
+	return rowColor;
+}
+
 /**
  * @brief Draw protocol buffer packets
  */
@@ -796,16 +809,17 @@ void drawProtos()
 
 	V_SetFont("DIGFONT");
 
-	proto_selected = std::clamp(proto_selected, (size_t)0, protos.size() - 1);
+	proto_selected = std::clamp<size_t>(proto_selected, 0, protos.size() - 1);
 
 	// Starting y is five rows from the top.
-	int y = 7 * 5;
+	const int top = 7 * 5;
+	const float scale = 0.75f;
+	int y = top;
 
 	const int indent = V_StringWidth(" >");
 
 	for (Protos::const_iterator it = protos.begin(); it != protos.end(); ++it)
 	{
-		static constexpr double scale = 0.75;
 		const bool selected = proto_selected == (it - protos.begin());
 
 		if (selected)
@@ -815,12 +829,7 @@ void drawProtos()
 			              " >", CR_GOLD, true);
 		}
 
-		// Give each protocol header its own unique color.
-		int rowColor = it->header % (NUM_TEXT_COLORS - 2);
-		if (rowColor >= CR_WHITE)
-			rowColor++;
-		if (rowColor >= CR_UNTRANSLATED)
-			rowColor++;
+		const int rowColor = ProtoRowColor(it->header);
 
 		// Draw name
 		hud::DrawText(indent, y, scale, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT, hud::Y_TOP,
@@ -830,11 +839,36 @@ void drawProtos()
 		if (selected)
 		{
 			// Draw data
-			hud::DrawText(indent, y, 0.75, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT,
+			hud::DrawText(indent, y, scale, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT,
 			              hud::Y_TOP, it->data.c_str(), CR_WHITE, true);
 			y += V_StringHeight(it->data.c_str());
 		}
 	}
+
+	// Now draw the recorded PlayerInput.
+	y = top;
+	hud::DrawText(
+	        130, y,
+	        scale,
+	        hud::X_RIGHT,
+	        hud::Y_TOP,
+	        hud::X_LEFT,
+	        hud::Y_TOP,
+	        ::msg_info[clc_playerinput].getName(),
+	        ProtoRowColor(clc_playerinput),
+	        true);
+
+	y += V_StringHeight(::msg_info[clc_playerinput].getName());
+	hud::DrawText(
+	        130, y,
+	        scale,
+	        hud::X_RIGHT,
+	        hud::Y_TOP,
+	        hud::X_LEFT,
+	        hud::Y_TOP,
+	        ::localcmds[(::gametic - 1) % MAXSAVETICS].DebugString().c_str(),
+	        ProtoRowColor(clc_playerinput),
+	        true);
 
 	V_SetFont("SMALLFONT");
 }
@@ -842,7 +876,7 @@ void drawProtos()
 // [AM] Draw netdemo state
 // TODO: This is ripe for commonizing, but I _need_ to get this done soon.
 void drawNetdemo() {
-	if (!(netdemo.isPlaying() || netdemo.isPaused())) {
+	if (not netdemo.isInPlayback()) {
 		return;
 	}
 
@@ -906,8 +940,8 @@ static void drawLevelStats()
 	int num_ax = 0, text_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = (((float)I_GetSurfaceWidth() - (float)I_GetSurfaceHeight() * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = MAX(0, num_ax);
+		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
+		num_ax = std::max(0, num_ax);
 		text_ax = num_ax / xscale;
 	}
 
@@ -1000,8 +1034,8 @@ void OdamexHUD() {
 	int num_ax = 0, text_ax = 0, patch_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = (((float)I_GetSurfaceWidth() - (float)I_GetSurfaceHeight() * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = MAX(0, num_ax);
+		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
+		num_ax = std::max(0, num_ax);
 		text_ax = num_ax / xscale;
 		patch_ax = num_ax / xscale;
 	}
@@ -1089,7 +1123,7 @@ void OdamexHUD() {
 
 	iy = hud::DrawRespawnText(iy);
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		if (::hud_bigfont)
 			V_SetFont("BIGFONT");
@@ -1307,22 +1341,12 @@ void ToastTicker()
 	const int fadeDoneTics = (hud_feedtime * float(TICRATE));
 
 	// Remove stale toasts in a loop.
-	drawToasts_t::iterator it = g_Toasts.begin();
-	while (it != g_Toasts.end())
-	{
-		const int tics = ::gametic - it->tic;
-
+	std::erase_if(g_Toasts, [fadeDoneTics](const drawToast_t& toast){
 		// The gametic may move backwards in case of netdemo rewinding
 		// If this happens, we need to remove the toast as it hasn't happened yet.
-		if (tics >= fadeDoneTics || it->tic > ::gametic)
-		{
-			it = g_Toasts.erase(it);
-		}
-		else
-		{
-			++it;
-		}
-	}
+		const int tics = ::gametic - toast.tic;
+		return tics >= fadeDoneTics || toast.tic > ::gametic;
+	});
 }
 
 void PushToast(const toast_t& toast)
@@ -1428,7 +1452,7 @@ static std::string WinToColorString(const WinInfo& win)
 	}
 	else if (win.type == WinInfo::WIN_TEAM)
 	{
-		const TeamInfo& tm = *GetTeamInfo((team_t)win.id);
+		const TeamInfo& tm = *GetTeamInfo(static_cast<team_t>(win.id));
 		if (tm.Team == TEAM_NONE)
 		{
 			buf = fmt::sprintf(TEXTCOLOR_GREEN "???" TEXTCOLOR_NORMAL);
@@ -1448,17 +1472,15 @@ static std::string WinToColorString(const WinInfo& win)
 struct levelStateLines_t
 {
 	std::string title;
-	std::string subtitle[4];
-	float lucent;
-	levelStateLines_t() : lucent(1.0f) { }
+	std::array<std::string, 4> subtitle;
+	float lucent = 1.0f;
 };
 
 struct multiKillLines_t
 {
 	std::string multiKillText;
-	EColorRange color;
-	float lucent;
-	multiKillLines_t() : lucent(1.0f), color(CR_GRAY) { }
+	EColorRange color = CR_GRAY;
+	float lucent = 1.0f;
 };
 
 static float lucentFade(int tics, const int start, const int end)
@@ -1708,11 +1730,10 @@ void SpreeHud()
 
 void MultiKillHud()
 {
-	if (!validplayer(displayplayer()) ||
-    !cl_showmultikills ||
-    (!cl_showofflinemultikills && !network_game) ||
-    (!sv_showmultikills && network_game) ||
-    displayplayer().isFreecam)
+	if (not validplayer(displayplayer()) or
+		not cl_showmultikills or
+		(not cl_showofflinemultikills and not network_game) or
+		(not sv_showmultikills and network_game))
 	{
 		return;
 	}
@@ -1777,7 +1798,7 @@ void LevelStateHUD()
 	switch (::levelstate.getState())
 	{
 	case LevelState::WARMUP: {
-		if (consoleplayer().spectator || displayplayer().isFreecam)
+		if (consoleplayer().spectator or cmdstate.IsFreecam())
 		{
 			break;
 		}
@@ -1814,7 +1835,7 @@ void LevelStateHUD()
 	}
 	case LevelState::PREROUND_COUNTDOWN: {
 		lines.title = fmt::sprintf("Round " TEXTCOLOR_YELLOW " %d", ::levelstate.getRound());
-		if (g_preroundreset)
+		if (g_preroundreset || G_IsMatchDuelGame())
 		{
 			lines.subtitle[0] = fmt::sprintf("Round begins in " TEXTCOLOR_GREEN "%s",
 			                                 hud::Countdown());
@@ -1935,7 +1956,7 @@ void LevelStateHUD()
 	// Subtitle slots are filled out of order, so the block ends at the last one
 	// that actually holds text.
 	int lastsub = -1;
-	for (size_t i = 0; i < ARRAY_LENGTH(lines.subtitle); i++)
+	for (size_t i = 0; i < lines.subtitle.size(); i++)
 	{
 		if (not lines.subtitle[i].empty())
 			lastsub = static_cast<int>(i);
@@ -1959,7 +1980,7 @@ void LevelStateHUD()
 	// The title line plus the two rows the shorter small-font line height frees up.
 	const int subtop = top + (14 * ::CleanYfac);
 
-	for (size_t i = 0; i < ARRAY_LENGTH(lines.subtitle); i++)
+	for (size_t i = 0; i < lines.subtitle.size(); i++)
 	{
 		w = hud::StringWidthMono(lines.subtitle[i].c_str()) * ::CleanYfac;
 		if (::hud_transparency > 0.0f)
@@ -2031,7 +2052,7 @@ void DoomHUD()
 
 	st_y = hud::DrawRespawnText(st_y);
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		std::string buf;
 		buf = fmt::sprintf("%d" TEXTCOLOR_DARKGREY "ups",
@@ -2044,6 +2065,14 @@ void DoomHUD()
 	// Draw other player name, if spying
 	hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	              hud::Y_BOTTOM, hud::SpyPlayerName().c_str(), CR_UNTRANSLATED);
+
+	// when using automap
+	if (cmdstate.IsFreecam())
+	{
+		hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+		              hud::Y_BOTTOM, "Freecam", CR_WHITE);
+	}
+
 	st_y += V_LineHeight() + 1;
 
 	// Draw targeted player names.
@@ -2109,5 +2138,3 @@ BEGIN_COMMAND(netprotodown)
 	hud::proto_selected += 1;
 }
 END_COMMAND(netprotodown)
-
-VERSION_CONTROL (st_new_cpp, "$Id$")

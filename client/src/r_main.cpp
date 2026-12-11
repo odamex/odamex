@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -34,6 +32,7 @@
 #include "r_local.h"
 #include "r_sky.h"
 #include "r_interp.h"
+#include "r_voxel.h"
 #include "st_stuff.h"
 #include "v_video.h"
 #include "stats.h"
@@ -313,28 +312,29 @@ void R_RotatePoint(fixed_t x, fixed_t y, angle_t ang, fixed_t &tx, fixed_t &ty)
 }
 
 //
-// R_RotatePointSafe
+// R_Rotate64
 //
-// Rotates world space into camera space, but has special provisions to
-// keep the calculation 64-bit and to rescale the result if it is too large
-// to fit in a fixed_t.
+// Rotates (x, y) by the angle whose sine is s and cosine is c, with the
+// same operations as FixedMul but kept in 64 bits.
 //
-// R_RotatePoint takes 16.16 fixed point as input, but it can overflow if it
-// tries to rotate world space in a sightline longer than ~32767 fracunits.
+inline void R_Rotate64(int64_t x, int64_t y, fixed_t s, fixed_t c, int64_t& tx, int64_t& ty)
+{
+	tx = ((x * c) >> FRACBITS) - ((y * s) >> FRACBITS);
+	ty = ((x * s) >> FRACBITS) + ((y * c) >> FRACBITS);
+}
+
 //
+// R_FitRotated
+//
+// Narrows a 64-bit rotated point to fixed_t, rescaling it if it is too large
+// to fit.
 // Returns true if the result had to be rescaled.
 //
-bool R_RotatePointSafe(int64_t x, int64_t y, angle_t ang, fixed_t &tx, fixed_t &ty)
+bool R_FitRotated(int64_t tx64, int64_t ty64, fixed_t& tx, fixed_t& ty)
 {
-	int index = ang >> ANGLETOFINESHIFT;
-
-	// same operations as FixedMul, kept in 64 bits
-	int64_t tx64 = ((x * finecosine[index]) >> FRACBITS) - ((y * finesine[index]) >> FRACBITS);
-	int64_t ty64 = ((x * finesine[index]) >> FRACBITS) + ((y * finecosine[index]) >> FRACBITS);
-
 	// Max distance for fixed_t (16.16 fixed point)
 	static constexpr int64_t limit = (int64_t(1) << 30) - 1;
-	const int64_t mag = MAX<int64_t>(tx64 < 0 ? -tx64 : tx64, ty64 < 0 ? -ty64 : ty64);
+	const int64_t mag = std::max<int64_t>(tx64 < 0 ? -tx64 : tx64, ty64 < 0 ? -ty64 : ty64);
 	if (mag <= limit)
 	{
 		tx = static_cast<fixed_t>(tx64);
@@ -360,6 +360,38 @@ bool R_RotatePointSafe(int64_t x, int64_t y, angle_t ang, fixed_t &tx, fixed_t &
 }
 
 //
+// R_RotateToView64
+//
+// Rotate a view-relative world offset into camera space (tx right, ty
+// forward) using viewsin/viewcos, the same fine-table entries the visplane
+// mapper uses.
+//
+void R_RotateToView64(int64_t x, int64_t y, int64_t& tx, int64_t& ty)
+{
+	R_Rotate64(x, y, viewcos, viewsin, tx, ty);
+}
+
+//
+// R_RotateToViewSafe
+//
+// Rotates world space into camera space, but has special provisions to
+// keep the calculation 64-bit and to rescale the result if it is too large
+// to fit in a fixed_t.
+//
+// R_RotateToViewSafe takes 16.16 fixed point as input, but it can overflow if it
+// tries to rotate world space in a sightline longer than ~32767 fracunits.
+//
+// Returns true if the result had to be rescaled.
+//
+bool R_RotateToViewSafe(int64_t x, int64_t y, fixed_t& tx, fixed_t& ty)
+{
+	int64_t tx64 = 0;
+	int64_t ty64 = 0;
+	R_Rotate64(x, y, viewcos, viewsin, tx64, ty64);
+	return R_FitRotated(tx64, ty64, tx, ty);
+}
+
+//
 // R_ClipLine
 //
 // Clips the endpoints of the line defined by in1 & in2 and stores the
@@ -376,17 +408,17 @@ void R_ClipLine(const v2fixed_t* in1, const v2fixed_t* in2,
 	const fixed_t dy = in2->y - in1->y;
 	const fixed_t x = in1->x;
 	const fixed_t y = in1->y;
-	out1->x = x + FixedMul30(lclip, dx);
-	out2->x = x + FixedMul30(rclip, dx);
-	out1->y = y + FixedMul30(lclip, dy);
-	out2->y = y + FixedMul30(rclip, dy);
+	out1->x = x + FixedMulN<30>(lclip, dx);
+	out2->x = x + FixedMulN<30>(rclip, dx);
+	out1->y = y + FixedMulN<30>(lclip, dy);
+	out2->y = y + FixedMulN<30>(rclip, dy);
 }
 
 void R_ClipLine(const vertex_t* in1, const vertex_t* in2,
 				int32_t lclip, int32_t rclip,
 				v2fixed_t* out1, v2fixed_t* out2)
 {
-	R_ClipLine((const v2fixed_t*)in1, (const v2fixed_t*)in2, lclip, rclip, out1, out2);
+	R_ClipLine(reinterpret_cast<const v2fixed_t*>(in1), reinterpret_cast<const v2fixed_t*>(in2), lclip, rclip, out1, out2);
 }
 
 //
@@ -413,20 +445,13 @@ bool R_ClipLineToFrustum(const v2fixed_t* v1, const v2fixed_t* v2, fixed_t clipd
 //
 // 64-bit camera-space clipping/projection.
 //
-// These mirror R_RotatePoint / R_ClipLine / R_ClipLineToFrustum /
-// R_ProjectPointX exactly, but keep the camera-space coordinates in 64 bits
+// These mirror R_ClipLine / R_ClipLineToFrustum / R_ProjectPointX exactly,
+// but keep the camera-space coordinates in 64 bits
 // instead of squeezing them into a fixed_t.
 //
 static inline int64_t R_iMul30(int64_t a, int64_t b) { return (a * b) >> 30; }
 static inline int64_t R_iDiv30(int64_t a, int64_t b) { return (a << 30) / b; }
 static inline int64_t R_iMulFrac(int64_t a, int64_t b) { return (a * b) >> FRACBITS; }
-
-void R_RotatePoint64(int64_t x, int64_t y, angle_t ang, int64_t& tx, int64_t& ty)
-{
-	const int index = ang >> ANGLETOFINESHIFT;
-	tx = ((x * finecosine[index]) >> FRACBITS) - ((y * finesine[index]) >> FRACBITS);
-	ty = ((x * finesine[index]) >> FRACBITS) + ((y * finecosine[index]) >> FRACBITS);
-}
 
 void R_ClipLine64(const v2fixed64_t& in1, const v2fixed64_t& in2,
                   int32_t lclip, int32_t rclip,
@@ -510,6 +535,19 @@ int R_ProjectPointX64(int64_t x, int64_t y)
 		return centerx;
 }
 
+//
+// R_ProjectPointXFrac
+//
+// The unrounded screen x (in pixels) that R_ProjectPointX64 rounds to a
+// column, for callers that need to know where in the column a point is.
+//
+double R_ProjectPointXFrac(int64_t x, int64_t y)
+{
+	if (y > 0)
+		return FIXED2DOUBLE(centerxfrac) + ((FIXED2DOUBLE(FocalLengthX) * static_cast<double>(x)) / static_cast<double>(y));
+	return centerx;
+}
+
 
 //
 // R_ProjectPointX
@@ -545,8 +583,8 @@ int R_ProjectPointY(fixed_t z, fixed_t y)
 //
 bool R_CheckProjectionX(int &x1, int &x2)
 {
-	x1 = MAX(x1, 0);
-	x2 = MIN(x2, viewwidth - 1);
+	x1 = std::max(x1, 0);
+	x2 = std::min(x2, viewwidth - 1);
 	return (x1 <= x2);
 }
 
@@ -558,8 +596,8 @@ bool R_CheckProjectionX(int &x1, int &x2)
 //
 bool R_CheckProjectionY(int &y1, int &y2)
 {
-	y1 = MAX(y1, 0);
-	y2 = MIN(y2, viewheight - 1);
+	y1 = std::max(y1, 0);
+	y2 = std::min(y2, viewheight - 1);
 	return y1 <= viewheight - 1 || y2 >= 0;
 }
 
@@ -583,8 +621,8 @@ void R_DrawLine(const v3fixed_t* inpt1, const v3fixed_t* inpt2, byte color)
 {
 	// convert from world-space to camera-space
 	v3fixed_t pt1, pt2;
-	R_RotatePointSafe(int64_t(inpt1->x) - viewx, int64_t(inpt1->y) - viewy, ANG90 - viewangle, pt1.x, pt1.y);
-	R_RotatePointSafe(int64_t(inpt2->x) - viewx, int64_t(inpt2->y) - viewy, ANG90 - viewangle, pt2.x, pt2.y);
+	R_RotateToViewSafe(static_cast<int64_t>(inpt1->x) - viewx, static_cast<int64_t>(inpt1->y) - viewy, pt1.x, pt1.y);
+	R_RotateToViewSafe(static_cast<int64_t>(inpt2->x) - viewx, static_cast<int64_t>(inpt2->y) - viewy, pt2.x, pt2.y);
 	pt1.z = inpt1->z - viewz;
 	pt2.z = inpt2->z - viewz;
 
@@ -598,10 +636,10 @@ void R_DrawLine(const v3fixed_t* inpt1, const v3fixed_t* inpt2, byte color)
 	// convert from camera-space to screen-space
 	int lclip, rclip;
 
-	if (!R_ClipLineToFrustum((v2fixed_t*)&pt1, (v2fixed_t*)&pt2, NEARCLIP, lclip, rclip))
+	if (!R_ClipLineToFrustum(reinterpret_cast<v2fixed_t*>(&pt1), reinterpret_cast<v2fixed_t*>(&pt2), NEARCLIP, lclip, rclip))
 		return;
 
-	R_ClipLine((v2fixed_t*)&pt1, (v2fixed_t*)&pt2, lclip, rclip, (v2fixed_t*)&pt1, (v2fixed_t*)&pt2);
+	R_ClipLine(reinterpret_cast<v2fixed_t*>(&pt1), reinterpret_cast<v2fixed_t*>(&pt2), lclip, rclip, reinterpret_cast<v2fixed_t*>(&pt1), reinterpret_cast<v2fixed_t*>(&pt2));
 
 	const int x1 = std::clamp(R_ProjectPointX(pt1.x, pt1.y), 0, viewwidth - 1);
 	const int x2 = std::clamp(R_ProjectPointX(pt2.x, pt2.y), 0, viewwidth - 1);
@@ -699,7 +737,7 @@ CVAR_FUNC_IMPL(screenblocks)
 void R_Init()
 {
 	R_InitData();
-	R_SetViewSize((int)screenblocks);
+	R_SetViewSize(screenblocks.asInt());
 	R_InitPlanes();
 	R_InitTranslationTables();
 
@@ -861,9 +899,9 @@ argb_t R_GetSectorBlend()
 // R_SetupFrame
 //
 //
-void R_SetupFrame (player_t *player)
+void R_SetupFrame (AActor::AActorPtr *cam)
 {
-	camera = player->camera;	// [RH] Use camera instead of viewplayer
+	camera = cam->get();	// [RH] Use camera instead of viewplayer
 
 	if (!camera || !camera->subsector)
 		return;
@@ -874,10 +912,10 @@ void R_SetupFrame (player_t *player)
 	const angle_t camera_prevpitch = camera->prevpitch;
 
 	player_t &consolePlayer = consoleplayer();
-	const bool use_localview = consolePlayer.id == displayplayer().id &&
-	                           consolePlayer.health > 0 &&
-	                           not consolePlayer.mo->reactiontime &&
-	                           not netdemo.isPlaying() && not demoplayback;
+	const bool use_localview = consolePlayer.id == cmdstate.GetDisplayPlayerId() and
+	                           consolePlayer.health > 0 and
+	                           not consolePlayer.mo->reactiontime and
+	                           not netdemo.isInPlayback() and not demoplayback;
 
 	if (camera->player && camera->player->xviewshift && !paused)
 	{
@@ -886,7 +924,8 @@ void R_SetupFrame (player_t *player)
 		viewy += ((M_Random() % (intensity << 2)) - (intensity << 1)) << FRACBITS;
 	}
 
-	extralight = camera == player->mo ? player->extralight : 0;
+	if (camera->player)
+		extralight = camera == camera->player->mo ? camera->player->extralight : 0;
 
 	viewsin = finesine[viewangle>>ANGLETOFINESHIFT];
 	viewcos = finecosine[viewangle>>ANGLETOFINESHIFT];
@@ -930,22 +969,26 @@ void R_SetupFrame (player_t *player)
 	fixedlightlev = 0;
 	const palette_t* pal = V_GetDefaultPalette();
 
-	if (camera == player->mo && player->fixedcolormap)
+	if (camera->player)
 	{
-		if (player->fixedcolormap < NUMCOLORMAPS)
+		if (camera == camera->player->mo and camera->player->fixedcolormap)
 		{
-			fixedlightlev = player->fixedcolormap;
-			fixedcolormap = shaderef_t(&pal->maps, 0);
-		}
-		else
-		{
-			fixedcolormap = shaderef_t(&pal->maps, player->fixedcolormap);
-		}
+			if (camera->player->fixedcolormap < NUMCOLORMAPS)
+			{
+				fixedlightlev = camera->player->fixedcolormap;
+				fixedcolormap = shaderef_t(&pal->maps, 0);
+			}
+			else
+			{
+				fixedcolormap = shaderef_t(&pal->maps, camera->player->fixedcolormap);
+			}
 
-		walllights = scalelightfixed;
+			walllights = scalelightfixed;
 
-		memset (scalelightfixed, 0, MAXLIGHTSCALE*sizeof(*scalelightfixed));
+			memset(scalelightfixed, 0, MAXLIGHTSCALE * sizeof(*scalelightfixed));
+		}
 	}
+	
 
 	if ((use_localview && !::localview.skippitch) || netdemo.isPaused())
 	{
@@ -1094,10 +1137,11 @@ void R_SetSkyForegroundDrawFuncs()
 }
 
 //
-// R_RenderPlayerView
+// R_RenderView
 //
-void R_RenderPlayerView(player_t* player)
+void R_RenderView(AActor::AActorPtr *cam)
 {
+
 	// Recalculate the viewing window dimensions, if needed.
 	if (setsizeneeded)
 	{
@@ -1106,12 +1150,12 @@ void R_RenderPlayerView(player_t* player)
 		setsizeneeded = false;
 	}
 
-	OInterpolation::getInstance().interpolateView(player, render_lerp_amount);
+	OInterpolation::getInstance().interpolateView(cam, render_lerp_amount);
 
 	if (!viewactive)
 		return;
 
-	R_SetupFrame(player);
+	R_SetupFrame(cam);
 
 	// Clear buffers.
 	R_ClearClipSegs();
@@ -1119,6 +1163,7 @@ void R_RenderPlayerView(player_t* player)
 	R_ClearOpenings();
 	R_ClearPlanes(true);
 	R_ClearSprites();
+	VX_ClearVoxels();
 
 	R_ResetDrawFuncs();
 
@@ -1141,15 +1186,17 @@ void R_RenderPlayerView(player_t* player)
 
     // [Russell] - From zdoom 1.22 source, added camera pointer check
 	// Never draw the player unless in chasecam mode
-	if (camera && camera->player && !(player->cheats & CF_CHASECAM))
+	if (camera and camera->player and not (camera->player->cheats & CF_CHASECAM))
 	{
-		int flags2_backup = camera->flags2;
+		const auto flags2_backup = camera->flags2;
 		camera->flags2 |= MF2_DONTDRAW;
 		R_RenderBSPNode(numnodes - 1);
 		camera->flags2 = flags2_backup;
 	}
 	else
 		R_RenderBSPNode(numnodes - 1);	// The head node is the last node output.
+
+	VX_NearbySprites();
 
 	R_DrawPlanes();
 	R_DrawPortals();
@@ -1344,7 +1391,7 @@ static void R_InitViewWindow()
 	for (int i = 0; i < surface_width; i++)
 	{
 		negonearray[i] = -1;
-		viewheightarray[i] = (int)viewheight;
+		viewheightarray[i] = static_cast<int>(viewheight);
 	}
 
 	R_InitLightTables(surface_width, surface_height);
@@ -1384,7 +1431,8 @@ bool R_BorderVisible()
 //
 bool R_StatusBarVisible()
 {
-	return (setblocks <= 10 || AM_ClassicAutomapVisible()) && !displayplayer().spectator;
+  const int maxstatusbarblocks = 10;
+	return (setblocks <= maxstatusbarblocks or AM_ClassicAutomapVisible()) and not (displayplayer().spectator or cmdstate.IsFreecam());
 }
 
 //
@@ -1415,5 +1463,3 @@ void R_ExitLevel()
 
 	r_underwater = false;
 }
-
-VERSION_CONTROL (r_main_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -64,6 +62,7 @@ void R_CacheSprite(const spritedef_t *sprite)
 
 				patch_t* patch = W_CachePatch(sprite->spriteframes[i].lump[r]);
 				sprite->spriteframes[i].width[r] = patch->width()<<FRACBITS;
+				sprite->spriteframes[i].height[r] = patch->height()<<FRACBITS;
 				sprite->spriteframes[i].offset[r] = patch->leftoffset()<<FRACBITS;
 				sprite->spriteframes[i].topoffset[r] = patch->topoffset()<<FRACBITS;
 			}
@@ -111,6 +110,9 @@ bool R_InstallSpriteLump(int lump, unsigned frame, unsigned rot, bool flipped,
 		rotation = rot;
 	else
 		rotation = (rot >= 17) ? rot - 7 : 17;
+
+	if (frame == '^' - 'A')
+		frame = '\\' - 'A';
 
 	if (frame >= MAX_SPRITE_FRAMES || rotation > 16)
 	{
@@ -256,8 +258,7 @@ void R_InstallSprite(const char *name, int32_t num)
 
 	// allocate space for the frames present and copy sprtemp to it
 	sprites[num].numframes = maxframe;
-	sprites[num].spriteframes = (spriteframe_t *)
-		Z_Malloc (maxframe * sizeof(spriteframe_t), PU_STATIC, NULL);
+	sprites[num].spriteframes = Z_Malloc<spriteframe_t>(maxframe, PU_STATIC);
 	memcpy (sprites[num].spriteframes, sprtemp, maxframe * sizeof(spriteframe_t));
 	sprites[num].spritenum = num;
 }
@@ -342,7 +343,7 @@ void R_InitSpriteDefs(std::vector<spriteinfo_t*>& namelist)
 // R_FindIncompleteSprite
 //
 // Checks every sprite the game knows about against the lumps currently loaded,
-// looking for frames that are missing patches or rotations. 
+// looking for frames that are missing patches or rotations.
 //
 // Never fatal, so its safe to call when judging whether a WAD will run
 // standalone (aka a standalone IWAD).
@@ -399,6 +400,4 @@ void R_InitSprites(std::vector<spriteinfo_t*>& sprites)
 
 	R_InitSpriteDefs (sprites);
 }
-
-VERSION_CONTROL (r_sprites_cpp, "$Id$")
 
