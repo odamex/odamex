@@ -2050,12 +2050,15 @@ void AM_drawCheatThing(const AActor* t)
 
 	if (netdebug_automap and V_FontsReady())
 	{
+		// Because gametic is incremented before the renderer runs.
+		const int mostRecentGametic = gametic - 1;
 		const OFont* font = V_GetHudFontSized(16);
 		screen->DrawFontText(font,
 		                     CR_GREY,
 		                     CXMTOF(p.x - radius),
 		                     CYMTOF(p.y + radius) - font->getHeight(),
-		                     fmt::sprintf("%d", t->netid).c_str());
+		                     fmt::sprintf("%d%s", t->netid,
+		                                  t->updatedDuringLocalTic == mostRecentGametic ? "!" : "").c_str());
 	}
 }
 

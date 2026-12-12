@@ -242,7 +242,17 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	// Trust what the renderer reports, not what was asked for.
 	SDL_RendererInfo renderer_info;
 	if (SDL_GetRendererInfo(mSDLRenderer, &renderer_info) == 0)
+	{
 		mVsync = (renderer_info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+
+		// The renderer is recreated on every mode change; report it once.
+		static std::string reported_driver;
+		if (reported_driver != renderer_info.name)
+		{
+			reported_driver = renderer_info.name;
+			PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", reported_driver);
+		}
+	}
 
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
 
@@ -294,15 +304,34 @@ ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
 //
 SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) const
 {
-	const char* driver = mWindow->getRendererDriver();
-
 	uint32_t renderer_flags = 0;
-	if (strncmp(driver, "software", strlen(driver)) == 0)
-		renderer_flags |= SDL_RENDERER_SOFTWARE;
-	else
-		renderer_flags |= SDL_RENDERER_ACCELERATED;
 	if (vsync)
 		renderer_flags |= SDL_RENDERER_PRESENTVSYNC;
+
+#ifdef _WIN32
+	// SDL2 tries Direct3D 9 first on Windows. Prefer Direct3D 11 unless the user
+	// asked for a driver (SDL_RENDER_DRIVER), and leave the choice to SDL if it
+	// cannot be created.
+	//
+	// REMOVE ME WHEN SDL3 IS IMPLEMENTED.
+	// SDL3 uses Direct3D 11 by default on Windows, so we should simply accept the user's
+	// hints for choice of renderer.
+	const char* driver_hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+	if (driver_hint == nullptr or driver_hint[0] == '\0')
+	{
+		const int num_drivers = SDL_GetNumRenderDrivers();
+		for (int i = 0; i < num_drivers; i++)
+		{
+			SDL_RendererInfo info;
+			if (SDL_GetRenderDriverInfo(i, &info) != 0 or strcmp(info.name, "direct3d11") != 0)
+				continue;
+
+			if (SDL_Renderer* renderer = SDL_CreateRenderer(mWindow->mSDLWindow, i, renderer_flags))
+				return renderer;
+			break;
+		}
+	}
+#endif
 
 	return SDL_CreateRenderer(mWindow->mSDLWindow, -1, renderer_flags);
 }
@@ -514,16 +543,9 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
-	setRendererDriver();
-	const char* driver_name = getRendererDriver();
-	PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", driver_name);
-
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
 	uint32_t window_flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
-
-	if (strncmp(driver_name, "open", 4) == 0)
-		window_flags |= SDL_WINDOW_OPENGL;
 
 	if (window_mode == WINDOW_Fullscreen)
 		window_flags |= SDL_WINDOW_FULLSCREEN;
@@ -556,58 +578,6 @@ ISDL20Window::~ISDL20Window()
 
 	if (mSDLWindow)
 		SDL_DestroyWindow(mSDLWindow);
-}
-
-
-//
-// ISDL20Window::setRendererDriver
-//
-void ISDL20Window::setRendererDriver()
-{
-	// Preferred ordering of drivers
-	const char* drivers[] = {"direct3d11", "direct3d", "opengl", "opengles2", "opengles", "software", ""};
-
-	for (int i = 0; drivers[i][0] != '\0'; i++)
-	{
-		const char* driver = drivers[i];
-		if (isRendererDriverAvailable(driver))
-		{
-			SDL_SetHint(SDL_HINT_RENDER_DRIVER, driver);
-			return;
-		}
-	}
-}
-
-
-//
-// ISDL20Window::isRendererDriverAvailable
-//
-bool ISDL20Window::isRendererDriverAvailable(const char* driver) const
-{
-	SDL_RendererInfo info;
-	int num_drivers = SDL_GetNumRenderDrivers();
-
-	for (int i = 0; i < num_drivers; i++)
-	{
-		SDL_GetRenderDriverInfo(i, &info);
-		if (strncmp(info.name, driver, strlen(driver)) == 0)
-			return true;
-	}
-	return false;
-}
-
-
-//
-// ISDL20Window::getRendererDriver
-//
-const char* ISDL20Window::getRendererDriver() const
-{
-    static char driver_name[20];
-    memset(driver_name, 0, sizeof(driver_name));
-    const char* hint_value = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
-    if (hint_value)
-        strncpy(driver_name, hint_value, sizeof(driver_name) - 1);
-    return driver_name;
 }
 
 

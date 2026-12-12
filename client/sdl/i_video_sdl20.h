@@ -220,9 +220,6 @@ private:
 
 	void discoverNativePixelFormat();
 	PixelFormat buildSurfacePixelFormat(uint8_t bpp);
-	void setRendererDriver();
-	bool isRendererDriverAvailable(const char* driver) const;
-	const char* getRendererDriver() const;
 	void getEvents();
 
 	uint16_t getCurrentWidth() const;

@@ -522,12 +522,12 @@ DFloor::DFloor(sector_t* sec, const line_t* line, int speed,
 	m_NewLeakRate = sec->leakrate;
 	m_NewFlags = sec->flags;
 
+	PlayFloorSound();
+
 	if (m_Direction == 1)
 		m_Status = up;
 	else if (m_Direction == -1)
 		m_Status = down;
-
-	PlayFloorSound();
 
 	switch (speed)
 	{

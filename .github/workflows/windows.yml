@@ -99,7 +99,7 @@ jobs:
         echo "tests_passed=$($csvData[0].passed)" >> $env:GITHUB_OUTPUT
       working-directory: .\build\demotester
     - name: Notify Discord
-      if: env.DISCORD_URL != '' && steps.odatests.conclusion == 'success'
+      if: env.DISCORD_URL != '' && steps.odatests.conclusion == 'success' && github.event_name != 'merge_group'
       uses: ./.github/actions/odatests-notify
       with:
         demos-run: ${{ steps.odatests-results.outputs.tests_total }}

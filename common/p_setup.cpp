@@ -1485,9 +1485,13 @@ int P_GroupLines()
 		if (linebuffer - sector->lines != sector->linecount)
 			I_Error("P_GroupLines: miscounted");
 
-		// set the soundorg to the middle of the bounding box
-		sector->soundorg[0] = (bbox.Right()+bbox.Left())/2;
-		sector->soundorg[1] = (bbox.Top()+bbox.Bottom())/2;
+		// Set the soundorg to the middle of the bounding box.
+		// Distribute the division so that we avoid overflow on the addition.
+		sector->soundorg[0] = (bbox.Right() / 2)
+		                    + (bbox.Left()  / 2);
+
+		sector->soundorg[1] = (bbox.Top()    / 2)
+		                    + (bbox.Bottom() / 2);
 
 		// adjust bounding box to map blocks
 		sector->blockbox[BOXTOP] = std::min((bbox.Top()-blockmap.originy()+MAXRADIUS)>>MAPBLOCKSHIFT, blockmap.height() - 1);
