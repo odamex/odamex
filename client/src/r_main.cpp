@@ -899,7 +899,7 @@ argb_t R_GetSectorBlend()
 // R_SetupFrame
 //
 //
-void R_SetupFrame (AActor::AActorPtr *cam)
+void R_SetupFrame (AActor::AActorPtr *cam, bool interpEnabled)
 {
 	camera = cam->get();	// [RH] Use camera instead of viewplayer
 
@@ -990,7 +990,7 @@ void R_SetupFrame (AActor::AActorPtr *cam)
 	}
 	
 
-	if ((use_localview && !::localview.skippitch) || netdemo.isPaused())
+	if ((use_localview and not ::localview.skippitch) or not interpEnabled or render_lerp_amount == FRACUNIT)
 	{
 		R_ViewShear(std::clamp(camera_pitch - ::localview.pitch, -ANG(32), ANG(56)));
 	}
@@ -1150,12 +1150,13 @@ void R_RenderView(AActor::AActorPtr *cam)
 		setsizeneeded = false;
 	}
 
-	OInterpolation::getInstance().interpolateView(cam, render_lerp_amount);
+	OInterpolation& oi = OInterpolation::getInstance();
+	oi.interpolateView(cam, render_lerp_amount);
 
 	if (!viewactive)
 		return;
 
-	R_SetupFrame(cam);
+	R_SetupFrame(cam, oi.enabled());
 
 	// Clear buffers.
 	R_ClearClipSegs();
