@@ -85,8 +85,13 @@ MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 		return MessageResultEnum::ABORT;
 	}
 
-	// Sanity check:  the echoed destinationTic simply cannot be >= current tic.
-	if (header.destinationTic >= i_currentTic)
+	// Sanity check: The echoed destinationTic simply cannot be > current tic.
+	//               Note that it CAN be from the current tic in some conditions, namely ones in which we
+	//               do an immediate packet send to a client in the course to processing messages from it,
+	//               but then we go on to service other clients, but before we finish, the previous client
+	//               has finished ticking and already has its response to us, echoing back the tic that
+	//               we're still working on.
+	if (header.destinationTic > i_currentTic)
 	{
 		PrintFmt(PRINT_WARNING, "Packet claims to be responding to something from our own future. now: {}, packet: {}\n",
 		         i_currentTic,
