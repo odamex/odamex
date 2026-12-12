@@ -705,7 +705,7 @@ namespace
 				auto iter = m_deadEndMessengers.find(address);
 				if (iter != m_deadEndMessengers.end())
 				{
-					const MessageResultEnum receiveResult = iter->second.messenger->Receive(packetBuffer);
+					const MessageResultEnum receiveResult = iter->second.messenger->Receive(gametic, packetBuffer);
 
 					if (receiveResult != MessageResultEnum::ABORT)
 					{
@@ -991,7 +991,7 @@ void SV_GetPackets()
 		}
 		else
 		{
-			const MessageResultEnum receiveResult = player.client.messenger->Receive(::net_message);
+			const MessageResultEnum receiveResult = player.client.messenger->Receive(gametic, ::net_message);
 			if (receiveResult != MessageResultEnum::ABORT)
 			{
 				player.client.last_received = gametic;

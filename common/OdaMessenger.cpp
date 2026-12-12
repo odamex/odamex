@@ -27,7 +27,7 @@ EXTERN_CVAR (log_packetdebug)
 
 //  -------------- Receiving functions --------------
 
-MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
+MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 {
 	const PacketHeaderType header {io_rawBuf};
 
@@ -79,8 +79,27 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 	// Can't look beyond the end of the message.  Discard and move on if it's that bad.
 	if (fullSize < startOfReliableData + header.reliableSize)   // note: reliableSize is unsigned
 	{
+		PrintFmt(PRINT_WARNING, "Buffer size ({}) and header + reliable size ({}) mismatch\n",
+		         fullSize,
+		         startOfReliableData + header.reliableSize);
 		return MessageResultEnum::ABORT;
 	}
+
+	// Sanity check: The echoed destinationTic simply cannot be > current tic.
+	//               Note that it CAN be from the current tic in some conditions, namely ones in which we
+	//               do an immediate packet send to a client in the course to processing messages from it,
+	//               but then we go on to service other clients, but before we finish, the previous client
+	//               has finished ticking and already has its response to us, echoing back the tic that
+	//               we're still working on.
+	if (header.destinationTic > i_currentTic)
+	{
+		PrintFmt(PRINT_WARNING, "Packet claims to be responding to something from our own future. now: {}, packet: {}\n",
+		         i_currentTic,
+		         header.destinationTic);
+		return MessageResultEnum::ABORT;
+	}
+
+	m_mostRecentEchoedTic = std::max(m_mostRecentEchoedTic, header.destinationTic);
 
 	if (header.reliableSize)
 	{
@@ -452,11 +471,25 @@ MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i
 	return m_byteBudget > 0 ? MessageResultEnum::ACCEPT : MessageResultEnum::DEFER;
 }
 
-void OdaMessenger::EndTicSend()
+void OdaMessenger::EndTicSend(int i_currentTic)
 {
 	m_lastSendSize = std::max(0, m_currentTicStartingBudget - m_byteBudget);
 
-	const int reliableOverloadAdjustment = m_bytesSentWithReliability > m_reliableOverloadThreshold ? 1 : -1;
+	bool isOldestTooOld = false;
+	if (m_mostRecentEchoedTic >= 0)
+	{
+		if (auto averageRTT = m_averageHeaderRoundTripTics.Update(i_currentTic - m_mostRecentEchoedTic))
+		{
+			const int STARVED_FOR_ACKS_THRESHOLD = 3;
+			if (const SequenceQueueEntryType* oldestUnacked = m_sender.IterateUnackedPackets().Next())
+			{
+				isOldestTooOld = (i_currentTic - oldestUnacked->header.originatorTic > (*averageRTT + STARVED_FOR_ACKS_THRESHOLD));
+			}
+		}
+	}
+
+	const bool reliableExceedsBandwidthThreshold = m_bytesSentWithReliability > m_reliableOverloadThreshold;
+	const int reliableOverloadAdjustment = reliableExceedsBandwidthThreshold or isOldestTooOld ? 1 : -1;
 
 	m_reliableOverloadCount = std::max(0, std::min(m_reliableOverloadCount + reliableOverloadAdjustment, 10));
 }
