@@ -339,6 +339,7 @@ void CL_ResyncWorldIndex()
 	world_index = CL_CalculateWorldIndexSync();
 	world_index_accum = 0.0f;
 
+	D_DiscardElapsedTime();
 	CL_ResetWorldPrediction();
 }
 
