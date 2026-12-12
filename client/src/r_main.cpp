@@ -1150,8 +1150,8 @@ void R_RenderView(AActor::AActorPtr *cam)
 		setsizeneeded = false;
 	}
 
-  OInterpolation& oi = OInterpolation::getInstance();
-  oi.interpolateView(cam, render_lerp_amount);
+	OInterpolation& oi = OInterpolation::getInstance();
+	oi.interpolateView(cam, render_lerp_amount);
 
 	if (!viewactive)
 		return;
