@@ -22,8 +22,6 @@
 
 #include "odamex.h"
 
-#include <stdarg.h>
-
 #include "actor.h"
 #include "cmdlib.h"
 #include "p_ctf.h"

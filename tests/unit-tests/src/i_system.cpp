@@ -26,7 +26,6 @@
 #include <limits>
 
 #include <stdlib.h>
-#include <stdarg.h>
 
 #ifdef OSX
 #include <mach/clock.h>
