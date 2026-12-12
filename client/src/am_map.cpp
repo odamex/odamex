@@ -2039,10 +2039,12 @@ void AM_drawCheatThing(const AActor* t)
 
 	if (netdebug_automap)
 	{
+
+		const int mostRecentGametic =  gametic - 1; // Because gametic is incremented before the renderer runs.
 		screen->DrawTextStretched(CR_GREY,
 		                          CXMTOF(p.x - radius),
 		                          CYMTOF(p.y + radius) - V_LineHeight() * 2,
-		                          fmt::sprintf("%d", t->netid).c_str(),
+		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str(),
 		                          2, 2);
 	}
 }
