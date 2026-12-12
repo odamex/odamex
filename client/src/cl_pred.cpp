@@ -296,28 +296,25 @@ void CL_PredictRemotePlayers()
 }
 
 //
-// CL_PredictFreecam
+// CL_PredictFreecams
 //
 //
-void CL_PredictFreecam()
+void CL_PredictFreecams()
 {
-	freecam_t* freecam = freecam_t::getfreecam(cmdstate.GetFreecamId());
-
-	if (not freecam or not cmdstate.IsFreecam())
-		return;
-
-	if (freecam->mo)
+  for (auto& freecam : freecams)
 	{
-		freecam->mo->prevx = freecam->mo->x;
-		freecam->mo->prevy = freecam->mo->y;
-		freecam->mo->prevz = freecam->mo->z;
-		freecam->mo->prevangle = freecam->mo->angle;
-		freecam->mo->prevpitch = freecam->mo->pitch;
-		freecam->mo->prevviewz = freecam->mo->viewz;
+		if (freecam.mo)
+    {
+      freecam.mo->prevx = freecam.mo->x;
+      freecam.mo->prevy = freecam.mo->y;
+      freecam.mo->prevz = freecam.mo->z;
+      freecam.mo->prevangle = freecam.mo->angle;
+      freecam.mo->prevpitch = freecam.mo->pitch;
+      freecam.mo->prevviewz = freecam.mo->viewz;
+    }
+
+    P_FreecamThink(freecam);
 	}
-
-	P_FreecamThink(*freecam);
-
 }
 
 //
@@ -453,7 +450,7 @@ bool CL_PredictWorld()
 
 	if (netdemo.isPaused() and cmdstate.IsFreecam())
 	{
-		CL_PredictFreecam();
+		CL_PredictFreecams();
 		return false;
 	}
 
@@ -465,8 +462,7 @@ bool CL_PredictWorld()
 	// tenatively tell the netgraph that our prediction was successful
 	netgraph.setMisprediction(false);
 
-	if (cmdstate.IsFreecam())
-		CL_PredictFreecam();
+	CL_PredictFreecams();
 
 	if (cmdstate.IsSpying())
 		CL_PredictSpying();
