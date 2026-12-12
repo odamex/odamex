@@ -3551,8 +3551,8 @@ void SV_SendPackets()
 		if (result == MessageResultEnum::ABORT)
 		{
 			player_t& player = future.playerRef.get();
-			PrintFmt(PRINT_WARNING, "Client at {} exceeded critical max send size\n", NET_AdrToString(player.client.address));
-			SV_DropClientUngracefully(player, "timed out");
+			DPrintFmt("Client at {} exceeded critical max send size: Flushing...\n", NET_AdrToString(player.client.address));
+			player.client.isFlushing = true;
 		}
 	}
 }
