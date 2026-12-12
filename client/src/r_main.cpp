@@ -990,7 +990,7 @@ void R_SetupFrame (AActor::AActorPtr *cam)
 	}
 	
 
-	if ((use_localview && !::localview.skippitch) || netdemo.isPaused())
+	if (use_localview and not ::localview.skippitch)
 	{
 		R_ViewShear(std::clamp(camera_pitch - ::localview.pitch, -ANG(32), ANG(56)));
 	}
