@@ -1157,8 +1157,7 @@ void D_DoomMain()
 		players.emplace_back();
 		players.back().playerstate = PST_REBORN;
 		players.back().id = 1;
-		cmdstate.SetConsolePlayerId(1);
-		cmdstate.SetDisplayPlayerId(1);
+		cmdstate.SetPlayerIds(1);
 
 		G_InitNew(startmap);
 	}

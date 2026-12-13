@@ -635,11 +635,20 @@ size_t P_NumPlayersOnTeam(team_t team);
 inline constexpr byte nullplayer_id = 0; // invalid player
 inline constexpr byte menuplayer_id = 0; // fake player id used by translations for the player setup menu
 
+
+enum displayingMobj_e
+{
+	CONSOLEPLAYER,
+	REMOTEPLAYER,
+	FREECAM
+};
+
 //
 // CommandingState
 //
 // what object is currently commanding and/or displaying
 // note custom setters to allow moving control to another object while enforcing state
+// the object taking commands is determined by the displaying field, see NetUpdate
 //
 struct CommandingState
 {
@@ -649,48 +658,45 @@ private:
 	byte freecam_id = 0;        // freecam being displayed and controlled, default OFF
 
 public:
+	displayingMobj_e displaying = CONSOLEPLAYER;
+
 	[[nodiscard]] byte GetConsolePlayerId() const { return consoleplayer_id; }
 	[[nodiscard]] byte GetDisplayPlayerId() const { return displayplayer_id; }
 	[[nodiscard]] byte GetFreecamId() const { return freecam_id; }
 
-	void SetConsolePlayerId(byte id) { consoleplayer_id = id; }
+	void SetPlayerIds(byte id)
+	{
+		consoleplayer_id = id;
+		displayplayer_id = id;
+		freecam_id = nullplayer_id;
+		displaying = CONSOLEPLAYER;
+	}
+
 	void ResetDisplayPlayer()
 	{
 		displayplayer_id = consoleplayer_id;
 		freecam_id = nullplayer_id;
+		displaying = CONSOLEPLAYER;
 	}
 
 	void SetDisplayPlayerId(byte id)
 	{
 		displayplayer_id = id;
 		freecam_id = nullplayer_id;
+		displaying = id == consoleplayer_id ? CONSOLEPLAYER : REMOTEPLAYER;
 	}
 
 	void SetFreecamId(byte id)
 	{
 		freecam_id = id;
 		displayplayer_id = nullplayer_id;
+		displaying = FREECAM;
 	}
 
-	[[nodiscard]] bool IsPlayer() const
-	{
-		return (displayplayer_id != nullplayer_id and freecam_id == nullplayer_id);
-	}
-
-	[[nodiscard]] bool IsFreecam() const
-	{
-		return (displayplayer_id == nullplayer_id and freecam_id != nullplayer_id);
-	}
-
-	[[nodiscard]] bool IsSpying() const
-	{
-		return (displayplayer_id != consoleplayer_id and displayplayer_id != nullplayer_id);
-	}
-
-	[[nodiscard]] bool IsSpyingSelf() const
-	{
-		return (displayplayer_id == consoleplayer_id and displayplayer_id != nullplayer_id);
-	}
+	[[nodiscard]] bool IsPlayer() const { return (displaying == CONSOLEPLAYER or displaying == REMOTEPLAYER); }
+	[[nodiscard]] bool IsFreecam() const { return (displaying == FREECAM); }
+	[[nodiscard]] bool IsSpying() const { return (displaying == REMOTEPLAYER); }
+	[[nodiscard]] bool IsSelf() const { return (displaying == CONSOLEPLAYER); }
 };
 
 // cmdstate - what is currently being displayed and controlled?
