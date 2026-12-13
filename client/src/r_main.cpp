@@ -988,17 +988,24 @@ void R_SetupFrame (AActor::AActorPtr *cam, bool interpEnabled)
 			memset(scalelightfixed, 0, MAXLIGHTSCALE * sizeof(*scalelightfixed));
 		}
 	}
-	
 
-	if ((use_localview and not ::localview.skippitch) or not interpEnabled or render_lerp_amount == FRACUNIT)
+  // pitch is interpolated the same way angle is in interpolateCamera
+	if (render_lerp_amount < FRACUNIT and interpEnabled)
 	{
-		R_ViewShear(std::clamp(camera_pitch - ::localview.pitch, -ANG(32), ANG(56)));
+		if (use_localview and not ::localview.skippitch)
+		{
+			R_ViewShear(std::clamp(camera_pitch - ::localview.pitch, -ANG(32), ANG(56)));
+		}
+		else
+		{
+			// Only interpolate if we are spectating/freecam
+			const fixed_t pitch = camera_prevpitch + FixedMul(render_lerp_amount, camera_pitch - camera_prevpitch);
+			R_ViewShear(pitch);
+		}
 	}
 	else
 	{
-		// Only interpolate if we are spectating/freecam
-		const fixed_t pitch = camera_prevpitch + FixedMul(render_lerp_amount, camera_pitch - camera_prevpitch);
-		R_ViewShear(pitch);
+		R_ViewShear(std::clamp(camera_pitch - ::localview.pitch, -ANG(32), ANG(56)));
 	}
 
 	// [RH] Hack to make windows into underwater areas possible
