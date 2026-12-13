@@ -2800,15 +2800,32 @@ void CL_SimulatePlayers(int serverTic)
 			if (snap.isContinuous())
 			{
 				// [SL] Save the position prior to the new update so it can be
-				// used for rendering interpolation
-				player.mo->prevx = player.mo->x;
-				player.mo->prevy = player.mo->y;
-				player.mo->prevz = player.mo->z;
+				// used for rendering interpolation.
+				// 
+				// Skip the position if CL_ResetSectors already captured it this
+				// tic, before rolling the sector under them back (and with it,
+				// this player's z).
+				if (player.mo->prevCaptureTic != gametic)
+				{
+					player.mo->prevx = player.mo->x;
+					player.mo->prevy = player.mo->y;
+					player.mo->prevz = player.mo->z;
+				}
 				player.mo->prevangle = player.mo->angle;
 				player.mo->prevpitch = player.mo->pitch;
 
 				v3fixed_t offset = CurrentDeltaFromSnapshot(player,
 				                                            player.snapshots.getSnapshot(serverTic - 1));
+
+				// A player standing on the floor has their z dictated by the sector beneath them.
+				// When that sector is moving, the rollback has just placed them at this tic's
+				// floor height while the previous snapshot is one tic of sector motion away, so
+				// the z difference is not an extrapolation error.
+				//
+				// Correcting for it would push them off the floor every tic (presenting as a short
+				// "jitter" when the lift reaches the top and stops.
+				if (player.mo->z <= player.mo->floorz)
+					offset.z = 0;
 
 				// The following block is there to "jailbreak" a remote player whose predicted mobj
 				// movement resulted in a substantial disagreement with the server for a relatively
