@@ -1311,10 +1311,12 @@ bool PIT_CheckOnmobjZ (AActor& thing)
 
 	const fixed_t blockdist = thing.radius+tmthing->radius;
 	if (abs(thing.x - tmx) >= blockdist || abs(thing.y - tmy) >= blockdist)
-		return true;		// Didn't hit thing
+		return true;        // Didn't hit thing
 
-	onmobj = &thing;
-	return false;
+    if (not onmobj or onmobj->z + onmobj->height < thing.z + thing.height)
+        onmobj = &thing;
+
+	return true;
 }
 
 //
@@ -1528,6 +1530,8 @@ AActor *P_CheckOnmobj (AActor *thing)
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
+
+	onmobj = nullptr;
 	const bool good = P_TestMobjZ (thing);
 	thing->z = oldz;
 
@@ -1565,10 +1569,10 @@ bool P_TestMobjZ (AActor *actor)
 
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
-			if (!P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr))
-				return false;
+			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr);
 
-	return true;
+	return onmobj != nullptr;
+
 }
 
 
