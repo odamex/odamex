@@ -1312,7 +1312,7 @@ bool PIT_CheckOnmobjZ (AActor& thing, AActor** io_onmobj)
 	if (abs(thing.x - tmx) >= blockdist || abs(thing.y - tmy) >= blockdist)
 		return true;        // Didn't hit thing
 
-    AActor* onmobj = *io_onmobj;
+	AActor* onmobj = *io_onmobj;
 	if (not onmobj or (onmobj->z + onmobj->height < thing.z + thing.height))
 		*io_onmobj = &thing;
 
@@ -1565,8 +1565,6 @@ AActor* P_TestMobjZ (AActor *actor)
 	const int xh = (tmbbox[BOXRIGHT] - blockmap.originx() + MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yl = (tmbbox[BOXBOTTOM] - blockmap.originy() - MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS)>>MAPBLOCKSHIFT;
-
-	onmobj = nullptr;
 
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
