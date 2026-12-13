@@ -5,7 +5,7 @@ if(COMMAND cmake_policy)
   cmake_policy(SET CMP0005 NEW)
 endif(COMMAND cmake_policy)
 
-file(GLOB TEST_SOURCES src/*.cpp src/*.h test/*.cpp test/*.h)
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h test/*.cpp test/*.h)
 
 set(COMMON_DIR "${CMAKE_SOURCE_DIR}/common")
 

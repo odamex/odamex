@@ -249,7 +249,7 @@ if(NOT APPLE)
   set(CPACK_COMPONENT_ODALAUNCH_DISPLAY_NAME "Odalaunch Odamex Server Browser and Launcher")
   set(CPACK_COMPONENT_COMMON_DISPLAY_NAME "Support files")
 
-  file(GLOB CONFIG_SAMPLES config-samples/*.cfg)
+  file(GLOB CONFIG_SAMPLES CONFIGURE_DEPENDS config-samples/*.cfg)
   if(WIN32)
     install(FILES LICENSE README
       DESTINATION .

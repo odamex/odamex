@@ -1,5 +1,5 @@
-file(GLOB COMMON_HEADERS *.h)
-file(GLOB COMMON_SOURCES *.cpp)
+file(GLOB COMMON_HEADERS CONFIGURE_DEPENDS *.h)
+file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS *.cpp)
 
 configure_file(git_describe.h.in "${CMAKE_CURRENT_BINARY_DIR}/git_describe.h")
 
