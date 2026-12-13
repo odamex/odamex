@@ -238,6 +238,12 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	if (mSDLRenderer == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
 
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
+	}
+
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
 
 	// Ensure the game window is clear, even if using -noblit
@@ -397,7 +403,10 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
-	PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", SDL_GetHint(SDL_HINT_RENDER_DRIVER));
+	if (auto driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER))
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
+	}
 
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
