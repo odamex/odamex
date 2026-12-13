@@ -239,19 +239,11 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	if (mSDLRenderer == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
 
-	// Trust what the renderer reports, not what was asked for.
-	SDL_RendererInfo renderer_info;
-	if (SDL_GetRendererInfo(mSDLRenderer, &renderer_info) == 0)
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
 	{
-		mVsync = (renderer_info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
-
-		// The renderer is recreated on every mode change; report it once.
-		static std::string reported_driver;
-		if (reported_driver != renderer_info.name)
-		{
-			reported_driver = renderer_info.name;
-			PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", reported_driver);
-		}
+		mVsync = (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
 	}
 
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
@@ -543,6 +535,11 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
+	if (auto driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER))
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
+	}
+
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
 	uint32_t window_flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
