@@ -757,6 +757,9 @@ bool G_Responder (const event_t& ev)
 	{
 		const IStringView cmd = Bindings.GetBind(ev.data1);
 
+		if (C_DoSpectatorKey(ev))
+			return true;
+
 		if (ev.type == ev_keydown)
 		{
 
