@@ -397,7 +397,7 @@ bool ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords(
 //
 ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindowMode window_mode, bool vsync) :
 	IWindow(),
-	mSDLWindow(NULL), mSurfaceManager(NULL),
+	mSDLWindow(nullptr),
 	mVideoMode(0, 0, 0, WINDOW_Windowed),
 	mNeedPaletteRefresh(true), mBlit(true),
 	mMouseFocus(false), mKeyboardFocus(false),
@@ -439,8 +439,6 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 //
 ISDL20Window::~ISDL20Window()
 {
-	delete mSurfaceManager;
-
 	if (mSDLWindow)
 		SDL_DestroyWindow(mSDLWindow);
 }
@@ -853,8 +851,8 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.vsync = video_mode.vsync;
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
-	delete mSurfaceManager;
-	mSurfaceManager = new ISDL20TextureWindowSurfaceManager(
+	mSurfaceManager.reset();
+	mSurfaceManager = std::make_unique<ISDL20TextureWindowSurfaceManager>(
 			mVideoMode.width, mVideoMode.height,
 			&format,
 			this,
