@@ -397,7 +397,7 @@ bool ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords(
 //
 ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindowMode window_mode, bool vsync) :
 	IWindow(),
-	mSDLWindow(NULL), mSurfaceManager(),
+	mSDLWindow(nullptr),
 	mVideoMode(0, 0, 0, WINDOW_Windowed),
 	mNeedPaletteRefresh(true), mBlit(true),
 	mMouseFocus(false), mKeyboardFocus(false),
