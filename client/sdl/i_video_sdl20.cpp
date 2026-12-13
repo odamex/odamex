@@ -854,6 +854,7 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
 	delete mSurfaceManager;
+	mSurfaceManager = nullptr;
 	mSurfaceManager = new ISDL20TextureWindowSurfaceManager(
 			mVideoMode.width, mVideoMode.height,
 			&format,
