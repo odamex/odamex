@@ -22,6 +22,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <set>
 
 #include "r_local.h"
@@ -298,6 +299,8 @@ bool P_CheckSightEdges(const AActor* t1, const AActor* t2, float radius_boost);
 bool P_SpecialIsWeapon(const AActor& special);
 
 bool	P_ChangeSector (sector_t* sector, int crunch);
+bool	P_ThingHeightClip (AActor& thing);
+void	P_ForEachThingTouchingSector(sector_t& sector, const std::function<void(AActor&)>& func);
 
 extern	AActor*	linetarget; 	// who got hit (or NULL)
 

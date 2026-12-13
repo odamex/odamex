@@ -507,3 +507,73 @@ TEST_P(PistolStartRegressionFixture, HordeWeaponPickup)
 INSTANTIATE_TEST_SUITE_P(PickupRollbackBug,
                          PistolStartRegressionFixture,
                          testing::Values(200));
+
+// -------------------------- Server-authority lives regression test --------------------------
+struct LivesRewriteRegressionTestFixture : LatencyFixture, testing::Test
+{
+    LivesRewriteRegressionTestFixture() : LatencyFixture(200) {}    // The bug in playtest was observed on a player
+                                                                    // that was experiencing 200 msec latency.
+
+    void VerifyLivesHistoryAtTic(int lives, int tic)
+    {
+        if (auto historicalState = rollerState.GetStateAtTic(tic))
+        {
+            EXPECT_EQ(historicalState->get().lives, lives);
+        }
+        else
+        {
+            FAIL() << "No history at tic: " << tic;
+        }
+    }
+};
+// The main thing this regression is proving is that an interim client-side predicted decrease of
+// player.lives is simply overwritten with the value from the server and not delta-rolled-back.
+
+TEST_F(LivesRewriteRegressionTestFixture, LivesRewriteTest)
+{
+    EXPECT_EQ(8, roundTripTimeInTics);      // 200 msec ping, lots of tics in the latency pipeline
+
+    clientPlayer.lives = 2;
+
+    // Setup a full "round-trip" of happy path.
+    SetHappyResponse();
+    Frame();
+    Frame();
+    Frame();
+    Frame();
+    Frame();
+    Frame();
+    Frame();
+    Frame();
+
+    // Now something happens where the player predicts death, less than a round-trip before the server
+    // sends the PlayerInfo message that forces a rollback.
+    clientPlayer.lives = 1;
+    Frame();
+    Frame();
+
+    // Verify the history is in what would be a vulnerable state.
+    VerifyLivesHistoryAtTic(1, currentTic - 1);
+    VerifyLivesHistoryAtTic(1, currentTic - 2);         // <----  Here's our prediction.
+    VerifyLivesHistoryAtTic(2, currentTic - 3);
+    VerifyLivesHistoryAtTic(2, currentTic - 4);         // <----  Here's where the server actually saw it.
+    VerifyLivesHistoryAtTic(2, currentTic - 5);
+
+    // Now a server message comes in that sets lives to 1 a little before our prediction.
+    // (the prediction was accurate but slightly late)
+
+    const PlayerItemDataType playerInfoMessage { clientPlayer };
+
+    EXPECT_EQ(1, playerInfoMessage.lives);
+
+    auto result = rollerState.Resolve(currentTic - 4,
+                                      playerInfoMessage,
+                                      clientPlayer);
+
+    EXPECT_EQ(RollerResolveEnum::HISTORY_CHANGED, result);
+    VerifyLivesHistoryAtTic(1, currentTic - 1);
+    VerifyLivesHistoryAtTic(1, currentTic - 2);         // <----  If this was a delta rollback, we'd see 0 here, which was the bug we were seeing.
+    VerifyLivesHistoryAtTic(1, currentTic - 3);
+    VerifyLivesHistoryAtTic(1, currentTic - 4);         // <----  Now we match server history.
+    VerifyLivesHistoryAtTic(2, currentTic - 5);
+}

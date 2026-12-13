@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "i_sdl.h"
 #include "i_video.h"
 
@@ -214,9 +216,6 @@ private:
 
 	void discoverNativePixelFormat();
 	PixelFormat buildSurfacePixelFormat(uint8_t bpp);
-	void setRendererDriver();
-	bool isRendererDriverAvailable(const char* driver) const;
-	const char* getRendererDriver() const;
 	void getEvents();
 
 	uint16_t getCurrentWidth() const;
@@ -225,7 +224,7 @@ private:
 
 	SDL_Window*			mSDLWindow;
 
-	IWindowSurfaceManager* mSurfaceManager;
+	std::unique_ptr<IWindowSurfaceManager> mSurfaceManager;
 
 	IVideoMode			mVideoMode;
 	PixelFormat			mPixelFormat;

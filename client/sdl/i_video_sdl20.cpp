@@ -238,6 +238,12 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	if (mSDLRenderer == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
 
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
+	}
+
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
 
 	// Ensure the game window is clear, even if using -noblit
@@ -285,13 +291,7 @@ ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
 //
 SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) const
 {
-	const char* driver = mWindow->getRendererDriver();
-
 	uint32_t renderer_flags = 0;
-	if (strncmp(driver, "software", strlen(driver)) == 0)
-		renderer_flags |= SDL_RENDERER_SOFTWARE;
-	else
-		renderer_flags |= SDL_RENDERER_ACCELERATED;
 	if (vsync)
 		renderer_flags |= SDL_RENDERER_PRESENTVSYNC;
 
@@ -397,22 +397,20 @@ bool ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords(
 //
 ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindowMode window_mode, bool vsync) :
 	IWindow(),
-	mSDLWindow(NULL), mSurfaceManager(NULL),
+	mSDLWindow(nullptr),
 	mVideoMode(0, 0, 0, WINDOW_Windowed),
 	mNeedPaletteRefresh(true), mBlit(true),
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
-	setRendererDriver();
-	const char* driver_name = getRendererDriver();
-	PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", driver_name);
+	if (auto driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER))
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
+	}
 
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
 	uint32_t window_flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
-
-	if (strncmp(driver_name, "open", 4) == 0)
-		window_flags |= SDL_WINDOW_OPENGL;
 
 	if (window_mode == WINDOW_Fullscreen)
 		window_flags |= SDL_WINDOW_FULLSCREEN;
@@ -441,62 +439,8 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 //
 ISDL20Window::~ISDL20Window()
 {
-	delete mSurfaceManager;
-
 	if (mSDLWindow)
 		SDL_DestroyWindow(mSDLWindow);
-}
-
-
-//
-// ISDL20Window::setRendererDriver
-//
-void ISDL20Window::setRendererDriver()
-{
-	// Preferred ordering of drivers
-	const char* drivers[] = {"direct3d", "opengl", "opengles2", "opengles", "software", ""};
-
-	for (int i = 0; drivers[i][0] != '\0'; i++)
-	{
-		const char* driver = drivers[i];
-		if (isRendererDriverAvailable(driver))
-		{
-			SDL_SetHint(SDL_HINT_RENDER_DRIVER, driver);
-			return;
-		}
-	}
-}
-
-
-//
-// ISDL20Window::isRendererDriverAvailable
-//
-bool ISDL20Window::isRendererDriverAvailable(const char* driver) const
-{
-	SDL_RendererInfo info;
-	int num_drivers = SDL_GetNumRenderDrivers();
-
-	for (int i = 0; i < num_drivers; i++)
-	{
-		SDL_GetRenderDriverInfo(i, &info);
-		if (strncmp(info.name, driver, strlen(driver)) == 0)
-			return true;
-	}
-	return false;
-}
-
-
-//
-// ISDL20Window::getRendererDriver
-//
-const char* ISDL20Window::getRendererDriver() const
-{
-    static char driver_name[20];
-    memset(driver_name, 0, sizeof(driver_name));
-    const char* hint_value = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
-    if (hint_value)
-        strncpy(driver_name, hint_value, sizeof(driver_name) - 1);
-    return driver_name;
 }
 
 
@@ -907,8 +851,8 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.vsync = video_mode.vsync;
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
-	delete mSurfaceManager;
-	mSurfaceManager = new ISDL20TextureWindowSurfaceManager(
+	mSurfaceManager.reset();
+	mSurfaceManager = std::make_unique<ISDL20TextureWindowSurfaceManager>(
 			mVideoMode.width, mVideoMode.height,
 			&format,
 			this,
