@@ -2120,11 +2120,36 @@ void G_DoPlayDemo(bool justStreamInput)
 		// Set up the colors and names for the demo players
 		for (auto& player : players)
 		{
-			R_BuildClassicPlayerTranslation(player.id, player.id - 1);
+      const int classicColor = player.id - 1;
+			R_BuildClassicPlayerTranslation(player.id, classicColor);
 			argb_t color(translationRGB[player.id][0]);
 
 			player.userinfo.color   = color;
-			player.userinfo.netname = fmt::format("Players {}", player.id);
+
+			switch (classicColor)
+			{
+        case COLOR_GREEN:
+          player.userinfo.netname = "GREEN";
+          break;
+        case COLOR_INDIGO:
+          player.userinfo.netname = "INDIGO";
+          break;
+        case COLOR_BROWN:
+          player.userinfo.netname = "BROWN";
+          break;
+        case COLOR_RED:
+          player.userinfo.netname = "RED";
+          break;
+        case COLOR_BLUE:
+          player.userinfo.netname = "BLUE";
+          break;
+        case COLOR_ORANGE:
+          player.userinfo.netname = "ORANGE";
+          break;
+        default:
+          player.userinfo.netname = "IDK";
+          break;
+			}
 		}
 
 		if (!justStreamInput)
