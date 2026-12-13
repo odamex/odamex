@@ -238,6 +238,12 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	if (mSDLRenderer == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
 
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
+	}
+
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
 
 	// Ensure the game window is clear, even if using -noblit
@@ -391,13 +397,16 @@ bool ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords(
 //
 ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindowMode window_mode, bool vsync) :
 	IWindow(),
-	mSDLWindow(NULL), mSurfaceManager(NULL),
+	mSDLWindow(nullptr),
 	mVideoMode(0, 0, 0, WINDOW_Windowed),
 	mNeedPaletteRefresh(true), mBlit(true),
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
-	PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", SDL_GetHint(SDL_HINT_RENDER_DRIVER));
+	if (auto driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER))
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
+	}
 
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
@@ -430,8 +439,6 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 //
 ISDL20Window::~ISDL20Window()
 {
-	delete mSurfaceManager;
-
 	if (mSDLWindow)
 		SDL_DestroyWindow(mSDLWindow);
 }
@@ -844,8 +851,8 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.vsync = video_mode.vsync;
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
-	delete mSurfaceManager;
-	mSurfaceManager = new ISDL20TextureWindowSurfaceManager(
+	mSurfaceManager.reset();
+	mSurfaceManager = std::make_unique<ISDL20TextureWindowSurfaceManager>(
 			mVideoMode.width, mVideoMode.height,
 			&format,
 			this,
