@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -558,7 +556,7 @@ bool P_TeleportMove (AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefr
 	thing->SetOrigin (x, y, z);
 	thing->floorz = tmfloorz;
 	thing->ceilingz = tmceilingz;
-	thing->dropoffz = tmfloorz;
+	thing->dropoffz = tmdropoffz;
 	thing->floorsector = tmfloorsector;
 
 	teleportedThing = thing;
@@ -1676,7 +1674,9 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 	if (onfloor && tmfloorsector == thing->floorsector)
 		testz = tmfloorz;
 
-	if (!(thing->flags & MF_NOCLIP) && !(thing->player && thing->player->spectator))
+	if (not (thing->flags & MF_NOCLIP)
+		and not (thing->player and thing->player->spectator)
+		and not (thing->type == MT_FREECAM))
 	{
 		if (tmceilingz - tmfloorz < thing->height)
 		{
@@ -4552,5 +4552,3 @@ void P_CopySector(sector_t *dest, sector_t *src)
 		dest->lightingdata = NULL;
 }
 
-
-VERSION_CONTROL (p_map_cpp, "$Id$")

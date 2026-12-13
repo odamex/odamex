@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -31,6 +29,7 @@
 #include "p_unlag.h"
 #include "p_horde.h"
 #include "g_spree.h"
+#include "freecam.h"
 
 //
 // P_AtInterval
@@ -51,9 +50,9 @@ void P_AnimationTick(AActor *mo);
 void P_Ticker (bool runAllThinkers)
 {
 #ifdef CLIENT_APP
-	if (paused && displayplayer().isFreecam)
+	if (paused and cmdstate.IsFreecam())
 	{
-		displayplayer().mo->RunThink();
+		freecam_t::getfreecam(cmdstate.GetFreecamId())->mo->RunThink();
 	}
 
 	// Game pauses when in the menu and not online/demo
@@ -106,5 +105,3 @@ void P_Ticker (bool runAllThinkers)
 	// for par times
 	level.time++;
 }
-
-VERSION_CONTROL (p_tick_cpp, "$Id$")

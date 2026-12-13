@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -31,7 +29,7 @@
 
 #include <json/json.h>
 
-extern bool keysfound[NUMCARDS];
+extern std::array<bool, NUMCARDS> keysfound;
 
 // The server tracks ping up until 999 msec.  This is the most that we record into
 // the player structure and the point at which we turn off reliable message
@@ -54,7 +52,7 @@ void SV_SendAndFlushReconnectSignal();
 void SV_ExitLevel();
 void SV_DrawScores();
 
-void SV_ServerSettingChange();
+void SV_ServerSettingChange(bool force);
 bool SV_IsPlayerAllowedToSee(const player_t &pl, const AActor *mobj);
 
 void SV_BasePrint(client_t* cl, const int printlevel, const std::string& str);
@@ -133,6 +131,7 @@ void SV_SendUserInfo(const player_t &player, client_t* cl);
 void SV_Suicide(player_t &player);
 void SV_SpawnMobj(AActor *mo);
 void SV_ArmMobj(AActor* mo);
+void SV_ArmMobjForTeleport(AActor* mo);
 void SV_UpdateMobj(AActor* mo);
 void SV_SpawnHighPriorityMobj(AActor *mo);
 void SV_TouchSpecial(AActor& special, player_t& player);

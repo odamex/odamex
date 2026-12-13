@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -68,9 +66,7 @@
 #include "odainfo.h"
 #include "infomap.h"
 
-#ifdef CLIENT_APP
-#include "cl_freecam.h"
-#endif
+#include "freecam.h"
 
 OResFiles wadfiles;
 OResFiles patchfiles;
@@ -684,6 +680,18 @@ static void LoadResolvedFiles(const OResFiles& newwadfiles,
 	::wadfiles = newwadfiles;
 	::patchfiles = newpatchfiles;
 
+	SERVER_ONLY(
+		EXTERN_CVAR(sv_curpwad)
+		if (::wadfiles.size() < 3) // odamex.wad, iwad, pwad(s)
+		{
+			sv_curpwad.ForceSet("");
+		}
+		else
+		{
+			sv_curpwad.ForceSet(::wadfiles[2].getBasename());
+		}
+	)
+
 	// Now scan the contents of the IWAD to determine which one it is
 	W_ConfigureGameInfo(::wadfiles.at(1));
 
@@ -1068,9 +1076,10 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	OResFiles oldpatchfiles = ::patchfiles;
 	std::string failmsg;
 
-	#ifdef CLIENT_APP
-	Freecam::reset();
-	#endif
+	for (auto& freecam : freecams)
+	{
+		freecam.reset();
+	}
 
 	try
 	{
@@ -1081,7 +1090,7 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 
 		D_Init();
 	}
-	catch (CRecoverableError& error)
+	catch (const CRecoverableError& error)
 	{
 		failmsg = error.GetMsg();
 	}
@@ -1106,7 +1115,7 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 
 			D_Init();
 		}
-		catch (CRecoverableError& error)
+		catch (const CRecoverableError& error)
 		{
 			// Something is seriously wrong.
 			fatalmsg = error.GetMsg();
@@ -1123,6 +1132,9 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	::lastWadRebootSuccess = ::missingfiles.empty();
 
 	::gamestate = oldgamestate; // GS_STARTUP would prevent netcode connecting properly
+
+	// Don't make up for the time the reload took by running tics faster.
+	D_DiscardElapsedTime();
 
 	return ::missingfiles.empty() && failmsg.empty();
 }
@@ -1154,7 +1166,7 @@ static void AddCommandLineOptionFiles(OWantFiles& out, const std::string& option
 //
 // Adds files passed without a parameter, as happens when they are dropped onto
 // the executable.
-// 
+//
 // Sorted by extension so a dropped patch is not also loaded as a WAD.
 //
 // No extension is assumed to be a WAD.
@@ -1383,6 +1395,7 @@ public:
 	virtual void run() = 0;
 	virtual dtime_t getNextTime() const = 0;
 	virtual float getRemainder() const = 0;
+	virtual void discardElapsedTime() = 0;
 };
 
 class UncappedTaskScheduler : public TaskScheduler
@@ -1409,6 +1422,10 @@ public:
 		return 0.0f;
 	}
 
+	void discardElapsedTime() override
+	{
+	}
+
 private:
 	void				(*mTask)();
 };
@@ -1429,7 +1446,18 @@ public:
 	void run() override
 	{
 		mFrameStartTime = I_GetTime();
-		mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
+
+		// Any discarded time while this scheduler wasn't running is dropped
+		// here, leaving the next task ready to run straight away.
+		if (mDiscardPending)
+		{
+			mDiscardPending = false;
+			mAccumulator = mFrameDuration;
+		}
+		else
+		{
+			mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
+		}
 		mPreviousFrameStartTime = mFrameStartTime;
 
 		int count = mMaxCount;
@@ -1438,6 +1466,19 @@ public:
 		{
 			mTask();
 			mAccumulator -= mFrameDuration;
+
+			// The task asked for the time it took to complete to be dropped,
+			// such as a level load or WAD reboot.
+			// Start counting fresh from when it returned rather than
+			// running extra tasks to catch up.
+			if (mDiscardPending)
+			{
+				mDiscardPending = false;
+				mFrameStartTime = I_GetTime();
+				mPreviousFrameStartTime = mFrameStartTime;
+				mAccumulator = 0;
+				break;
+			}
 		}
 	}
 
@@ -1454,6 +1495,13 @@ public:
 		return static_cast<float>(static_cast<double>(remaining_time) / mFrameDuration);
 	}
 
+	// The time is dropped once the running task returns, or at the start
+	// of the next run if no task is running.
+	void discardElapsedTime() override
+	{
+		mDiscardPending = true;
+	}
+
 private:
 	void				(*mTask)();
 	const int			mMaxCount;
@@ -1461,6 +1509,7 @@ private:
 	dtime_t				mAccumulator;
 	dtime_t				mFrameStartTime;
 	dtime_t				mPreviousFrameStartTime;
+	bool				mDiscardPending = false;
 };
 
 static std::unique_ptr<TaskScheduler> simulation_scheduler;
@@ -1507,6 +1556,22 @@ void D_ClearTaskSchedulers()
 {
 	simulation_scheduler.reset();
 	display_scheduler.reset();
+}
+
+//
+// D_DiscardElapsedTime
+//
+// Drops the time spent in a long blocking operation, such as loading a
+// level or WAD, so the game doesn't run tics back-to-back afterwards to catch up.
+// Without this, a level that takes a second to load plays its first second
+// at four times speed, and the screen wipe skips along with it.
+//
+void D_DiscardElapsedTime()
+{
+	if (simulation_scheduler)
+		simulation_scheduler->discardElapsedTime();
+	if (display_scheduler)
+		display_scheduler->discardElapsedTime();
 }
 
 //
@@ -1558,5 +1623,3 @@ void D_RunTics(void (*sim_func)(), void(*display_func)())
 		I_Sleep(sleep_amount);
 	}
 }
-
-VERSION_CONTROL (d_main_cpp, "$Id$")

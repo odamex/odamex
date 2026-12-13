@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -984,6 +982,10 @@ void ST_Ticker()
 {
 	if (!multiplayer && !demoplayback && (ConsoleState == c_down || ConsoleState == c_falling))
 		return;
+
+	if (cmdstate.IsFreecam())
+		return;
+
 	st_randomnumber = M_Random();
 	ST_updateWidgets();
 	st_oldhealth = displayplayer().health;
@@ -1059,18 +1061,20 @@ static void ST_refreshBackground()
 
 	if (multiplayer)
 	{
+		const byte display_id = cmdstate.GetDisplayPlayerId();
+
 		if (!demoplayback)
 		{
 			// [RH] Always draw faceback with the player's color
 			//		using a translation rather than a different patch.
-			V_ColorMap = translationref_t(translationtables + displayplayer_id * 256, displayplayer_id);
+			V_ColorMap = translationref_t(translationtables + static_cast<ptrdiff_t>(display_id * 256), display_id);
 			stbar_canvas->DrawTranslatedPatch(W_ResolvePatchHandle(faceback), ST_FX + scaled_x,
 			                                  ST_FY);
 		}
 		else
 		{
 			stbar_canvas->DrawPatch(
-			    W_ResolvePatchHandle(faceclassic[displayplayer_id - 1]), ST_FX + scaled_x, ST_FY);
+			    W_ResolvePatchHandle(faceclassic[display_id - 1]), ST_FX + scaled_x, ST_FY);
 		}
 	}
 
@@ -1401,5 +1405,3 @@ void ST_Shutdown()
 	sbar_width = 0;
 }
 
-
-VERSION_CONTROL (st_stuff_cpp, "$Id$")

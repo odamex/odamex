@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2026 by Jess W
+// Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -16,31 +14,39 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//   The freecam is a clientside-only player that is injected and used
-//   with spynext to free roam the map during netdemos or allowed gamemodes
+//  Simple moving average utility.
 //
 //-----------------------------------------------------------------------------
-
 #pragma once
 
-#include "odamex.h"
-#include "cl_main.h"
+#include <optional>
 
-inline constexpr byte freecamplayer_id = 255;
-
-namespace Freecam
+template <typename SampleType, size_t POWER_OF_TWO_SAMPLES>
+class MovingAverage
 {
-	extern std::string prevmap;
-	void addFreecamPlayer();
-	void savePosition();
-	void reset();
-  void setStartPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
-  void moveToPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
-	bool needPosition();
-	bool allowAdd();
-  bool isActive();
-	bool allowSpy();
-	void retireFor255thPlayer(player_t* cam);	
-	bool wipedOnLevelChange(player_t* cam);
-	void buildCam(player_t* p_cam);
+	public:
+
+		std::optional<SampleType> Update(const SampleType& i_value)
+		{
+			m_sum += i_value;
+
+			if (m_remainingRequiredSamples == 0)
+			{
+				m_sum -= m_average;
+				m_average = m_sum >> POWER_OF_TWO_SAMPLES;
+				return m_average;
+			}
+
+			if (--m_remainingRequiredSamples == 0)
+			{
+				m_average = m_sum >> POWER_OF_TWO_SAMPLES;
+				return m_average;
+			}
+			return std::nullopt;
+		}
+
+	protected:
+		size_t       m_remainingRequiredSamples { 1 << POWER_OF_TWO_SAMPLES };
+		SampleType   m_average                  { 0 };
+		SampleType   m_sum                      { 0 };
 };

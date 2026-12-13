@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -236,7 +234,7 @@ enum msg_t
 	svc_removemobj,
 	svc_userinfo,
 	svc_updatemobj,
-	svc_updatemobjwithmode,
+	svc_teleportmobj,
 	svc_spawnplayer,
 	svc_damageplayer,
 	svc_killmobj,
@@ -301,6 +299,7 @@ enum msg_t
 	svc_playerpsprites,
 	svc_configureavatar,
 	svc_wakeupmobj,
+	svc_sharekeys,
 
 	// Client-originated messages
 	//
