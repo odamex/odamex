@@ -273,7 +273,8 @@ void G_InitNew (const char *mapname)
 	paused = false;
 	viewactive = true;
 
-	D_SetupUserInfo();
+  if (not demoplayback)
+	  D_SetupUserInfo();
 
 	level.mapname = mapname;
 
