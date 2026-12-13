@@ -250,7 +250,7 @@ extern	line_t* 		ceilingline;
 
 void    P_TestActorMovement(AActor *mo, fixed_t tryx, fixed_t tryy, fixed_t tryz,
                             fixed_t &destx, fixed_t &desty, fixed_t &destz);
-bool    P_TestMobjZ (AActor *actor);
+AActor* P_TestMobjZ (AActor *actor);        // If actor is blocked on Z by a mobj, returns pointer to that mobj.
 bool    P_TestMobjLocation (AActor *mobj);
 bool    P_CheckPosition (AActor *thing, fixed_t x, fixed_t y);
 AActor* P_CheckOnmobj (AActor *thing);
@@ -604,7 +604,7 @@ bool P_BlockLinesIterator (int x, int y, F&& func, ARGS&&... args)
 //
 template <typename F, typename... ARGS>
 requires std::predicate<F, AActor&, ARGS...>
-bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... args)
+bool P_BlockThingsIterator (int x, int y, F func, AActor *actor, ARGS&&... args)
 {
 	if (not blockmap.containsCoordinate(x, y))
 		return true;
@@ -612,7 +612,7 @@ bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... arg
 	AActor *mobj = (actor != nullptr ? actor : blocklinks[(y * blockmap.width()) + x]);
 	while (mobj)
  	{
-		if (!std::invoke(std::forward<F>(func), *mobj, std::forward<ARGS>(args)...))
+		if (not func(*mobj, args...))
  			return false;
 		mobj = mobj->bmapnode.Next(x, y);
 	}

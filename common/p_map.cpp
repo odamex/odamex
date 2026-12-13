@@ -88,7 +88,6 @@ line_t			*BlockingLine;
 // but don't process them until the move is proven valid
 std::vector<line_t*> spechit;
 
-AActor *onmobj; // generic global onmobj...used for landing on pods/players
 AActor *BlockingMobj;
 
 // Temporary holder for thing_sectorlist threads
@@ -1272,7 +1271,7 @@ bool Check_Sides(const AActor* actor, int x, int y)
 //
 //---------------------------------------------------------------------------
 
-bool PIT_CheckOnmobjZ (AActor& thing)
+bool PIT_CheckOnmobjZ (AActor& thing, AActor** io_onmobj)
 {
 	if (!(thing.flags & MF_SOLID))
 		return true;
@@ -1313,8 +1312,9 @@ bool PIT_CheckOnmobjZ (AActor& thing)
 	if (abs(thing.x - tmx) >= blockdist || abs(thing.y - tmy) >= blockdist)
 		return true;        // Didn't hit thing
 
-    if (not onmobj or onmobj->z + onmobj->height < thing.z + thing.height)
-        onmobj = &thing;
+    AActor* onmobj = *io_onmobj;
+	if (not onmobj or (onmobj->z + onmobj->height < thing.z + thing.height))
+		*io_onmobj = &thing;
 
 	return true;
 }
@@ -1524,28 +1524,29 @@ bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 // Checks if the new Z position is legal
 //
 
-AActor *P_CheckOnmobj (AActor *thing)
+AActor* P_CheckOnmobj (AActor *thing)
 {
 	const fixed_t oldz = thing->z;
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
-	const bool good = P_TestMobjZ (thing);
+	AActor* onmobj = P_TestMobjZ (thing);
 	thing->z = oldz;
-
-	return good ? nullptr : onmobj;
+	return onmobj;
 }
 
-bool P_TestMobjZ (AActor *actor)
+AActor* P_TestMobjZ (AActor *actor)
 {
 	fixed_t x, y;
 
+	AActor* onmobj = nullptr;
+
 	if (actor->flags & MF_NOCLIP)
-		return true;
+		return nullptr;
 
 	if (!(actor->flags & MF_SOLID) &&
 	    !((actor->flags & MF_SPECIAL) && (actor->flags2 & MF2_FLOATBOB)))
-		return true;
+		return nullptr;
 
 	tmx = x = actor->x;
 	tmy = y = actor->y;
@@ -1569,10 +1570,9 @@ bool P_TestMobjZ (AActor *actor)
 
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
-			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr);
+			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr, &onmobj);
 
-	return onmobj != nullptr;
-
+	return onmobj;
 }
 
 
@@ -1727,9 +1727,9 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 				// [RH] Check to make sure there's nothing in the way for the step up
 				fixed_t savedz = thing->z;
 				thing->z = tmfloorz;
-				bool good = P_TestMobjZ(thing);
+				AActor* onmobj = P_TestMobjZ(thing);
 				thing->z = savedz;
-				if (!good)
+				if (onmobj)
 				{
 					P_CheckPushLines(thing);
 					return false;
@@ -2338,9 +2338,9 @@ bool PTR_SlideTraverse(const intercept_t& in)
 		// [RH] Check to make sure there's nothing in the way for the step up
 		fixed_t savedz = slidemo->z;
 		slidemo->z = openbottom;
-		bool good = P_TestMobjZ (slidemo);
+		AActor* onmobj = P_TestMobjZ (slidemo);
 		slidemo->z = savedz;
-		if (!good)
+		if (onmobj)
 			goto isblocking;
 	}
 
