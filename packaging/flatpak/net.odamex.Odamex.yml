@@ -71,20 +71,20 @@ modules:
       - "/lib/wx"
       - "/share/aclocal"
       - "/share/bakefile"
-      - "/lib/libwx_gtk3u_adv-3.3*"
-      - "/lib/libwx_gtk3u_aui-3.3*"
-      - "/lib/libwx_gtk3u_gl-3.3*"
-      - "/lib/libwx_gtk3u_media-3.3*"
-      - "/lib/libwx_gtk3u_propgrid-3.3*"
-      - "/lib/libwx_gtk3u_qa-3.3*"
-      - "/lib/libwx_gtk3u_ribbon-3.3*"
-      - "/lib/libwx_gtk3u_richtext-3.3*"
-      - "/lib/libwx_gtk3u_stc-3.3*"
+      - "/lib/libwx_gtk3u_adv-3.*"
+      - "/lib/libwx_gtk3u_aui-3.*"
+      - "/lib/libwx_gtk3u_gl-3.*"
+      - "/lib/libwx_gtk3u_media-3.*"
+      - "/lib/libwx_gtk3u_propgrid-3.*"
+      - "/lib/libwx_gtk3u_qa-3.*"
+      - "/lib/libwx_gtk3u_ribbon-3.*"
+      - "/lib/libwx_gtk3u_richtext-3.*"
+      - "/lib/libwx_gtk3u_stc-3.*"
     sources:
       - type: git
         url: https://github.com/wxWidgets/wxWidgets.git
-        tag: v3.3.4
-        commit: 6a42a4b999b127cf28a8b5fe686da6b8ca93a9b8
+        tag: v3.4.0
+        commit: 3b15d25144a3f20634b949222ac6e9972e98272c
   # Odamex (combined)
   - name: Odamex
     buildsystem: cmake-ninja

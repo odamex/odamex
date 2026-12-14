@@ -26,8 +26,8 @@ add_definitions(-DUSE_PNG)
 
 # Client
 set(CLIENT_DIR sdl src)
-file(GLOB CLIENT_SOURCES src/*.cpp src/*.h)
-file(GLOB CLIENT_SDL_SOURCES sdl/*.cpp sdl/*.h)
+file(GLOB CLIENT_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
+file(GLOB CLIENT_SDL_SOURCES CONFIGURE_DEPENDS sdl/*.cpp sdl/*.h)
 if(WIN32)
   configure_file(sdl/client.rc.in "${CMAKE_CURRENT_BINARY_DIR}/client.rc" @ONLY)
   list(APPEND CLIENT_SDL_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/client.rc")
@@ -37,15 +37,15 @@ endif()
 if (GCONSOLE)
   if (NSWITCH)
     set(CLIENT_DIR ${CLIENT_DIR} switch)  # Nintendo Switch
-    file(GLOB CLIENT_HEADERS ${CLIENT_HEADERS} switch/*.h)
-    file(GLOB CLIENT_SOURCES ${CLIENT_SOURCES} switch/*.cpp)
+    file(GLOB CLIENT_HEADERS CONFIGURE_DEPENDS ${CLIENT_HEADERS} switch/*.h)
+    file(GLOB CLIENT_SOURCES CONFIGURE_DEPENDS ${CLIENT_SOURCES} switch/*.cpp)
     odamex_target_settings_nx(CLIENT_DIR GLOB)
   endif()
 endif()
 
 if(NOT GCONSOLE)
   # Only non-consoles can use the client GUI.
-  file(GLOB CLIENT_GUI_SOURCES gui/*.cpp gui/*.h)
+  file(GLOB CLIENT_GUI_SOURCES CONFIGURE_DEPENDS gui/*.cpp gui/*.h)
 endif()
 
 # Tag source files with correct directories
