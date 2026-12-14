@@ -103,6 +103,9 @@ public:
 	bool reconfigure(uint16_t width, uint16_t height, const PixelFormat* format, bool vsync,
 			const char* render_scale_quality);
 
+	void requestRendererReset()
+	{	mRendererResetPending = true;	}
+
 private:
 	ISDL20Window*			mWindow;
 	SDL_Renderer*			mSDLRenderer;
@@ -118,6 +121,13 @@ private:
 
 	bool					mVSync;
 
+	bool					mRendererResetPending;
+	int						mNextRendererResetTime;
+	int						mRendererResetAttempts;
+	std::string				mLastRendererError;
+	bool					mRenderFailing;
+	int						mRenderFailingSince;
+
 	SDL_Renderer* createRenderer(bool vsync) const;
 	bool createRendererAndTexture();
 	bool createTexture();
@@ -125,6 +135,7 @@ private:
 	void createSurfaces();
 	void destroySurfaces();
 	void destroyRendererAndTexture();
+	void recordRenderResult(int result);
 };
 
 

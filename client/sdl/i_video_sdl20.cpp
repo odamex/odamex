@@ -210,7 +210,9 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 		mSDLRenderer(nullptr), mSDLTexture(nullptr),
 		mSurface(nullptr), m8bppTo32BppSurface(nullptr),
         mWidth(width), mHeight(height),
-		mVSync(vsync)
+		mVSync(vsync),
+		mRendererResetPending(false), mNextRendererResetTime(0), mRendererResetAttempts(0),
+		mRenderFailing(false), mRenderFailingSince(0)
 {
 	assert(mWindow != nullptr);
     assert(mWindow->mSDLWindow != nullptr);
@@ -232,9 +234,6 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 // Switches to a new video mode while keeping the existing SDL renderer -- only
 // the texture and the surfaces are rebuilt.
 //
-// Returns false if the renderer can't be reused, which should prompt a rebuild
-// of the new manager (not handled here).
-//
 // Destroying the renderer and creating a new one on the same window breaks
 // SDL's Direct3D 9 renderer: the new device reports success for every frame
 // but nothing it presents reaches the window, which stays frozen on the last
@@ -243,10 +242,13 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 // SDL already resizes an existing renderer's back buffer and handles
 // fullscreen changes when the window changes, so reuse it whenever possible.
 //
+// Returns false if the renderer can't be reused, which should prompt a rebuild
+// of the new manager (not handled here).
+//
 bool ISDL20TextureWindowSurfaceManager::reconfigure(
 	uint16_t width, uint16_t height, const PixelFormat* format, bool vsync, const char* render_scale_quality)
 {
-	if (mSDLRenderer == nullptr)
+	if (mSDLRenderer == nullptr || mRendererResetPending)
 		return false;
 
 	if (vsync != mVSync)
@@ -287,6 +289,7 @@ bool ISDL20TextureWindowSurfaceManager::reconfigure(
 	}
 
 	createSurfaces();
+	mRenderFailing = false;
 	return true;
 }
 
@@ -442,6 +445,49 @@ void ISDL20TextureWindowSurfaceManager::destroyRendererAndTexture()
 
 
 //
+// ISDL20TextureWindowSurfaceManager::recordRenderResult
+//
+// Tracks whether drawing the frame is failing.
+// 
+// The renderer can get stuck after the graphics device
+// is lost (mode changes, focus changes, driver resets,
+// etc. especially in DirectX 9).
+// 
+// Every frame after the event fails and the window
+// keeps showing the last frame that made it through.
+// 
+// If frames keep failing, rebuild the renderer.
+//
+void ISDL20TextureWindowSurfaceManager::recordRenderResult(int result)
+{
+	static constexpr int RENDER_FAILURE_TIMEOUT_MS = 1000;
+
+	if (result >= 0)
+	{
+		if (mRenderFailing || mRendererResetAttempts > 0)
+			DPrintFmt("SDL renderer recovered\n");
+		mRenderFailing = false;
+		mRendererResetAttempts = 0;
+		return;
+	}
+
+	const int now = I_MSTime();
+	mLastRendererError = SDL_GetError();
+	if (!mRenderFailing)
+	{
+		DPrintFmt("SDL renderer failed to draw: {}\n", mLastRendererError);
+		mRenderFailing = true;
+		mRenderFailingSince = now;
+	}
+	else if (now - mRenderFailingSince >= RENDER_FAILURE_TIMEOUT_MS)
+	{
+		mRenderFailing = false;
+		requestRendererReset();
+	}
+}
+
+
+//
 // ISDL20TextureWindowSurfaceManager::createRenderer
 //
 SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) const
@@ -505,20 +551,74 @@ void ISDL20TextureWindowSurfaceManager::startRefresh()
 //
 void ISDL20TextureWindowSurfaceManager::finishRefresh()
 {
-    if (mSurface->getBitsPerPixel() == 8)
-    {
-        m8bppTo32BppSurface->blit(mSurface, 0, 0, mSurface->getWidth(), mSurface->getHeight(),
-                0, 0, m8bppTo32BppSurface->getWidth(), m8bppTo32BppSurface->getHeight());
-	    SDL_UpdateTexture(mSDLTexture, NULL, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
-    }
-    else
-    {
-	   SDL_UpdateTexture(mSDLTexture, NULL, mSurface->getBuffer(), mSurface->getPitch());
-    }
+	if (mRendererResetPending || mSDLRenderer == nullptr)
+	{
+		// Nothing can be drawn while the window is minimized or hidden.
+		const uint32_t window_flags = SDL_GetWindowFlags(mWindow->mSDLWindow);
+		const int now = I_MSTime();
+		if ((window_flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0 &&
+			now >= mNextRendererResetTime)
+		{
+			// Rate-limit attempts so a device that stays unavailable doesn't
+			// get hammered with renderer creation every frame.
+			mNextRendererResetTime = now + 1000;
 
-	SDL_RenderCopy(mSDLRenderer, mSDLTexture, nullptr, nullptr);
+			// Give up if rebuilding hasn't produced a single drawn frame after
+			// several tries (a driver reset can take a few seconds).
+			// Without a renderer the window would stay frozen while the game runs on.
+			static constexpr int MAX_RENDERER_RESET_ATTEMPTS = 5;
+			if (mRendererResetAttempts >= MAX_RENDERER_RESET_ATTEMPTS)
+			{
+				I_FatalError("Unable to recover the SDL renderer after {} attempts: {}\n",
+					mRendererResetAttempts, mLastRendererError);
+			}
+			mRendererResetAttempts++;
 
+			DPrintFmt("Recreating SDL renderer (attempt {})\n", mRendererResetAttempts);
+			destroyRendererAndTexture();
+			if (createRendererAndTexture())
+			{
+				mRendererResetPending = false;
+				mRenderFailing = false;
+			}
+			else
+			{
+				mLastRendererError = SDL_GetError();
+				DPrintFmt("Failed to recreate SDL renderer: {}\n", mLastRendererError);
+			}
+		}
+
+		if (mSDLRenderer == nullptr)
+			return;
+	}
+
+	int result;
+	if (mSurface->getBitsPerPixel() == 8)
+	{
+		m8bppTo32BppSurface->blit(mSurface, 0, 0, mSurface->getWidth(), mSurface->getHeight(),
+				0, 0, m8bppTo32BppSurface->getWidth(), m8bppTo32BppSurface->getHeight());
+		result = SDL_UpdateTexture(mSDLTexture, NULL, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
+	}
+	else
+	{
+		result = SDL_UpdateTexture(mSDLTexture, NULL, mSurface->getBuffer(), mSurface->getPitch());
+	}
+
+	if (result == 0)
+		result = SDL_RenderCopy(mSDLRenderer, mSDLTexture, nullptr, nullptr);
+
+	// SDL_RenderPresent returns nothing, so the only sign that presenting
+	// failed is an error SDL recorded while doing it.
+	SDL_ClearError();
 	SDL_RenderPresent(mSDLRenderer);
+	if (result == 0)
+	{
+		const char* present_error = SDL_GetError();
+		if (present_error != nullptr && present_error[0] != '\0')
+			result = -1;
+	}
+
+	recordRenderResult(result);
 }
 
 
@@ -671,6 +771,8 @@ void ISDL20Window::getEvents()
 	const int max_events = 1024;
 	SDL_Event sdl_events[max_events];
 
+	// The system events and the renderer events each need to be peeped separately, as there is no overlap
+	// in their loop ranges without also peeping the keyboard/mouse events.
 	while ((num_events = SDL_PeepEvents(sdl_events, max_events, SDL_GETEVENT, SDL_QUIT, SDL_SYSWMEVENT)))
 	{
 		for (int i = 0; i < num_events; i++)
@@ -744,6 +846,24 @@ void ISDL20Window::getEvents()
 						AddCommandString(fmt::format("vid_setmode {} {}", width, height));
 					}
 				}
+			}
+		}
+	}
+
+	// Now peep the renderer events.
+	while ((num_events = SDL_PeepEvents(sdl_events, max_events, SDL_GETEVENT, SDL_RENDER_TARGETS_RESET, SDL_RENDER_DEVICE_RESET)))
+	{
+		for (int i = 0; i < num_events; i++)
+		{
+			if (sdl_events[i].type == SDL_RENDER_DEVICE_RESET)
+			{
+				DPrintFmt("SDL_RENDER_DEVICE_RESET\n");
+				if (mSurfaceManager)
+					mSurfaceManager->requestRendererReset();
+			}
+			else
+			{
+				DPrintFmt("SDL_RENDER_TARGETS_RESET\n");
 			}
 		}
 	}
