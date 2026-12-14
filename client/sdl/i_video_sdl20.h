@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "i_sdl.h"
 #include "i_video.h"
 
@@ -222,7 +224,7 @@ private:
 
 	SDL_Window*			mSDLWindow;
 
-	IWindowSurfaceManager* mSurfaceManager;
+	std::unique_ptr<IWindowSurfaceManager> mSurfaceManager;
 
 	IVideoMode			mVideoMode;
 	PixelFormat			mPixelFormat;

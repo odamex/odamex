@@ -1224,6 +1224,10 @@ void C_AddNotifyString(int printlevel, const char* color_code, const char* sourc
 
 	const int width = I_GetSurfaceWidth() / V_TextScaleXAmount();
 
+	// No surface to wrap against, such as in the middle of a video mode change.
+	if (width <= 0)
+		return;
+
 	if (addtype == APPENDLINE && NotifyStrings[NUMNOTIFIES-1].printlevel == printlevel)
 	{
 		snprintf(work, MAX_LINE_LENGTH, "%s%s", NotifyStrings[NUMNOTIFIES - 1].text, source);
