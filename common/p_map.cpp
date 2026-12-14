@@ -1271,7 +1271,7 @@ bool Check_Sides(const AActor* actor, int x, int y)
 //
 //---------------------------------------------------------------------------
 
-bool PIT_CheckOnmobjZ (AActor& thing, AActor** io_onmobj)
+bool PIT_CheckOnmobjZ (AActor& thing, AActor*& io_onmobj)
 {
 	if (!(thing.flags & MF_SOLID))
 		return true;
@@ -1312,9 +1312,8 @@ bool PIT_CheckOnmobjZ (AActor& thing, AActor** io_onmobj)
 	if (abs(thing.x - tmx) >= blockdist || abs(thing.y - tmy) >= blockdist)
 		return true;        // Didn't hit thing
 
-	AActor* onmobj = *io_onmobj;
-	if (not onmobj or (onmobj->z + onmobj->height < thing.z + thing.height))
-		*io_onmobj = &thing;
+	if (not io_onmobj or (io_onmobj->z + io_onmobj->height < thing.z + thing.height))
+		io_onmobj = &thing;
 
 	return true;
 }
@@ -1524,7 +1523,7 @@ bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 // Checks if the new Z position is legal
 //
 
-AActor* P_CheckOnmobj (AActor *thing)
+AActor* P_CheckOnmobj (AActor* thing)
 {
 	const fixed_t oldz = thing->z;
 	if (thing->flags2 & MF2_FLOATBOB)
@@ -1535,7 +1534,7 @@ AActor* P_CheckOnmobj (AActor *thing)
 	return onmobj;
 }
 
-AActor* P_TestMobjZ (AActor *actor)
+AActor* P_TestMobjZ (AActor* actor)
 {
 	fixed_t x, y;
 
@@ -1568,7 +1567,7 @@ AActor* P_TestMobjZ (AActor *actor)
 
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
-			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr, &onmobj);
+			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr, onmobj);
 
 	return onmobj;
 }
