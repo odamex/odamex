@@ -295,6 +295,31 @@ SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) cons
 	if (vsync)
 		renderer_flags |= SDL_RENDERER_PRESENTVSYNC;
 
+#ifdef _WIN32
+	// SDL2 tries Direct3D 9 first on Windows. Prefer Direct3D 11 unless the user
+	// asked for a driver (SDL_RENDER_DRIVER), and leave the choice to SDL if it
+	// cannot be created.
+	//
+	// REMOVE ME WHEN SDL3 IS IMPLEMENTED.
+	// SDL3 uses Direct3D 11 by default on Windows, so we should simply accept the user's
+	// hints for choice of renderer.
+	const char* driver_hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+	if (driver_hint == nullptr or driver_hint[0] == '\0')
+	{
+		const int num_drivers = SDL_GetNumRenderDrivers();
+		for (int i = 0; i < num_drivers; i++)
+		{
+			SDL_RendererInfo info;
+			if (SDL_GetRenderDriverInfo(i, &info) != 0 or strcmp(info.name, "direct3d11") != 0)
+				continue;
+
+			if (SDL_Renderer* renderer = SDL_CreateRenderer(mWindow->mSDLWindow, i, renderer_flags))
+				return renderer;
+			break;
+		}
+	}
+#endif
+
 	return SDL_CreateRenderer(mWindow->mSDLWindow, -1, renderer_flags);
 }
 
