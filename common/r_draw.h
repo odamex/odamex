@@ -347,7 +347,7 @@ translationref_t R_GetGradientTranslation(translationlife_t life, palindex_t sta
 // out the part of a graphic thatchanges between its versions, such as a bar's fill.
 // Lumps of -1 are skipped. Lasts until the resource set changes.
 translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps,
-                                         int color
+                                         int color,
                                          const std::vector<int>& except = {});
 
 // Drops every shared translation that does not outlive the specified lifetime.
