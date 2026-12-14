@@ -1439,7 +1439,7 @@ BEGIN_COMMAND(mute)
 			{
 				PrintFmt("\n");
 			}
-			PrintFmt("    hid {} muted player{}.  See 'unmute' command to unmute.",
+			PrintFmt("    hid {} muted player{}.  See 'unmute' command to unmute.\n",
 			         alreadyMutedCount,
 			         alreadyMutedCount > 1 ? "s" : "");
 		}
