@@ -100,6 +100,9 @@ public:
 
 	virtual bool windowToSurfaceCoords(int window_x, int window_y, int& surface_x, int& surface_y) const;
 
+	bool reconfigure(uint16_t width, uint16_t height, const PixelFormat* format, bool vsync,
+			const char* render_scale_quality);
+
 private:
 	ISDL20Window*			mWindow;
 	SDL_Renderer*			mSDLRenderer;
@@ -113,7 +116,15 @@ private:
 
 	PixelFormat				mFormat;
 
+	bool					mVSync;
+
 	SDL_Renderer* createRenderer(bool vsync) const;
+	bool createRendererAndTexture();
+	bool createTexture();
+	void applyScaleQuality(const char* render_scale_quality);
+	void createSurfaces();
+	void destroySurfaces();
+	void destroyRendererAndTexture();
 };
 
 
@@ -224,7 +235,7 @@ private:
 
 	SDL_Window*			mSDLWindow;
 
-	std::unique_ptr<IWindowSurfaceManager> mSurfaceManager;
+	std::unique_ptr<ISDL20TextureWindowSurfaceManager> mSurfaceManager;
 
 	IVideoMode			mVideoMode;
 	PixelFormat			mPixelFormat;

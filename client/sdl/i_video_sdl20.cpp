@@ -209,13 +209,93 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 		mWindow(window),
 		mSDLRenderer(nullptr), mSDLTexture(nullptr),
 		mSurface(nullptr), m8bppTo32BppSurface(nullptr),
-        mWidth(width), mHeight(height)
+        mWidth(width), mHeight(height),
+		mVSync(vsync)
 {
 	assert(mWindow != nullptr);
     assert(mWindow->mSDLWindow != nullptr);
 
 	memcpy(&mFormat, format, sizeof(mFormat));
 
+	applyScaleQuality(render_scale_quality);
+
+	if (!createRendererAndTexture())
+		I_FatalError("I_InitVideo: {}\n", SDL_GetError());
+
+	createSurfaces();
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::reconfigure
+//
+// Switches to a new video mode while keeping the existing SDL renderer -- only
+// the texture and the surfaces are rebuilt.
+//
+// Returns false if the renderer can't be reused, which should prompt a rebuild
+// of the new manager (not handled here).
+//
+// Destroying the renderer and creating a new one on the same window breaks
+// SDL's Direct3D 9 renderer: the new device reports success for every frame
+// but nothing it presents reaches the window, which stays frozen on the last
+// frame.
+//
+// SDL already resizes an existing renderer's back buffer and handles
+// fullscreen changes when the window changes, so reuse it whenever possible.
+//
+bool ISDL20TextureWindowSurfaceManager::reconfigure(
+	uint16_t width, uint16_t height, const PixelFormat* format, bool vsync, const char* render_scale_quality)
+{
+	if (mSDLRenderer == nullptr)
+		return false;
+
+	if (vsync != mVSync)
+	{
+	#if SDL_VERSION_ATLEAST(2, 0, 18)
+		if (SDL_RenderSetVSync(mSDLRenderer, vsync ? 1 : 0) != 0)
+		{
+			DPrintFmt("SDL_RenderSetVSync failed: {}\n", SDL_GetError());
+			return false;
+		}
+	#else
+		return false;
+	#endif
+		mVSync = vsync;
+	}
+
+	destroySurfaces();
+	if (mSDLTexture)
+		SDL_DestroyTexture(mSDLTexture);
+	mSDLTexture = nullptr;
+
+	mWidth = width;
+	mHeight = height;
+	memcpy(&mFormat, format, sizeof(mFormat));
+
+	// The scale quality hint is read when a texture is created.
+	applyScaleQuality(render_scale_quality);
+
+	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
+	SDL_SetRenderDrawColor(mSDLRenderer, 0, 0, 0, 255);
+	SDL_RenderClear(mSDLRenderer);
+	SDL_RenderPresent(mSDLRenderer);
+
+	if (!createTexture())
+	{
+		DPrintFmt("Unable to reuse SDL renderer: {}\n", SDL_GetError());
+		return false;
+	}
+
+	createSurfaces();
+	return true;
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::applyScaleQuality
+//
+void ISDL20TextureWindowSurfaceManager::applyScaleQuality(const char* render_scale_quality)
+{
 	// [jsd] set the user's preferred render scaling hint if non-empty:
 	// acceptable values are [("0" or "nearest"), ("1" or "linear"), ("2" or "best")].
 	bool quality_set = false;
@@ -233,15 +313,63 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 				break;
 		}
 	}
+}
 
-	mSDLRenderer = createRenderer(vsync);
+
+//
+// ISDL20TextureWindowSurfaceManager::createSurfaces
+//
+void ISDL20TextureWindowSurfaceManager::createSurfaces()
+{
+	assert(mSurface == nullptr && m8bppTo32BppSurface == nullptr);
+
+	mSurface = new IWindowSurface(mWidth, mHeight, &mFormat);
+	if (mSurface->getBitsPerPixel() == 8)
+		m8bppTo32BppSurface = new IWindowSurface(mWidth, mHeight, mWindow->getPixelFormat());
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::destroySurfaces
+//
+void ISDL20TextureWindowSurfaceManager::destroySurfaces()
+{
+	delete m8bppTo32BppSurface;
+	m8bppTo32BppSurface = nullptr;
+	delete mSurface;
+	mSurface = nullptr;
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager
+//
+ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
+{
+	destroySurfaces();
+	destroyRendererAndTexture();
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::createRendererAndTexture
+//
+// Creates the SDL renderer and the streaming texture the primary surface is
+// uploaded to each frame.
+//
+// Returns false (with SDL_GetError() describing why) and leaves both null
+// if either can't be created.
+//
+bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
+{
+	assert(mSDLRenderer == nullptr && mSDLTexture == nullptr);
+
+	mSDLRenderer = createRenderer(mVSync);
 	if (mSDLRenderer == nullptr)
-		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
-
-	SDL_RendererInfo info;
-	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
 	{
-		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
+		const std::string error = SDL_GetError();
+		SDL_SetError("unable to create SDL2 renderer: %s", error.c_str());
+		return false;
 	}
 
 	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
@@ -251,38 +379,65 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	SDL_RenderClear(mSDLRenderer);
 	SDL_RenderPresent(mSDLRenderer);
 
-	uint32_t texture_flags = SDL_TEXTUREACCESS_STREAMING;
+	if (!createTexture())
+	{
+		const std::string error = SDL_GetError();
+		destroyRendererAndTexture();
+		SDL_SetError("%s", error.c_str());
+		return false;
+	}
 
-    SDL_DisplayMode sdl_mode;
-    SDL_GetWindowDisplayMode(mWindow->mSDLWindow, &sdl_mode);
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
+		DPrintFmt("SDL renderer: {}\n", info.name);
 
-	mSDLTexture = SDL_CreateTexture(
-				mSDLRenderer,
-				sdl_mode.format,
-				texture_flags,
-				mWidth, mHeight);
-
-	if (mSDLTexture == nullptr)
-		I_FatalError("I_InitVideo: unable to create SDL2 texture: {}\n", SDL_GetError());
-
-	mSurface = new IWindowSurface(width, height, &mFormat);
-    if (mSurface->getBitsPerPixel() == 8)
-        m8bppTo32BppSurface = new IWindowSurface(width, height, mWindow->getPixelFormat());
+	return true;
 }
 
 
 //
-// ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager
+// ISDL20TextureWindowSurfaceManager::createTexture
 //
-ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
+// Creates the streaming texture the primary surface is uploaded to each
+// frame.
+//
+// Returns false (with SDL_GetError() describing why) on failure.
+//
+bool ISDL20TextureWindowSurfaceManager::createTexture()
 {
-    delete m8bppTo32BppSurface;
-	delete mSurface;
+	assert(mSDLRenderer != nullptr && mSDLTexture == nullptr);
 
+	SDL_DisplayMode sdl_mode;
+	SDL_GetWindowDisplayMode(mWindow->mSDLWindow, &sdl_mode);
+
+	mSDLTexture = SDL_CreateTexture(
+				mSDLRenderer,
+				sdl_mode.format,
+				SDL_TEXTUREACCESS_STREAMING,
+				mWidth, mHeight);
+
+	if (mSDLTexture == nullptr)
+	{
+		const std::string error = SDL_GetError();
+		SDL_SetError("unable to create SDL2 texture: %s", error.c_str());
+		return false;
+	}
+	return true;
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::destroyRendererAndTexture
+//
+void ISDL20TextureWindowSurfaceManager::destroyRendererAndTexture()
+{
 	if (mSDLTexture)
 		SDL_DestroyTexture(mSDLTexture);
+	mSDLTexture = nullptr;
+
 	if (mSDLRenderer)
 		SDL_DestroyRenderer(mSDLRenderer);
+	mSDLRenderer = nullptr;
 }
 
 
@@ -875,6 +1030,12 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 
 	mVideoMode.vsync = video_mode.vsync;
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
+
+	// Keep the existing renderer when possible.
+	if (mSurfaceManager &&
+		mSurfaceManager->reconfigure(mVideoMode.width, mVideoMode.height, &format,
+			mVideoMode.vsync, mVideoMode.stretch_mode.c_str()))
+		return true;
 
 	mSurfaceManager.reset();
 	mSurfaceManager = std::make_unique<ISDL20TextureWindowSurfaceManager>(
