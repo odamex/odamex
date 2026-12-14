@@ -755,12 +755,13 @@ struct translationrecipe_t
 	int               team;   // TRANSLATE_PLAYER: who they were, so that
 	bool              isself; // R_GetPlayerDrawColor can be redone on demand
 	std::vector<int>  lumps;  // TRANSLATE_GRAPHIC: the art, color is a text color
+	std::vector<int>  except; // TRANSLATE_GRAPHIC: art whose colors are left as drawn
 
 	bool operator<(const translationrecipe_t& other) const
 	{
-		return std::tie(kind, start, end, color, endcolor, team, isself, lumps) <
+		return std::tie(kind, start, end, color, endcolor, team, isself, lumps, except) <
 		       std::tie(other.kind, other.start, other.end, other.color, other.endcolor,
-		                other.team, other.isself, other.lumps);
+		                other.team, other.isself, other.lumps, other.except);
 	}
 };
 
@@ -836,6 +837,18 @@ void R_BuildRecipe(translationtable_t& tlate, const translationrecipe_t& recipe)
 				R_CountPatchColors(W_CachePatch(lump), counts);
 		}
 
+		colorcounts_t excepted{};
+		for (const int lump : recipe.except)
+		{
+			if (lump != -1)
+				R_CountPatchColors(W_CachePatch(lump), excepted);
+		}
+		for (size_t i = 0; i < counts.size(); i++)
+		{
+			if (excepted[i] != 0)
+				counts[i] = 0;
+		}
+
 		R_KeepChromaticColors(counts);
 		R_BuildTranslationLuminance(tlate, counts, bright, dark, false);
 		break;
@@ -874,7 +887,8 @@ translationref_t R_GetRampTranslation(translationlife_t life, palindex_t start, 
 	                               .endcolor = 0,
 	                               .team = TEAM_NONE,
 	                               .isself = false,
-	                               .lumps = {}});
+	                               .lumps = {},
+	                               .except = {}});
 }
 
 translationref_t R_GetPlayerTranslation(translationlife_t life, argb_t user_color, team_t team,
@@ -887,7 +901,8 @@ translationref_t R_GetPlayerTranslation(translationlife_t life, argb_t user_colo
 	                               .endcolor = 0,
 	                               .team = team,
 	                               .isself = isconsoleplayer,
-	                               .lumps = {}});
+	                               .lumps = {},
+	                               .except = {}});
 }
 
 translationref_t R_GetGradientTranslation(translationlife_t life, palindex_t start,
@@ -900,10 +915,12 @@ translationref_t R_GetGradientTranslation(translationlife_t life, palindex_t sta
 	                               .endcolor = end_color,
 	                               .team = TEAM_NONE,
 	                               .isself = false,
-	                               .lumps = {}});
+	                               .lumps = {},
+	                               .except = {}});
 }
 
-translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps, int color)
+translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps, int color,
+                                         const std::vector<int>& except)
 {
 	return R_GetTranslation(TRANSLIFE_WAD, {.kind = TRANSLATE_GRAPHIC,
 	                                        .start = 0,
@@ -912,7 +929,8 @@ translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps, int colo
 	                                        .endcolor = 0,
 	                                        .team = TEAM_NONE,
 	                                        .isself = false,
-	                                        .lumps = lumps});
+	                                        .lumps = lumps,
+	                                        .except = except});
 }
 
 void R_ExpireTranslations(translationlife_t life)

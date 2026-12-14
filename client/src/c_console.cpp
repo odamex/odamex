@@ -939,6 +939,15 @@ static constexpr palindex_t CONCHARS_TRANSCOLOR = 0xF7;
 static constexpr int CONCHARS_TEXT_FIRST = '!';
 static constexpr int CONCHARS_TEXT_LAST = '~';
 
+// The download bar
+static constexpr int CONCHARS_BAR_FIRST = '\27';
+static constexpr int CONCHARS_BAR_LEFT = 0;
+static constexpr int CONCHARS_BAR_MIDDLE = 1;
+static constexpr int CONCHARS_BAR_RIGHT = 2;
+static constexpr int CONCHARS_BAR_PIECES = 3;
+static constexpr int CONCHARS_BAR_FULL_FIRST = CONCHARS_BAR_FIRST + CONCHARS_BAR_PIECES;
+static constexpr int CONCHARS_BAR_LAST = CONCHARS_BAR_FULL_FIRST + CONCHARS_BAR_PIECES - 1;
+
 //
 // C_BlendConCharsSheet
 //
@@ -949,7 +958,7 @@ static constexpr int CONCHARS_TEXT_LAST = '~';
 // 
 // We attempt to support all CONCHAR lumps with all ports here.
 // Odamex's own is 16x16 and supplies all 256 chars (with support chars), while
-// sheets written for other ports are usually 32x4 and only cover only ASCII chars.
+// sheets written for other ports are usually 32x4 and only cover ASCII chars.
 //
 // Returns false if the lump isn't a usable sheet.
 //
@@ -985,11 +994,16 @@ bool C_BlendConCharsSheet(int lumpnum)
 	canvas->DrawPatch(patch, 0, 0);
 
 	colorcounts_t text_counts{};
+	colorcounts_t bar_full_counts{};
+	colorcounts_t bar_empty_counts{};
 	std::vector<size_t> glyphs;
+	std::vector<size_t> bar_glyphs;
 
 	for (ptrdiff_t i = 0; i < glyph_count; i++)
 	{
 		const bool is_text = i >= CONCHARS_TEXT_FIRST and i <= CONCHARS_TEXT_LAST;
+		const bool is_bar = i >= CONCHARS_BAR_FIRST and i <= CONCHARS_BAR_LAST;
+		const bool is_bar_full = is_bar and i >= CONCHARS_BAR_FULL_FIRST;
 
 		byte* dest = ConChars.data() + (i * CONCHARS_GLYPH_BYTES);
 		const byte* source = temp_surface->getBuffer() +
@@ -1008,7 +1022,7 @@ bool C_BlendConCharsSheet(int lumpnum)
 		if (empty)
 			continue;
 
-		glyphs.push_back(static_cast<size_t>(i));
+		(is_bar ? bar_glyphs : glyphs).push_back(static_cast<size_t>(i));
 
 		for (int z = 0; z < CONCHARS_GLYPH_DIM; z++)
 		{
@@ -1027,6 +1041,10 @@ bool C_BlendConCharsSheet(int lumpnum)
 
 					if (is_text)
 						text_counts[val]++;
+					else if (is_bar_full)
+						bar_full_counts[val]++;
+					else if (is_bar)
+						bar_empty_counts[val]++;
 				}
 			}
 
@@ -1040,6 +1058,18 @@ bool C_BlendConCharsSheet(int lumpnum)
 
 	if (not glyphs.empty())
 		ConCharsColors.addSource(glyphs, text_counts);
+
+	// The bar takes color only where it fills in.
+	// Don't allow the bar's outline to be translated.
+	if (not bar_glyphs.empty())
+	{
+		for (size_t c = 0; c < bar_full_counts.size(); c++)
+		{
+			if (bar_empty_counts[c] != 0)
+				bar_full_counts[c] = 0;
+		}
+		ConCharsColors.addSource(bar_glyphs, bar_full_counts);
+	}
 	return true;
 }
 
@@ -1938,19 +1968,19 @@ void C_DrawConsole()
 				download.resize(chars);
 				for (size_t i = 0; i < barchars; i++)
 				{
-					char ch = '\30'; // empty middle
+					int piece = CONCHARS_BAR_MIDDLE;
 					if (i == 0)
-						ch = '\27'; // empty left
+						piece = CONCHARS_BAR_LEFT;
 					else if (i == barchars - 1)
-						ch = '\31'; // empty right
+						piece = CONCHARS_BAR_RIGHT;
 
 					double barpct = i / static_cast<double>(barchars);
 					double dlpct = progress.dlnow / static_cast<double>(progress.dltotal);
 
-					if (dlpct > barpct)
-						ch += 3; // full bar
+					const int first =
+					    dlpct > barpct ? CONCHARS_BAR_FULL_FIRST : CONCHARS_BAR_FIRST;
 
-					download.at(i + dltxtlen) = ch;
+					download.at(i + dltxtlen) = static_cast<char>(first + piece);
 				}
 			}
 

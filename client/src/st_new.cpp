@@ -210,14 +210,17 @@ void ST_initNew()
 
 // The bar in a text color.
 // Its pieces share one translation so that their shades line up.
+// Only the fill takes color: the outline and empty track, which
+// the empty bar pieces share, so they are drawn as they are.
 translationref_t ST_BarColor(int color)
 {
 	return R_GetGraphicTranslation(
-	    {W_HandleToLump(::line_leftempty), W_HandleToLump(::line_leftfull),
-	     W_HandleToLump(::line_centerempty), W_HandleToLump(::line_centerleft),
+	    {W_HandleToLump(::line_leftfull), W_HandleToLump(::line_centerleft),
 	     W_HandleToLump(::line_centerright), W_HandleToLump(::line_centerfull),
-	     W_HandleToLump(::line_rightempty), W_HandleToLump(::line_rightfull)},
-	    color);
+	     W_HandleToLump(::line_rightfull)},
+	    color,
+	    {W_HandleToLump(::line_leftempty), W_HandleToLump(::line_centerempty),
+	     W_HandleToLump(::line_rightempty)});
 }
 
 // The spree toast in a text color.
