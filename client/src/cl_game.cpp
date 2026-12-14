@@ -1845,6 +1845,8 @@ void G_ReadDemoTiccmd()
 
 		for (auto& player : players)
 		{
+			player.cmd.clear(); // cmd should be empty before reading from demo
+
 			if ((demo_e - demo_p < demostep) || (*demo_p == DEMOMARKER))
 			{
 				// end of demo data stream
