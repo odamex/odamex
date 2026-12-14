@@ -341,6 +341,9 @@ END_COMMAND (turn180)
 weapontype_t P_GetNextWeapon(player_t *player, bool forward);
 BEGIN_COMMAND (weapnext)
 {
+	if (demoplayback)
+		return;
+
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), true);
 	if (newweapon != wp_nochange)
 		Impulse = int(newweapon) + 50;
@@ -349,6 +352,9 @@ END_COMMAND (weapnext)
 
 BEGIN_COMMAND (weapprev)
 {
+	if (demoplayback)
+		return;
+
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), false);
 	if (newweapon != wp_nochange)
 		Impulse = int(newweapon) + 50;
