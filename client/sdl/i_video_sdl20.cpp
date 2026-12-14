@@ -221,7 +221,7 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 
 	applyScaleQuality(render_scale_quality);
 
-	if (!createRendererAndTexture())
+	if (not createRendererAndTexture())
 		I_FatalError("I_InitVideo: {}\n", SDL_GetError());
 
 	createSurfaces();
@@ -248,7 +248,7 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 bool ISDL20TextureWindowSurfaceManager::reconfigure(
 	uint16_t width, uint16_t height, const PixelFormat* format, bool vsync, const char* render_scale_quality)
 {
-	if (mSDLRenderer == nullptr || mRendererResetPending)
+	if (mSDLRenderer == nullptr or mRendererResetPending)
 		return false;
 
 	if (vsync != mVSync)
@@ -282,7 +282,7 @@ bool ISDL20TextureWindowSurfaceManager::reconfigure(
 	SDL_RenderClear(mSDLRenderer);
 	SDL_RenderPresent(mSDLRenderer);
 
-	if (!createTexture())
+	if (not createTexture())
 	{
 		DPrintFmt("Unable to reuse SDL renderer: {}\n", SDL_GetError());
 		return false;
@@ -324,7 +324,7 @@ void ISDL20TextureWindowSurfaceManager::applyScaleQuality(const char* render_sca
 //
 void ISDL20TextureWindowSurfaceManager::createSurfaces()
 {
-	assert(mSurface == nullptr && m8bppTo32BppSurface == nullptr);
+	assert(mSurface == nullptr and m8bppTo32BppSurface == nullptr);
 
 	mSurface = new IWindowSurface(mWidth, mHeight, &mFormat);
 	if (mSurface->getBitsPerPixel() == 8)
@@ -365,7 +365,7 @@ ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
 //
 bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 {
-	assert(mSDLRenderer == nullptr && mSDLTexture == nullptr);
+	assert(mSDLRenderer == nullptr and mSDLTexture == nullptr);
 
 	mSDLRenderer = createRenderer(mVSync);
 	if (mSDLRenderer == nullptr)
@@ -382,7 +382,7 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 	SDL_RenderClear(mSDLRenderer);
 	SDL_RenderPresent(mSDLRenderer);
 
-	if (!createTexture())
+	if (not createTexture())
 	{
 		const std::string error = SDL_GetError();
 		destroyRendererAndTexture();
@@ -408,7 +408,7 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 //
 bool ISDL20TextureWindowSurfaceManager::createTexture()
 {
-	assert(mSDLRenderer != nullptr && mSDLTexture == nullptr);
+	assert(mSDLRenderer != nullptr and mSDLTexture == nullptr);
 
 	SDL_DisplayMode sdl_mode;
 	SDL_GetWindowDisplayMode(mWindow->mSDLWindow, &sdl_mode);
@@ -464,7 +464,7 @@ void ISDL20TextureWindowSurfaceManager::recordRenderResult(int result)
 
 	if (result >= 0)
 	{
-		if (mRenderFailing || mRendererResetAttempts > 0)
+		if (mRenderFailing or mRendererResetAttempts > 0)
 			DPrintFmt("SDL renderer recovered\n");
 		mRenderFailing = false;
 		mRendererResetAttempts = 0;
@@ -551,7 +551,7 @@ void ISDL20TextureWindowSurfaceManager::startRefresh()
 //
 void ISDL20TextureWindowSurfaceManager::finishRefresh()
 {
-	if (mRendererResetPending || mSDLRenderer == nullptr)
+	if (mRendererResetPending or mSDLRenderer == nullptr)
 	{
 		// Nothing can be drawn while the window is minimized or hidden.
 		const uint32_t window_flags = SDL_GetWindowFlags(mWindow->mSDLWindow);
