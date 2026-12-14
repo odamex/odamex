@@ -1538,7 +1538,7 @@ AActor* P_TestMobjZ (AActor* actor)
 {
 	fixed_t x, y;
 
-	AActor* onmobj = nullptr;
+	AActor* onmobj = nullptr;                   // NOLINT (misc-const-correctness) - clang-tidy asks for something that will not compile.
 
 	if (actor->flags & MF_NOCLIP)
 		return nullptr;
