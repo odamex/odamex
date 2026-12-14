@@ -1529,7 +1529,7 @@ AActor* P_CheckOnmobj (AActor* thing)
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
-	AActor* const onmobj = P_TestMobjZ (thing);
+	AActor* onmobj = P_TestMobjZ (thing);       // NOLINT (misc-const-correctness) - clang-tidy asks for something that will not compile.
 	thing->z = oldz;
 	return onmobj;
 }
