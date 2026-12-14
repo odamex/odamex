@@ -1529,7 +1529,7 @@ AActor* P_CheckOnmobj (AActor* thing)
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
-	AActor* onmobj = P_TestMobjZ (thing);
+	AActor* const onmobj = P_TestMobjZ (thing);
 	thing->z = oldz;
 	return onmobj;
 }
@@ -1724,7 +1724,7 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 				// [RH] Check to make sure there's nothing in the way for the step up
 				fixed_t savedz = thing->z;
 				thing->z = tmfloorz;
-				AActor* onmobj = P_TestMobjZ(thing);
+				const AActor* onmobj = P_TestMobjZ(thing);
 				thing->z = savedz;
 				if (onmobj)
 				{
@@ -2335,7 +2335,7 @@ bool PTR_SlideTraverse(const intercept_t& in)
 		// [RH] Check to make sure there's nothing in the way for the step up
 		fixed_t savedz = slidemo->z;
 		slidemo->z = openbottom;
-		AActor* onmobj = P_TestMobjZ (slidemo);
+		const AActor* onmobj = P_TestMobjZ (slidemo);
 		slidemo->z = savedz;
 		if (onmobj)
 			goto isblocking;

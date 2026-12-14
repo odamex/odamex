@@ -604,7 +604,7 @@ bool P_BlockLinesIterator (int x, int y, F&& func, ARGS&&... args)
 //
 template <typename F, typename... ARGS>
 requires std::predicate<F, AActor&, ARGS...>
-bool P_BlockThingsIterator (int x, int y, F func, AActor *actor, ARGS&&... args)
+bool P_BlockThingsIterator (int x, int y, F func, AActor *actor, ARGS&&... args)    // NOLINT (cppcoreguidelines-missing-std-forward)
 {
 	if (not blockmap.containsCoordinate(x, y))
 		return true;
