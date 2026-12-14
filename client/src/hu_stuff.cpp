@@ -740,18 +740,19 @@ void drawHeader(player_t *player, int y)
 	              str.c_str(), CR_GOLD, true);
 
 	brokenlines_t* hostname = NULL;
+	const int maxWidth = 192;
 
 	if (demoplayback)
 	{
-		hostname = V_BreakLines(192, "LMP Playback");
+		hostname = V_BreakLines(maxWidth, "LMP Playback");
 	}
 	else if (::multiplayer)
 	{
-		hostname = V_BreakLines(192, sv_hostname.cstring());
+		hostname = V_BreakLines(maxWidth, sv_hostname.cstring());
 	}
 	else
 	{
-		hostname = V_BreakLines(192, "Odamex " DOTVERSIONSTR " - Offline");
+		hostname = V_BreakLines(maxWidth, "Odamex " DOTVERSIONSTR " - Offline");
 	}
 
 	for (size_t i = 0; i < 2 && hostname[i].width > 0; i++)
