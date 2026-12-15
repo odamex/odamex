@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -52,7 +50,7 @@ extern byte**			warpedflats;
 extern int*				flatwarpedwhen;
 extern int*				flattranslation;
 
-extern int* 			texturetranslation;
+inline std::unique_ptr<int[]> texturetranslation;
 
 // Sprite....
 extern int				firstspritelump;
@@ -65,13 +63,7 @@ extern int				numspritelumps;
 extern bool				g_ValidLevel;
 
 extern int				numsprites;
-extern spritedef_t* 	sprites;
-
-extern int				numvertexes;
-extern vertex_t*		vertexes;
-
-extern int				numsegs;
-extern seg_t*			segs;
+extern OHashTable<int32_t, spritedef_t> sprites;
 
 extern int				numsectors;
 extern sector_t*		sectors;
@@ -88,18 +80,42 @@ extern line_t*			lines;
 extern int				numsides;
 extern side_t*			sides;
 
+inline std::span<vertex_t> R_GetVertices()
+{
+	extern int numvertexes;
+	extern vertex_t* vertexes;
+	return { vertexes, static_cast<size_t>(numvertexes) };
+}
+
+inline std::span<seg_t> R_GetSegs()
+{
+	extern int numsegs;
+	extern seg_t* segs;
+	return { segs, static_cast<size_t>(numsegs) };
+}
+
+inline std::span<sector_t>    R_GetSectors() { return std::span(sectors, numsectors); }
+
+inline std::span<subsector_t> R_GetSubsectors() { return std::span(subsectors, numsubsectors); }
+
+inline std::span<node_t>      R_GetNodes() { return std::span(nodes, numnodes); }
+
+inline std::span<line_t>      R_GetLines() { return std::span(lines, numlines); }
+
+inline std::span<side_t>      R_GetSides() { return std::span(sides, numsides); }
+
 extern std::vector<int> originalLightLevels;
 
 inline FArchive &operator<< (FArchive &arc, sector_t *sec)
 {
 	if (sec)
-		return arc << (WORD)(sec - sectors);
+		return arc << static_cast<uint16_t>(sec - sectors);
 	else
-		return arc << (WORD)0xffff;
+		return arc << static_cast<uint16_t>(0xffff);
 }
 inline FArchive &operator>> (FArchive &arc, sector_t *&sec)
 {
-	WORD ofs;
+	uint16_t ofs;
 	arc >> ofs;
 	if (ofs == 0xffff)
 		sec = NULL;
@@ -111,13 +127,13 @@ inline FArchive &operator>> (FArchive &arc, sector_t *&sec)
 inline FArchive &operator<< (FArchive &arc, line_t *line)
 {
 	if (line)
-		return arc << (WORD)(line - lines);
+		return arc << static_cast<uint16_t>(line - lines);
 	else
-		return arc << (WORD)0xffff;
+		return arc << static_cast<uint16_t>(0xffff);
 }
 inline FArchive &operator>> (FArchive &arc, line_t *&line)
 {
-	WORD ofs;
+	uint16_t ofs;
 	arc >> ofs;
 	if (ofs == 0xffff)
 		line = NULL;

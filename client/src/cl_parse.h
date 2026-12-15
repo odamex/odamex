@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,25 +21,35 @@
 
 #pragma once
 
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
-
-enum parseError_e
-{
-	PERR_OK,
-	PERR_UNKNOWN_HEADER,
-	PERR_UNKNOWN_MESSAGE,
-	PERR_BAD_DECODE
-};
+#include "msg_parse.h"
+#include "PacketHeaderType.h"
 
 struct Proto
 {
-	byte header;
+	msg_t header;
 	std::string name;
 	size_t size;
 	std::string data;
 };
 
+struct ParseResultType
+{
+	std::unique_ptr<google::protobuf::Message> msg;
+	parseError_e                               code { PERR_OK };
+	msg_t                                      cmd  { msg_noop };
+};
+
 typedef std::vector<Proto> Protos;
 
 const Protos& CL_GetTicProtos();
-parseError_e CL_ParseCommand();
+ParseResultType CL_ParseCommand(buf_t& buffer);
+parseError_e    CL_ProcessCommand(const ParseResultType& parsedCommand);
+void            CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader = std::nullopt);
+void            CL_ProcessDeferredCommands();
+
+void CL_SetCurrentHeaderForParse(const PacketHeaderType& packetHeader);

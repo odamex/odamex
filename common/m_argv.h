@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -47,6 +45,7 @@ public:
 	void SetArgs (unsigned int argc, char **argv);
 	void SetArgs(const char *cmdline);
 	DArgs GatherFiles(const char* param) const;
+	[[nodiscard]] DArgs GatherBareFiles() const;
 	void SetArg (unsigned int argnum, const char *arg);
 
 
@@ -68,9 +67,9 @@ private:
 
 };
 
-extern DArgs Args;
+inline DArgs Args;
 
 void M_FindResponseFile(void);
 int M_GetParmValue(const char* name);
 
-extern bool DefaultsLoaded; 
+extern bool DefaultsLoaded;

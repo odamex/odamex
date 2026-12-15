@@ -1,10 +1,8 @@
-// Emacs style mode select   -*- C++ -*- 
+// Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -18,15 +16,17 @@
 //
 // DESCRIPTION:
 //		Default Config File.
-//    
+//
 //-----------------------------------------------------------------------------
 
 
 #pragma once
 
-void M_LoadDefaults(void);
+#include <string>
 
-void STACK_ARGS M_SaveDefaults(std::string filename = "");
+void M_LoadDefaults();
 
-std::string M_GetConfigPath(void);
+void M_SaveDefaults(std::string filename = "");
+
+std::string M_GetConfigPath();
 std::string M_ExpandTokens(const std::string &str);

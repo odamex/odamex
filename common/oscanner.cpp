@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -127,6 +125,9 @@ void OScanner::munchString()
 		if (m_config.semiComments && m_position[0] == ';')
 			return;
 
+		if (m_config.hashComments && m_position[0] == '#')
+			return;
+
 		if (m_config.cComments && checkPair('/', '/'))
 			return;
 
@@ -226,6 +227,11 @@ bool OScanner::scan()
 			skipToNextLine();
 			continue;
 		}
+		else if (m_config.hashComments && m_position[0] == '#')
+		{
+			skipToNextLine();
+			continue;
+		}
 		else if (m_config.cComments && checkPair('/', '/'))
 		{
 			skipToNextLine();
@@ -305,7 +311,7 @@ void OScanner::mustScanInt()
 	}
 
 	std::string str = m_token;
-	if (IsNum(str.c_str()) == false && str != "MAXINT")
+	if (not IsNum(str) and str != "MAXINT")
 	{
 		error("Expected integer, got \"{}\".", m_token);
 	}
@@ -322,7 +328,7 @@ void OScanner::mustScanFloat()
 	}
 
 	std::string str = m_token;
-	if (IsRealNum(str.c_str()) == false)
+	if (IsRealNum(str) == false)
 	{
 		error("Expected float, got \"{}\".", m_token);
 	}
@@ -378,7 +384,7 @@ int OScanner::getTokenInt() const
 
 	if (str == "MAXINT")
 	{
-		return MAXINT; // INT32_MAX;
+		return limits::MAXINT; // INT32_MAX;
 	}
 
 	const int num = strtol(str.c_str(), &stopper, 0);
@@ -467,7 +473,7 @@ bool OScanner::isIdentifier() const
 //
 // Assert token is equal to the passed string, or error.
 //
-void OScanner::assertTokenIs(const char* string) const
+void OScanner::assertTokenIs(std::string_view string) const
 {
 	if (m_token.compare(string) != 0)
 	{
@@ -479,7 +485,7 @@ void OScanner::assertTokenIs(const char* string) const
 //
 // Assert token is equal to the passed string without regard to case, or error.
 //
-void OScanner::assertTokenNoCaseIs(const char* string) const
+void OScanner::assertTokenNoCaseIs(std::string_view string) const
 {
 	if (!iequals(m_token, string))
 	{
@@ -491,7 +497,7 @@ void OScanner::assertTokenNoCaseIs(const char* string) const
 //
 // Compare the most recent token with the passed string.
 //
-bool OScanner::compareToken(const char* string) const
+bool OScanner::compareToken(std::string_view string) const
 {
 	return m_token.compare(string) == 0;
 }
@@ -499,9 +505,7 @@ bool OScanner::compareToken(const char* string) const
 //
 // Compare the most recent token with the passed string, case-insensitive.
 //
-bool OScanner::compareTokenNoCase(const char* string) const
+bool OScanner::compareTokenNoCase(std::string_view string) const
 {
 	return iequals(m_token, string);
 }
-
-VERSION_CONTROL(sc_oman_cpp, "$Id$")

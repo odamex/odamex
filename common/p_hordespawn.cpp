@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -71,32 +69,36 @@ static bool CmpDist(const SpawnPointWeight& a, const SpawnPointWeight& b)
  * @return Actor pointer we just spawned, or NULL if the spawn failed.
  */
 static AActor::AActorPtr SpawnMonster(hordeSpawn_t& spawn, const hordeRecipe_t& recipe,
-                                      const v2fixed_t offset)
+                                      const v2fixed_t offset, mobjCounts_t& monsterCounts)
 {
+	int count = monsterCounts[recipe.type];
 	AActor* mo = new AActor(spawn.mo->x + offset.x, spawn.mo->y + offset.y, spawn.mo->z,
 	                        recipe.type);
 	if (mo)
 	{
 		if (P_TestMobjLocation(mo))
 		{
+			// update current count
+			monsterCounts[recipe.type] = count + 1;
+
 			if (recipe.isBoss)
 			{
 				// Heavy is the head that wears the crown.
-				mo->effects = FX_YELLOWFOUNTAIN;
+				mo->SetEffects(FX_YELLOWFOUNTAIN);
 				mo->translation = translationref_t(&bosstable[0]);
 
 				// Set flags as a boss.
 				mo->oflags = MFO_INFIGHTINVUL | MFO_UNFLINCHING | MFO_ARMOR | MFO_QUICK |
-				             MFO_NORAISE | MFO_BOSSPOOL | MFO_FULLBRIGHT;
+				             MFO_NORAISE | MFO_ISHORDEBOSS | MFO_FULLBRIGHT;
 
 				mo->flags3 = MF3_FULLVOLSOUNDS | MF3_DMGIGNORED | MF3_NORADIUSDMG;
 			}
 			SV_SpawnMobj(mo);
 
 			// Spawn a teleport fog if it's not an ambush.
-			if ((spawn.mo->flags & MF_AMBUSH) == 0)
+			if (not (spawn.mo->flags & MF_AMBUSH))
 			{
-				AActor* tele = new AActor(spawn.mo->x, spawn.mo->y, spawn.mo->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
+				auto* tele = new AActor(spawn.mo->x, spawn.mo->y, spawn.mo->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
 				SV_SpawnMobj(tele);
 				S_NetSound(tele, CHAN_VOICE, "misc/teleport", ATTN_NORM);
 			}
@@ -121,42 +123,43 @@ static AActor::AActorPtr SpawnMonster(hordeSpawn_t& spawn, const hordeRecipe_t& 
  * @return Actors spawned by this function.  Can be discarded.
  */
 static AActors SpawnMonsterGroup(hordeSpawn_t& spawn, const hordeRecipe_t& recipe,
-                                 const int count)
+                                 const int count, mobjCounts_t& monsterCounts)
 {
 	AActors ok;
 
-	const fixed_t rad = ::mobjinfo[recipe.type].radius;
-	const char* name = ::mobjinfo[recipe.type].name;
+	const mobjinfo_t& mobj = ::mobjinfo[recipe.type];
+	const fixed_t rad = mobj.radius;
+	const char* name = mobj.name;
 
 	if (count == 4)
 	{
 		// A big square.
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, -rad)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, -rad)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, rad)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, rad)));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, -rad), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, -rad), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, rad), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, rad), monsterCounts));
 	}
 	else if (count == 3)
 	{
 		// A wedge.
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, -rad)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, -rad)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(0, rad)));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, -rad), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, -rad), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(0, rad), monsterCounts));
 	}
 	else if (count == 2)
 	{
 		// Next to each other.
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, 0)));
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, 0)));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(-rad, 0), monsterCounts));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(rad, 0), monsterCounts));
 	}
 	else if (count == 1)
 	{
 		// All by themselves :(
-		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(0, 0)));
+		ok.push_back(SpawnMonster(spawn, recipe, v2fixed_t(0, 0), monsterCounts));
 	}
 	else
 	{
-		Printf(PRINT_WARNING, "Invalid spawn count %d of %s.\n", count, name);
+		PrintFmt(PRINT_WARNING, "Invalid spawn count {} of {}.\n", count, name);
 	}
 
 	// Remove unspawned actors - probably spawnblocked.
@@ -268,8 +271,8 @@ hordeSpawn_t* P_HordeSpawnPoint(const hordeRecipe_t& recipe)
 	SpawnPointWeights weights;
 	for (auto& spawn : monsterSpawns)
 	{
-		mobjinfo_t& info = ::mobjinfo[recipe.type];
-		const bool isFlying = info.flags & (MF_NOGRAVITY | MF_FLOAT);
+		const mobjinfo_t& info = ::mobjinfo[recipe.type];
+		const auto isFlying = info.flags & (MF_NOGRAVITY | MF_FLOAT);
 
 		if (recipe.isBoss && spawn.type != TTYPE_HORDE_BOSS &&
 		    spawn.type != TTYPE_HORDE_SMALLBOSS)
@@ -398,7 +401,8 @@ hordeSpawn_t* P_HordeSpawnPoint(const hordeRecipe_t& recipe)
  * @param recipe Recipe of a monster to spawn.
  * @return Actors spawned by this function.  Can be discarded.
  */
-AActors P_HordeSpawn(hordeSpawn_t& spawn, const hordeRecipe_t& recipe)
+AActors P_HordeSpawn(hordeSpawn_t& spawn, const hordeRecipe_t& recipe,
+                     mobjCounts_t& monsterCounts)
 {
 	AActors ok;
 
@@ -409,7 +413,7 @@ AActors P_HordeSpawn(hordeSpawn_t& spawn, const hordeRecipe_t& recipe)
 		if (it->type != spawn.type)
 			continue;
 
-		SpawnPointWeight spw = {0, 0.0f, 0, false};
+		SpawnPointWeight spw = {nullptr, 0.0f, 0, false};
 		spw.spawn = &*it;
 		spw.dist = P_AproxDistance2(it->mo, spawn.mo);
 		weights.push_back(spw);
@@ -442,9 +446,9 @@ AActors P_HordeSpawn(hordeSpawn_t& spawn, const hordeRecipe_t& recipe)
 		if (weight.dist > (1024 * FRACUNIT))
 			continue;
 
-		int groupIter = clamp(left, 1, maxGroupSize);
+		const int groupIter = std::clamp(left, 1, maxGroupSize);
 
-		AActors okIter = SpawnMonsterGroup(*weight.spawn, recipe, groupIter);
+		AActors okIter = SpawnMonsterGroup(*weight.spawn, recipe, groupIter, monsterCounts);
 		ok.insert(ok.end(), okIter.begin(), okIter.end());
 	}
 
@@ -482,9 +486,9 @@ void P_HordeSpawnItem()
 			SV_SpawnMobj(pack);
 
 			// Play the item respawn sound, so people can listen for it.
-			if ((point.mo->flags & MF_AMBUSH) == 0)
+			if (not (point.mo->flags & MF_AMBUSH))
 			{
-				AActor* tele = new AActor(pack->x, pack->y, pack->z, MT_IFOG);
+				auto* tele = new AActor(pack->x, pack->y, pack->z, MT_IFOG);
 				SV_SpawnMobj(tele);
 				S_NetSound(tele, CHAN_VOICE, "misc/spawn", ATTN_IDLE);
 			}
@@ -523,9 +527,9 @@ void P_HordeSpawnPowerup(const mobjtype_t pw)
 		SV_SpawnMobj(pack);
 
 		// Play the item respawn sound, so people can listen for it.
-		if ((point.mo->flags & MF_AMBUSH) == 0)
+		if (not (point.mo->flags & MF_AMBUSH))
 		{
-			AActor* tele = new AActor(pack->x, pack->y, pack->z, MT_IFOG);
+			auto* tele = new AActor(pack->x, pack->y, pack->z, MT_IFOG);
 			SV_SpawnMobj(tele);
 			S_NetSound(tele, CHAN_VOICE, "misc/spawn", ATTN_IDLE);
 		}

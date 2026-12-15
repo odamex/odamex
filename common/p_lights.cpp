@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -38,10 +36,6 @@
 
 IMPLEMENT_SERIAL (DLighting, DSectorEffect)
 
-DLighting::DLighting ()
-{
-}
-
 void DLighting::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -57,10 +51,6 @@ DLighting::DLighting (sector_t *sector)
 //
 
 IMPLEMENT_SERIAL (DFireFlicker, DLighting)
-
-DFireFlicker::DFireFlicker ()
-{
-}
 
 void DFireFlicker::Serialize (FArchive &arc)
 {
@@ -115,10 +105,6 @@ DFireFlicker::DFireFlicker (sector_t *sector, int upper, int lower)
 // [RH] flickering light like Hexen's
 //
 IMPLEMENT_SERIAL (DFlicker, DLighting)
-
-DFlicker::DFlicker ()
-{
-}
 
 void DFlicker::Serialize (FArchive &arc)
 {
@@ -177,10 +163,6 @@ void EV_StartLightFlickering (int tag, int upper, int lower)
 //
 
 IMPLEMENT_SERIAL (DLightFlash, DLighting)
-
-DLightFlash::DLightFlash ()
-{
-}
 
 void DLightFlash::Serialize (FArchive &arc)
 {
@@ -243,10 +225,6 @@ DLightFlash::DLightFlash (sector_t *sector, int min, int max)
 //
 
 IMPLEMENT_SERIAL (DStrobe, DLighting)
-
-DStrobe::DStrobe ()
-{
-}
 
 void DStrobe::Serialize (FArchive &arc)
 {
@@ -540,10 +518,6 @@ void EV_LightSetMaxNeighbor(int tag)
 //
 IMPLEMENT_SERIAL (DGlow, DLighting)
 
-DGlow::DGlow ()
-{
-}
-
 void DGlow::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -593,10 +567,6 @@ DGlow::DGlow (sector_t *sector)
 //
 
 IMPLEMENT_SERIAL (DGlow2, DLighting)
-
-DGlow2::DGlow2 ()
-{
-}
 
 void DGlow2::Serialize (FArchive &arc)
 {
@@ -689,10 +659,6 @@ void EV_StartLightFading (int tag, int value, int tics)
 
 IMPLEMENT_SERIAL (DPhased, DLighting)
 
-DPhased::DPhased ()
-{
-}
-
 void DPhased::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -767,4 +733,3 @@ DPhased::DPhased (sector_t *sector, int baselevel, int phase)
 	m_BaseLevel = baselevel;
 	m_Phase = phase;
 }
-VERSION_CONTROL (p_lights_cpp, "$Id$")

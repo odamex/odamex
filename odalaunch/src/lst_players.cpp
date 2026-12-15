@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -26,6 +26,9 @@
 #include <wx/xrc/xmlres.h>
 #include <wx/log.h>
 #include <wx/dcmemory.h>
+#include <wx/settings.h>
+
+#include <algorithm>
 
 #include "str_utils.h"
 
@@ -38,7 +41,7 @@ BEGIN_EVENT_TABLE(LstOdaPlayerList, wxAdvancedListCtrl)
 	EVT_WINDOW_CREATE(LstOdaPlayerList::OnCreateControl)
 END_EVENT_TABLE()
 
-typedef enum
+enum playerlist_fields_t
 {
 	playerlist_field_attr
 	,playerlist_field_name
@@ -52,7 +55,7 @@ typedef enum
 	,playerlist_field_teamscore
 
 	,max_playerlist_fields
-} playerlist_fields_t;
+};
 
 static int ImageList_Spectator = -1;
 static int ImageList_RedBullet = -1;
@@ -82,7 +85,8 @@ bool LstOdaPlayerList::CreatePlayerIcon(const wxColour& In, wxBitmap& Out)
 
 void LstOdaPlayerList::OnCreateControl(wxWindowCreateEvent& event)
 {
-	SetupPlayerListColumns();
+	if(GetColumnCount() == 0)
+		SetupPlayerListColumns();
 
 	// Propagate the event to the base class as well
 	event.Skip();
@@ -97,26 +101,43 @@ void LstOdaPlayerList::SetupPlayerListColumns()
 	wxFileConfig ConfigInfo;
 	wxInt32 PlayerListSortOrder, PlayerListSortColumn;
 
-	// Read from the global configuration
-	wxInt32 WidthAttr, WidthName, WidthPing, WidthFrags, WidthKDRCount,
-	        WidthKillCount, WidthDeathCount, WidthTime;
+	// Default column widths, until the user resizes them
+	constexpr wxInt32 DEFAULT_WIDTH_NAME = 150;
+	constexpr wxInt32 DEFAULT_WIDTH_PING = 60;
+	constexpr wxInt32 DEFAULT_WIDTH_FRAGS = 70;
+	constexpr wxInt32 DEFAULT_WIDTH_KDR = 85;
+	constexpr wxInt32 DEFAULT_WIDTH_KILLS = 85;
+	constexpr wxInt32 DEFAULT_WIDTH_DEATHS = 100;
+	constexpr wxInt32 DEFAULT_WIDTH_TIME = 150;
+	constexpr wxInt32 DEFAULT_WIDTH_TEAM = 65;
+	constexpr wxInt32 DEFAULT_WIDTH_TEAM_SCORE = 100;
 
-	//ConfigInfo.Read("PlayerListWidthName"), &WidthName, 150);
-	WidthAttr = 24; // fixed column size
-	ConfigInfo.Read("PlayerListWidthName", &WidthName, 150);
-	ConfigInfo.Read("PlayerListWidthPing", &WidthPing, 60);
-	ConfigInfo.Read("PlayerListWidthFrags", &WidthFrags, 70);
-	ConfigInfo.Read("PlayerListWidthKDRCount", &WidthKDRCount, 85);
-	ConfigInfo.Read("PlayerListWidthKillCount", &WidthKillCount, 85);
-	ConfigInfo.Read("PlayerListWidthDeathCount", &WidthDeathCount, 100);
-	ConfigInfo.Read("PlayerListWidthTime", &WidthTime, 150);
-	ConfigInfo.Read("PlayerListWidthTeam", &WidthTeam, 65);
-	ConfigInfo.Read("PlayerListWidthTeamScore", &WidthTeamScore, 100);
+	// Read from the global configuration. A saved width of 0 is treated as
+	// missing.
+	auto ReadWidth = [&ConfigInfo](const wxString& Key, wxInt32 Default)
+	{
+		wxInt32 Width = Default;
+		ConfigInfo.Read(Key, &Width, Default);
 
-	InsertColumn(playerlist_field_attr,
-	             "",
-	             wxLIST_FORMAT_LEFT,
-	             WidthAttr);
+		return Width > 0 ? Width : Default;
+	};
+
+	const wxInt32 WidthName = ReadWidth("PlayerListWidthName", DEFAULT_WIDTH_NAME);
+	const wxInt32 WidthPing = ReadWidth("PlayerListWidthPing", DEFAULT_WIDTH_PING);
+	const wxInt32 WidthFrags =
+	    ReadWidth("PlayerListWidthFrags", DEFAULT_WIDTH_FRAGS);
+	const wxInt32 WidthKDRCount =
+	    ReadWidth("PlayerListWidthKDRCount", DEFAULT_WIDTH_KDR);
+	const wxInt32 WidthKillCount =
+	    ReadWidth("PlayerListWidthKillCount", DEFAULT_WIDTH_KILLS);
+	const wxInt32 WidthDeathCount =
+	    ReadWidth("PlayerListWidthDeathCount", DEFAULT_WIDTH_DEATHS);
+	const wxInt32 WidthTime = ReadWidth("PlayerListWidthTime", DEFAULT_WIDTH_TIME);
+	WidthTeam = ReadWidth("PlayerListWidthTeam", DEFAULT_WIDTH_TEAM);
+	WidthTeamScore =
+	    ReadWidth("PlayerListWidthTeamScore", DEFAULT_WIDTH_TEAM_SCORE);
+
+	InsertIconColumn(playerlist_field_attr);
 
 	// We sort by the numerical value of the item data field, so we can sort
 	// spectators/downloaders etc
@@ -163,13 +184,17 @@ void LstOdaPlayerList::SetupPlayerListColumns()
 
 	SetSortColumnAndOrder(PlayerListSortColumn, PlayerListSortOrder);
 
-	ImageList_Spectator = AddImageSmall(wxXmlResource::Get()->LoadBitmap("spectator").ConvertToImage());
+	ImageList_Spectator = AddIconColumnImage(wxXmlResource::Get()->LoadBitmap("spectator").ConvertToImage());
 	ImageList_BlueBullet = AddImageSmall(wxXmlResource::Get()->LoadBitmap("bullet_blue").ConvertToImage());
 	ImageList_RedBullet = AddImageSmall(wxXmlResource::Get()->LoadBitmap("bullet_red").ConvertToImage());
 }
 
 LstOdaPlayerList::~LstOdaPlayerList()
 {
+	// Don't write 0 width columns if the list never materialized
+	if(GetColumnCount() < playerlist_field_team)
+		return;
+
 	wxFileConfig ConfigInfo;
 	wxInt32 PlayerListSortOrder, PlayerListSortColumn;
 	wxListItem li;
@@ -182,27 +207,25 @@ LstOdaPlayerList::~LstOdaPlayerList()
 	ConfigInfo.Write("PlayerListSortOrder", PlayerListSortOrder);
 	ConfigInfo.Write("PlayerListSortColumn", PlayerListSortColumn);
 
-	wxInt32 WidthName, WidthPing, WidthFrags, WidthKillCount, WidthDeathCount,
-	        WidthTime;
-
-	WidthName = GetColumnWidth(playerlist_field_name);
-	WidthPing = GetColumnWidth(playerlist_field_ping);
-	WidthFrags = GetColumnWidth(playerlist_field_frags);
-	WidthKillCount = GetColumnWidth(playerlist_field_killcount);
-	WidthDeathCount = GetColumnWidth(playerlist_field_deathcount);
-	WidthTime = GetColumnWidth(playerlist_field_timeingame);
+	const wxInt32 WidthName = GetColumnWidth(playerlist_field_name);
+	const wxInt32 WidthPing = GetColumnWidth(playerlist_field_ping);
+	const wxInt32 WidthFrags = GetColumnWidth(playerlist_field_frags);
+	const wxInt32 WidthKDRCount = GetColumnWidth(playerlist_field_kdrcount);
+	const wxInt32 WidthKillCount = GetColumnWidth(playerlist_field_killcount);
+	const wxInt32 WidthDeathCount = GetColumnWidth(playerlist_field_deathcount);
+	const wxInt32 WidthTime = GetColumnWidth(playerlist_field_timeingame);
 
 	ConfigInfo.Write("PlayerListWidthName", WidthName);
 	ConfigInfo.Write("PlayerListWidthPing", WidthPing);
 	ConfigInfo.Write("PlayerListWidthFrags", WidthFrags);
+	ConfigInfo.Write("PlayerListWidthKDRCount", WidthKDRCount);
 	ConfigInfo.Write("PlayerListWidthKillCount", WidthKillCount);
 	ConfigInfo.Write("PlayerListWidthDeathCount", WidthDeathCount);
 	ConfigInfo.Write("PlayerListWidthTime", WidthTime);
 
 	// Team and Team Scores are shown dynamically, so handle the case of them
 	// not existing
-	if(!GetColumn((int)playerlist_field_team, li) ||
-	        !GetColumn((int)playerlist_field_teamscore, li))
+	if (GetColumnCount() <= playerlist_field_team)
 	{
 		return;
 	}
@@ -406,4 +429,51 @@ void LstOdaPlayerList::AddPlayersToList(const Server& s)
 	}
 
 	Sort();
+}
+
+void LstOdaPlayerList::AddPlayersAndSlotsToList(const Server& s)
+{
+	// Lay out the columns and add the real players/spectators first (this
+	// sorts them); the placeholder rows are appended afterwards so they always
+	// trail the occupied slots.
+	AddPlayersToList(s);
+
+	const int NumPlayers = (int)std::count_if(
+	    s.Info.Players.begin(), s.Info.Players.end(),
+	    [](const Player_t& p) { return !p.Spectator; });
+	const int NumSpectators = (int)s.Info.Players.size() - NumPlayers;
+
+	// When sv_maxplayers is <= 0 the server has no dedicated player cap, so every
+	// client slot is a player slot and there are no spectator slots.
+	const int MaxClients = (int)s.Info.MaxClients;
+	const int MaxPlayers = s.Info.MaxPlayers > 0 ? (int)s.Info.MaxPlayers
+	                                              : MaxClients;
+
+	const int EmptyPlayerSlots = (std::max)(0, MaxPlayers - NumPlayers);
+	const int EmptySpectatorSlots =
+	    (std::max)(0, (MaxClients - MaxPlayers) - NumSpectators);
+
+	const wxColour SlotColour =
+	    wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
+
+	// Appends a single placeholder row with greyed-out text.
+	auto AddSlotRow = [&](const wxString& Text)
+	{
+		long Item = ALCInsertItem();
+
+		wxListItem li;
+		li.m_itemId = Item;
+		li.SetMask(wxLIST_MASK_TEXT);
+		li.SetColumn(playerlist_field_name);
+		li.SetText(Text);
+		SetItem(li);
+
+		SetItemTextColour(Item, SlotColour);
+	};
+
+	for(int i = 0; i < EmptyPlayerSlots; ++i)
+		AddSlotRow("(player slot)");
+
+	for(int i = 0; i < EmptySpectatorSlots; ++i)
+		AddSlotRow("(spectator slot)");
 }

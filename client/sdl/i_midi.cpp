@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -34,14 +32,14 @@
 #else // WORDS_BIGENDIAN
 
 #define ntohl(x) \
-        (/*(long int)*/((((unsigned long int)(x) & 0x000000ffU) << 24) | \
-                             (((unsigned long int)(x) & 0x0000ff00U) <<  8) | \
-                             (((unsigned long int)(x) & 0x00ff0000U) >>  8) | \
-                             (((unsigned long int)(x) & 0xff000000U) >> 24)))
+        (/*(long int)*/(((static_cast<uint32_t>(x) & 0x000000ffU) << 24) | \
+                             ((static_cast<uint32_t>(x) & 0x0000ff00U) <<  8) | \
+                             ((static_cast<uint32_t>(x) & 0x00ff0000U) >>  8) | \
+                             ((static_cast<uint32_t>(x) & 0xff000000U) >> 24)))
 
 #define ntohs(x) \
-        (/*(short int)*/((((unsigned short int)(x) & 0x00ff) << 8) | \
-                              (((unsigned short int)(x) & 0xff00) >> 8)))
+        (/*(short int)*/(((static_cast<uint16_t>(x) & 0x00ff) << 8) | \
+                              ((static_cast<uint16_t>(x) & 0xff00) >> 8)))
 #endif // WORDS_BIGENDIAN
 #endif // ntohl
 
@@ -165,7 +163,7 @@ static byte* I_ReadDataBlock(MEMFILE *mf, size_t length)
 	if (mem_fsize(mf) < memfileoffset + length)
 		return NULL;
 
-	byte* data = (byte*)mem_fgetbuf(mf) + memfileoffset;
+	byte* data = reinterpret_cast<byte*>(mem_fgetbuf(mf)) + memfileoffset;
 	mem_fseek(mf, length, MEM_SEEK_CUR);
 
 	return data;
@@ -310,7 +308,7 @@ static MidiEvent* I_ReadMidiEvent(MEMFILE *mf, unsigned int start_time)
 	// Channel Events only use the highest 4 bits to denote the type
 	// Lower four bits denote the channel
 	int channel = eventtype & 0x0F;
-	eventtype = static_cast<midi_event_type_t>(int(eventtype) & 0xF0);
+	eventtype = static_cast<midi_event_type_t>(static_cast<int>(eventtype) & 0xF0);
 
 	if (I_IsMidiControllerEvent(eventtype))
 	{
@@ -387,7 +385,7 @@ static std::list<MidiEvent*> *I_ReadMidiTrack(MEMFILE *mf)
 
 	if (chunkheader.chunk_id != cTrackChunkId)
 	{
-		Printf(PRINT_WARNING, "I_ReadMidiTrack: Unexpected chunk header ID\n");
+		PrintFmt(PRINT_WARNING, "I_ReadMidiTrack: Unexpected chunk header ID\n");
 		return NULL;
 	}
 
@@ -400,7 +398,7 @@ static std::list<MidiEvent*> *I_ReadMidiTrack(MEMFILE *mf)
 
 		if (!newevent)
 		{
-			Printf(PRINT_WARNING, "I_ReadMidiTrack: Unable to read MIDI event\n");
+			PrintFmt(PRINT_WARNING, "I_ReadMidiTrack: Unable to read MIDI event\n");
 
 			I_ClearMidiEventList(eventlist);
 			delete eventlist;
@@ -484,7 +482,7 @@ void MidiSong::_ParseSong(MEMFILE *mf)
 
 	if (chunkheader.chunk_id != cHeaderChunkId)
 	{
-		Printf(PRINT_WARNING, "MidiSong::_ParseSong: Unexpected file header ID\n");
+		PrintFmt(PRINT_WARNING, "MidiSong::_ParseSong: Unexpected file header ID\n");
 		return;
 	}
 
@@ -499,7 +497,7 @@ void MidiSong::_ParseSong(MEMFILE *mf)
 
 	if (fileheader.format_type != 0 && fileheader.format_type != 1)
 	{
-		Printf(PRINT_WARNING, "MidiSong::_ParseSong: Only type 0 or type 1 MIDI files are supported.\n");
+		PrintFmt(PRINT_WARNING, "MidiSong::_ParseSong: Only type 0 or type 1 MIDI files are supported.\n");
 		return;
 	}
 
@@ -509,7 +507,7 @@ void MidiSong::_ParseSong(MEMFILE *mf)
 		std::list<MidiEvent*> *eventlist = I_ReadMidiTrack(mf);
 		if (!eventlist)
 		{
-			Printf(PRINT_WARNING, "MidiSong::_ParseSong: Error reading track %lu.\n", i + 1);
+			PrintFmt(PRINT_WARNING, "MidiSong::_ParseSong: Error reading track {}.\n", i + 1);
 			return;
 		}
 
@@ -556,7 +554,7 @@ static void UpdateDrumMap(const byte *data, size_t length)
 		data[9] == 0xF7)   // SysEx EOX
 	{
 		byte idx;
-		byte checksum = 128 - ((int)data[4] + data[5] + data[6] + data[7]) % 128;
+		byte checksum = 128 - (static_cast<int>(data[4]) + data[5] + data[6] + data[7]) % 128;
 
 		if (data[8] != checksum)
 			return;
@@ -837,5 +835,3 @@ void I_MidiInitFallback()
 	for (program = 0; program < 128; program++)
 		variation[127][program] = 1;
 }
-
-VERSION_CONTROL (i_midi_cpp, "$Id$")

@@ -1,4 +1,5 @@
 include(OdalaunchCopyLibs)
+include(OdamexCvarDoc)
 include(OdamexTargetSettings)
 
 # API
@@ -48,17 +49,31 @@ if(wxWidgets_FOUND)
   # Attempt to compile all of the XRC files with custom commands.
   add_custom_command(
     OUTPUT "${XRCRES_HEADER}"
+    DEPENDS "${XRCRES_DIR}/icons.xrc" "${XRCRES_DIR}/xrc_resource.xrc"
     COMMAND "${wxWidgets_wxrc_EXECUTABLE}" -c -o "${XRCRES_HEADER}"
     "${XRCRES_DIR}/icons.xrc" "${XRCRES_DIR}/xrc_resource.xrc"
     VERBATIM)
 
+  # Compiles the committed cvar documentation into the launcher.
+  odamex_cvardoc_source(CVARDOC_SOURCE)
+
   add_executable(odalaunch MACOSX_BUNDLE WIN32
     ${API_SOURCES} ${API_HEADERS}
     ${LAUNCH_SOURCES} ${LAUNCH_HEADERS}
+    ${CVARDOC_SOURCE}
     ${XRCRES_HEADER} ${LAUNCH_WIN32_RESOURCES})
-  odamex_target_settings(odalaunch)
+  odamex_target_settings(TARGET odalaunch)
 
   target_link_libraries(odalaunch ${wxWidgets_LIBRARIES})
+
+  # Cvar documentation database loader needs a JSON parser.
+  if(USE_INTERNAL_JSONCPP)
+    target_link_libraries(odalaunch jsoncpp_static)
+  else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(JSONCPP jsoncpp REQUIRED IMPORTED_TARGET)
+    target_link_libraries(odalaunch PkgConfig::JSONCPP)
+  endif()
 
   if(WIN32)
     target_link_libraries(odalaunch ws2_32)
@@ -67,11 +82,12 @@ if(wxWidgets_FOUND)
   odalaunch_copy_libs(odalaunch)
 
   set(MACOSX_BUNDLE_BUNDLE_NAME OdaLaunch)
-  set(MACOSX_BUNDLE_INFO_STRING "ODAMEX and its likeness © ${PROJECT_COPYRIGHT} Odamex team.")
+  set(MACOSX_BUNDLE_COPYRIGHT "ODAMEX and its likeness © ${PROJECT_COPYRIGHT} Odamex team.")
   set(MACOSX_BUNDLE_LONG_VERSION_STRING "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_ICON_FILE odalaunch.icns)
+  set(MACOSX_BUNDLE_GUI_IDENTIFIER net.odamex.odalaunch)
 
   if(APPLE)
     add_custom_command(
@@ -81,6 +97,12 @@ if(wxWidgets_FOUND)
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/media/${MACOSX_BUNDLE_ICON_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/odalaunch.app/Contents/Resources/"
       VERBATIM
     )
+
+    install(CODE "
+      include(BundleUtilities)
+      fixup_bundle(\"${CMAKE_CURRENT_BINARY_DIR}/odalaunch.app\" \"\" \"${wxWidgets_LIBRARY_DIRS}\")
+      "
+      COMPONENT Runtime)
 
     set_directory_properties(
       PROPERTIES ADDITIONAL_MAKE_CLEAN_FILES
@@ -93,6 +115,13 @@ if(wxWidgets_FOUND)
   else()
     install(TARGETS odalaunch
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+      COMPONENT odalaunch)
+    install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/net.odamex.Odamex.Launcher.desktop
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+      COMPONENT odalaunch)
+    install(FILES ${CMAKE_SOURCE_DIR}/media/icon_odalaunch_512.png
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
+      RENAME net.odamex.Odamex.Launcher.png
       COMPONENT odalaunch)
   endif()
 endif()

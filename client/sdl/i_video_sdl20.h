@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -22,6 +20,8 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+
+#include <memory>
 
 #include "i_sdl.h"
 #include "i_video.h"
@@ -98,6 +98,8 @@ public:
 	virtual void startRefresh();
 	virtual void finishRefresh();
 
+	virtual bool windowToSurfaceCoords(int window_x, int window_y, int& surface_x, int& surface_y) const;
+
 private:
 	ISDL20Window*			mWindow;
 	SDL_Renderer*			mSDLRenderer;
@@ -110,9 +112,6 @@ private:
 	uint16_t				mHeight;
 
 	PixelFormat				mFormat;
-
-	bool mDrawLogicalRect;
-	SDL_Rect mLogicalRect;
 
 	SDL_Renderer* createRenderer(bool vsync) const;
 };
@@ -191,6 +190,13 @@ public:
 	virtual void startRefresh();
 	virtual void finishRefresh();
 
+	virtual bool windowToSurfaceCoords(int window_x, int window_y, int& surface_x, int& surface_y) const
+	{
+		if (mSurfaceManager)
+			return mSurfaceManager->windowToSurfaceCoords(window_x, window_y, surface_x, surface_y);
+		return false;
+	}
+
 	virtual void lockSurface();
 	virtual void unlockSurface();
 
@@ -210,9 +216,6 @@ private:
 
 	void discoverNativePixelFormat();
 	PixelFormat buildSurfacePixelFormat(uint8_t bpp);
-	void setRendererDriver();
-	bool isRendererDriverAvailable(const char* driver) const;
-	const char* getRendererDriver() const;
 	void getEvents();
 
 	uint16_t getCurrentWidth() const;
@@ -221,7 +224,7 @@ private:
 
 	SDL_Window*			mSDLWindow;
 
-	IWindowSurfaceManager* mSurfaceManager;
+	std::unique_ptr<IWindowSurfaceManager> mSurfaceManager;
 
 	IVideoMode			mVideoMode;
 	PixelFormat			mPixelFormat;

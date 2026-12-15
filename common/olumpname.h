@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <string>
+
 class OLumpName
 {
 	char m_data[9];
@@ -33,11 +35,14 @@ class OLumpName
 	// constructors/assignment operators
 	OLumpName();
 	OLumpName(const OLumpName& other);
+	// NOLINTBEGIN(misc-explicit-constructor)
 	OLumpName(const char* other);
 	OLumpName(const std::string& other);
+	// NOLINTEND(misc-explicit-constructor)
 	OLumpName& operator=(const OLumpName& other);
 	OLumpName& operator=(const char* other);
 	OLumpName& operator=(const std::string& other);
+	OLumpName& operator=(std::string_view other);
 
 	// capacity
 	[[nodiscard]] size_t size() const;
@@ -59,43 +64,34 @@ class OLumpName
 	// string operations
 	[[nodiscard]] const char* c_str() const;
 	[[nodiscard]] const char* data() const;
+	inline operator std::string_view() const { return { m_data, size() }; };
 	// Note: comparison operations are done without regard to case sensitivity.
 	[[nodiscard]] int compare(const OLumpName& other) const;
 	[[nodiscard]] int compare(const char* other) const;
 	[[nodiscard]] int compare(const std::string& other) const;
+	[[nodiscard]] int compare(std::string_view other) const;
 	friend bool operator==(const OLumpName& lhs, const OLumpName& rhs);
 	friend bool operator==(const OLumpName& lhs, const char* rhs);
+	friend bool operator==(const OLumpName& lhs, std::string_view rhs);
 	friend bool operator==(const OLumpName& lhs, const std::string& rhs);
 	friend bool operator!=(const OLumpName& lhs, const OLumpName& rhs);
 	friend bool operator!=(const OLumpName& lhs, const char* rhs);
 	friend bool operator!=(const OLumpName& lhs, const std::string& rhs);
+	friend bool operator!=(const OLumpName& lhs, std::string_view rhs);
 
 	// for allowing use as keys in OHashTable and std::unordered_map
-	friend struct hashfunc<OLumpName>;
 	friend struct std::hash<OLumpName>;
 };
 
 [[nodiscard]] bool operator==(const OLumpName& lhs, const OLumpName& rhs);
 [[nodiscard]] bool operator==(const OLumpName& lhs, const char* rhs);
 [[nodiscard]] bool operator==(const OLumpName& lhs, const std::string& rhs);
-
-template <>
-struct hashfunc<OLumpName>
-{
-	auto operator()(const OLumpName& lumpname) const
-	{
-		const char* s = lumpname.m_data;
-		size_t val = 0;
-		for (size_t n = 9; *s != 0 && n != 0; s++, n--)
-			val = val * 101 + *s;
-		return val;
-	}
-};
+[[nodiscard]] bool operator==(const OLumpName& lhs, std::string_view rhs);
 
 template <>
 struct std::hash<OLumpName>
 {
-	auto operator()(const OLumpName& lumpname) const
+	constexpr auto operator()(const OLumpName& lumpname) const
 	{
 		const char* s = lumpname.m_data;
 		size_t val = 0;
@@ -106,3 +102,9 @@ struct std::hash<OLumpName>
 };
 
 auto inline format_as(const OLumpName& s) { return s.data(); }
+
+// TODO: make it possible for this to be consteval
+inline OLumpName operator""_ln(const char* s, size_t)
+{
+	return OLumpName(s);
+}

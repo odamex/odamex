@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -47,6 +45,7 @@ const fileIdentifier_t* W_GameInfo(const OMD5Hash& md5);
 void W_ConfigureGameInfo(const OResFile& iwad);
 bool W_IsKnownIWAD(const OWantFile& file);
 bool W_IsIWAD(const OResFile& file);
+bool W_IsUnofficialIWAD(const OResFile& file);
 bool W_IsFilenameCommercialWAD(const std::string& filename);
 bool W_IsFilehashCommercialWAD(const OMD5Hash& fileHash);
 bool W_IsFileCommercialWAD(const std::string& filename);

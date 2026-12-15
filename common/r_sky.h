@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -45,3 +43,7 @@ bool R_IsSkyFlat(int flatnum);
 void R_ActivateSkies(const byte* hitlist, std::vector<int>& skytextures);
 
 void R_RenderSkyRange(visplane_t* pl);
+
+// Sets scroll speed of the current map's sky1 and sky2
+// For ZDoom maps and ACS, may result in strange behavior with skydefs
+void R_SetSkyScrollSpeed(int skynum, fixed_t speed);

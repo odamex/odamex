@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -35,6 +33,7 @@
 
 #include "r_local.h"
 #include "r_interp.h"
+#include "r_voxel.h"
 #include "p_local.h"
 
 #include "c_console.h"
@@ -47,6 +46,17 @@
 #include "m_vectors.h"
 
 extern fixed_t FocalLengthX, FocalLengthY;
+
+// prefetch hint, used to soften the pointer chase over a sector's
+// thing list
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+	#include <xmmintrin.h>
+	#define R_PREFETCH(p) _mm_prefetch(reinterpret_cast<const char*>(p), _MM_HINT_T0)
+#elif defined(__GNUC__) || defined(__clang__)
+	#define R_PREFETCH(p) __builtin_prefetch(p)
+#else
+	#define R_PREFETCH(p) ((void)0)
+#endif
 
 #define MINZ							(FRACUNIT*4)
 #define BASEYCENTER 					(100)
@@ -68,11 +78,12 @@ fixed_t bobx;
 fixed_t boby;
 
 #define MAX_SPRITE_FRAMES 29		// [RH] Macro-ized as in BOOM.
-#define SPRITE_NEEDS_INFO	MAXINT
+#define SPRITE_NEEDS_INFO	limits::MAXINT
 
 EXTERN_CVAR (r_drawplayersprites)
 EXTERN_CVAR (r_softinvulneffect)
 EXTERN_CVAR (r_particles)
+EXTERN_CVAR (r_drawnetcredibility)
 
 //
 // INITIALIZATION FUNCTIONS
@@ -88,7 +99,7 @@ extern int				NumParticles;
 extern int				ActiveParticles;
 extern int				InactiveParticles;
 extern particle_t		*Particles;
-TArray<WORD>			ParticlesInSubsec;
+std::vector<uint16_t>		ParticlesInSubsec;
 
 
 
@@ -104,9 +115,22 @@ int 			newvissprite;
 // R_ClearSprites
 // Called at frame start.
 //
+
+// last sprite def looked up by R_ProjectSprite
+static int32_t projspritenum;
+static const spritedef_t* projsprdef;
+
+// frame-constant interpolation flag, so R_ProjectSprite doesn't make a
+// singleton call per sprite
+static bool projlerp;
+
 void R_ClearSprites()
 {
-	vissprite_p = vissprites;
+	vissprite_p = firstvissprite;
+
+	projspritenum = -1;
+	projsprdef = NULL;
+	projlerp = OInterpolation::getInstance().enabled();
 }
 
 
@@ -116,11 +140,13 @@ void R_ClearSprites()
 vissprite_t *R_NewVisSprite()
 {
 	if (vissprite_p == lastvissprite) {
+		int firstvisspritenum = firstvissprite - vissprites;
 		int prevvisspritenum = vissprite_p - vissprites;
 
 		MaxVisSprites *= 2;
-		vissprites = (vissprite_t *)M_Realloc (vissprites, MaxVisSprites * sizeof(vissprite_t));
+		vissprites = static_cast<vissprite_t*>(M_Realloc(vissprites, MaxVisSprites * sizeof(vissprite_t)));
 		lastvissprite = &vissprites[MaxVisSprites];
+		firstvissprite = &vissprites[firstvisspritenum];
 		vissprite_p = &vissprites[prevvisspritenum];
 		DPrintFmt("MaxVisSprites increased to {}\n", MaxVisSprites);
 	}
@@ -149,20 +175,20 @@ void R_BlastSpriteColumn(void (*drawfunc)())
 	while (!post->end())
 	{
 		// calculate unclipped screen coordinates for post
-		int topscreen = sprtopscreen + spryscale * post->topdelta + 1;
+		const int topscreen = sprtopscreen + spryscale * post->topdelta;
 
-		dcol.yl = (topscreen + FRACUNIT) >> FRACBITS;
+		dcol.yl = topscreen >> FRACBITS;
 		dcol.yh = (topscreen + spryscale * post->length) >> FRACBITS;
 
-		dcol.yl = MAX(dcol.yl, mceilingclip[dcol.x] + 1);
-		dcol.yh = MIN(dcol.yh, mfloorclip[dcol.x] - 1);
+		dcol.yl = std::max({dcol.yl, mceilingclip[dcol.x], 0});
+		dcol.yh = std::min(dcol.yh, mfloorclip[dcol.x] - 1);
 
 		dcol.texturefrac = dcol.texturemid - (post->topdelta << FRACBITS)
-			+ (dcol.yl * dcol.iscale) - FixedMul(centeryfrac - FRACUNIT, dcol.iscale);
+			+ (dcol.yl * dcol.iscale) - FixedMul(centeryfrac - (FRACUNIT / 2), dcol.iscale);
 
 		if (dcol.texturefrac < 0)
 		{
-			int cnt = (FixedDiv(-dcol.texturefrac, dcol.iscale) + FRACUNIT - 1) >> FRACBITS;
+			int cnt = R_PixelCeil(-dcol.texturefrac, dcol.iscale);
 			dcol.yl += cnt;
 			dcol.texturefrac += cnt * dcol.iscale;
 		}
@@ -172,7 +198,7 @@ void R_BlastSpriteColumn(void (*drawfunc)())
 
 		if (endfrac >= maxfrac)
 		{
-			int cnt = (FixedDiv(endfrac - maxfrac - 1, dcol.iscale) + FRACUNIT - 1) >> FRACBITS;
+			int cnt = R_PixelCeil(endfrac - maxfrac + 1, dcol.iscale);
 			dcol.yh -= cnt;
 		}
 
@@ -245,7 +271,7 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 		//		is now with the palette field.
 		translated = true;
 		dcol.translation = translationref_t(translationtables + (MAXPLAYERS-1)*256 +
-			( (vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT-8) ));
+			( (vis->mobjflags & mask(MF_TRANSLATION)).to_int() >> (MF_TRANSSHIFT-8) ));
 	}
 	int id = vis->mo && vis->mo->player ? vis->mo->player->id : 0;
 
@@ -308,7 +334,7 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 	else if (translated)
 		R_SetTranslatedDrawFuncs();
 
-	dcol.iscale = 0xffffffffu / (unsigned)vis->yscale;
+	dcol.iscale = 0xffffffffu / static_cast<unsigned>(vis->yscale);
 	dcol.texturemid = vis->texturemid;
 	spryscale = vis->yscale;
 	sprtopscreen = centeryfrac - FixedMul(dcol.texturemid, spryscale);
@@ -324,8 +350,8 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 #if 0
 	if ((colfrac - vis->xiscale) >> FRACBITS != end)
 	{
-		Printf(PRINT_WARNING, "Bad vissprite bounds check! (pw:%d  ex:%d  act:%d)\n",
-		       patchWidth, end, colfrac >> FRACBITS);
+		PrintFmt(PRINT_WARNING, "Bad vissprite bounds check! (pw:{}  ex:{}  act:{})\n",
+		         patchWidth, end, colfrac >> FRACBITS);
 	}
 #endif
 
@@ -345,13 +371,13 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 // clipped off the screen.
 //
 static vissprite_t* R_GenerateVisSprite(const sector_t* sector, int fakeside,
-		fixed_t x, fixed_t y, fixed_t z, fixed_t height, fixed_t width,
+		fixed_t x, fixed_t y, fixed_t z, fixed_t tx, fixed_t ty,
+		fixed_t height, fixed_t width,
 		fixed_t topoffs, fixed_t sideoffs, bool flip)
 {
 	// translate the sprite edges from world-space to camera-space
 	// and store in t1 & t2
-	fixed_t tx, ty, t1xold;
-	R_RotatePoint(x - viewx, y - viewy, ANG90 - viewangle, tx, ty);
+	fixed_t t1xold;
 
 	v2fixed_t t1, t2;
 	if (flip)
@@ -373,15 +399,20 @@ static vissprite_t* R_GenerateVisSprite(const sector_t* sector, int fakeside,
 	fixed_t gzt = z + topoffs;
 	fixed_t gzb = z;
 
+	// Run a less taxing calculation to get the x/y scale of the sprite.
+	fixed_t xscale = FixedDiv(FocalLengthX, ty);
+
 	// project the sprite edges to determine which columns the sprite occupies
-	int x1 = R_ProjectPointX(t1.x, ty);
-	int x2 = R_ProjectPointX(t2.x, ty) - 1;
+	int x1 = FIXED2INT(centerxfrac + FixedMul(t1.x, xscale));
+	int x2 = FIXED2INT(centerxfrac + FixedMul(t2.x, xscale)) - 1;
 	if (!R_CheckProjectionX(x1, x2))
 		return NULL;
 
+	fixed_t yscale = FixedDiv(FocalLengthY, ty);
+
 	// Entirely above the top of the screen or below the bottom?
-	int y1 = R_ProjectPointY(gzt - viewz, ty);
-	int y2 = R_ProjectPointY(gzb - viewz, ty) - 1;
+	int y1 = FIXED2INT(centeryfrac - FixedMul(gzt - viewz, yscale));
+	int y2 = FIXED2INT(centeryfrac - FixedMul(gzb - viewz, yscale)) - 1;
 	if (!R_CheckProjectionY(y1, y2))
 		return NULL;
 
@@ -420,8 +451,8 @@ static vissprite_t* R_GenerateVisSprite(const sector_t* sector, int fakeside,
 	// killough 3/27/98: save sector for special clipping later
 	vis->heightsec = heightsec;
 
-	vis->xscale = FixedDiv(FocalLengthX, ty);
-	vis->yscale = FixedDiv(FocalLengthY, ty);
+	vis->xscale = xscale;
+	vis->yscale = yscale;
 	vis->gx = x;
 	vis->gy = y;
 	vis->gzb = gzb;
@@ -435,6 +466,7 @@ static vissprite_t* R_GenerateVisSprite(const sector_t* sector, int fakeside,
 	vis->FakeFlat = fakeside;
 	vis->colormap = basecolormap;
 	vis->spectator = false;
+	vis->voxel = nullptr;
 
 	fixed_t iscale = FixedDiv(ty, FocalLengthX);
 	if (flip)
@@ -451,7 +483,7 @@ static vissprite_t* R_GenerateVisSprite(const sector_t* sector, int fakeside,
 	return vis;
 }
 
-void R_DrawHitBox(AActor* thing)
+void R_DrawHitBox(const AActor* thing)
 {
 	v3fixed_t vertices[8];
 	static constexpr byte color = 0x80;
@@ -523,8 +555,6 @@ void R_DrawHitBox(AActor* thing)
 //
 void R_ProjectSprite(AActor *thing, int fakeside)
 {
-	spritedef_t*		sprdef;
-	spriteframe_t*		sprframe;
 	int 				lump;
 	unsigned int		rot;
 	bool 				flip;
@@ -543,10 +573,12 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		return;
 
 	// [SL] interpolate the position of thing
+	// except if paused and using freecam
 	fixed_t thingx, thingy, thingz;
 
-	if (P_AproxDistance2(thing, thing->prevx, thing->prevy) < 128*FRACUNIT &&
-		OInterpolation::getInstance().enabled())
+	if (projlerp and
+	    P_AproxDistance2(thing, thing->prevx, thing->prevy) < 128*FRACUNIT and
+	    not (paused and cmdstate.IsFreecam()))
 	{
 		// the actor probably did not teleport
 		// interpolate between previous and current position
@@ -563,25 +595,49 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		thingz = thing->z;
 	}
 
-#ifdef RANGECHECK
-	if (static_cast<unsigned>(thing->sprite) >= static_cast<unsigned>(numsprites))
-	{
-		DPrintFmt("R_ProjectSprite: invalid sprite number {}\n", thing->sprite);
+	// Clip sprites that are definitely out of view.
+	fixed_t camx, camy;
+
+	// too far from the camera to draw anyway if its distance is greater than ~32767
+	// fracunits.
+	if (R_RotateToViewSafe(static_cast<int64_t>(thingx) - viewx, static_cast<int64_t>(thingy) - viewy, camx, camy))
 		return;
-	}
+
+	if (camy < NEARCLIP)
+		return;
+
+	if (abs(camx) > (camy << 2) + 512 * FRACUNIT)
+		return;
+
+	// Cache the last sprite def lookup - crowds of identical monsters hit
+	// this constantly.
+	if (thing->sprite != projspritenum || projsprdef == NULL)
+	{
+		auto it = sprites.find(thing->sprite);
+
+#ifdef RANGECHECK
+		if (it == sprites.end())
+		{
+			DPrintFmt("R_ProjectSprite: thing ({}: {}): invalid sprite number {}\n on ", thing->type, thing->info->name, thing->sprite);
+			return;
+		}
 #endif
 
-	sprdef = &sprites[thing->sprite];
+		projsprdef = &it->second;
+		projspritenum = thing->sprite;
+	}
+
+	const spritedef_t* sprdef = projsprdef;
 
 #ifdef RANGECHECK
 	if ( (thing->frame & FF_FRAMEMASK) >= sprdef->numframes )
 	{
-		DPrintFmt("R_ProjectSprite: invalid sprite frame {} : {}\n ", thing->sprite, thing->frame);
+		DPrintFmt("R_ProjectSprite: thing ({}: {}): invalid sprite frame {} : {}\n ", thing->type, thing->info->name, thing->sprite, thing->frame);
 		return;
 	}
 #endif
 
-	sprframe = &sprdef->spriteframes[thing->frame & FF_FRAMEMASK];
+	const spriteframe_t* sprframe = &sprdef->spriteframes[thing->frame & FF_FRAMEMASK];
 
 	// decide which patch to use for sprite relative to player
 	if (sprframe->rotate)
@@ -591,11 +647,11 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		// choose a different rotation based on player view
 		if (sprframe->lump[0] == sprframe->lump[1])
 		{
-			rot = (ang - thing->angle + (angle_t)(ANG45 / 2) * 9) >> 28;
+			rot = (ang - thing->angle + static_cast<angle_t>(ANG45 / 2) * 9) >> 28;
 		}
 		else
 		{
-			rot = (ang - thing->angle + (angle_t)(ANG45 / 2) * 9 - (angle_t)(ANG180 / 16)) >> 28;
+			rot = (ang - thing->angle + static_cast<angle_t>(ANG45 / 2) * 9 - static_cast<angle_t>(ANG180 / 16)) >> 28;
 		}
 
 		lump = sprframe->lump[rot];
@@ -608,29 +664,36 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		flip = sprframe->flip[0];
 	}
 
+	if (lump == -1) {
+		char frame = (thing->frame & FF_FRAMEMASK) + 'A';
+		I_Error("Frame {} for sprite {} could not be found.", frame, sprnames[thing->sprite]);
+	}
+
 	if (sprframe->width[rot] == SPRITE_NEEDS_INFO)
+	{
 		R_CacheSprite (sprdef);	// [RH] speeds up game startup time
+	}
 
 	sector_t* sector = thing->subsector->sector;
 	fixed_t topoffs = sprframe->topoffset[rot];
 	fixed_t sideoffs = sprframe->offset[rot];
 
-	patch_t* patch = W_CachePatch(lump);
-	fixed_t height = patch->height() << FRACBITS;
-	fixed_t width = patch->width() << FRACBITS;
+	fixed_t height = sprframe->height[rot];
+	fixed_t width = sprframe->width[rot];
 
-	vissprite_t* vis = R_GenerateVisSprite(sector, fakeside, thingx, thingy, thingz, height, width, topoffs, sideoffs, flip);
+	vissprite_t* vis = R_GenerateVisSprite(sector, fakeside, thingx, thingy, thingz, camx, camy, height, width, topoffs, sideoffs, flip);
 
 	if (vis == NULL)
 		return;
 
 	vis->mobjflags = thing->flags;
 	vis->statusflags = thing->statusflags;
-	vis->spectator = thing->oflags & MFO_SPECTATOR;
+	vis->spectator = (thing->oflags & MFO_SPECTATOR).to_bool();
 	vis->translation = thing->translation;		// [RH] thing translation table
 	vis->translucency = thing->translucency;
 	vis->patch = lump;
 	vis->mo = thing;
+	VX_ProjectVoxel(thing, thing->frame & FF_FRAMEMASK, vis);
 
 	// get light level
 	if (fixedlightlev)
@@ -656,9 +719,51 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 	{
 		// diminished light
 		int index = (vis->yscale*lightscalexmul)>>LIGHTSCALESHIFT;	// [RH]
-		index = clamp(index, 0, MAXLIGHTSCALE - 1);
+		index = std::clamp(index, 0, MAXLIGHTSCALE - 1);
 
 		vis->colormap = basecolormap.with(spritelights[index]);	// [RH] Use basecolormap
+	}
+
+	if (r_drawnetcredibility)
+	{
+		particle_t particle;
+		particle.x = vis->gx;
+		particle.y = vis->gy;
+		particle.z = vis->gzt;
+
+		particle.size   = 16;
+		particle.sprite = NO_PARTICLE;
+		particle.trans  = 0xFF;
+
+		// The following color numbers are sourced from https://doomwiki.org/wiki/PLAYPAL
+		// It would be nice if we had some sort of enumeration instead...
+		constexpr int PITCH_BLACK            = 0;
+		constexpr int EYE_BLAZING_RED        = 175;
+		constexpr int NUCLEAR_HOT_MAGENTA    = 251;
+		constexpr int SKY_BLUE               = 195;
+		constexpr int WEATHERED_YELLOW_BEIGE = 228;
+		constexpr int HIGH_VIS_SAFETY_ORANGE = 216;
+
+		if (vis->mo->credibility.IsChallenged())
+		{
+			particle.color = PITCH_BLACK;
+		}
+		else
+		{
+			switch (vis->mo->credibility.Get())
+			{
+				case CredibilityEnum::NOT_CREDIBLE:     particle.color = EYE_BLAZING_RED;           break;
+				case CredibilityEnum::ALWAYS_CREDIBLE:  particle.color = NUCLEAR_HOT_MAGENTA;       break;
+				case CredibilityEnum::FULLY_CREDIBLE:   particle.color = SKY_BLUE;                  break;
+				case CredibilityEnum::SEMI_CREDIBLE:    particle.color = WEATHERED_YELLOW_BEIGE;    break;
+
+				// The following doesn't really make sense.  It's just here to get the safety of a compiler
+				// warning to appear if the enumerals change and we don't update this section of code.
+				case CredibilityEnum::CREDIBILITY_LEVEL_COUNT:  particle.color = HIGH_VIS_SAFETY_ORANGE;    break;
+			}
+		}
+
+		R_ProjectParticle(&particle, sector, fakeside);
 	}
 }
 
@@ -692,6 +797,13 @@ void R_AddSprites (sector_t *sec, int lightlevel, int fakeside)
 	// Handle all things in sector.
 	for (AActor* thing = sec->thinglist; thing; thing = thing->snext)
 	{
+		// start pulling the next actor into cache while this one projects
+		if (AActor* next = thing->snext)
+		{
+			R_PREFETCH(reinterpret_cast<const char*>(next));
+			R_PREFETCH(reinterpret_cast<const char*>(next) + 64);
+		}
+
 		R_ProjectSprite (thing, fakeside);
 	}
 }
@@ -700,67 +812,64 @@ void R_AddSprites (sector_t *sec, int lightlevel, int fakeside)
 //
 // R_DrawPSprite
 //
-void R_DrawPSprite(pspdef_t* psp, unsigned flags)
+void R_DrawPSprite(const pspdef_t& psp, ActorFlags1 flags)
 {
-	fixed_t 			tx;
-	int 				x1;
-	int 				x2;
-	spritedef_t*		sprdef;
-	spriteframe_t*		sprframe;
-	int 				lump;
-	bool 				flip;
-	vissprite_t*		vis;
 	vissprite_t 		avis;
 
-	// decide which patch to use
-#ifdef RANGECHECK
-	if ( (unsigned)psp->state->sprite >= (unsigned)numsprites) {
-		DPrintFmt("R_DrawPSprite: invalid sprite number {}\n", psp->state->sprite);
+	const state_t* st = psp.state();
+	if (!st)
 		return;
-	}
-#endif
-	sprdef = &sprites[psp->state->sprite];
-#ifdef RANGECHECK
-	if ( (psp->state->frame & FF_FRAMEMASK) >= sprdef->numframes) {
-		DPrintFmt("R_DrawPSprite: invalid sprite frame {} : {}\n", psp->state->sprite, psp->state->frame);
-		return;
-	}
-#endif
-	sprframe = &sprdef->spriteframes[ psp->state->frame & FF_FRAMEMASK ];
 
-	lump = sprframe->lump[0];
-	flip = sprframe->flip[0];
+	// decide which patch to use
+	auto it = sprites.find(st->sprite);
+#ifdef RANGECHECK
+	if (it == sprites.end()) {
+		DPrintFmt("R_DrawPSprite: invalid sprite number {}\n", st->sprite);
+		return;
+	}
+#endif
+	const spritedef_t* sprdef = &it->second;
+#ifdef RANGECHECK
+	if ( (st->frame & FF_FRAMEMASK) >= sprdef->numframes) {
+		DPrintFmt("R_DrawPSprite: invalid sprite frame {} : {}\n", st->sprite, st->frame);
+		return;
+	}
+#endif
+	const spriteframe_t* sprframe = &sprdef->spriteframes[ st->frame & FF_FRAMEMASK ];
+
+	const int32_t lump = sprframe->lump[0];
+	const bool flip = sprframe->flip[0];
 
 	if (sprframe->width[0] == SPRITE_NEEDS_INFO)
 		R_CacheSprite (sprdef);	// [RH] speeds up game startup time
 
 	// calculate edges of the shape
-	tx = bobx - ((320 / 2) << FRACBITS);
+	fixed_t tx = bobx - ((320 / 2) << FRACBITS);
 
 	tx -= sprframe->offset[0];	// [RH] Moved out of spriteoffset[]
-	x1 = (centerxfrac + FixedMul (tx, pspritexscale)) >>FRACBITS;
+	const int32_t x1 = (centerxfrac + FixedMul (tx, pspritexscale)) >>FRACBITS;
 
 	// off the right side
 	if (x1 > viewwidth)
 		return;
 
 	tx += sprframe->width[0];	// [RH] Moved out of spritewidth[]
-	x2 = ((centerxfrac + FixedMul (tx, pspritexscale)) >>FRACBITS) - 1;
+	const int32_t x2 = ((centerxfrac + FixedMul (tx, pspritexscale)) >>FRACBITS) - 1;
 
 	// off the left side
 	if (x2 < 0)
 		return;
 
 	// store information in a vissprite
-	vis = &avis;
+	vissprite_t* vis = &avis;
 	vis->mobjflags = flags;
 	vis->statusflags = camera->player && camera->player->mo ? camera->player->mo->statusflags : 0;
 
-// [RH] +0x6000 helps it meet the screen bottom
-//		at higher resolutions while still being in
-//		the right spot at 320x200.
-// denis - bump to 0x9000
-#define WEAPONTWEAK				(0x9000)
+	// [RH] +0x6000 helps it meet the screen bottom
+	//		at higher resolutions while still being in
+	//		the right spot at 320x200.
+	// denis - bump to 0x9000
+	static constexpr fixed_t WEAPONTWEAK = 0x9000;
 
 	vis->texturemid = (BASEYCENTER << FRACBITS) + FRACUNIT / 2 -
 		(boby + WEAPONTWEAK - sprframe->topoffset[0]);	// [RH] Moved out of spritetopoffset[]
@@ -798,7 +907,7 @@ void R_DrawPSprite(pspdef_t* psp, unsigned flags)
 		// fixed color
 		vis->colormap = fixedcolormap;
 	}
-	else if (psp->state->frame & FF_FULLBRIGHT)
+	else if (st->frame & FF_FULLBRIGHT)
 	{
 		// full bright
 		vis->colormap = basecolormap;	// [RH] use basecolormap
@@ -826,13 +935,13 @@ void R_DrawPSprite(pspdef_t* psp, unsigned flags)
 	}
 
 	// Don't display the weapon sprite if using spectating without spynext
-	if (consoleplayer().spectator && displayplayer_id == consoleplayer_id)
+	if (consoleplayer().spectator and cmdstate.IsSpyingSelf())
 		return;
 
 	R_DrawVisSprite (vis, vis->x1, vis->x2);
 }
 
-
+EXTERN_CVAR(r_thingsectorlight)
 
 //
 // R_DrawPlayerSprites
@@ -850,8 +959,8 @@ void R_DrawPlayerSprites()
 		(consoleplayer().cheats & CF_CHASECAM))
 		return;
 
-	sector_t* sec = R_FakeFlat(viewsector, &tempsec, &floorlight,
-	                           &ceilinglight, false);
+	const sector_t* sec = R_FakeFlat(viewsector, &tempsec, &floorlight,
+	                                 &ceilinglight, false);
 
 	// [RH] set foggy flag
 	foggy = level.fadeto_color[0] || level.fadeto_color[1] || level.fadeto_color[2] || level.fadeto_color[3]
@@ -861,7 +970,7 @@ void R_DrawPlayerSprites()
 	basecolormap = sec->colormap->maps;
 
 	// get light level
-	const int lightnum = ((floorlight + ceilinglight) >> (LIGHTSEGSHIFT + 1))
+	const int lightnum = ((r_thingsectorlight ? (floorlight + ceilinglight) / 2 : sec->lightlevel) >> LIGHTSEGSHIFT)
 	               + (foggy ? 0 : extralight);
 
 	if (lightnum < 0)
@@ -876,24 +985,21 @@ void R_DrawPlayerSprites()
 	mceilingclip = negonearray;
 
 	{
-		int i;
-		pspdef_t* psp;
-		int centerhack = centery;
+		const int centerhack = centery;
+		const fixed_t centerfrachack = centeryfrac;
 
 		centery = (viewheight >> 1) + 1;	// Ch0wW : Fix for the weapon sprite's offset.
 		centeryfrac = centery << FRACBITS;
 
 		// add all active psprites
-		for (i=0, psp=camera->player->psprites;
-			 i<NUMPSPRITES;
-			 i++,psp++)
+		for (const auto& psp : camera->player->psprites)
 		{
-			if (psp->state)
-				R_DrawPSprite (psp, 0);
+			if (psp.statenum != S_NULL)
+				R_DrawPSprite(psp, ActorFlags1::none_set());
 		}
 
 		centery = centerhack;
-		centeryfrac = centerhack << FRACBITS;
+		centeryfrac = centerfrachack;
 	}
 }
 
@@ -908,38 +1014,35 @@ void R_DrawPlayerSprites()
 //		stdlib qsort() function instead, and now it is a *lot* faster; the
 //		more vissprites that need to be sorted, the better the performance
 //		gain compared to the old function.
+// [EB] Now uses std::sort, hopefully slightly faster, but definitely easier to read
 //
 
-static int				vsprcount;
-static vissprite_t**	spritesorter;
-static int				spritesorter_size = 0;
-
-static int STACK_ARGS sv_compare(const void *arg1, const void *arg2)
-{
-	int diff = (*(vissprite_t **)arg1)->depth - (*(vissprite_t **)arg2)->depth;
-	if (diff == 0)
-		return (*(vissprite_t **)arg2)->gzt - (*(vissprite_t **)arg1)->gzt;
-	return diff;
-}
+static std::vector<vissprite_t*> spritesorter;
 
 void R_SortVisSprites()
 {
-	vsprcount = vissprite_p - vissprites;
+	const int vsprcount = vissprite_p - firstvissprite;
 
 	if (!vsprcount)
-		return;
-
-	if (spritesorter_size < MaxVisSprites)
 	{
-		delete [] spritesorter;
-		spritesorter = new vissprite_t*[MaxVisSprites];
-		spritesorter_size = MaxVisSprites;
+		spritesorter.clear();
+		return;
 	}
 
-	for (int i = 0; i < vsprcount; i++)
-		spritesorter[i] = vissprites + i;
+	spritesorter.reserve(MaxVisSprites);
+	spritesorter.resize(vsprcount);
 
-	qsort(spritesorter, vsprcount, sizeof(vissprite_t *), sv_compare);
+	vissprite_t* spr = firstvissprite;
+	for (int i = 0; i < vsprcount; i++, spr++)
+		spritesorter[i] = spr;
+
+	const auto comparator = [](const vissprite_t* v1, const vissprite_t* v2) -> bool
+	{
+		const bool samedepth = v1->depth == v2->depth;
+		return samedepth ? v1->gzt > v2->gzt : v1->depth < v2->depth;
+	};
+
+	std::sort(spritesorter.begin(), spritesorter.end(), comparator);
 }
 
 
@@ -951,14 +1054,8 @@ void R_DrawSprite (vissprite_t *spr)
 	static int			cliptop[MAXWIDTH];
 	static int			clipbot[MAXWIDTH];
 
-	drawseg_t*			ds;
-	int 				x;
-	int 				r1, r2;
-	fixed_t 			segscale1, segscale2;
-
-	int					topclip = 0, botclip = viewheight;
-	int*				clip1;
-	int*				clip2;
+	int topclip = 0;
+	int botclip = viewheight;
 
 	// [RH] Quickly reject sprites with bad x ranges.
 	if (spr->x1 > spr->x2)
@@ -978,12 +1075,12 @@ void R_DrawSprite (vissprite_t *spr)
 			if (spr->FakeFlat == FAKED_BelowFloor)
 			{ // seen below floor: clip top
 				if (h > topclip)
-					topclip = MIN<int>(h, viewheight);
+					topclip = std::min<int>(h, viewheight);
 			}
 			else
 			{ // seen in the middle: clip bottom
 				if (h < botclip)
-					botclip = MAX<int>(0, h);
+					botclip = std::max<int>(0, h);
 			}
 		}
 		if (spr->FakeFlat != FAKED_BelowFloor)
@@ -994,20 +1091,20 @@ void R_DrawSprite (vissprite_t *spr)
 			if (spr->FakeFlat == FAKED_AboveCeiling)
 			{ // seen above ceiling: clip bottom
 				if (h < botclip)
-					botclip = MAX<int>(0, h);
+					botclip = std::max<int>(0, h);
 			}
 			else
 			{ // seen in the middle: clip top
 				if (h > topclip)
-					topclip = MIN<int>(h, viewheight);
+					topclip = std::min<int>(h, viewheight);
 			}
 		}
 	}
 
 	// initialize the clipping arrays
 	int i = spr->x2 - spr->x1 + 1;
-	clip1 = clipbot + spr->x1;
-	clip2 = cliptop + spr->x1;
+	int* clip1 = clipbot + spr->x1;
+	int* clip2 = cliptop + spr->x1;
 	do
 	{
 		*clip1++ = botclip;
@@ -1021,7 +1118,7 @@ void R_DrawSprite (vissprite_t *spr)
 	// (pointer check was originally nonportable
 	// and buggy, by going past LEFT end of array):
 
-	for (ds = ds_p ; ds-- > drawsegs ; )  // new -- killough
+	for (drawseg_t* ds = ds_p ; ds-- > firstdrawseg ; )  // new -- killough
 	{
 		// determine if the drawseg obscures the sprite
 		if (ds->x1 > spr->x2 || ds->x2 < spr->x1 ||
@@ -1031,15 +1128,15 @@ void R_DrawSprite (vissprite_t *spr)
 			continue;
 		}
 
-		r1 = MAX<int>(ds->x1, spr->x1);
-		r2 = MIN<int>(ds->x2, spr->x2);
+		const int r1 = std::max<int>(ds->x1, spr->x1);
+		const int r2 = std::min<int>(ds->x2, spr->x2);
 
-		segscale1 = MAX<int>(ds->scale1, ds->scale2);
-		segscale2 = MIN<int>(ds->scale1, ds->scale2);
+		const fixed_t segscale1 = std::max<fixed_t>(ds->scale1, ds->scale2);
+		const fixed_t segscale2 = std::min<fixed_t>(ds->scale1, ds->scale2);
 
 		// check if the seg is in front of the sprite
-		if (segscale1 < spr->yscale ||
-			(segscale2 < spr->yscale && !R_PointOnSegSide(spr->gx, spr->gy, ds->curline)))
+		if (!(!ds->curline) && (segscale1 < spr->yscale ||
+			(segscale2 < spr->yscale && !R_PointOnSegSide(spr->gx, spr->gy, ds->curline))))
 		{
 			// masked mid texture?
 			if (ds->midposts)
@@ -1051,7 +1148,7 @@ void R_DrawSprite (vissprite_t *spr)
 		// clip this piece of the sprite
 		// killough 3/27/98: optimized and made much shorter
 
-		for (x = r1; x <= r2; x++)
+		for (int x = r1; x <= r2; x++)
 		{
 			if (ds->silhouette & SIL_BOTTOM && clipbot[x] > ds->sprbottomclip[x])
 				clipbot[x] = ds->sprbottomclip[x];
@@ -1063,7 +1160,10 @@ void R_DrawSprite (vissprite_t *spr)
 	// all clipping has been performed, so draw the sprite
 	mfloorclip = clipbot;
 	mceilingclip = cliptop;
-	R_DrawVisSprite (spr, spr->x1, spr->x2);
+	if (spr->voxel != nullptr)
+		VX_DrawVoxel(spr);
+	else
+		R_DrawVisSprite (spr, spr->x1, spr->x2);
 
 	#if 0
 	EXTERN_CVAR (r_drawhitboxes)
@@ -1071,8 +1171,6 @@ void R_DrawSprite (vissprite_t *spr)
 		R_DrawHitBox(spr->mo);
 	#endif
 }
-
-
 
 
 //
@@ -1084,8 +1182,10 @@ void R_DrawMasked (void)
 
 	R_SortVisSprites ();
 
-	while (vsprcount > 0)
-		R_DrawSprite(spritesorter[--vsprcount]);
+	for (auto& vis : std::views::reverse(spritesorter))
+	{
+		R_DrawSprite(vis);
+	}
 
 	// render any remaining masked mid textures
 
@@ -1095,7 +1195,7 @@ void R_DrawMasked (void)
 
 	//		for (ds=ds_p-1 ; ds >= drawsegs ; ds--)    old buggy code
 
-	for (ds=ds_p ; ds-- > drawsegs ; )	// new -- killough
+	for (ds=ds_p ; ds-- > firstdrawseg ; )	// new -- killough
 		if (ds->midposts)
 			R_RenderMaskedSegRange(ds, ds->x1, ds->x2);
 
@@ -1136,12 +1236,8 @@ void R_ClearParticles (void)
 
 void R_FindParticleSubsectors ()
 {
-	if (ParticlesInSubsec.Size() < (size_t)numsubsectors)
-		ParticlesInSubsec.Reserve(numsubsectors - ParticlesInSubsec.Size());
-
 	// fill the buffer with NO_PARTICLE
-	for (int i = 0; i < numsubsectors; i++)
-		ParticlesInSubsec[i] = NO_PARTICLE;
+	ParticlesInSubsec.assign(numsubsectors, NO_PARTICLE);
 
 	if (!r_particles)
 		return;
@@ -1164,23 +1260,47 @@ void R_ProjectParticle (particle_t *particle, const sector_t *sector, int fakesi
 	fixed_t x = particle->x;
 	fixed_t y = particle->y;
 	fixed_t z = particle->z;
-	fixed_t height = particle->size*(FRACUNIT/4);
-	fixed_t width = particle->size*(FRACUNIT/4);
+	fixed_t height = particle->size * (FRACUNIT / 4);
+	fixed_t width = particle->size * (FRACUNIT / 4);
 	fixed_t topoffs = height;
 	fixed_t sideoffs = width >> 1;
 
-	vissprite_t* vis = R_GenerateVisSprite(sector, fakeside, x, y, z, height, width, topoffs, sideoffs, false);
+	if (particle->sprite != NO_PARTICLE)
+	{
+		patch_t* patch = W_CachePatch(particle->sprite);
+		height = patch->height() << FRACBITS;
+		width = patch->width() << FRACBITS;
+		topoffs = patch->topoffset();
+		sideoffs = patch->leftoffset();
+	}
+
+	// translate the particle's position into camera space
+	fixed_t tx, ty;
+	if (R_RotateToViewSafe(static_cast<int64_t>(x) - viewx, static_cast<int64_t>(y) - viewy, tx, ty))
+		return;
+
+	vissprite_t* vis = R_GenerateVisSprite(sector, fakeside, x, y, z, tx, ty, height, width, topoffs, sideoffs, false);
 
 	if (vis == NULL)
 		return;
 
 	vis->translation = translationref_t();
-	vis->startfrac = particle->color;
-	vis->patch = NO_PARTICLE;
-	vis->mobjflags = particle->trans;
+	vis->translucency = 65535;
 	vis->statusflags = 0;
 	vis->mo = NULL;
 	vis->spectator = false;
+	vis->mobjflags.clear();
+	vis->translucency = (particle->trans + 1) << 8;
+
+	if (particle->sprite == NO_PARTICLE)
+	{
+		vis->startfrac = particle->color;
+		vis->patch = NO_PARTICLE;
+	}
+	else
+	{
+		vis->patch = particle->sprite;
+	}
 
 	// get light level
 	if (fixedcolormap.isValid())
@@ -1205,8 +1325,8 @@ void R_ProjectParticle (particle_t *particle, const sector_t *sector, int fakesi
 			int index = (vis->yscale*lightscalexmul)>>(LIGHTSCALESHIFT-1);
 			int lightnum = (sector->lightlevel >> LIGHTSEGSHIFT) + (foggy ? 0 : extralight);
 
-			index = clamp(index, 0, MAXLIGHTSCALE - 1);
-			lightnum = clamp(lightnum, 0, LIGHTLEVELS - 1);
+			index = std::clamp(index, 0, MAXLIGHTSCALE - 1);
+			lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
 
 			vis->colormap = map.with(scalelight[lightnum][index]);
 		}
@@ -1216,20 +1336,18 @@ void R_ProjectParticle (particle_t *particle, const sector_t *sector, int fakesi
 void R_DrawParticle(vissprite_t* vis)
 {
 	// Don't bother clipping each individual column
-	int x1 = vis->x1, x2 = vis->x2;
-	int y1 = MAX(vis->y1, MAX(mceilingclip[x1] + 1, mceilingclip[x2] + 1));
-	int y2 = MIN(vis->y2, MIN(mfloorclip[x1] - 1, mfloorclip[x2] - 1));
+	const int x1 = vis->x1;
+	const int x2 = vis->x2;
+	const int y1 = std::max({vis->y1, mceilingclip[x1], mceilingclip[x2]});
+	const int y2 = std::min({vis->y2, mfloorclip[x1] - 1, mfloorclip[x2] - 1});
 
 	dspan.x1 = vis->x1;
 	dspan.x2 = vis->x2;
 	dspan.colormap = vis->colormap;
-	// vis->mobjflags holds translucency level (0-255)
-	dspan.translevel = (vis->mobjflags + 1) << 8;
+	dspan.translevel = vis->translucency;
 	// vis->startfrac holds palette color index
 	dspan.color = vis->startfrac;
 
 	for (dspan.y = y1; dspan.y <= y2; dspan.y++)
 		R_FillTranslucentSpan();
 }
-
-VERSION_CONTROL (r_things_cpp, "$Id$")

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -55,11 +53,6 @@ void P_SetDoorDestroy(DDoor *door)
 
 IMPLEMENT_SERIAL (DDoor, DMovingCeiling)
 
-DDoor::DDoor () :
-	m_Status(init),	m_Line(NULL)
-{
-}
-
 void DDoor::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -105,7 +98,7 @@ void DDoor::RunThink ()
 
 		if (m_Type != doorOpen)
 			PlayDoorSound();
-		// fall through
+		[[fallthrough]];
 	case destroy:
 		P_SetDoorDestroy(this);
 		return;
@@ -200,7 +193,7 @@ void DDoor::RunThink ()
 			default:
 				break;
 			}
-			if (m_LightTag && m_TopHeight - m_Sector->floorheight)
+			if (m_LightTag and m_TopHeight - P_FloorHeight(m_Sector))
             {
 				EV_LightTurnOnPartway(m_LightTag, 0);
             }
@@ -396,7 +389,7 @@ DDoor::DDoor(sector_t* sec, line_t* ln, int kind, int trigger, int speed)
     : DMovingCeiling(sec), m_Status(init)
 {
 	m_Line = ln;
-	m_TopWait = VDOORWAIT;
+	m_TopWait = doors::WAIT;
 	m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4 * FRACUNIT;
 	m_Status = opening;
 	m_TopCountdown = -1;
@@ -408,19 +401,19 @@ DDoor::DDoor(sector_t* sec, line_t* ln, int kind, int trigger, int speed)
 	default:
 	case SpeedSlow:
 		m_Type = kind ? genOpen : genRaise;
-		m_Speed = VDOORSPEED;
+		m_Speed = doors::SPEED;
 		break;
 	case SpeedNormal:
 		m_Type = kind ? genOpen : genRaise;
-		m_Speed = VDOORSPEED * 2;
+		m_Speed = doors::SPEED * 2;
 		break;
 	case SpeedFast:
 		m_Type = kind ? genBlazeOpen : genBlazeRaise;
-		m_Speed = VDOORSPEED * 4;
+		m_Speed = doors::SPEED * 4;
 		break;
 	case SpeedTurbo:
 		m_Type = kind ? genBlazeOpen : genBlazeRaise;
-		m_Speed = VDOORSPEED * 8;
+		m_Speed = doors::SPEED * 8;
 		break;
 	}
 	/* killough 10/98: implement gradual lighting */
@@ -445,13 +438,13 @@ DDoor::DDoor(sector_t* sec, line_t* ln, int delay, int kind, int trigger, int sp
 		m_TopWait = 35;
 		break;
 	case 1:
-		m_TopWait = VDOORWAIT;
+		m_TopWait = doors::WAIT;
 		break;
 	case 2:
-		m_TopWait = 2 * VDOORWAIT;
+		m_TopWait = 2 * doors::WAIT;
 		break;
 	case 3:
-		m_TopWait = 7 * VDOORWAIT;
+		m_TopWait = 7 * doors::WAIT;
 		break;
 	}
 
@@ -460,16 +453,16 @@ DDoor::DDoor(sector_t* sec, line_t* ln, int delay, int kind, int trigger, int sp
 	{
 	default:
 	case SpeedSlow:
-		m_Speed = VDOORSPEED;
+		m_Speed = doors::SPEED;
 		break;
 	case SpeedNormal:
-		m_Speed = VDOORSPEED * 2;
+		m_Speed = doors::SPEED * 2;
 		break;
 	case SpeedFast:
-		m_Speed = VDOORSPEED * 4;
+		m_Speed = doors::SPEED * 4;
 		break;
 	case SpeedTurbo:
-		m_Speed = VDOORSPEED * 8;
+		m_Speed = doors::SPEED * 8;
 		break;
 	}
 	/* killough 10/98: implement gradual lighting */
@@ -484,26 +477,26 @@ DDoor::DDoor(sector_t* sec, line_t* ln, int delay, int kind, int trigger, int sp
 	{
 	case OdCDoor:
 		m_Status = opening;
-		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - (4 * FRACUNIT);
-		if (m_TopHeight != sec->ceilingheight)
+		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4_fx;
+		if (m_TopHeight != P_CeilingHeight(sec))
 			PlayDoorSound();
 		m_Type = speed >= SpeedFast ? genBlazeRaise : genRaise;
 		break;
 	case ODoor:
 		m_Status = opening;
-		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4 * FRACUNIT;
-		if (m_TopHeight != sec->ceilingheight)
+		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4_fx;
+		if (m_TopHeight != P_CeilingHeight(sec))
 			PlayDoorSound();
 		m_Type = speed >= SpeedFast ? genBlazeOpen : genOpen;
 		break;
 	case CdODoor:
-		m_TopHeight = sec->ceilingheight;
+		m_TopHeight = P_CeilingHeight(sec);
 		m_Status = closing;
 		PlayDoorSound();
 		m_Type = speed >= SpeedFast ? genBlazeCdO : genCdO;
 		break;
 	case CDoor:
-		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4 * FRACUNIT;
+		m_TopHeight = P_FindLowestCeilingSurrounding(sec) - 4_fx;
 		m_Status = closing;
 		PlayDoorSound();
 		m_Type = speed >= SpeedFast ? genBlazeClose : genClose;
@@ -575,7 +568,7 @@ DDoor* DDoor::Clone(sector_t* sec) const
 	return door;
 }
 
-bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
+bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, const AActor *thing,
                 int tag, int speed, int delay, card_t lock)
 {
 	bool		rtn = false;
@@ -730,7 +723,7 @@ bool EV_DoZDoomDoor(DDoor::EVlDoor type, line_t* line, AActor* mo, byte tag,
 	fixed_t speed;
 	DDoor* door;
 
-	speed = (fixed_t)speed_byte * FRACUNIT / 8;
+	speed = static_cast<fixed_t>(speed_byte) * FRACUNIT / 8;
 
 	if (lock && !P_CanUnlockZDoomDoor(mo->player, lock, tag))
 		return false;
@@ -832,66 +825,53 @@ bool EV_DoZDoomDoor(DDoor::EVlDoor type, line_t* line, AActor* mo, byte tag,
 // Passed the linedef activating the generalized door
 // Returns true if a thinker created
 //
-bool EV_DoGenDoor(line_t* line)
+bool EV_DoGenDoor(line_t& line)
 {
-	int secnum;
-	bool rtn;
-	sector_t* sec;
-	bool manual;
-	unsigned value = (unsigned)line->special - GenDoorBase;
+	const uint32_t value = static_cast<uint32_t>(line.special) - GenDoorBase;
 
 	// parse the bit fields in the line's special type
 
-	int Dely = (value & DoorDelay) >> DoorDelayShift;
-	int Kind = (value & DoorKind) >> DoorKindShift;
-	int Sped = (value & DoorSpeed) >> DoorSpeedShift;
-	int Trig = (value & TriggerType) >> TriggerTypeShift;
+	const int Dely = (value & DoorDelay) >> DoorDelayShift;
+	const int Kind = (value & DoorKind) >> DoorKindShift;
+	const int Sped = (value & DoorSpeed) >> DoorSpeedShift;
+	const int Trig = (value & TriggerType) >> TriggerTypeShift;
 
-	rtn = 0;
-
-	if (line->id == 0)
+	const auto helper = [&](sector_t* sec) -> bool
 	{
-		if (!(sec = line->backsector))
-			return true;
-		secnum = sec - sectors;
-		manual = true;
-		goto manual_gendoor;
-	}; // e6y
-	// check if a manual trigger, if so do just the sector on the backside
-	manual = false;
-	if (Trig == PushOnce || Trig == PushMany)
-	{
-		if (!(sec = line->backsector))
-			return rtn;
-		secnum = sec - sectors;
-		manual = true;
-		goto manual_gendoor;
-	}
-
-	secnum = -1;
-	rtn = false;
-
-	// if not manual do all sectors tagged the same as the line
-	while ((secnum = P_FindSectorFromTagOrLine(line->id, line, secnum)) >= 0)
-	{
-		sec = &sectors[secnum];
-manual_gendoor:
 		// Do not start another function if ceiling already moving
 		if (sec->ceilingdata) // jff 2/22/98
-		{
-			if (!manual)
-				continue;
-			else
-				return rtn;
-		}
+			return false;
 
 		// new door thinker
-		new DDoor(sec, line, Dely, Kind, Trig, Sped);
-		rtn = true;
+		new DDoor(sec, &line, Dely, Kind, Trig, Sped);
 		P_AddMovingCeiling(sec);
+		return true;
+	};
 
-		if (manual)
-			return rtn;
+	if (line.id == 0)
+	{
+		if (!line.backsector)
+			return true;
+
+		return helper(line.backsector);
+	}; // e6y
+
+	// check if a manual trigger, if so do just the sector on the backside
+	if (Trig == PushOnce || Trig == PushMany)
+	{
+		if (!line.backsector)
+			return false;
+
+		return helper(line.backsector);
+	}
+
+	int secnum = -1;
+	bool rtn = false;
+
+	// if not manual do all sectors tagged the same as the line
+	while ((secnum = P_FindSectorFromTagOrLine(line.id, &line, secnum)) >= 0)
+	{
+		rtn |= helper(&sectors[secnum]);
 	}
 	return rtn;
 }
@@ -904,68 +884,55 @@ manual_gendoor:
 // Passed the linedef activating the generalized locked door
 // Returns true if a thinker created
 //
-bool EV_DoGenLockedDoor(line_t* line)
+bool EV_DoGenLockedDoor(line_t& line)
 {
-	int secnum;
-	bool rtn;
-	sector_t* sec;
-	bool manual;
-	unsigned value = (unsigned)line->special - GenLockedBase;
+	const uint32_t value = static_cast<uint32_t>(line.special) - GenLockedBase;
 
 	// parse the bit fields in the line's special type
 
-	int Kind = (value & LockedKind) >> LockedKindShift;
-	int Sped = (value & LockedSpeed) >> LockedSpeedShift;
-	int Trig = (value & TriggerType) >> TriggerTypeShift;
+	const int Kind = (value & LockedKind) >> LockedKindShift;
+	const int Sped = (value & LockedSpeed) >> LockedSpeedShift;
+	const int Trig = (value & TriggerType) >> TriggerTypeShift;
 
-	rtn = 0;
-
-	if (line->id == 0)
+	const auto helper = [&](sector_t* sec) -> bool
 	{
-		if (!(sec = line->backsector))
-			return true;
-		secnum = sec - sectors;
-		manual = true;
-		goto manual_genlocked;
-	}; // e6y
-	// check if a manual trigger, if so do just the sector on the backside
-	manual = false;
-	if (Trig == PushOnce || Trig == PushMany)
-	{
-		if (!(sec = line->backsector))
-			return rtn;
-		secnum = sec - sectors;
-		manual = true;
-		goto manual_genlocked;
-	}
-
-	secnum = -1;
-	rtn = false;
-
-	// if not manual do all sectors tagged the same as the line
-	while ((secnum = P_FindSectorFromLineTag(line, secnum)) >= 0)
-	{
-		sec = &sectors[secnum];
-manual_genlocked:
 		// Do not start another function if ceiling already moving
 		if (P_CeilingActive(sec)) // jff 2/22/98
-		{
-			if (!manual)
-				continue;
-			else
-				return rtn;
-		}
+			return false;
 
 		// new door thinker
-		new DDoor(sec, line, Kind, Trig, Sped);
-		rtn = true;
+		new DDoor(sec, &line, Kind, Trig, Sped);
 		P_AddMovingCeiling(sec);
 
-		if (manual)
-			return rtn;
+		return true;
+	};
+
+
+	if (line.id == 0)
+	{
+		if (!line.backsector)
+			return true;
+
+		return helper(line.backsector);
+	}; // e6y
+
+	// check if a manual trigger, if so do just the sector on the backside
+	if (Trig == PushOnce || Trig == PushMany)
+	{
+		if (!line.backsector)
+			return false;
+
+		return helper(line.backsector);
+	}
+
+	int secnum = -1;
+	bool rtn = false;
+
+	// if not manual do all sectors tagged the same as the line
+	while ((secnum = P_FindSectorFromLineTag(&line, secnum)) >= 0)
+	{
+		rtn |= helper(&sectors[secnum]);
 	}
 	return rtn;
 }
 
-
-VERSION_CONTROL (p_doors_cpp, "$Id$")

@@ -1,11 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -34,7 +32,11 @@
 #include "gi.h"
 
 #include "i_system.h"
+#include "i_time.h"
+BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
+END_DISABLE_WARNING_GNU
+#include "m_argv.h"
 #include "m_random.h"
 #include "p_acs.h"
 #include "p_ctf.h"
@@ -57,6 +59,10 @@
 #include "p_hordespawn.h"
 #include "g_episode.h"
 #include "g_skill.h"
+#include "g_spree.h"
+#include "sv_pickup.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
 #define cioffset(x)		offsetof(cluster_info_t,x)
@@ -65,7 +71,6 @@ extern int nextupdate;
 
 EXTERN_CVAR (sv_endmapscript)
 EXTERN_CVAR (sv_startmapscript)
-EXTERN_CVAR (sv_curpwad)
 EXTERN_CVAR (sv_curmap)
 EXTERN_CVAR (sv_nextmap)
 EXTERN_CVAR (sv_intermissionlimit)
@@ -82,12 +87,8 @@ FLZOMemFile	*reset_snapshot = NULL;
 
 bool firstmapinit = true; // Nes - Avoid drawing same init text during every rebirth in single-player servers.
 
-bool savegamerestore;
-
 extern bool sendpause;
 
-
-bool isFast = false;
 
 //
 // G_InitNew
@@ -140,26 +141,16 @@ void G_DeferedReset()
 	gameaction = ga_resetlevel;
 }
 
-const char* GetBase(const char* in)
-{
-	const char* out = &in[strlen(in) - 1];
-
-	while (out > in && *(out-1) != PATHSEPCHAR)
-		out--;
-
-	return out;
-}
-
 BEGIN_COMMAND (wad) // denis - changes wads
 {
 	// [Russell] print out some useful info
 	if (argc == 1)
 	{
-	    Printf(PRINT_HIGH, "Usage: wad pwad [...] [deh/bex [...]]\n");
-	    Printf(PRINT_HIGH, "       wad iwad [pwad [...]] [deh/bex [...]]\n");
-	    Printf(PRINT_HIGH, "\n");
-	    Printf(PRINT_HIGH, "Load a wad file on the fly, pwads/dehs/bexs require extension\n");
-	    Printf(PRINT_HIGH, "eg: wad doom\n");
+	    PrintFmt(PRINT_HIGH, "Usage: wad pwad [...] [deh/bex [...]]\n");
+	    PrintFmt(PRINT_HIGH, "       wad iwad [pwad [...]] [deh/bex [...]]\n");
+	    PrintFmt(PRINT_HIGH, "\n");
+	    PrintFmt(PRINT_HIGH, "Load a wad file on the fly, pwads/dehs/bexs require extension\n");
+	    PrintFmt(PRINT_HIGH, "eg: wad doom\n");
 
 	    return;
 	}
@@ -178,6 +169,14 @@ BEGIN_COMMAND (wad) // denis - changes wads
 	}
 
 	std::string wadstr = C_EscapeWadList(VectorArgs(argc, argv));
+
+	if (!DefaultsLoaded)
+	{
+		::startupwadstring = wadstr;
+		forcedlastmaps = lastmaps;
+		return;
+	}
+
 	G_LoadWadString(wadstr, "", lastmaps);
 }
 END_COMMAND (wad)
@@ -188,11 +187,11 @@ EXTERN_CVAR(sv_shufflemaplist)
 
 bool isLastMap()
 {
-	return level.nextmap.empty() ||
-		std::any_of(
+	const auto& next = secretexit ? level.secretmap : level.nextmap;
+	return std::any_of(
 			forcedlastmaps.entries.begin(), forcedlastmaps.entries.end(),
 			[&](const auto& entry) {
-				return entry.first == level.mapname && (entry.second.empty() || entry.second == level.nextmap);
+				return entry.first == level.mapname && (entry.second.empty() || entry.second == next);
 		});
 }
 
@@ -224,6 +223,7 @@ OLumpName G_NextMap()
 			(((gamemode == registered && level.cluster == 3) ||
 			((gameinfo.flags & GI_MENUHACK_RETAIL) && level.cluster == 4))))
 		{
+			// FIXME: this doesn't play nicely with umapinfo defined episodes
 			next = CalcMapName(1, 1);
 		}
 		else
@@ -275,11 +275,7 @@ void G_ChangeMap()
 		}
 
 		// run script at the end of each map
-		// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-		// when onlcvars (addcommandstring's second param) is true.  Is there a
-		// reason why the mapscripts ahve to be safe mode?
-		if (strlen(sv_endmapscript.cstring()))
-			AddCommandString(sv_endmapscript.cstring());
+		C_RunCVarScriptHook(sv_endmapscript);
 	}
 }
 
@@ -288,7 +284,7 @@ void G_ChangeMap(size_t index) {
 	maplist_entry_t maplist_entry;
 	if (!Maplist::instance().get_map_by_index(index, maplist_entry)) {
 		// That maplist index doesn't actually exist
-		Printf(PRINT_HIGH, "%s\n", Maplist::instance().get_error());
+		PrintFmt(PRINT_HIGH, "{}\n", Maplist::instance().get_error());
 		return;
 	}
 
@@ -299,11 +295,47 @@ void G_ChangeMap(size_t index) {
 	Maplist::instance().set_index(index);
 
 	// run script at the end of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if(strlen(sv_endmapscript.cstring()))
-		AddCommandString(sv_endmapscript.cstring());
+	C_RunCVarScriptHook(sv_endmapscript);
+}
+
+// Determine first map to load on startup
+void G_ChangeMapStartup()
+{
+	unnatural_level_progression = false;
+
+	maplist_entry_t lobby_entry = Maplist::instance().get_lobbymap();
+
+	if (!Maplist::instance().lobbyempty())
+	{
+		std::string wadstr = C_EscapeWadList(lobby_entry.wads);
+		G_LoadWadString(wadstr, lobby_entry.map);
+	}
+	else
+	{
+		if (Maplist::instance().empty())
+		{
+			// We don't have a maplist, so grab the next 'natural' map lump.
+			G_DeferedInitNew(G_NextMap());
+		}
+		else
+		{
+			size_t this_index = 0;
+			// if gotomap was run before this, stay on map set by that
+			// otherwise this_index is unmodified, and go to first maplist entry
+			Maplist::instance().get_this_index(this_index);
+			maplist_entry_t maplist_entry;
+			Maplist::instance().get_map_by_index(this_index, maplist_entry);
+
+			std::string wadstr = C_EscapeWadList(maplist_entry.wads);
+			G_LoadWadString(wadstr, maplist_entry.map, maplist_entry.lastmaps);
+
+			// Set the new map as the current map
+			Maplist::instance().set_index(this_index);
+		}
+	}
+
+	// run script at the end of each map
+	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Restart the current map.
@@ -312,11 +344,7 @@ void G_RestartMap() {
 	G_DeferedInitNew(level.mapname);
 
 	// run script at the end of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if(!sv_endmapscript.str().empty())
-		AddCommandString(sv_endmapscript.str());
+	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 BEGIN_COMMAND (nextmap) {
@@ -343,34 +371,47 @@ void SV_CheckTeam(player_t &pl);
 //
 void G_DoNewGame()
 {
+	sv_curmap.ForceSet(d_mapname.c_str());
+
+	// run script at the start of each map
+	C_RunCVarScriptHook(sv_startmapscript);
+
+	// We need to do this before telling clients to load the map
+	// because otherwise they use the old settings when starting the map
+	// and some cvars, e.g. sv_skill, affect map load
+	cvar_t::UnlatchCVars();
+	SV_ServerSettingChange(true);
+
+	EXTERN_CVAR(sv_shuffleteams)
+	if (sv_shuffleteams)
+	{
+		const auto shuffled = Pickup_DistributeAllPlayers();
+		if (not shuffled)
+			DPrintFmt("sv_shuffleteams: {}\n", shuffled.error());
+	}
+
 	for (auto& player : players)
 	{
 		if(!(player.ingame()))
 			continue;
 
-		MSG_WriteSVC(&player.client.reliablebuf,
+		player.client.messenger->Reliable().Write (
 		             SVC_LoadMap(::wadfiles, ::patchfiles, d_mapname.c_str(), 0));
-	}
 
-	sv_curmap.ForceSet(d_mapname.c_str());
+		// We're going to disable the write-and-send of any new messages to the clients
+		// until after they acknowledge everything.  We do this because we don't want to
+		// clog up the send queues while the client goes silent as it loads the map.
+		//
+		// So, commit the LoadMap as the last message before we flush.
+		const MessageResultEnum sendResult = player.client.messenger->SendAll(gametic, player.client.address);
+		player.client.isFlushing = true;
 
-	if (::wadfiles.size() < 3) // odamex.wad, iwad, pwad(s)
-	{
-		sv_curpwad.ForceSet("");
+		if (sendResult == MessageResultEnum::ABORT)
+		{
+			PrintFmt(PRINT_WARNING, "Client at {} critically errored just prior to map change - dropping...\n", NET_AdrToString(player.client.address));
+			SV_DropClientUngracefully(player, "timed out");
+		}
 	}
-	else
-	{
-		OResFiles::const_iterator it = ::wadfiles.begin();
-		std::advance(it, 2);
-		sv_curpwad.ForceSet(it->getBasename().c_str());
-	}
-
-	// run script at the start of each map
-	// [ML] 8/22/2010: There are examples in the wiki that outright don't work
-	// when onlcvars (addcommandstring's second param) is true.  Is there a
-	// reason why the mapscripts ahve to be safe mode?
-	if (strlen(sv_startmapscript.cstring()))
-		AddCommandString(sv_startmapscript.cstring());
 
 	G_InitNew (d_mapname);
 	gameaction = ga_nothing;
@@ -383,9 +424,7 @@ void G_DoNewGame()
 		if (G_IsTeamGame())
 			SV_CheckTeam(player);
 		else
-			memcpy(player.userinfo.color, player.prefcolor, 4);
-
-		SV_ClientFullUpdate(player);
+			player.userinfo.color = player.prefcolor;
 	}
 }
 
@@ -394,14 +433,11 @@ EXTERN_CVAR (sv_monstersrespawn)
 EXTERN_CVAR (sv_fastmonsters)
 EXTERN_CVAR (sv_maxplayers)
 
-void G_PlayerReborn (player_t &player);
 void SV_ServerSettingChange();
 
 void G_InitNew(const char *mapname)
 {
-	size_t i;
-
-	DWORD previousLevelFlags = level.flags;
+	const auto previousLevelFlags = level.flags;
 
 	if (!savegamerestore)
 		G_ClearSnapshots ();
@@ -419,15 +455,10 @@ void G_InitNew(const char *mapname)
 
 	const int old_gametype = sv_gametype.asInt();
 
-	cvar_t::UnlatchCVars ();
+	SpreeManager::getInstance().clearSprees();
 
 	if (old_gametype != sv_gametype || sv_gametype != GM_COOP)
 		unnatural_level_progression = true;
-
-	// [SL] 2011-09-01 - Change gamestate here so SV_ServerSettingChange will
-	// send changed cvars
-	gamestate = GS_LEVEL;
-	SV_ServerSettingChange();
 
 	paused = false;
 
@@ -438,47 +469,7 @@ void G_InitNew(const char *mapname)
 	}
 
 	const bool wantFast = sv_fastmonsters || G_GetCurrentSkill().fast_monsters;
-	if (wantFast != isFast)
-	{
-		if (wantFast)
-		{
-			for (i = 0; i < NUMSTATES; i++)
-			{
-				if (states[i].flags & STATEF_SKILL5FAST &&
-				    (states[i].tics != 1 || demoplayback))
-					states[i].tics >>= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (i = 0; i < NUMMOBJTYPES; ++i)
-			{
-				if (mobjinfo[i].altspeed != NO_ALTSPEED)
-				{
-					int swap = mobjinfo[i].speed;
-					mobjinfo[i].speed = mobjinfo[i].altspeed;
-					mobjinfo[i].altspeed = swap;
-				}
-			}
-		}
-		else
-		{
-			for (i = 0; i < NUMSTATES; i++)
-			{
-				if (states[i].flags & STATEF_SKILL5FAST)
-					states[i].tics <<= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (i = 0; i < NUMMOBJTYPES; ++i)
-			{
-				if (mobjinfo[i].altspeed != NO_ALTSPEED)
-				{
-					int swap = mobjinfo[i].altspeed;
-					mobjinfo[i].altspeed = mobjinfo[i].speed;
-					mobjinfo[i].speed = swap;
-				}
-			}
-		}
-		isFast = wantFast;
-	}
+	G_SetFast(wantFast);
 
 	// [SL] 2011-05-11 - Reset all reconciliation system data for unlagging
 	Unlag::getInstance().reset();
@@ -613,6 +604,8 @@ void G_DoCompleted()
 	for (auto& player : players)
 		if (player.ingame())
 			G_PlayerFinishLevel(player);
+
+	SpreeManager::getInstance().clearSprees();
 }
 
 extern void G_SerializeLevel(FArchive &arc, bool hubLoad);
@@ -651,6 +644,8 @@ void G_DoResetLevel(bool full_reset)
 	// Clear teamgame state.
 	TeamInfo_ResetScores(full_reset);
 
+	G_ClearRoundKillStats();
+
 	// Reset all keys found
 	for (size_t j = 0; j < NUMCARDS; j++)
 		keysfound[j] = false;
@@ -667,14 +662,16 @@ void G_DoResetLevel(bool full_reset)
 		}
 	}
 
-	// Tell clients that a map reset is incoming.
+	// Tell clients that a map reset is incoming, and drop their requested mobj updates.
 	for (auto& player : players)
 	{
-		if (!(player.ingame()))
-			continue;
+		player.requestedNetIdUpdates.clear();
 
-		client_t* cl = &(player.client);
-		MSG_WriteSVC(&cl->reliablebuf, odaproto::svc::ResetMap());
+		if (player.ingame())
+		{
+			client_t* cl = &(player.client);
+			cl->messenger->Reliable().Write (odaproto::svc::ResetMap());
+		}
 	}
 
 	// Unserialize saved snapshot
@@ -689,7 +686,7 @@ void G_DoResetLevel(bool full_reset)
 		while ((mo = iterator.Next()))
 		{
 			// In sides-based games, destroy objectives that aren't relevant.
-			if (mo->netid && !CTF_ShouldSpawnHomeFlag(mo->type))
+			if (mo->netid && !CTF_ShouldSpawnHomeFlag(static_cast<mobjtype_t>(mo->type)))
 			{
 				CTF_ReplaceFlagWithWaypoint(mo);
 			}
@@ -704,12 +701,16 @@ void G_DoResetLevel(bool full_reset)
 	}
 
 	// reset switch activation
-	for (int i = 0; i < numlines; i++)
-		lines[i].switchactive = false;
+	for (auto& line : R_GetLines())
+		line.switchactive = false;
 
 	// Clear the item respawn queue, otherwise all those actors we just
 	// destroyed and replaced with the serialized items will start respawning.
-	iquehead = iquetail = 0;
+	itemrespawnque = {};
+
+	// A reset puts everyone back on a player start.
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Clear player information.
 	for (auto& player : players)
@@ -831,6 +832,10 @@ void G_DoLoadLevel (int position)
 	else
 		sky2texture = 0;
 
+	// Clear death spots as we're on a new map.
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
+
 	for (Players::iterator it = players.begin();it != players.end();++it)
 	{
 		if (it->ingame() && (::g_resetinvonexit || it->playerstate == PST_DEAD))
@@ -841,6 +846,10 @@ void G_DoLoadLevel (int position)
 		P_ClearPlayerPowerups(*it);
 		P_ClearPlayerScores(*it, SCORES_CLEAR_ALL);
 
+		// Mobjs and their netids are ultimately wiped out later in this function.
+		// Ensure that players' pending requested netid updates don't become stale.
+		it->requestedNetIdUpdates.clear();
+
 		// [AM] Only touch ready state if warmup mode is enabled.
 		if (sv_warmup)
 		{
@@ -850,7 +859,7 @@ void G_DoLoadLevel (int position)
 			// [AM] Make sure the clients are updated on the new ready state
 			for (Players::iterator pit = players.begin();pit != players.end();++pit)
 			{
-				MSG_WriteSVC(&pit->client.reliablebuf,
+				pit->client.messenger->Reliable().Write (
 				             SVC_PlayerMembers(*it, SVC_PM_READY));
 			}
 		}
@@ -892,7 +901,7 @@ void G_DoLoadLevel (int position)
 	if (sv_gametype == GM_CTF) {
 
 		for (int i = 0; i < NUMTEAMS; i++)
-			GetTeamInfo((team_t)i)->FlagData.flaglocated = false;
+			GetTeamInfo(static_cast<team_t>(i))->FlagData.flaglocated = false;
 	}
 
 	specialdoors.clear();
@@ -904,7 +913,7 @@ void G_DoLoadLevel (int position)
 	{
 		for (int i = 0; i < sv_teamsinplay; i++)
 		{
-			TeamInfo* teamInfo = GetTeamInfo((team_t)i);
+			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
 			if (!teamInfo->FlagData.flaglocated)
 			{
 				const char* teamColor = teamInfo->ColorString.c_str();
@@ -913,7 +922,7 @@ void G_DoLoadLevel (int position)
 		}
 	}
 
-	displayplayer_id = consoleplayer_id;				// view the guy you are playing
+	cmdstate.ResetDisplayPlayer();   // view the guy you are playing
 
 	gameaction = ga_nothing;
 
@@ -938,7 +947,7 @@ void G_DoLoadLevel (int position)
 		TThinkerIterator<AActor> iterator;
 		while ((mo = iterator.Next()))
 		{
-			if (mo->netid && !CTF_ShouldSpawnHomeFlag(mo->type))
+			if (mo->netid && !CTF_ShouldSpawnHomeFlag(static_cast<mobjtype_t>(mo->type)))
 			{
 				CTF_ReplaceFlagWithWaypoint(mo);
 			}
@@ -992,5 +1001,3 @@ void G_WorldDone (void)
 		mapchange += finaletext->length()*2;
 }
 
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

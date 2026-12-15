@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2021 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -134,7 +132,10 @@ bool OWantFile::make(OWantFile& out, const std::string& file, const ofile_t type
 	std::string extension;
 	M_ExtractFileExtension(basename, extension);
 
-	out.m_wantedpath = file;
+	std::string expanded(file);
+	M_ExpandHomeDir(expanded);
+
+	out.m_wantedpath = expanded;
 	out.m_wantedtype = type;
 	out.m_basename = basename;
 	out.m_extension = extension;
@@ -162,7 +163,10 @@ bool OWantFile::makeWithHash(OWantFile& out, const std::string& file, const ofil
 	std::string extension;
 	M_ExtractFileExtension(basename, extension);
 
-	out.m_wantedpath = file;
+	std::string expanded(file);
+	M_ExpandHomeDir(expanded);
+
+	out.m_wantedpath = expanded;
 	out.m_wantedtype = type;
 	out.m_wantedMD5 = hash;
 	out.m_basename = basename;
@@ -232,13 +236,13 @@ std::vector<std::string> M_FileSearchDirs()
 	std::vector<std::string> dirs;
 
 	// [cSc] Add cl_waddownloaddir as default path
-	D_AddSearchDir(dirs, ::cl_waddownloaddir.cstring(), PATHLISTSEPCHAR);
-	D_AddSearchDir(dirs, ::Args.CheckValue("-waddir"), PATHLISTSEPCHAR);
-	D_AddSearchDir(dirs, getenv("DOOMWADDIR"), PATHLISTSEPCHAR);
-	D_AddSearchDir(dirs, getenv("DOOMWADPATH"), PATHLISTSEPCHAR);
-	D_AddSearchDir(dirs, ::waddirs.cstring(), PATHLISTSEPCHAR);
-	dirs.push_back(M_CleanPath(M_GetUserDir() + PATHSEP "downloads"));
-	dirs.push_back(M_CleanPath(M_GetBinaryDir() + PATHSEP "downloads"));
+	D_AddSearchDir(dirs, ::cl_waddownloaddir.str(), missing_dir_policy_t::WARN);
+	D_AddSearchDirList(dirs, ::Args.CheckValue("-waddir"), missing_dir_policy_t::WARN);
+	D_AddSearchDir(dirs, getenv("DOOMWADDIR"), missing_dir_policy_t::WARN);
+	D_AddSearchDirList(dirs, getenv("DOOMWADPATH"), missing_dir_policy_t::WARN);
+	D_AddSearchDirList(dirs, ::waddirs.str(), missing_dir_policy_t::WARN);
+	D_AddSearchDir(dirs, M_CleanPath(M_GetUserDir() + PATHSEP "downloads"));
+	D_AddSearchDir(dirs, M_CleanPath(M_GetBinaryDir() + PATHSEP "downloads"));
 	dirs.push_back(M_GetUserDir());
 	dirs.push_back(M_GetCWD());
 	dirs.push_back(M_GetBinaryDir());
@@ -320,16 +324,6 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted)
 	return false;
 }
 
-static bool ScanIWADCmp(const scannedIWAD_t& a, const scannedIWAD_t& b)
-{
-	return a.id->weight < b.id->weight;
-}
-
-static bool ScanPWADCmp(const scannedPWAD_t& a, const scannedPWAD_t& b)
-{
-	return StdStringToLower(a.filename) < StdStringToLower(b.filename);
-}
-
 /**
  * @brief Scan all file search directories for IWAD files.
  */
@@ -369,7 +363,10 @@ std::vector<scannedIWAD_t> M_ScanIWADs()
 	}
 
 	// Sort the results by weight.
-	std::sort(rvo.begin(), rvo.end(), ScanIWADCmp);
+	std::sort(rvo.begin(), rvo.end(),
+		[](const scannedIWAD_t& a, const scannedIWAD_t& b) {
+			return a.id->weight < b.id->weight;
+		});
 
 	return rvo;
 }
@@ -421,7 +418,10 @@ std::vector<scannedPWAD_t> M_ScanPWADs()
 	}
 
 	// Sort the results alphabetically
-	std::sort(rvo.begin(), rvo.end(), ScanPWADCmp);
+	std::sort(rvo.begin(), rvo.end(),
+		[](const scannedPWAD_t& a, const scannedPWAD_t& b){
+			return StdStringToLower(a.filename) < StdStringToLower(b.filename);
+		});
 
 	return rvo;
 }
@@ -453,13 +453,13 @@ BEGIN_COMMAND(whereis)
 	OResFile res;
 	if (M_ResolveWantedFile(res, want))
 	{
-		Printf("basename: %s\nfullpath: %s\nCRC32: %s\nMD5: %s\n",
-		       res.getBasename(), res.getFullpath(),
-		       W_CRC32(res.getFullpath()).getHexStr(), res.getMD5().getHexStr());
+		PrintFmt("basename: {}\nfullpath: {}\nCRC32: {}\nMD5: {}\n",
+		         res.getBasename(), res.getFullpath(),
+		         W_CRC32(res.getFullpath()).getHexStr(), res.getMD5().getHexStr());
 		return;
 	}
 
-	Printf("Could not find location of \"%s\".\n", argv[1]);
+	PrintFmt("Could not find location of \"{}\".\n", argv[1]);
 }
 END_COMMAND(whereis)
 
@@ -483,7 +483,7 @@ END_COMMAND(loaded)
 
 BEGIN_COMMAND(searchdirs)
 {
-	Printf("Search Directories:\n");
+	PrintFmt("Search Directories:\n");
 	std::vector<std::string> dirs = M_FileSearchDirs();
 	for (const auto& dir : dirs)
 	{

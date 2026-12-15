@@ -1,11 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -41,6 +39,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "i_system.h"
+#include "i_time.h"
 #include "st_stuff.h"
 #include "hu_drawers.h"
 #include "hu_elements.h"
@@ -54,6 +53,8 @@
 #include "c_dispatch.h"
 #include "hu_speedometer.h"
 #include "am_map.h"
+#include "g_multikill.h"
+#include "g_spree.h"
 
 static const char* medipatches[] = {"MEDIA0", "PSTRA0"};
 static const char* armorpatches[] = {"ARM1A0", "ARM2A0"};
@@ -87,6 +88,10 @@ static lumpHandle_t FlagIconTaken[NUMTEAMS];
 static lumpHandle_t FlagIconDropped[NUMTEAMS];
 static lumpHandle_t LivesIcon[NUMTEAMS];
 static lumpHandle_t ToastIcon[NUMMODS];
+static lumpHandle_t ToastSpreeR;
+static lumpHandle_t ToastSpreeM;
+static lumpHandle_t ToastSpreeL;
+static lumpHandle_t ToastSpreeArrow;
 
 extern lumpHandle_t negminus;
 extern lumpHandle_t tallnum[10];
@@ -128,6 +133,12 @@ EXTERN_CVAR(g_horde_waves)
 EXTERN_CVAR(g_roundlimit)
 EXTERN_CVAR(hud_hordeinfo_debug)
 EXTERN_CVAR(g_preroundreset)
+EXTERN_CVAR(cl_showsprees)
+EXTERN_CVAR(cl_showofflinesprees)
+EXTERN_CVAR(sv_showsprees)
+EXTERN_CVAR(cl_showmultikills)
+EXTERN_CVAR(cl_showofflinemultikills)
+EXTERN_CVAR(sv_showmultikills)
 
 void ST_unloadNew()
 {
@@ -190,6 +201,12 @@ void ST_initNew()
 	{
 		::ToastIcon[i] = W_CachePatchHandle(fmt::sprintf("ODAMOD%lu", i), PU_STATIC);
 	}
+
+	::ToastSpreeR = W_CachePatchHandle("DIGSPRER", PU_STATIC);
+	::ToastSpreeM = W_CachePatchHandle("DIGSPREM", PU_STATIC);
+	::ToastSpreeL = W_CachePatchHandle("DIGSPREL", PU_STATIC);
+
+	::ToastSpreeArrow = W_CachePatchHandle("DIG62", PU_STATIC);
 }
 
 void ST_DrawNum (int x, int y, DCanvas *scrn, int num)
@@ -438,9 +455,99 @@ void ST_voteDraw (int y) {
 			   true, false, true);
 	ST_DrawBar(CR_GREEN, vote_state.yes, vote_state.yes_needed,
 			   (I_GetSurfaceWidth() >> 1), y, xscale * 40, false, true);
+
+	// [RV] Show bound keys for YES/NO while vote is undecided
+	if (vote_state.result == VOTE_UNDEC)
+	{
+		// Use the same binding helper as the warmup code
+		const std::string yesKey = ::Bindings.GetKeynameFromCommand("vote_yes");
+		const std::string noKey = ::Bindings.GetKeynameFromCommand("vote_no");
+
+		// Fallbacks if nothing bound
+		const char* yesStr = yesKey.empty() ? "Y" : yesKey.c_str();
+		const char* noStr = noKey.empty() ? "N" : noKey.c_str();
+
+		// Match the warmup style (fmt::sprintf + TEXTCOLOR_* tags)
+		const std::string hint = fmt::sprintf(
+		    "Press %s%s%s for %sYES%s, %s%s%s for %sNO%s", TEXTCOLOR_GOLD, yesStr,
+		    TEXTCOLOR_NORMAL, TEXTCOLOR_GREEN, TEXTCOLOR_NORMAL, TEXTCOLOR_GOLD, noStr,
+		    TEXTCOLOR_NORMAL, TEXTCOLOR_RED, TEXTCOLOR_NORMAL);
+
+		int hint_w = V_StringWidth(hint.c_str()) * xscale;
+		int hx = (I_GetSurfaceWidth() - hint_w) >> 1;
+
+		y += yscale * 8; // place one line below the votestring lines
+		if (hud_scale)
+			screen->DrawTextClean(CR_GRAY, hx, y, hint.c_str());
+		else
+			screen->DrawText(CR_GRAY, hx, y, hint.c_str());
+	}
 }
 
 namespace hud {
+
+//
+// The centered message column.
+//
+// The levelstate banner, the spree lines, the multikill line and the stack of
+// centered text above the bottom of the screen all share the middle of the
+// screen.
+// Each drawer claims the rows it uses so the ones that run after it stack
+// clear instead of drawing on top.
+// Claims last for a single frame and are made in draw order.
+//
+
+namespace
+{
+
+// First free row from the top, and one past the last free row from the bottom.
+int msgColumnTop;
+int msgColumnBottom;
+
+} // namespace
+
+// Rows of breathing room to leave between two blocks in the column.
+int MessageColumnPad()
+{
+	return 2 * ::CleanYfac;
+}
+
+int MessageColumnTop()
+{
+	return msgColumnTop;
+}
+
+int MessageColumnBottom()
+{
+	return msgColumnBottom;
+}
+
+void ClaimMessageColumnTop(const int bottom)
+{
+	msgColumnTop = std::max(msgColumnTop, bottom);
+}
+
+void ClaimMessageColumnBottom(const int top)
+{
+	msgColumnBottom = std::min(msgColumnBottom, top);
+}
+
+/**
+ * @brief Claim the centered stack that grows up from the bottom of the screen.
+ *
+ * @param iy Height the stack reached, in the unscaled units the HUD uses.
+ */
+void ClaimBottomStack(const int iy)
+{
+	const int yscale = std::max(1, int(::hud_scale * ::CleanYfac));
+	ClaimMessageColumnBottom(I_GetSurfaceHeight() - (iy * yscale));
+}
+
+void ResetMessageColumn()
+{
+	msgColumnTop = 0;
+	msgColumnBottom = I_GetSurfaceHeight();
+}
 
 /**
  * @brief This is the number of pixels of viewable space, taking into account
@@ -511,7 +618,7 @@ static void drawTeamGametype()
 
 	for (int i = 0; i < sv_teamsinplay; i++)
 	{
-		TeamInfo* teamInfo = GetTeamInfo((team_t)i);
+		TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
 		if (shouldShowScores)
 		{
 			patchPosY -= FLAG_ICON_HEIGHT;
@@ -676,6 +783,21 @@ static void drawGametype()
 
 size_t proto_selected;
 
+static int ProtoRowColor(int cmd)
+{
+	// Give each protocol header its own unique color.
+	int rowColor = cmd % (NUM_TEXT_COLORS - 2);
+	if (rowColor >= CR_WHITE)
+	{
+		rowColor++;
+	}
+	if (rowColor >= CR_UNTRANSLATED)
+	{
+		rowColor++;
+	}
+	return rowColor;
+}
+
 /**
  * @brief Draw protocol buffer packets
  */
@@ -687,16 +809,17 @@ void drawProtos()
 
 	V_SetFont("DIGFONT");
 
-	proto_selected = clamp(proto_selected, (size_t)0, protos.size() - 1);
+	proto_selected = std::clamp<size_t>(proto_selected, 0, protos.size() - 1);
 
 	// Starting y is five rows from the top.
-	int y = 7 * 5;
+	const int top = 7 * 5;
+	const float scale = 0.75f;
+	int y = top;
 
 	const int indent = V_StringWidth(" >");
 
 	for (Protos::const_iterator it = protos.begin(); it != protos.end(); ++it)
 	{
-		static constexpr double scale = 0.75;
 		const bool selected = proto_selected == (it - protos.begin());
 
 		if (selected)
@@ -706,12 +829,7 @@ void drawProtos()
 			              " >", CR_GOLD, true);
 		}
 
-		// Give each protocol header its own unique color.
-		int rowColor = it->header % (NUM_TEXT_COLORS - 2);
-		if (rowColor >= CR_WHITE)
-			rowColor++;
-		if (rowColor >= CR_UNTRANSLATED)
-			rowColor++;
+		const int rowColor = ProtoRowColor(it->header);
 
 		// Draw name
 		hud::DrawText(indent, y, scale, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT, hud::Y_TOP,
@@ -721,11 +839,36 @@ void drawProtos()
 		if (selected)
 		{
 			// Draw data
-			hud::DrawText(indent, y, 0.75, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT,
+			hud::DrawText(indent, y, scale, hud::X_LEFT, hud::Y_TOP, hud::X_LEFT,
 			              hud::Y_TOP, it->data.c_str(), CR_WHITE, true);
 			y += V_StringHeight(it->data.c_str());
 		}
 	}
+
+	// Now draw the recorded PlayerInput.
+	y = top;
+	hud::DrawText(
+	        130, y,
+	        scale,
+	        hud::X_RIGHT,
+	        hud::Y_TOP,
+	        hud::X_LEFT,
+	        hud::Y_TOP,
+	        ::msg_info[clc_playerinput].getName(),
+	        ProtoRowColor(clc_playerinput),
+	        true);
+
+	y += V_StringHeight(::msg_info[clc_playerinput].getName());
+	hud::DrawText(
+	        130, y,
+	        scale,
+	        hud::X_RIGHT,
+	        hud::Y_TOP,
+	        hud::X_LEFT,
+	        hud::Y_TOP,
+	        ::localcmds[(::gametic - 1) % MAXSAVETICS].DebugString().c_str(),
+	        ProtoRowColor(clc_playerinput),
+	        true);
 
 	V_SetFont("SMALLFONT");
 }
@@ -733,7 +876,7 @@ void drawProtos()
 // [AM] Draw netdemo state
 // TODO: This is ripe for commonizing, but I _need_ to get this done soon.
 void drawNetdemo() {
-	if (!(netdemo.isPlaying() || netdemo.isPaused())) {
+	if (not netdemo.isInPlayback()) {
 		return;
 	}
 
@@ -797,8 +940,8 @@ static void drawLevelStats()
 	int num_ax = 0, text_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = (((float)I_GetSurfaceWidth() - (float)I_GetSurfaceHeight() * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = MAX(0, num_ax);
+		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
+		num_ax = std::max(0, num_ax);
 		text_ax = num_ax / xscale;
 	}
 
@@ -891,8 +1034,8 @@ void OdamexHUD() {
 	int num_ax = 0, text_ax = 0, patch_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = (((float)I_GetSurfaceWidth() - (float)I_GetSurfaceHeight() * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = MAX(0, num_ax);
+		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
+		num_ax = std::max(0, num_ax);
 		text_ax = num_ax / xscale;
 		patch_ax = num_ax / xscale;
 	}
@@ -971,15 +1114,16 @@ void OdamexHUD() {
 		if (::hud_bigfont)
 			V_SetFont("BIGFONT");
 
-		hud::DrawText(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
-		              hud::Y_BOTTOM, hud::Timer().c_str(), CR_GREY);
+		hud::DrawTimerText(iy, CR_GREY);
 		iy += V_LineHeight() + 1;
 
 		if (::hud_bigfont)
 			V_SetFont("SMALLFONT");
 	}
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	iy = hud::DrawRespawnText(iy);
+
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		if (::hud_bigfont)
 			V_SetFont("BIGFONT");
@@ -1003,6 +1147,8 @@ void OdamexHUD() {
 	hud::EATargets(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	               hud::Y_BOTTOM, 1, hud_targetcount);
 	iy += V_LineHeight() + 1;
+
+	ClaimBottomStack(iy);
 
 	// Draw stat lines.  Vertically aligned with the bottom of the armor
 	// number on the other side of the screen.
@@ -1064,6 +1210,9 @@ struct drawToast_t
 	int tic;
 	int pid_highlight;
 	std::string left;
+	bool active_spree;
+	int points;
+	EColorRange spree_color;
 	lumpHandle_t icon;
 	std::string right;
 };
@@ -1122,6 +1271,60 @@ void DrawToasts()
 		               hud::X_RIGHT, hud::Y_TOP, icon, false, true);
 		x += icon->width() + 1;
 
+			// Draw spree point badge if any
+		if (toast.active_spree && cl_showsprees && ((network_game && sv_showsprees) || (!network_game && cl_showofflinesprees)))
+		{
+			// Draw the arrow
+			const patch_t* arrow = W_ResolvePatchHandle(ToastSpreeArrow);
+			const double ayoff = (static_cast<double>(TOAST_HEIGHT) -
+			                      static_cast<double>(arrow->height())) /
+			                     2.0;
+			hud::DrawTranslatedPatch(x, y + ceil(ayoff), hud_scale, hud::X_RIGHT,
+			                         hud::Y_TOP, hud::X_RIGHT, hud::Y_TOP, arrow,
+			                         Ranges + toast.spree_color * 256, false, true);
+
+			x += arrow->width();
+
+			// Right
+			const patch_t* rpatch = W_ResolvePatchHandle(ToastSpreeR);
+			const double syoff = (static_cast<double>(TOAST_HEIGHT) -
+			                      static_cast<double>(rpatch->height())) /
+			                     2.0;
+			hud::DrawTranslatedPatch(x, y + ceil(syoff), hud_scale, hud::X_RIGHT,
+			                         hud::Y_TOP, hud::X_RIGHT, hud::Y_TOP, rpatch,
+			                         Ranges + toast.spree_color * 256, false, true);
+
+			x += rpatch->width();
+			int pointStartX = x - 1;
+
+			// Draw as many middle segments as needed (based on the string width)
+			// We subtract 2 pixels because we want the text to bleed into the left and
+			// right gfx
+			int points_width =
+			    V_StringWidth(fmt::sprintf("%d", toast.points).c_str()) - 1;
+			const patch_t* mpatch = W_ResolvePatchHandle(ToastSpreeM);
+			for (int i = 0; i < points_width; i++)
+			{
+				hud::DrawTranslatedPatch(x, y + ceil(syoff), hud_scale, hud::X_RIGHT,
+				                         hud::Y_TOP, hud::X_RIGHT, hud::Y_TOP, mpatch,
+				                         Ranges + toast.spree_color * 256, false, true);
+				x += mpatch->width();
+			}
+
+			// Left
+			const patch_t* lpatch = W_ResolvePatchHandle(ToastSpreeL);
+			hud::DrawTranslatedPatch(x, y + ceil(syoff), hud_scale, hud::X_RIGHT,
+			                         hud::Y_TOP, hud::X_RIGHT, hud::Y_TOP, lpatch,
+			                         Ranges + toast.spree_color * 256, false, true);
+
+			x += lpatch->width() + 1;
+
+			// Now draw the number of points
+			hud::DrawText(pointStartX, y + ceil(syoff), hud_scale, hud::X_RIGHT,
+			              hud::Y_TOP, hud::X_RIGHT, hud::Y_TOP,
+			              fmt::sprintf("%d", toast.points).c_str(), CR_GRAY);
+		}
+
 		// Left-hand side.
 		hud::DrawText(x, y + 1, hud_scale, hud::X_RIGHT, hud::Y_TOP, hud::X_RIGHT,
 		              hud::Y_TOP, toast.left.c_str(), CR_GREY);
@@ -1138,22 +1341,12 @@ void ToastTicker()
 	const int fadeDoneTics = (hud_feedtime * float(TICRATE));
 
 	// Remove stale toasts in a loop.
-	drawToasts_t::iterator it = g_Toasts.begin();
-	while (it != g_Toasts.end())
-	{
-		const int tics = ::gametic - it->tic;
-
+	std::erase_if(g_Toasts, [fadeDoneTics](const drawToast_t& toast){
 		// The gametic may move backwards in case of netdemo rewinding
 		// If this happens, we need to remove the toast as it hasn't happened yet.
-		if (tics >= fadeDoneTics || it->tic > ::gametic)
-		{
-			it = g_Toasts.erase(it);
-		}
-		else
-		{
-			++it;
-		}
-	}
+		const int tics = ::gametic - toast.tic;
+		return tics >= fadeDoneTics || toast.tic > ::gametic;
+	});
 }
 
 void PushToast(const toast_t& toast)
@@ -1219,6 +1412,19 @@ void PushToast(const toast_t& toast)
 		buffer += toast.right;
 	}
 
+	if (toast.flags & toast_t::SPREE)
+	{
+		drawToast.active_spree = true;
+		drawToast.points = toast.points;
+		drawToast.spree_color = static_cast<EColorRange>(toast.spree_color);
+	}
+	else
+	{
+		drawToast.active_spree = false;
+		drawToast.points = 0;
+		drawToast.spree_color = CR_GRAY;
+	}
+
 	if (!buffer.empty())
 	{
 		drawToast.right = buffer;
@@ -1246,7 +1452,7 @@ static std::string WinToColorString(const WinInfo& win)
 	}
 	else if (win.type == WinInfo::WIN_TEAM)
 	{
-		const TeamInfo& tm = *GetTeamInfo((team_t)win.id);
+		const TeamInfo& tm = *GetTeamInfo(static_cast<team_t>(win.id));
 		if (tm.Team == TEAM_NONE)
 		{
 			buf = fmt::sprintf(TEXTCOLOR_GREEN "???" TEXTCOLOR_NORMAL);
@@ -1266,27 +1472,34 @@ static std::string WinToColorString(const WinInfo& win)
 struct levelStateLines_t
 {
 	std::string title;
-	std::string subtitle[4];
-	float lucent;
-	levelStateLines_t() : lucent(1.0f) { }
-
-	void lucentFade(int tics, const int start, const int end)
-	{
-		if (tics < start)
-		{
-			lucent = 1.0f;
-		}
-		else if (tics < end)
-		{
-			tics %= TICRATE;
-			lucent = static_cast<float>(TICRATE - tics) / TICRATE;
-		}
-		else
-		{
-			lucent = 0.0f;
-		}
-	}
+	std::array<std::string, 4> subtitle;
+	float lucent = 1.0f;
 };
+
+struct multiKillLines_t
+{
+	std::string multiKillText;
+	EColorRange color = CR_GRAY;
+	float lucent = 1.0f;
+};
+
+static float lucentFade(int tics, const int start, const int end)
+{
+	// A negative tic count means the event hasn't happened yet - we rewound a netdemo
+	// past it.
+	if (tics < 0 || tics >= end)
+	{
+		return 0.0f;
+	}
+
+	if (tics < start)
+	{
+		return 1.0f;
+	}
+
+	tics %= TICRATE;
+	return static_cast<float>(TICRATE - tics) / TICRATE;
+}
 
 static void LevelStateHorde(levelStateLines_t& lines)
 {
@@ -1349,7 +1562,228 @@ static void LevelStateHorde(levelStateLines_t& lines)
 	}
 
 	// Only render the wave message if it's less than 3 seconds in.
-	lines.lucentFade(tics, TICRATE * 3, TICRATE * 4);
+	lines.lucent = lucentFade(tics, TICRATE * 3, TICRATE * 4);
+}
+
+namespace
+{
+
+// The small line - another player's spree, or a spree breaker - stacked above
+// the watched player's own big line.
+// Either half can be absent.
+struct spreeBlock_t
+{
+	StringTokens smallLines;
+	float smallLucent = 0.0f;
+	std::string bigText;
+	EColorRange bigColor = CR_GRAY;
+	float bigLucent = 0.0f;
+};
+
+/**
+ * @brief Break a spree line to fit the screen.
+ *        Breakers name two players and a spree title, so they outgrow the
+ *        screen readily.
+ *
+ * @param text Line to break, measured with the font that is currently set.
+ */
+StringTokens BreakSpreeLine(const std::string& text)
+{
+	StringTokens lines;
+
+	// Spree text is stretched by CleanYfac on both axes, so the width budget is
+	// the surface width in those units, less a small margin.
+	const int maxwidth = (I_GetSurfaceWidth() / std::max(1, ::CleanYfac)) - 8;
+
+	brokenlines_t* broken = V_BreakLines(maxwidth, text.c_str());
+	if (broken == nullptr)
+	{
+		lines.push_back(text);
+		return lines;
+	}
+
+	for (int i = 0; broken[i].width != -1; i++)
+	{
+		lines.emplace_back(broken[i].string);
+	}
+
+	V_FreeBrokenLines(broken);
+
+	if (lines.empty())
+	{
+		lines.push_back(text);
+	}
+
+	return lines;
+}
+
+void DrawSpreeBlock(const spreeBlock_t& block)
+{
+	const bool hasSmall = not block.smallLines.empty() and block.smallLucent > 0.0f;
+	const bool hasBig = not block.bigText.empty() and block.bigLucent > 0.0f;
+
+	if (not hasSmall and not hasBig)
+	{
+		return;
+	}
+
+	const int surface_width = I_GetSurfaceWidth(), surface_height = I_GetSurfaceHeight();
+	const int smallHeight = 8 * ::CleanYfac;
+	const int bigHeight = 12 * ::CleanYfac;
+
+	const int smallBlock =
+	    hasSmall ? (static_cast<int>(block.smallLines.size()) * smallHeight) +
+	                   (2 * ::CleanYfac)
+	             : 0;
+	const int height = smallBlock + (hasBig ? bigHeight : 0);
+	const int pad = MessageColumnPad();
+
+	// The big line keeps its old spot a quarter of the way down the screen, with
+	// the small lines stacked above it.
+	int top = (surface_height / 4) - (bigHeight / 2) - smallBlock;
+
+	// Stack below whatever claimed the column first, but don't push so far down
+	// that we meet the stack coming up from the bottom.
+	top = std::max(top, MessageColumnTop() + pad);
+	if (top + height > MessageColumnBottom() - pad)
+	{
+		top = std::max(MessageColumnTop() + pad, MessageColumnBottom() - pad - height);
+	}
+
+	const float oldtrans = ::hud_transparency;
+
+	if (hasSmall)
+	{
+		V_SetFont("SMALLFONT");
+		::hud_transparency = block.smallLucent;
+
+		int y = top;
+		for (const std::string& line : block.smallLines)
+		{
+			const int w = V_StringWidth(line.c_str()) * ::CleanYfac;
+			::screen->DrawTextStretchedLuc(CR_GRAY, (surface_width / 2) - (w / 2), y,
+			                               line.c_str(), ::CleanYfac, ::CleanYfac);
+			y += smallHeight;
+		}
+	}
+
+	if (hasBig)
+	{
+		V_SetFont("BIGFONT");
+		::hud_transparency = block.bigLucent;
+
+		const int w = V_StringWidth(block.bigText.c_str()) * ::CleanYfac;
+		::screen->DrawTextStretchedLuc(block.bigColor, (surface_width / 2) - (w / 2),
+		                               top + smallBlock, block.bigText.c_str(),
+		                               ::CleanYfac, ::CleanYfac);
+
+		V_SetFont("SMALLFONT");
+	}
+
+	::hud_transparency.ForceSet(oldtrans);
+
+	ClaimMessageColumnTop(top + height);
+}
+
+} // namespace
+
+void SpreeHud()
+{
+	if (!validplayer(displayplayer()) ||
+    !cl_showsprees ||
+    (!cl_showofflinesprees && !network_game)||
+    (!sv_showsprees && network_game))
+	{
+		return;
+	}
+
+	const SpreeHudLines_t lines = P_GetSpreeHudLines(displayplayer().id);
+
+	spreeBlock_t block;
+
+	if (lines.bigSpree)
+	{
+		block.bigText = lines.bigSpree->spree.spreeText;
+		block.bigColor = lines.bigSpree->spree.color;
+		block.bigLucent = lucentFade(::gametic - lines.bigSpree->spreeStartTic,
+		                             SPREE_FADE_TICS, SPREE_DISPLAY_TICS);
+	}
+
+	// Breaking measures with the font the small lines get drawn in.
+	V_SetFont("SMALLFONT");
+
+	if (lines.smallBreaker)
+	{
+		block.smallLines = BreakSpreeLine(lines.smallBreaker->spreeEndedBroadcastText);
+		block.smallLucent = lucentFade(::gametic - lines.smallBreaker->spreeEndedTic,
+		                               SPREE_FADE_TICS, SPREE_DISPLAY_TICS);
+	}
+	else if (lines.smallSpree)
+	{
+		block.smallLines = BreakSpreeLine(lines.smallSpree->spree.spreeBroadcastText);
+		block.smallLucent = lucentFade(::gametic - lines.smallSpree->spreeStartTic,
+		                               SPREE_FADE_TICS, SPREE_DISPLAY_TICS);
+	}
+
+	DrawSpreeBlock(block);
+}
+
+void MultiKillHud()
+{
+	if (not validplayer(displayplayer()) or
+		not cl_showmultikills or
+		(not cl_showofflinemultikills and not network_game) or
+		(not sv_showmultikills and network_game))
+	{
+		return;
+	}
+
+	const player_t& p = displayplayer();
+	const MultiKillTics_s& tics = MultiKillManager::getInstance().getMultiKills(p.id);
+
+	// Display the current display player's multi kills
+	if (tics.multiKills > 1 && ::gametic - tics.lastKillTime < SPREE_DISPLAY_TICS)
+	{
+		const MultiKillLevel_s& multi =
+		    MultiKillManager::getInstance().getMultiKillLevel(tics.multiKills);
+		multiKillLines_t line;
+
+		line.multiKillText = multi.multikilltext;
+		line.color = multi.color;
+
+		V_SetFont("BIGFONT");
+
+		const int surface_width = I_GetSurfaceWidth(),
+			      surface_height = I_GetSurfaceHeight();
+		int w = V_StringWidth(line.multiKillText.c_str()) * CleanYfac;
+		int h = 12 * CleanYfac;
+
+		line.lucent = lucentFade(::gametic - tics.lastKillTime, SPREE_FADE_TICS,
+			                      SPREE_DISPLAY_TICS);
+
+		const float oldtrans = ::hud_transparency;
+		::hud_transparency = line.lucent;
+
+		if (::hud_transparency > 0.0f)
+		{
+			int y = surface_height - (surface_height / 4) - h / 2;
+
+			// Keep clear of the stack of centred text above the bottom of the
+			// screen - the timer, respawn text and the rest.
+			const int pad = MessageColumnPad();
+			y = std::min(y, MessageColumnBottom() - pad - h);
+			y = std::max(y, MessageColumnTop() + pad);
+
+			::screen->DrawTextStretchedLuc(line.color, surface_width / 2 - w / 2, y,
+				line.multiKillText.c_str(), ::CleanYfac, ::CleanYfac);
+
+			ClaimMessageColumnBottom(y);
+		}
+
+		::hud_transparency.ForceSet(oldtrans);
+
+		V_SetFont("SMALLFONT");
+	}
 }
 
 void LevelStateHUD()
@@ -1364,7 +1798,7 @@ void LevelStateHUD()
 	switch (::levelstate.getState())
 	{
 	case LevelState::WARMUP: {
-		if (consoleplayer().spectator)
+		if (consoleplayer().spectator or cmdstate.IsFreecam())
 		{
 			break;
 		}
@@ -1395,21 +1829,21 @@ void LevelStateHUD()
 	case LevelState::WARMUP_COUNTDOWN:
 	case LevelState::WARMUP_FORCED_COUNTDOWN: {
 		lines.title = fmt::sprintf("%s", G_GametypeName());
-		lines.subtitle[0] = fmt::sprintf("Match begins in " TEXTCOLOR_GREEN "%d",
-		                                 ::levelstate.getCountdown());
+		lines.subtitle[0] = fmt::sprintf("Match begins in " TEXTCOLOR_GREEN "%s",
+		                                 hud::Countdown());
 		break;
 	}
 	case LevelState::PREROUND_COUNTDOWN: {
 		lines.title = fmt::sprintf("Round " TEXTCOLOR_YELLOW " %d", ::levelstate.getRound());
-		if (g_preroundreset)
+		if (g_preroundreset || G_IsMatchDuelGame())
 		{
-			lines.subtitle[0] = fmt::sprintf("Round begins in " TEXTCOLOR_GREEN "%d",
-			                                 ::levelstate.getCountdown());
+			lines.subtitle[0] = fmt::sprintf("Round begins in " TEXTCOLOR_GREEN "%s",
+			                                 hud::Countdown());
 		}
 		else
 		{
-			lines.subtitle[0] = fmt::sprintf("Weapons unlocked in " TEXTCOLOR_GREEN "%d",
-			                                 ::levelstate.getCountdown());
+			lines.subtitle[0] = fmt::sprintf("Weapons unlocked in " TEXTCOLOR_GREEN "%s",
+			                                 hud::Countdown());
 		}
 		break;
 	}
@@ -1434,7 +1868,7 @@ void LevelStateHUD()
 				}
 
 				// Only render the message if it's less than 2 seconds in.
-				lines.lucentFade(::level.time - ::levelstate.getIngameStartTime(),
+				lines.lucent = lucentFade(::level.time - ::levelstate.getIngameStartTime(),
 				                 TICRATE * 2, TICRATE * 3);
 			}
 			else if (G_IsCoopGame())
@@ -1453,7 +1887,7 @@ void LevelStateHUD()
 			}
 
 			// Only render the "FIGHT" message if it's less than 2 seconds in.
-			lines.lucentFade(::level.time - ::levelstate.getIngameStartTime(),
+			lines.lucent = lucentFade(::level.time - ::levelstate.getIngameStartTime(),
 			                 TICRATE * 2, TICRATE * 3);
 		}
 		break;
@@ -1478,11 +1912,11 @@ void LevelStateHUD()
 			lines.subtitle[0] = fmt::sprintf("%s team wins the round",
 			                                 WinToColorString(win));
 		else if (G_IsCoopGame() || G_IsHordeMode())
-			lines.subtitle[0] = fmt::sprintf("Next attempt in " TEXTCOLOR_GREEN "%d",
-			                                 ::levelstate.getCountdown());
+			lines.subtitle[0] = fmt::sprintf("Next attempt in " TEXTCOLOR_GREEN "%s",
+			                                 hud::Countdown());
 		else
-			lines.subtitle[0] = fmt::sprintf("Next round in " TEXTCOLOR_GREEN "%d",
-			                                 ::levelstate.getCountdown());
+			lines.subtitle[0] = fmt::sprintf("Next round in " TEXTCOLOR_GREEN "%s",
+			                                 hud::Countdown());
 		break;
 	}
 	case LevelState::ENDGAME_COUNTDOWN: {
@@ -1505,8 +1939,8 @@ void LevelStateHUD()
 		else if (win.type == WinInfo::WIN_TEAM)
 			lines.subtitle[0] = fmt::sprintf("%s team wins!", WinToColorString(win));
 		else
-			lines.subtitle[0] = fmt::sprintf("Intermission in " TEXTCOLOR_GREEN "%d",
-			                                 ::levelstate.getCountdown());
+			lines.subtitle[0] = fmt::sprintf("Intermission in " TEXTCOLOR_GREEN "%s",
+			                                 hud::Countdown());
 		break;
 	}
 	default:
@@ -1517,36 +1951,55 @@ void LevelStateHUD()
 
 	const int surface_width = I_GetSurfaceWidth(), surface_height = I_GetSurfaceHeight();
 	int w = V_StringWidth(lines.title.c_str()) * CleanYfac;
-	int h = 12 * CleanYfac;
+	const int h = 12 * CleanYfac;
+
+	// Subtitle slots are filled out of order, so the block ends at the last one
+	// that actually holds text.
+	int lastsub = -1;
+	for (size_t i = 0; i < lines.subtitle.size(); i++)
+	{
+		if (not lines.subtitle[i].empty())
+			lastsub = static_cast<int>(i);
+	}
+
+	const int top = std::max((surface_height / 4) - (h / 2),
+	                         MessageColumnTop() + MessageColumnPad());
 
 	const float oldtrans = ::hud_transparency;
 	::hud_transparency = lines.lucent;
 
 	if (::hud_transparency > 0.0f)
 	{
-		::screen->DrawTextStretchedLuc(CR_GREY, surface_width / 2 - w / 2,
-		                               surface_height / 4 - h / 2, lines.title.c_str(),
-		                               ::CleanYfac, ::CleanYfac);
+		::screen->DrawTextStretchedLuc(CR_GREY, (surface_width / 2) - (w / 2), top,
+		                               lines.title.c_str(), ::CleanYfac, ::CleanYfac);
 	}
 
 	V_SetFont("SMALLFONT");
 	const int height = V_StringHeight("M") + 1;
 
-	for (size_t i = 0; i < ARRAY_LENGTH(lines.subtitle); i++)
+	// The title line plus the two rows the shorter small-font line height frees up.
+	const int subtop = top + (14 * ::CleanYfac);
+
+	for (size_t i = 0; i < lines.subtitle.size(); i++)
 	{
-		w = V_StringWidth(lines.subtitle[i].c_str()) * ::CleanYfac;
-		h = 8 * ::CleanYfac;
+		w = hud::StringWidthMono(lines.subtitle[i].c_str()) * ::CleanYfac;
 		if (::hud_transparency > 0.0f)
 		{
-			::screen->DrawTextStretchedLuc(
-			    CR_GREY, surface_width / 2 - w / 2,
-			    (surface_height / 4 - h / 2) + (12 * ::CleanYfac) +
-			        (i * height * ::CleanYfac),
-			    lines.subtitle[i].c_str(), ::CleanYfac, ::CleanYfac);
+			hud::DrawTextMonoAt((surface_width / 2) - (w / 2),
+			                    subtop + (i * height * ::CleanYfac), ::CleanYfac,
+			                    ::CleanYfac, lines.subtitle[i].c_str(), CR_GREY);
 		}
 	}
 
 	::hud_transparency.ForceSet(oldtrans);
+
+	// Claim what we drew so the spree lines stack underneath it.
+	if (lines.lucent > 0.0f and (not lines.title.empty() or lastsub >= 0))
+	{
+		const int bottom = (lastsub >= 0) ? subtop + ((lastsub + 1) * height * ::CleanYfac)
+		                                  : top + h;
+		ClaimMessageColumnTop(bottom);
+	}
 }
 
 // [AM] Spectator HUD.
@@ -1562,8 +2015,7 @@ void SpectatorHUD()
 			V_SetFont("BIGFONT");
 		}
 
-		hud::DrawText(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
-		              hud::Y_BOTTOM, hud::Timer().c_str(), CR_GREY);
+		hud::DrawTimerText(iy, CR_GREY);
 		iy += V_LineHeight() + 1;
 
 		if (::hud_bigfont)
@@ -1571,13 +2023,16 @@ void SpectatorHUD()
 	}
 
 	// Draw help text - spy player name is handled elsewhere.
-	hud::DrawText(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
-	              hud::Y_BOTTOM, hud::HelpText().c_str(), CR_GREY);
+	hud::DrawTextMono(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+	                  hud::Y_BOTTOM, hud::HelpText().c_str(), CR_GREY);
 	iy += V_LineHeight() + 1;
 
 	// Draw targeted player names.
 	hud::EATargets(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	               hud::Y_BOTTOM, 1, 0);
+	iy += V_LineHeight() + 1;
+
+	ClaimBottomStack(iy);
 
 	// Draw gametype scoreboard
 	hud::drawGametype();
@@ -1591,12 +2046,13 @@ void DoomHUD()
 	// Draw warmup state or timer
 	if (hud_timer)
 	{
-		hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
-		              hud::Y_BOTTOM, hud::Timer().c_str(), CR_UNTRANSLATED);
+		hud::DrawTimerText(st_y, CR_UNTRANSLATED);
 		st_y += V_LineHeight() + 1;
 	}
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	st_y = hud::DrawRespawnText(st_y);
+
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		std::string buf;
 		buf = fmt::sprintf("%d" TEXTCOLOR_DARKGREY "ups",
@@ -1609,12 +2065,22 @@ void DoomHUD()
 	// Draw other player name, if spying
 	hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	              hud::Y_BOTTOM, hud::SpyPlayerName().c_str(), CR_UNTRANSLATED);
+
+	// when using automap
+	if (cmdstate.IsFreecam())
+	{
+		hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+		              hud::Y_BOTTOM, "Freecam", CR_WHITE);
+	}
+
 	st_y += V_LineHeight() + 1;
 
 	// Draw targeted player names.
 	hud::EATargets(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	               hud::Y_BOTTOM, 1, hud_targetcount);
 	st_y += V_LineHeight() + 1;
+
+	ClaimBottomStack(st_y);
 
 	// Draw gametype scoreboard
 	hud::drawGametype();
@@ -1624,6 +2090,39 @@ void DoomHUD()
 		hud::drawLevelStats();
 }
 
+void FreecamHUD()
+{
+	int iy = 4;
+
+	// Draw warmup state or timer
+	if (::hud_timer)
+	{
+		if (::hud_bigfont)
+		{
+			V_SetFont("BIGFONT");
+		}
+
+		hud::DrawTimerText(iy, CR_GREY);
+		iy += V_LineHeight() + 1;
+
+		if (::hud_bigfont)
+			V_SetFont("SMALLFONT");
+	}
+
+	hud::DrawText(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+	              hud::Y_BOTTOM, "Freecam", CR_WHITE);
+	iy += V_LineHeight() + 1;
+
+	// Draw targeted player names.
+	hud::EATargets(0, iy, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+	               hud::Y_BOTTOM, 1, 0);
+	iy += V_LineHeight() + 1;
+
+	ClaimBottomStack(iy);
+
+	// Draw gametype scoreboard
+	hud::drawGametype();
+}
 }
 
 BEGIN_COMMAND(netprotoup)
@@ -1639,5 +2138,3 @@ BEGIN_COMMAND(netprotodown)
 	hud::proto_selected += 1;
 }
 END_COMMAND(netprotodown)
-
-VERSION_CONTROL (st_new_cpp, "$Id$")

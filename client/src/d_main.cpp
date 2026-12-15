@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -41,11 +39,13 @@
 #endif
 
 #include <cmath>
-
+#include <nonstd/scope.hpp>
 
 #include "m_alloc.h"
 #include "m_random.h"
+BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
+END_DISABLE_WARNING_GNU
 #include "gstrings.h"
 #include "z_zone.h"
 #include "w_wad.h"
@@ -62,6 +62,7 @@
 #include "c_dispatch.h"
 #include "i_system.h"
 #include "i_music.h"
+#include "i_time.h"
 #include "i_video.h"
 #include "i_input.h"
 #include "g_game.h"
@@ -73,6 +74,7 @@
 #include "p_setup.h"
 #include "r_local.h"
 #include "r_sky.h"
+#include "r_voxel.h"
 #include "d_main.h"
 #include "d_dehacked.h"
 #include "cl_download.h"
@@ -86,15 +88,11 @@
 #include "gui_boot.h"
 #include "g_status.h"
 #include "i_shims.h"
+#include "g_musinfo.h"
 #include "g_episode.h"
-
-#ifdef GEKKO
-#include "i_wii.h"
-#endif
-
-#ifdef _XBOX
-#include "i_xbox.h"
-#endif
+#include "g_multikill.h"
+#include "g_spreedef.h"
+#include "freecam.h"
 
 extern size_t got_heapsize;
 
@@ -104,17 +102,16 @@ void D_DoAdvanceDemo();
 
 void D_DoomLoop();
 
-extern int testingmode;
+extern dtime_t testingmode;
 extern bool gameisdead;
 extern bool M_DemoNoPlay;	// [RH] if true, then skip any demos in the loop
 extern DThinker ThinkerCap;
 extern dyncolormap_t NormalLight;
 time_t instanceLaunchTime;
 
-bool devparm;				// started game with -devparm
 const char *D_DrawIcon;			// [RH] Patch name of icon to draw on next refresh
 static bool wiping_screen = false;
-OLumpName startmap;
+
 bool autostart;
 bool advancedemo;
 event_t events[MAXEVENTS];
@@ -152,8 +149,6 @@ EXTERN_CVAR (vid_vsync)
 EXTERN_CVAR (g_resetinvonexit)
 EXTERN_CVAR (i_skipbootwin)
 
-std::string LOG_FILE;
-
 void M_RestoreVideoMode();
 void M_ModeFlashTestText();
 
@@ -162,9 +157,9 @@ void D_SetPlatform(void)
 #ifdef GCONSOLE
 	#ifdef _XBOX
 		platform = PF_XBOX;
-	#elif GEKKO
+	#elif defined(GEKKO)
 		platform = PF_WII;
-	#elif __SWITCH__
+	#elif defined(__SWITCH__)
 		platform = PF_SWITCH;
 	#else
 		platform = PF_UNKNOWN;
@@ -174,18 +169,31 @@ void D_SetPlatform(void)
 #endif
 }
 
+bool step_mode = false;
+
+//
+// D_CheckNetGame
+// Works out player numbers among the net participants
+//
+void D_CheckNetGame (void)
+{
+    CL_InitNetwork ();
+
+    D_SetupUserInfo();
+
+    step_mode = ((Args.CheckParm ("-stepmode")) != 0);
+}
+
 //
 // D_ProcessEvents
 // Send all the events of the given timestamp down the responder chain
 //
 void D_ProcessEvents (void)
 {
-	event_t *ev;
-
 	// [RH] If testing mode, do not accept input until test is over
 	if (testingmode)
 	{
-		if (static_cast <dtime_t>(testingmode) <= I_MSTime() * TICRATE / 1000)
+		if (testingmode <= I_MSTime() * TICRATE / MSECS_PER_SEC)
 			M_RestoreVideoMode();
 		else
 			M_ModeFlashTestText();
@@ -195,12 +203,12 @@ void D_ProcessEvents (void)
 
 	for (; eventtail != eventhead ; eventtail = ++eventtail<MAXEVENTS ? eventtail : 0)
 	{
-		ev = &events[eventtail];
-		if (C_Responder (ev))
+		const event_t& ev = events[eventtail];
+		if (C_Responder(ev))
 			continue;				// console ate the event
-		if (M_Responder (ev))
+		if (M_Responder(ev))
 			continue;				// menu ate the event
-		G_Responder (ev);
+		G_Responder(ev);
 	}
 }
 
@@ -208,16 +216,16 @@ void D_ProcessEvents (void)
 // D_PostEvent
 // Called by the I/O functions when input is detected
 //
-void D_PostEvent (const event_t* ev)
+void D_PostEvent(const event_t& ev)
 {
-	if (ev->type == ev_mouse && !menuactive && gamestate == GS_LEVEL &&
-		!paused && ConsoleState != c_down && ConsoleState != c_falling)
+	if (ev.type == ev_mouse and not menuactive and gamestate == GS_LEVEL and
+		(not paused or cmdstate.IsFreecam()) and ConsoleState != c_down and ConsoleState != c_falling)
 	{
-		G_Responder((event_t*)ev);
+		G_Responder(ev);
 		return;
 	}
 
-	events[eventhead] = *ev;
+	events[eventhead] = ev;
 
 	if(++eventhead >= MAXEVENTS)
 		eventhead = 0;
@@ -287,7 +295,8 @@ void D_Display()
 			V_DoPaletteEffects();
 
 			// Drawn to R_GetRenderingSurface()
-			R_RenderPlayerView(&displayplayer());
+			R_RenderView(&CL_GetDisplayCamera());
+
 			R_DrawViewBorder();
 			ST_Drawer();
 
@@ -370,9 +379,9 @@ void D_DoomLoop()
 		{
 			D_RunTics(CL_RunTics, CL_DisplayTics);
 		}
-		catch (CRecoverableError &error)
+		catch (const CRecoverableError& error)
 		{
-			Printf(PRINT_ERROR, "\nERROR: %s\n", error.GetMsg());
+			PrintFmt(PRINT_ERROR, "\nERROR: {}\n", error.GetMsg());
 
 			// [AM] In case an error is caused by a console command.
 			C_ClearCommand();
@@ -384,8 +393,10 @@ void D_DoomLoop()
 			DThinker::DestroyAllThinkers();
 
 			::players.clear();
+			::freecams.clear();
 
 			::gameaction = ga_fullconsole;
+			::gamestate = GS_FULLCONSOLE;
 		}
 	}
 }
@@ -562,7 +573,7 @@ void D_DoAdvanceDemo (void)
     // [Russell] - Still need this toilet humor for now unfortunately
 	if (!pagename.empty())
 	{
-		const patch_t* patch = W_CachePatch(pagename);
+		const patch_t* patch = W_CachePatch(W_CheckWidescreenPatch(pagename));
 
 		page_width = patch->width();
 		page_height = patch->height() + (patch->height() / 5);
@@ -575,7 +586,7 @@ void D_DoAdvanceDemo (void)
 			DCanvas* canvas = page_surface->getDefaultCanvas();
 
 			page_surface->lock();
-			canvas->DrawBlock(0, 0, page_width, page_height, (byte*)patch);
+			canvas->DrawBlock(0, 0, page_width, page_height, reinterpret_cast<const byte*>(patch));
 			page_surface->unlock();
 		}
 		else
@@ -595,7 +606,7 @@ void D_DoAdvanceDemo (void)
 //
 // D_Close
 //
-void STACK_ARGS D_Close()
+void D_Close()
 {
 	I_FreeSurface(page_surface);
 
@@ -627,6 +638,95 @@ bool HashOk(std::string &required, std::string &available)
 
 void CL_NetDemoPlay(const std::string &filename);
 
+EXTERN_CVAR(co_boomphys)
+EXTERN_CVAR(co_zdoomphys)
+EXTERN_CVAR(co_mbfphys)
+EXTERN_CVAR(co_zdoomammo)
+EXTERN_CVAR(co_novileghosts)
+EXTERN_CVAR(co_removesoullimit)
+EXTERN_CVAR(co_allowdropoff)
+EXTERN_CVAR(r_clipmaskedspecial)
+EXTERN_CVAR(r_thingsectorlight)
+EXTERN_CVAR(co_voodooscroller)
+EXTERN_CVAR(co_archvilefirefix)
+
+void G_ReadCOMPLVL()
+{
+	const int lumpnum = W_CheckNumForName("COMPLVL");
+	if (lumpnum == -1)
+		return;
+
+	char* complvl = W_CacheLumpNum<char>(lumpnum, PU_STATIC);
+	auto guard = nonstd::make_scope_exit([&]{ Z_Free(complvl); });
+
+	// don't use !serverside here, it doesn't get set early enough
+	if (multiplayer)
+	{
+		if (iequals("mbf", complvl))
+			r_thingsectorlight.Set(1.0f);
+		else
+			r_thingsectorlight.Set(0.0f);
+
+		if (iequals("mbf21", complvl))
+			r_clipmaskedspecial.Set(1.0f);
+		else
+			r_clipmaskedspecial.Set(0.0f);
+
+		return;
+	}
+
+	co_zdoomphys.Set(0.0f);
+	co_zdoomammo.Set(0.0f);
+
+	if (iequals("vanilla", complvl))
+	{
+		co_boomphys.Set(0.0f);
+		co_mbfphys.Set(0.0f);
+		co_novileghosts.Set(0.0f);
+		co_allowdropoff.Set(0.0f);
+		co_removesoullimit.Set(0.0f);
+		r_clipmaskedspecial.Set(0.0f);
+		co_voodooscroller.Set(0.0f);
+		co_archvilefirefix.Set(0.0f);
+	}
+	else if (iequals("boom", complvl))
+	{
+		co_boomphys.Set(1.0f);
+		co_mbfphys.Set(0.0f);
+		co_novileghosts.Set(1.0f);
+		co_allowdropoff.Set(1.0f);
+		co_removesoullimit.Set(1.0f);
+		r_clipmaskedspecial.Set(0.0f);
+		co_voodooscroller.Set(0.0f);
+		co_archvilefirefix.Set(0.0f);
+	}
+	else if (iequals("mbf", complvl))
+	{
+		co_boomphys.Set(1.0f);
+		co_mbfphys.Set(1.0f);
+		co_novileghosts.Set(1.0f);
+		co_allowdropoff.Set(1.0f);
+		co_removesoullimit.Set(1.0f);
+		r_clipmaskedspecial.Set(0.0f);
+		co_voodooscroller.Set(1.0f);
+		co_archvilefirefix.Set(1.0f);
+	}
+	else if (iequals("mbf21", complvl))
+	{
+		co_boomphys.Set(1.0f);
+		co_mbfphys.Set(1.0f);
+		co_novileghosts.Set(1.0f);
+		co_allowdropoff.Set(1.0f);
+		co_removesoullimit.Set(1.0f);
+		r_clipmaskedspecial.Set(1.0f);
+		co_voodooscroller.Set(0.0f);
+		co_archvilefirefix.Set(1.0f);
+	}
+	else
+	{
+		DPrintFmt("Unrecognized COMPLVL value: {}", complvl);
+	}
+}
 
 //
 // D_Init
@@ -648,18 +748,14 @@ void D_Init()
 	// start the Zone memory manager
 	Z_Init();
 	if (first_time)
-		Printf("Z_Init: Using native allocator with OZone bookkeeping.\n");
+		PrintFmt("Z_Init: Using native allocator with OZone bookkeeping.\n");
 
 	// Load palette and set up colormaps
 	V_Init();
 
-//	if (first_time)
-//		Printf(PRINT_HIGH, "Res_InitTextureManager: Init image resource management.\n");
-//	Res_InitTextureManager();
-
 	// init the renderer
 	if (first_time)
-		Printf(PRINT_HIGH, "R_Init: Init DOOM refresh daemon.\n");
+		PrintFmt(PRINT_HIGH, "R_Init: Init DOOM refresh daemon.\n");
 	R_Init();
 
 //	V_LoadFonts();
@@ -673,33 +769,37 @@ void D_Init()
 	G_ParseMapInfo();
 	G_ParseMusInfo();
 	S_ParseSndInfo();
+	G_ParseSpreeDef();
 	G_ParseHordeDefs();
+	G_ReadCOMPLVL();
 
 	// init the menu subsystem
 	if (first_time)
-		Printf(PRINT_HIGH, "M_Init: Init miscellaneous info.\n");
+		PrintFmt(PRINT_HIGH, "M_Init: Init miscellaneous info.\n");
 	M_Init();
 
 	if (first_time)
-		Printf(PRINT_HIGH, "P_Init: Init Playloop state.\n");
+		PrintFmt(PRINT_HIGH, "P_Init: Init Playloop state.\n");
 	P_InitEffects();
 	P_Init();
 
 	// init sound and music
 	if (first_time)
 	{
-		Printf (PRINT_HIGH, "S_Init: Setting up sound.\n");
-		Printf (PRINT_HIGH, "S_Init: default sfx volume is %g\n", (float)snd_sfxvolume);
-		Printf (PRINT_HIGH, "S_Init: default music volume is %g\n", (float)snd_musicvolume);
+		PrintFmt(PRINT_HIGH, "S_Init: Setting up sound.\n");
+		PrintFmt(PRINT_HIGH, "S_Init: default sfx volume is {:g}\n", snd_sfxvolume.value());
+		PrintFmt(PRINT_HIGH, "S_Init: default music volume is {:g}\n", snd_musicvolume.value());
 	}
 	S_Init(snd_sfxvolume, snd_musicvolume);
 
-//	R_InitViewBorder();
-
 	// init the status bar
 	if (first_time)
-		Printf(PRINT_HIGH, "ST_Init: Init status bar.\n");
+		PrintFmt(PRINT_HIGH, "ST_Init: Init status bar.\n");
 	ST_Init();
+
+	if (first_time)
+		PrintFmt(PRINT_HIGH, "VX_Init: scanning voxels directory.\n");
+	VX_Init();
 
 	first_time = false;
 }
@@ -711,7 +811,7 @@ void D_Init()
 // Called to shutdown subsystems when unloading a set of WAD resource files.
 // Should be called prior to D_Init when loading a new set of WADs.
 //
-void STACK_ARGS D_Shutdown()
+void D_Shutdown()
 {
 	if (gamestate == GS_LEVEL)
 		G_ExitLevel(0, 0);
@@ -728,6 +828,7 @@ void STACK_ARGS D_Shutdown()
 	// stop sound effects and music
 	S_Stop();
 	S_Deinit();
+	S_ClearSoundLumps();
 
 	// shutdown automap
 	AM_Stop();
@@ -742,8 +843,6 @@ void STACK_ARGS D_Shutdown()
 //	V_UnloadFonts();
 
 	HU_Shutdown();
-
-	C_ShutdownConCharsFont();
 
 	C_ShutdownConsoleBackground();
 
@@ -769,8 +868,9 @@ void STACK_ARGS D_Shutdown()
 }
 
 
-void C_DoCommand(const char *cmd, uint32_t key);
-void D_Init_DEHEXTRA_Frames(void);
+void C_DoCommand(std::string_view cmd, uint32_t key);
+
+colorpreset_t D_ColorPreset (const char *colorpreset);
 
 //
 // D_DoomMain
@@ -789,15 +889,14 @@ void D_DoomMain()
 
 	W_SetupFileIdentifiers();
 
-	// [RH] Initialize items. Still only used for the give command. :-(
-	InitItems();
-	// Initialize all extra frames
-	D_Init_DEHEXTRA_Frames();
+	D_InitializeDoomObjectTables();
 
 	M_FindResponseFile();		// [ML] 23/1/07 - Add Response file support back in
 
+	BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 	if (lzo_init() != LZO_E_OK)	// [RH] Initialize the minilzo package.
 		I_FatalError("Could not initialize LZO routines");
+	END_DISABLE_WARNING_GNU
 
 	C_ExecCmdLineParams(false, true);	// [Nes] test for +logfile command
 
@@ -824,14 +923,15 @@ void D_DoomMain()
 		const char* skipParams[] = {
 		    "+connect", "+demotest", "+map",      "+netplay",  "+playdemo",
 		    "-connect", "-file",     "-playdemo", "-timedemo", "-warp",
+		    "+wad",     "-map",      "-wad",      "-iwad",     "-netplay",
+		    "-deh",     "-bex"
 		};
 
 		bool shouldSkip = std::any_of(std::begin(skipParams), std::end(skipParams), [](const auto& param){ return ::Args.CheckValue(param); });
 
-		// Skip boot window if we pass a single argument that isn't the
-		// start of a standard parameter - it must be a path.
-		if (!shouldSkip && ::Args.NumArgs() == 2 && ::Args[1][0] != '+' &&
-		    ::Args[1][0] != '-')
+		// Skip boot window if we were handed files on their own - they must be
+		// paths, as happens when they are dropped onto the executable.
+		if (!shouldSkip && ::Args.GatherBareFiles().NumArgs() > 0)
 		{
 			shouldSkip = true;
 		}
@@ -882,10 +982,12 @@ void D_DoomMain()
 
 	D_AddWadCommandLineFiles(newwadfiles);
 	D_AddDehCommandLineFiles(newpatchfiles);
+	D_AddStartupWadFiles(newwadfiles, newpatchfiles);
 
+    // do the deh processing
 	D_LoadResourceFiles(newwadfiles, newpatchfiles);
 
-	Printf(PRINT_HIGH, "I_Init: Init hardware.\n");
+	PrintFmt(PRINT_HIGH, "I_Init: Init hardware.\n");
 	atterm(I_ShutdownHardware);
 	I_Init();
 	I_InitInput();
@@ -893,6 +995,7 @@ void D_DoomMain()
 
 	// [SL] Call init routines that need to be reinitialized every time WAD changes
 	atterm(D_Shutdown);
+	// initialize
 	D_Init();
 
 	atterm(I_Endoom);
@@ -902,17 +1005,17 @@ void D_DoomMain()
 	cvar_t::EnableCallbacks();
 
 	// [RH] User-configurable startup strings. Because BOOM does.
-	if (GStrings(STARTUP1)[0])	Printf(PRINT_HIGH, "%s\n", GStrings(STARTUP1));
-	if (GStrings(STARTUP2)[0])	Printf(PRINT_HIGH, "%s\n", GStrings(STARTUP2));
-	if (GStrings(STARTUP3)[0])	Printf(PRINT_HIGH, "%s\n", GStrings(STARTUP3));
-	if (GStrings(STARTUP4)[0])	Printf(PRINT_HIGH, "%s\n", GStrings(STARTUP4));
-	if (GStrings(STARTUP5)[0])	Printf(PRINT_HIGH, "%s\n", GStrings(STARTUP5));
+	if (GStrings(STARTUP1)[0])	PrintFmt(PRINT_HIGH, "{}\n", GStrings(STARTUP1));
+	if (GStrings(STARTUP2)[0])	PrintFmt(PRINT_HIGH, "{}\n", GStrings(STARTUP2));
+	if (GStrings(STARTUP3)[0])	PrintFmt(PRINT_HIGH, "{}\n", GStrings(STARTUP3));
+	if (GStrings(STARTUP4)[0])	PrintFmt(PRINT_HIGH, "{}\n", GStrings(STARTUP4));
+	if (GStrings(STARTUP5)[0])	PrintFmt(PRINT_HIGH, "{}\n", GStrings(STARTUP5));
 
     // developer mode
 	devparm = Args.CheckParm("-devparm");
 
 	if (devparm)
-		Printf(PRINT_HIGH, "%s", GStrings(D_DEVSTR));        // D_DEVSTR
+		PrintFmt(PRINT_HIGH, "{}", GStrings(D_DEVSTR));        // D_DEVSTR
 
 	// set the default value for vid_ticker based on the presence of -devparm
 	if (devparm)
@@ -966,13 +1069,15 @@ void D_DoomMain()
 	if (p && p < Args.NumArgs()-1)
 	{
 		startmap = Args.GetArg(p+1);
-		((char *)Args.GetArg(p))[0] = '-';
+		(const_cast<char*>(Args.GetArg(p))[0]) = '-';
 		autostart = true;
 	}
 
 	// NOTE(jsd): Set up local player color
+	EXTERN_CVAR(cl_colorpreset);
 	EXTERN_CVAR(cl_color);
-	R_BuildPlayerTranslation(0, V_GetColorFromString(cl_color));
+	R_BuildPlayerTranslation(menuplayer_id, V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
+	R_BuildPlayerTranslation(cmdstate.GetConsolePlayerId(), V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
 
 	I_FinishClockCalibration();
 
@@ -980,7 +1085,7 @@ void D_DoomMain()
 	CL_DownloadInit();
 	atterm(CL_DownloadShutdown);
 
-	Printf(PRINT_HIGH, "D_CheckNetGame: Checking network game status.\n");
+	PrintFmt(PRINT_HIGH, "D_CheckNetGame: Checking network game status.\n");
 	D_CheckNetGame();
 
 	// [RH] Lock any cvars that should be locked now that we're
@@ -1006,7 +1111,7 @@ void D_DoomMain()
 		p = Args.CheckParm("+playdemo");
 	if (p && p < Args.NumArgs() - 1)
 	{
-		Printf(PRINT_HIGH, "Playdemo parameter found on command line.\n");
+		PrintFmt(PRINT_HIGH, "Playdemo parameter found on command line.\n");
 		singledemo = true;
 
 		extern std::string defdemoname;
@@ -1077,9 +1182,12 @@ void D_DoomMain()
 		sv_allowredscreen = 1;
 
 		players.clear();
+		freecams.clear();
 		players.emplace_back();
 		players.back().playerstate = PST_REBORN;
-		consoleplayer_id = displayplayer_id = players.back().id = 1;
+		players.back().id = 1;
+		cmdstate.SetConsolePlayerId(1);
+		cmdstate.SetDisplayPlayerId(1);
 
 		G_InitNew(startmap);
 	}
@@ -1095,5 +1203,3 @@ void D_DoomMain()
 	instanceLaunchTime = std::time(0);
 	D_DoomLoop();		// never returns
 }
-
-VERSION_CONTROL (d_main_cpp, "$Id$")

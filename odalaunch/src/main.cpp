@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -31,6 +31,7 @@
 #include "xrc_resource.h"
 
 #include "net_io.h"
+#include "cvardoc_db.h"
 
 #include <wx/xrc/xmlres.h>
 #include <wx/image.h>
@@ -42,6 +43,10 @@ IMPLEMENT_APP(Application)
 
 bool Application::OnInit()
 {
+	#if !defined(__APPLE__) && !defined(_WIN32)
+	SetClassName("net.odamex.Odamex.Launcher");
+	#endif
+
 	if(BufferedSocket::InitializeSocketAPI() == false)
 		return false;
 
@@ -52,8 +57,13 @@ bool Application::OnInit()
 	// load resources
 	InitXmlResource();
 
+	// Load the cvar documentation database (best-effort; the launcher runs
+	// fine without it). The client and server docs are compiled in and merged
+	// into the deduplicated union of every cvar Odamex knows about.
+	GetCvarDb().LoadEmbedded();
+
 	// create main window, get size dimensions and show it
-	MAIN_DIALOG = new dlgMain(0L);
+	MAIN_DIALOG = new dlgMain(nullptr);
 
 	if(MAIN_DIALOG)
 		MAIN_DIALOG->Show();

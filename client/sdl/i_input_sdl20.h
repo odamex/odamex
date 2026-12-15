@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -16,7 +14,7 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//	
+//
 //
 //-----------------------------------------------------------------------------
 
@@ -92,6 +90,7 @@ public:
 
 	virtual void pause();
 	virtual void resume();
+	virtual void resumeUI();
 	virtual void reset();
 
 	virtual void gatherEvents();
@@ -104,7 +103,11 @@ public:
 	virtual void flushEvents();
 
 private:
+	void enableEvents(bool relative);
+
 	bool			mActive;
+
+	bool			mUIMode;
 
 	typedef std::queue<event_t> EventQueue;
 	EventQueue		mEvents;
@@ -167,6 +170,7 @@ public:
 
 	virtual void grabInput();
 	virtual void releaseInput();
+	virtual void grabInputForUI();
 
 	virtual bool isInputGrabbed() const
 	{	return mInputGrabbed;	}

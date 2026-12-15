@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -86,17 +84,14 @@ extern int MaxDrawSegs;
 // Note: transformed values not buffered locally,
 //	like some DOOM-alikes ("wt", "WebView") did.
 //
-struct vertex_s
+struct vertex_t
 {
 	fixed_t x, y;
 };
-typedef vertex_s vertex_t;
 
 // Forward of LineDefs, for Sectors.
-struct line_s;
-struct sector_s;
-
-class player_s;
+struct line_t;
+struct sector_t;
 
 //
 // The SECTORS record, at runtime.
@@ -120,7 +115,8 @@ enum
 // Ceiling/floor flags
 enum
 {
-	SECF_ABSLIGHTING	= 1		// floor/ceiling light is absolute, not relative
+	SECF_ABSLIGHTING	= 1,	// floor/ceiling light is absolute, not relative
+	SECF_SPRINGPAD		= 2		// floor bounces actors at their landing velocity
 };
 
 // Misc sector flags
@@ -167,134 +163,138 @@ enum SideDefPropChanges
 // Plane
 //
 // Stores the coefficients for the variable that defines a plane (sloping sector)
-struct plane_s
+struct plane_t
 {
 	// Planes are defined by the equation ax + by + cz + d = 0
 	fixed_t		a, b, c, d;
 	fixed_t		invc;		// pre-calculated 1/c, used to solve for z value
-	fixed_t		texx, texy;
-	sector_s	*sector;
+	sector_t	*sector;
 };
-typedef plane_s plane_t;
 
-struct dyncolormap_s;
+struct dyncolormap_t;
 
 class DSectorEffect;
 
-struct sector_s
+struct sector_t
 {
-	fixed_t 	floorheight;
-	fixed_t 	ceilingheight;
-	short		floorpic;
-	short		ceilingpic;
-	short		lightlevel;
-	short		special;
-	short		tag;
-	int			nexttag,firsttag;	// killough 1/30/98: improves searches for tags.
-	bool		secretsector;		// Ch0wW : This is a secret sector !
-	unsigned int flags;				// [Blair] Let's use actual sector flags instead of shoehorning them in special
+	// FIXME: set the real default values instead of 0 for everything. this was just to replace memsetting the struct for now
+	// these were previously the vanilla floorheight/ceilingheight
+	// now with slopes their primary purpose is for aligning textures
+	// with height instead obtained from P_FloorHeight/P_CeilingHeight
+	fixed_t 	floortexz = 0;
+	fixed_t 	ceilingtexz = 0;
+	short		floorpic = 0;
+	short		ceilingpic = 0;
+	short		lightlevel = 0;
+	short		special = 0;
+	short		tag = 0;
+	int			nexttag = 0, firsttag = 0;	// killough 1/30/98: improves searches for tags.
+	bool		secretsector = false;		// Ch0wW : This is a secret sector !
+	unsigned int flags = 0;				// [Blair] Let's use actual sector flags instead of shoehorning them in special
 
     // 0 = untraversed, 1,2 = sndlines -1
-	int 				soundtraversed;
+	int 				soundtraversed = 0;
 
     // thing that made a sound (or null)
-	AActor::AActorPtr 	soundtarget;
+	AActor::AActorPtr 	soundtarget{};
 
 	// mapblock bounding box for height changes
-	int 		blockbox[4];
+	int 		blockbox[4] = { 0 };
 
 	// origin for any sounds played by the sector
-	fixed_t		soundorg[3];
+	fixed_t		soundorg[3] = { 0 };
 
     // if == validcount, already checked
-	int 		validcount;
+	int 		validcount = 0;
 
     // list of mobjs in sector
-	AActor* 	thinglist;
-	int			seqType;		// this sector's sound sequence
-	int sky;
+	AActor* 	thinglist = nullptr;
+	int			seqType = 0;		// this sector's sound sequence
+	int sky = 0;
 
 	// killough 8/28/98: friction is a sector property, not an mobj property.
 	// these fields used to be in AActor, but presented performance problems
 	// when processed as mobj properties. Fix is to make them sector properties.
-	int friction, movefactor;
+	int friction = 0, movefactor = 0;
 
 	// thinker_t for reversable actions
-	DSectorEffect *floordata;			// jff 2/22/98 make thinkers on
-	DSectorEffect *ceilingdata;			// floors, ceilings, lighting,
-	DSectorEffect *lightingdata;		// independent of one another
+	DSectorEffect *floordata = nullptr;			// jff 2/22/98 make thinkers on
+	DSectorEffect *ceilingdata = nullptr;			// floors, ceilings, lighting,
+	DSectorEffect *lightingdata = nullptr;		// independent of one another
 
-	bool moveable;  // [csDoom] mark a sector as moveable if it is moving.
+	bool moveable = false;  // [csDoom] mark a sector as moveable if it is moving.
                     // If (sector->moveable) the server sends information
                     // about this sector when a client connects.
 
 	// jff 2/26/98 lockout machinery for stairbuilding
-	int stairlock;		// -2 on first locked -1 after thinker done 0 normally
-	int prevsec;		// -1 or number of sector for previous step
-	int nextsec;		// -1 or number of next step sector
+	int stairlock = false;		// -2 on first locked -1 after thinker done 0 normally
+	int prevsec = false;		// -1 or number of sector for previous step
+	int nextsec = false;		// -1 or number of next step sector
 
 	// killough 3/7/98: floor and ceiling texture offsets
-	fixed_t   floor_xoffs,   floor_yoffs;
-	fixed_t ceiling_xoffs, ceiling_yoffs;
+	fixed_t   floor_xoffs = 0,   floor_yoffs = 0;
+	fixed_t ceiling_xoffs = 0, ceiling_yoffs = 0;
 
 	// [RH] floor and ceiling texture scales
-	fixed_t   floor_xscale,   floor_yscale;
-	fixed_t ceiling_xscale, ceiling_yscale;
+	fixed_t   floor_xscale = 0,   floor_yscale = 0;
+	fixed_t ceiling_xscale = 0, ceiling_yscale = 0;
 
 	// [RH] floor and ceiling texture rotation
-	angle_t	floor_angle, ceiling_angle;
+	angle_t	floor_angle = 0, ceiling_angle = 0;
 
-	fixed_t base_ceiling_angle, base_ceiling_yoffs;
-	fixed_t base_floor_angle, base_floor_yoffs;
+	fixed_t base_ceiling_angle = 0, base_ceiling_yoffs = 0;
+	fixed_t base_floor_angle = 0, base_floor_yoffs = 0;
 
 	// killough 3/7/98: support flat heights drawn at another sector's heights
-	sector_s *heightsec;		// other sector, or NULL if no other sector
+	sector_t *heightsec = nullptr;		// other sector, or NULL if no other sector
 
 	// killough 4/11/98: support for lightlevels coming from another sector
-	sector_s *floorlightsec, *ceilinglightsec;
+	sector_t *floorlightsec = nullptr, *ceilinglightsec = nullptr;
 
-	argb_t bottommap, midmap, topmap; // killough 4/4/98: dynamic colormaps
+	argb_t bottommap = 0, midmap = 0, topmap = 0; // killough 4/4/98: dynamic colormaps
 											// [RH] these can also be blend values if
 											//		the alpha mask is non-zero
 
 	// list of mobjs that are at least partially in the sector
 	// thinglist is a subset of touching_thinglist
-	msecnode_s *touching_thinglist;				// phares 3/14/98
+	msecnode_t *touching_thinglist = nullptr;				// phares 3/14/98
 
-	int linecount;
-	line_s **lines;		// [linecount] size
+	int linecount = 0;
+	line_t **lines = nullptr;		// [linecount] size
+	std::span<line_t*> getLines() { return std::span(lines, linecount); }
 
-	float gravity;		// [RH] Sector gravity (1.0 is normal)
-	int damageamount;
-	int damageinterval;
-	int leakrate;
-	short mod;			// [RH] Means-of-death for applied damage
-	dyncolormap_s *colormap;	// [RH] Per-sector colormap
+	float gravity = 0.0f;		// [RH] Sector gravity (1.0 is normal)
+	int damageamount = 0;
+	int damageinterval = 0;
+	int leakrate = 0;
+	short mod = 0;			// [RH] Means-of-death for applied damage
+	dyncolormap_t *colormap = nullptr;	// [RH] Per-sector colormap
 
-	bool alwaysfake;	// [RH] Always apply heightsec modifications?
-	byte waterzone;		// [RH] Sector is underwater?
-	WORD MoreFlags;		// [RH] Misc sector flags
+	bool alwaysfake = false;	// [RH] Always apply heightsec modifications?
+	byte waterzone = 0;		// [RH] Sector is underwater?
+	uint16_t MoreFlags = 0;		// [RH] Misc sector flags
 
 	// [RH] Action specials for sectors. Like Skull Tag, but more
 	// flexible in a Bloody way. SecActTarget forms a list of actors
 	// joined by their tracer fields. When a potential sector action
 	// occurs, SecActTarget's TriggerAction method is called.
 	// [AM] Use the ZDoom 1.22 AActor system instead.
-	AActor::AActorPtr SecActTarget;
+	AActor::AActorPtr SecActTarget{};
+
+	AActor::AActorPtr SkyboxCeiling{};
+	AActor::AActorPtr SkyboxFloor{};
 
 	// [SL] 2012-01-16 - planes for sloping ceilings/floors
-	plane_t floorplane, ceilingplane;
-	int SectorChanges;
+	plane_t floorplane{}, ceilingplane{};
+	int SectorChanges = 0;
 };
-typedef sector_s sector_t;
-
 
 
 
 //
 // The SideDef.
 //
-struct side_s
+struct side_t
 {
     // add this to the calculated texture column
     fixed_t	textureoffset;
@@ -317,23 +317,22 @@ struct side_s
 	short		tag;
 	int SidedefChanges;
 };
-typedef side_s side_t;
 
 
 //
 // Move clipping aid for LineDefs.
 //
-typedef enum
+enum slopetype_t
 {
 	ST_HORIZONTAL,
 	ST_VERTICAL,
 	ST_POSITIVE,
 	ST_NEGATIVE
-} slopetype_t;
+};
 
-#define R_NOSIDE ((unsigned short)(-1))
+#define R_NOSIDE (static_cast<unsigned short>(-1))
 
-struct line_s
+struct line_t
 {
     // Vertices, from v1 to v2.
     vertex_t*	v1;
@@ -377,7 +376,6 @@ struct line_s
 	bool PropertiesChanged;
 	bool SidedefChanged;
 };
-typedef line_s line_t;
 
 // phares 3/14/98
 //
@@ -395,21 +393,21 @@ typedef line_s line_t;
 //
 // For the links, NULL means top or end of list.
 
-typedef struct msecnode_s
+struct msecnode_t
 {
 	sector_t			*m_sector;	// a sector containing this object
 	AActor				*m_thing;	// this object
-	msecnode_s	*m_tprev;	// prev msecnode_t for this thing
-	msecnode_s	*m_tnext;	// next msecnode_t for this thing
-	msecnode_s	*m_sprev;	// prev msecnode_t for this sector
-	msecnode_s	*m_snext;	// next msecnode_t for this sector
+	msecnode_t	*m_tprev;	// prev msecnode_t for this thing
+	msecnode_t	*m_tnext;	// next msecnode_t for this thing
+	msecnode_t	*m_sprev;	// prev msecnode_t for this sector
+	msecnode_t	*m_snext;	// next msecnode_t for this sector
 	bool visited;	// killough 4/4/98, 4/7/98: used in search algorithms
-} msecnode_t;
+};
 
 //
 // The LineSeg.
 //
-struct seg_s
+struct seg_t
 {
 	vertex_t*	v1;
 	vertex_t*	v2;
@@ -427,11 +425,12 @@ struct seg_s
 	sector_t*	backsector;		// NULL for one-sided lines
 
 	fixed_t		length;
+
+	bool		is_horizon;
 };
-typedef seg_s seg_t;
 
 // ===== Polyobj data =====
-typedef struct FPolyObj
+struct polyobj_t
 {
 	int			numsegs;
 	seg_t		**segs;
@@ -446,14 +445,14 @@ typedef struct FPolyObj
 	int			seqType;
 	fixed_t		size;			// polyobj size (area of POLY_AREAUNIT == size of FRACUNIT)
 	DThinker	*specialdata;	// pointer to a thinker, if the poly is moving
-} polyobj_t;
+};
 
-typedef struct polyblock_s
+struct polyblock_t
 {
 	polyobj_t *polyobj;
-	polyblock_s *prev;
-	polyblock_s *next;
-} polyblock_t;
+	polyblock_t *prev;
+	polyblock_t *next;
+};
 
 //
 // A SubSector.
@@ -462,13 +461,13 @@ typedef struct polyblock_s
 //	indicating the visible walls that define
 //	(all or some) sides of a convex BSP leaf.
 //
-typedef struct subsector_s
+struct subsector_t
 {
 	sector_t		*sector;
 	unsigned int	numlines;
 	unsigned int	firstline;
 	polyobj_t	    *poly;
-} subsector_t;
+};
 
 //
 // BSP node.
@@ -477,7 +476,7 @@ typedef struct subsector_s
 // Indicate a leaf.
 #define NF_SUBSECTOR	0x80000000
 
-struct node_s
+struct node_t
 {
 	// Partition line.
 	fixed_t			x;
@@ -487,7 +486,6 @@ struct node_s
 	fixed_t			bbox[2][4];		// Bounding box for each child.
 	unsigned int	children[2];	// If NF_SUBSECTOR its a subsector.
 };
-typedef node_s node_t;
 
 
 
@@ -524,7 +522,7 @@ struct post_t
 	 */
 	byte* data() const
 	{
-		return (byte*)(this) + 3;
+		return const_cast<byte*>(reinterpret_cast<const byte*>(this) + 3);
 	}
 
 	/**
@@ -532,7 +530,7 @@ struct post_t
 	 */
 	post_t* next() const
 	{
-		return (post_t*)((byte*)this + length + 4);
+		return reinterpret_cast<post_t*>(const_cast<byte*>(reinterpret_cast<const byte*>(this) + length + 4));
 	}
 
 	/**
@@ -558,11 +556,11 @@ struct tallpost_t
 	}
 	byte* data() const
 	{
-		return (byte*)(this) + 4;
+		return const_cast<byte*>(reinterpret_cast<const byte*>(this) + 4);
 	}
 	tallpost_t* next() const
 	{
-		return (tallpost_t*)((byte*)(this) + 4 + length);
+		return reinterpret_cast<tallpost_t*>(const_cast<byte*>(reinterpret_cast<const byte*>(this) + length + 4));
 	}
 	bool end() const
 	{
@@ -578,9 +576,9 @@ struct tallpost_t
 // OTHER TYPES
 //
 
-struct drawseg_s
+struct drawseg_t
 {
-	seg_t*			curline;
+	const seg_t*	curline;
 
     int				x1;
     int				x2;
@@ -595,19 +593,23 @@ struct drawseg_s
     int				silhouette;
 
     // Pointers to lists for sprite clipping,
-    //  all three adjusted so [x1] is first value.
+    //  all adjusted so [x1] is first value.
     int*			sprtopclip;
     int*			sprbottomclip;
 	tallpost_t**	midposts;
+
+	// per-column scales for the masked midtexture, in texture y-scale
+	// space; saved from wallscalex so the masked pass draws with the same
+	// scales R_PrepWall gave the wall tiers
+	fixed_t*		midscales;
 };
-typedef drawseg_s drawseg_t;
 
 
 // Patches.
 // A patch holds one or more columns.
 // Patches are used for sprites and all masked pictures, and we compose
 // textures from the TEXTURE1/2 lists of patches.
-struct patch_s
+struct patch_t
 {
 private:
 	short			_width;			// bounding box size
@@ -637,7 +639,7 @@ public:
 	}
 	uint32_t* ofs() const
 	{
-		return (uint32_t*)((byte*)this + 8);
+		return reinterpret_cast<uint32_t*>(const_cast<byte*>(reinterpret_cast<const byte*>(this) + 8));
 	}
 	uint32_t datastart() const
 	{
@@ -645,22 +647,19 @@ public:
 	}
 	post_t* post(const uint32_t ofs)
 	{
-		return (post_t*)((byte*)this + ofs);
+		return reinterpret_cast<post_t*>(const_cast<byte*>(reinterpret_cast<const byte*>(this) + ofs));
 	}
 	tallpost_t* tallpost(const uint32_t ofs)
 	{
-		return (tallpost_t*)((byte*)this + ofs);
+		return reinterpret_cast<tallpost_t*>(const_cast<byte*>(reinterpret_cast<const byte*>(this) + ofs));
 	}
 };
-typedef patch_s patch_t;
-
-
-
+struct voxelvis_t;
 
 // A vissprite_t is a thing
 //	that will be drawn during a refresh.
 // I.e. a sprite object that is partly visible.
-struct vissprite_s
+struct vissprite_t
 {
     int				x1;
     int				x2;
@@ -691,7 +690,7 @@ struct vissprite_s
     //  maxbright frames as well
     shaderef_t		colormap;
 
-	int 			mobjflags;
+	ActorFlags1		mobjflags;
 	int				statusflags;	// Status of player to show (powers, etc)
 	bool			spectator;		// [Blair] Mark if this visprite belongs to a spectator.
 
@@ -701,8 +700,8 @@ struct vissprite_s
 	byte			FakeFlat;		// [RH] which side of fake/floor ceiling sprite is on
 
 	AActor*			mo;
+	voxelvis_t*			voxel;
 };
-typedef vissprite_s vissprite_t;
 
 //
 // Sprites are patches with a special naming convention
@@ -735,6 +734,7 @@ struct spriteframe_t
 	// [RH] Move some data out of spritewidth, spriteoffset,
 	//		and spritetopoffset arrays.
 	fixed_t		width[16];
+	fixed_t		height[16];
 	fixed_t		topoffset[16];
 	fixed_t		offset[16];
 };
@@ -747,14 +747,15 @@ struct spritedef_t
 {
 	int 			numframes;
 	spriteframe_t	*spriteframes;
+	int32_t spritenum;
 };
 
 //
 // The infamous visplane
 //
-struct visplane_s
+struct visplane_t
 {
-	visplane_s *next;		// Next visplane in hash chain -- killough
+	visplane_t *next;		// Next visplane in hash chain -- killough
 
 	plane_t		secplane;
 
@@ -767,9 +768,9 @@ struct visplane_s
 	shaderef_t	colormap;			// [RH] Support multiple colormaps
 	fixed_t		xscale, yscale;		// [RH] Support flat scaling
 	angle_t		angle;				// [RH] Support flat rotation
+	AActor*		skybox;
 
 	unsigned int *bottom;			// [RH] bottom and top arrays are dynamically
 	unsigned int pad;				//		allocated immediately after the
 	unsigned int top[3];			//		visplane.
 };
-typedef visplane_s visplane_t;

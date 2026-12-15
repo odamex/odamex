@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <span>
+
 #include "dobject.h"
 #include "r_defs.h"
 
@@ -10,34 +12,34 @@
 
 struct ScriptPtr
 {
-	WORD Number;
-	BYTE Type;
-	BYTE ArgCount;
-	DWORD Address;
+	uint16_t Number;
+	byte Type;
+	byte ArgCount;
+	uint32_t Address;
 };
 
 struct ScriptPtr1
 {
-	WORD Number;
-	WORD Type;
-	DWORD Address;
-	DWORD ArgCount;
+	uint16_t Number;
+	uint16_t Type;
+	uint32_t Address;
+	uint32_t ArgCount;
 };
 
 struct ScriptPtr2
 {
-	DWORD Number;	// Type is Number / 1000
-	DWORD Address;
-	DWORD ArgCount;
+	uint32_t Number;	// Type is Number / 1000
+	uint32_t Address;
+	uint32_t ArgCount;
 };
 
 struct ScriptFunction
 {
-	BYTE ArgCount;
-	BYTE LocalCount;
-	BYTE HasReturnValue;
-	BYTE Pad;
-	DWORD Address;
+	byte ArgCount;
+	byte LocalCount;
+	byte HasReturnValue;
+	byte Pad;
+	uint32_t Address;
 };
 
 enum
@@ -54,24 +56,33 @@ enum
 	SCRIPT_Disconnect	= 14,
 };
 
+// Per-script flags stored in the SFLG chunk of ZDoom enhanced (ACSe)
+// behavior lumps.
+enum
+{
+	SCRIPTF_Net			= 1,	// Safe to activate ("puke") over the network
+	SCRIPTF_ClientSide	= 2,	// Runs on the client rather than the server
+};
+
 enum ACSFormat { ACS_Old, ACS_Enhanced, ACS_LittleEnhanced, ACS_Unknown };
 
 class FBehavior
 {
 public:
-	FBehavior (BYTE *object, int len);
+	FBehavior (byte *object, int len);
 	~FBehavior ();
 
 	bool IsGood ();
-	BYTE *FindChunk (DWORD id) const;
-	BYTE *NextChunk (BYTE *chunk) const;
+	byte *FindChunk (uint32_t id) const;
+	byte *NextChunk (byte *chunk) const;
 	int *FindScript (int number) const;
-	void PrepLocale (DWORD userpref, DWORD userdef, DWORD syspref, DWORD sysdef);
-	const char *LookupString (DWORD index, DWORD ofs=0) const;
-	const char *LocalizeString (DWORD index) const;
-	void StartTypedScripts (WORD type, AActor *activator, int arg0=0, int arg1=0, int arg2=0, bool always = true) const;
-	DWORD PC2Ofs (int *pc) const { return (BYTE *)pc - Data; }
-	int *Ofs2PC (DWORD ofs) const { return (int *)(Data + ofs); }
+	void PrepLocale (uint32_t userpref, uint32_t userdef, uint32_t syspref, uint32_t sysdef);
+	const char *LookupString (uint32_t index, uint32_t ofs=0) const;
+	const char *LocalizeString (uint32_t index) const;
+	void StartTypedScripts (uint16_t type, AActor *activator, int arg0=0, int arg1=0, int arg2=0, bool always = true) const;
+	bool IsScriptClientside(int number) const;
+	uint32_t PC2Ofs (int *pc) const { return reinterpret_cast<byte*>(pc) - Data; }
+	int *Ofs2PC (uint32_t ofs) const { return reinterpret_cast<int*>(Data + ofs); }
 	ACSFormat GetFormat() const { return Format; }
 	ScriptFunction *GetFunction (int funcnum) const;
 	int GetArrayVal (int arraynum, int index) const;
@@ -82,22 +93,24 @@ private:
 
 	ACSFormat Format;
 
-	BYTE *Data;
+	byte *Data;
 	int DataSize;
-	BYTE *Chunks;
-	BYTE *Scripts;
+	byte *Chunks;
+	byte *Scripts;
 	int NumScripts;
-	BYTE *Functions;
+	byte *Functions;
 	int NumFunctions;
+	byte *ScriptFlags;
+	int NumScriptFlags;
 	ArrayInfo *Arrays;
 	int NumArrays;
-	DWORD LanguageNeutral;
-	DWORD Localized;
+	uint32_t LanguageNeutral;
+	uint32_t Localized;
 
-	static int STACK_ARGS SortScripts (const void *a, const void *b);
-	void AddLanguage (DWORD lang);
-	DWORD FindLanguage (DWORD lang, bool ignoreregion) const;
-	DWORD *CheckIfInList (DWORD lang);
+	static int SortScripts (const void *a, const void *b);
+	void AddLanguage (uint32_t lang);
+	uint32_t FindLanguage (uint32_t lang, bool ignoreregion) const;
+	uint32_t *CheckIfInList (uint32_t lang);
 };
 
 class DLevelScript : public DObject
@@ -363,27 +376,95 @@ public:
 
 		PCD_PLAYERNUMBER,
 		PCD_ACTIVATORTID,
+/*250*/
+		PCD_THING_PROJECTILE2 = 252,
+		PCD_STRLEN,
 		PCD_GETCVAR = 255,
-	  /*260*/ PCD_GETACTORANGLE = 260,
-	  PCD_GETLEVELINFO = 265,
+/*260*/	PCD_GETACTORANGLE = 260,
+		PCD_GETLEVELINFO = 265,
+		PCD_SETACTORANGLE = 276,
+/*280*/	PCD_SPAWNPROJECTILE = 280,
+		PCD_SPAWNSPOTFACING = 289,
+/*290*/
+		PCD_ANDSCRIPTVAR = 291,
+		PCD_ANDMAPVAR,
+		PCD_ANDWORLDVAR,
+		PCD_ANDGLOBALVAR,
+		PCD_ANDMAPARRAY,
+		PCD_ANDWORLDARRAY,
+		PCD_ANDGLOBALARRAY,
+		PCD_EORSCRIPTVAR,
+		PCD_EORMAPVAR,
+/*300*/	PCD_EORWORLDVAR,
+		PCD_EORGLOBALVAR,
+		PCD_EORMAPARRAY,
+		PCD_EORWORLDARRAY,
+		PCD_EORGLOBALARRAY,
+		PCD_ORSCRIPTVAR,
+		PCD_ORMAPVAR,
+		PCD_ORWORLDVAR,
+		PCD_ORGLOBALVAR,
+		PCD_ORMAPARRAY,
+/*310*/	PCD_ORWORLDARRAY,
+		PCD_ORGLOBALARRAY,
+		PCD_LSSCRIPTVAR,
+		PCD_LSMAPVAR,
+		PCD_LSWORLDVAR,
+		PCD_LSGLOBALVAR,
+		PCD_LSMAPARRAY,
+		PCD_LSWORLDARRAY,
+		PCD_LSGLOBALARRAY,
+		PCD_RSSCRIPTVAR,
+/*320*/	PCD_RSMAPVAR,
+		PCD_RSWORLDVAR,
+		PCD_RSGLOBALVAR,
+		PCD_RSMAPARRAY,
+		PCD_RSWORLDARRAY,
+		PCD_RSGLOBALARRAY,
+/*340*/
+		PCD_PRINTBINARY = 349,
+/*350*/ PCD_PRINTHEX,
+		PCD_CALLFUNC,
 
-		PCODE_COMMAND_COUNT
+		PCODE_COMMAND_COUNT // is this useful for anything?
 	};
 
+	// CALLFUNC function indices
+	enum
+	{
+		CF_SETACTIVATOR = 12,
+		CF_SETACTIVATORTOTARGET,
+		CF_SETSKYSCROLLSPEED = 18,
+		CF_SPAWNSPOTFORCED = 20,
+		CF_SPAWNSPOTFACINGFORCED,
+		CF_SPAWNFORCED = 36,
+		CF_SQRT = 48,
+		CF_FIXEDSQRT,
+		CF_VECTORLENGTH,
+		CF_STRCMP = 63,
+		CF_STRICMP,
+		CF_STRLEFT,
+		CF_STRRIGHT,
+		CF_STRMID,
+		CF_SETSECTORDAMAGE = 94,
+		CF_FLOOR = 207,
+		CF_ROUND,
+		CF_CEIL,
+	};
 
-	static void ACS_SetLineTexture(int* args, byte argCount);
+	static void ACS_SetLineTexture(const int* args, byte argCount);
 	static void ACS_ClearInventory(AActor* actor);
 	static void ACS_Print(byte pcd, AActor* actor, const char* print);
-	static void ACS_ChangeMusic(byte pcd, AActor* activator, int* args, byte argCount);
-	static void ACS_StartSound(byte pcd, AActor* activator, int* args, byte argCount);
-	static void ACS_SetLineBlocking(int* args, byte argCount);
-	static void ACS_SetLineMonsterBlocking(int* args, byte argCount);
-	static void ACS_SetLineSpecial(int* args, byte argCount);
-	static void ACS_SetThingSpecial(int* args, byte argCount);
-	static void ACS_FadeRange(AActor* activator, int* args, byte argCount);
+	static void ACS_ChangeMusic(byte pcd, const AActor* activator, const int* args, byte argCount);
+	static void ACS_StartSound(byte pcd, const AActor* activator, const int* args, byte argCount);
+	static void ACS_SetLineBlocking(const int* args, byte argCount);
+	static void ACS_SetLineMonsterBlocking(const int* args, byte argCount);
+	static void ACS_SetLineSpecial(const int* args, byte argCount);
+	static void ACS_SetThingSpecial(const int* args, byte argCount);
+	static void ACS_FadeRange(AActor* activator, const int* args, byte argCount);
 	static void ACS_CancelFade(AActor* activator);
-	static void ACS_ChangeFlat(byte pcd, int* args, byte argCount);
-	static void ACS_SoundSequence(int* args, byte argCount);
+	static void ACS_ChangeFlat(byte pcd, const int* args, byte argCount);
+	static void ACS_SoundSequence(const int* args, byte argCount);
 
 	// Some constants used by ACS scripts
 	enum {
@@ -412,6 +493,7 @@ public:
 		CLASS_MAGE =			2
 	};
 	enum {
+		// why unused - remove?
 		SKILL_VERY_EASY =		0,
 		SKILL_EASY =			1,
 		SKILL_NORMAL =			2,
@@ -438,7 +520,16 @@ public:
 		LEVELINFO_SUCK_TIME
 	};
 
-	enum EScriptState
+	enum
+	{
+		PRINTNAME_LEVELNAME  = -1,
+		PRINTNAME_LEVEL      = -2,
+		PRINTNAME_NEXTLEVEL  = -3,
+		PRINTNAME_NEXTSECRET = -4,
+		PRINTNAME_SKILL      = -5
+	};
+
+	enum EScriptState : uint8_t
 	{
 		SCRIPT_Running,
 		SCRIPT_Suspended,
@@ -488,18 +579,19 @@ protected:
 	static int CountPlayers ();
 	static void SetLineTexture (int lineid, int side, int position, int name);
 
-	static int DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, int angle);
-	static int DoSpawnSpot (int type, int spot, int tid, int angle);
+	static int DoSpawn(int type, fixed_t x, fixed_t y, fixed_t z, int tid, angle_t angle, bool force);
+	static int DoSpawnSpot(int type, int spot, int tid, std::optional<angle_t> angle, bool force);
+	static void DoSpawnProjectile(int tid, int type, angle_t angle, fixed_t speed, fixed_t vspeed, bool gravity, int newtid);
 
 	static void SetLineBlocking(int lineid, int flags);
 	static void SetLineMonsterBlocking(int lineid, int toggle);
 	static void SetLineSpecial(int lineid, int special, int arg1, int arg2, int arg3, int arg4, int arg5);
 	static void ActivateLineSpecial(byte special, line_t* line, AActor* activator,
 	                                int arg0, int arg1, int arg2, int arg3, int arg4);
-	static void ChangeMusic(byte pcd, AActor* activator, int index, int loop);
-	static void StartSound(byte pcd, AActor* activator, int channel, int index, int volume, int attenuation);
-	static void StartSectorSound(byte pcd, sector_t* sector, int channel, int index, int volume, int attenuation);
-	static void StartThingSound(byte pcd, AActor* actor, int channel, int index, int volume, int attenuation);
+	static void ChangeMusic(byte pcd, const AActor* activator, int index, int loop);
+	static void StartSound(byte pcd, const AActor* activator, int channel, int index, int volume, int attenuation);
+	static void StartSectorSound(byte pcd, const sector_t* sector, int channel, int index, int volume, int attenuation);
+	static void StartThingSound(byte pcd, const AActor* actor, int channel, int index, int volume, int attenuation);
 	static void SetThingSpecial(AActor* actor, int special, int arg1, int arg2, int arg3, int arg4, int arg5);
 	static void CancelFade(AActor* actor);
 	static void StartSoundSequence(sector_t* sec, int index);
@@ -508,20 +600,18 @@ protected:
 	static void DoFadeRange (AActor* who, int r1, int g1, int b1, int a1,
 		int r2, int g2, int b2, int a2, fixed_t time);
 
+	struct callfunc_args_error_t
+	{
+		int num_required_args;
+	};
+
+	auto CallFunction(const int scriptnum, const int func, const std::span<const int> args)
+		-> nonstd::expected<int, callfunc_args_error_t>;
 private:
 	DLevelScript ();
 
 	friend class DACSThinker;
 };
-
-inline FArchive &operator<< (FArchive &arc, DLevelScript::EScriptState state)
-{
-	return arc << (BYTE)state;
-}
-inline FArchive &operator>> (FArchive &arc, DLevelScript::EScriptState &state)
-{
-	BYTE in; arc >> in; state = (DLevelScript::EScriptState)in; return arc;
-}
 
 class DACSThinker : public DThinker
 {
@@ -532,7 +622,7 @@ public:
 
 	void RunThink () override;
 
-	DLevelScript *RunningScripts[1000];	// Array of all synchronous scripts
+	std::array<DLevelScript*, 1000> RunningScripts;	// Array of all synchronous scripts
 	static DACSThinker *ActiveThinker;
 
     void DumpScriptStatus();
@@ -545,9 +635,9 @@ private:
 };
 
 // The structure used to control scripts between maps
-struct acsdefered_s
+struct acsdefered_t
 {
-	struct acsdefered_s *next;
+	acsdefered_t *next;
 
 	enum EType
 	{
@@ -560,8 +650,6 @@ struct acsdefered_s
 	int arg0, arg1, arg2;
 	int playernum;
 };
-typedef struct acsdefered_s acsdefered_t;
 
-
-FArchive &operator<< (FArchive &arc, acsdefered_s *defer);
-FArchive &operator>> (FArchive &arc, acsdefered_s* &defer);
+FArchive &operator<< (FArchive &arc, acsdefered_t *defer);
+FArchive &operator>> (FArchive &arc, acsdefered_t* &defer);

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -44,7 +42,7 @@ void AM_Start()
 
 }
 
-bool AM_Responder(event_t* ev)
+bool AM_Responder(const event_t&)
 {
 	return false;
 }
@@ -53,5 +51,3 @@ void AM_Drawer()
 {
 
 }
-
-VERSION_CONTROL(am_map_cpp, "$Id$")

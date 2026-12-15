@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,14 +24,11 @@
 
 class OHash
 {
-  private:
-	virtual void concrete() = 0; // [AM] Hack to make this class abstract.
-
   protected:
 	std::string m_hash;
 
   public:
-	virtual ~OHash() { }
+	virtual ~OHash() = 0;
 	[[nodiscard]] bool operator==(const OHash& other) const { return m_hash == other.m_hash; }
 	bool operator!=(const OHash& other) const { return !(operator==(other)); }
 	const std::string& getHexStr() const { return m_hash; }
@@ -39,38 +36,34 @@ class OHash
 	bool empty() const { return m_hash.empty(); }
 };
 
+inline OHash::~OHash() = default;
+
 class OMD5Hash : public OHash
 {
-  protected:
-	void concrete() override { }
-
   public:
 	static bool makeFromHexStr(OMD5Hash& out, const std::string& hash);
 };
 
 class OCRC32Sum : public OHash
 {
-  protected:
-	void concrete() override { }
-
   public:
 	static bool makeFromHexStr(OCRC32Sum& out, const std::string& hash);
 };
 
 template <>
-struct hashfunc<OCRC32Sum>
+struct std::hash<OCRC32Sum>
 {
-	unsigned int operator()(const OCRC32Sum& str) const
+	size_t operator()(const OCRC32Sum& str) const
 	{
-		return __hash_cstring(str.getHexCStr());
+		return std::hash<std::string>{}(str.getHexStr());
 	}
 };
 
 template <>
-struct hashfunc<OMD5Hash>
+struct std::hash<OMD5Hash>
 {
-	unsigned int operator()(const OMD5Hash& str) const
+	size_t operator()(const OMD5Hash& str) const
 	{
-		return __hash_cstring(str.getHexCStr());
+		return std::hash<std::string>{}(str.getHexStr());
 	}
 };

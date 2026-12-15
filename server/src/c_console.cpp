@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -27,6 +25,8 @@
 #include <ctime>
 
 #include <stdarg.h>
+
+#include "fmt/color.h"
 
 #include "m_fileio.h"
 #include "m_memio.h"
@@ -53,8 +53,6 @@ struct History
 // CmdLine[2+] = command line (max 255 chars + NULL)
 // CmdLine[259]= offset from beginning of cmdline to display
 //static byte CmdLine[260];
-
-static byte printxormask;
 
 static struct History *HistTail = NULL;
 
@@ -99,20 +97,60 @@ char *TimeStamp()
 	return stamp;
 }
 
-static int PrintString(int printlevel, const std::string& str)
-{
-	std::string sanitized_str(str);
-	StripColorCodes(sanitized_str);
+EXTERN_CVAR(log_color)
 
-	fwrite(sanitized_str.data(), 1, sanitized_str.length(), stdout);
+static size_t PrintString(int printlevel, std::string str)
+{
+	StripColorCodes(str);
+
+	fmt::text_style style;
+	switch (printlevel)
+	{
+		case PRINT_CHAT:
+		case PRINT_FILTERCHAT:
+			style = fg(fmt::color::light_green);
+			break;
+		case PRINT_TEAMCHAT:
+			style = fg(fmt::color::orange);
+			break;
+		case PRINT_SERVERCHAT:
+			style = fg(fmt::color::dark_orange);
+			break;
+		case PRINT_WARNING:
+			style = fmt::emphasis::bold | fg(fmt::color::yellow);
+			break;
+		case PRINT_ERROR:
+			style = fmt::emphasis::bold | fg(fmt::color::red);
+			break;
+		case PRINT_PICKUP:
+			// do these even ever get printed serverside?
+			style = fg(fmt::color::red);
+			break;
+		case PRINT_OBITUARY:
+			style = fg(fmt::color::yellow);
+			break;
+		case PRINT_HIGH:
+		case PRINT_FILTERHIGH:
+		case PRINT_NORCON:
+			break;
+	}
+
+	if (log_color && I_ConsoleUseColor())
+		fmt::print(stdout, style, "{}", str);
+	else
+		fmt::print(stdout, "{}", str);
+	fflush(stdout);
 
 	if (LOG.is_open())
 	{
-		LOG << sanitized_str;
+		if (log_color == 2)
+			LOG << fmt::format(style, "{}", str);
+		else
+			LOG << str;
 		LOG.flush();
 	}
 
-	return sanitized_str.length();
+	return str.length();
 }
 
 extern bool gameisdead;
@@ -144,7 +182,7 @@ size_t C_BasePrint(const int printlevel, const char* color_code, const std::stri
 		if (cl->allow_rcon && (printlevel == PRINT_HIGH || printlevel == PRINT_WARNING ||
 		                       printlevel == PRINT_ERROR))
 		{
-			MSG_WriteSVC(&cl->reliablebuf, SVC_Print(PRINT_WARNING, newStr));
+			cl->messenger->Reliable().Write(SVC_Print(PRINT_WARNING, newStr));
 		}
 	}
 
@@ -157,7 +195,7 @@ BEGIN_COMMAND (history)
 
 	while (hist)
 	{
-		Printf (PRINT_HIGH, "   %s\n", hist->String);
+		PrintFmt(PRINT_HIGH, "   {}\n", hist->String);
 		hist = hist->Newer;
 	}
 }
@@ -167,8 +205,8 @@ BEGIN_COMMAND (echo)
 {
 	if (argc > 1)
 	{
-		std::string text = C_ArgCombine(argc - 1, (const char **)(argv + 1));
-		Printf(PRINT_HIGH, "%s\n", text);
+		std::string text = C_ArgCombine(argc - 1, const_cast<const char**>(argv + 1));
+		PrintFmt(PRINT_HIGH, "{}\n", text);
 	}
 }
 END_COMMAND (echo)
@@ -208,5 +246,3 @@ void C_RemoveTabCommand (const char *name)
 		if(!--i->second)
 			TabCommands().erase(i);
 }
-
-VERSION_CONTROL (c_console_cpp, "$Id$")

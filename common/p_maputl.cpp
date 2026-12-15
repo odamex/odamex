@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,7 +28,9 @@
 #include "m_bbox.h"
 
 #include "p_local.h"
+#include "p_mobj.h"
 #include "r_data.h"
+#include "m_random.h"
 
 // State.
 #include "r_state.h"
@@ -97,41 +97,112 @@ subsector_t* P_PointInSubsector(fixed_t x, fixed_t y)
 
 
 AActor::ActorBlockMapListNode::ActorBlockMapListNode(AActor *mo) :
-	actor(mo)
+	m_actor (mo),
+	m_capacity (INLINE_BLOCKS),
+	m_next (m_inlinenext.data()),
+	m_prev (m_inlineprev.data())
 {
 	clear();
 }
 
+AActor::ActorBlockMapListNode::ActorBlockMapListNode(const ActorBlockMapListNode& other) :
+	m_actor (other.m_actor),
+	m_capacity (INLINE_BLOCKS),
+	m_next (m_inlinenext.data()),
+	m_prev (m_inlineprev.data())
+{
+	copyFrom(other);
+}
+
+AActor::ActorBlockMapListNode& AActor::ActorBlockMapListNode::operator=(const ActorBlockMapListNode& other)
+{
+	if (this != &other)
+	{
+		m_actor = other.m_actor;
+		copyFrom(other);
+	}
+	return *this;
+}
+
+AActor::ActorBlockMapListNode::~ActorBlockMapListNode()
+{
+	if (m_next != m_inlinenext.data())
+	{
+		delete[] m_next;
+		delete[] m_prev;
+	}
+}
+
+// Grows the link storage to hold at least blockcnt entries.  Only legal
+// while the node is unlinked, since other actors' m_prev entries can point
+// into this node's m_next array while it is linked.
+void AActor::ActorBlockMapListNode::ensureCapacity(int blockcnt)
+{
+	if (blockcnt <= m_capacity)
+		return;
+
+	if (m_next != m_inlinenext.data())
+	{
+		delete[] m_next;
+		delete[] m_prev;
+	}
+
+	m_next = new AActor*[blockcnt];
+	m_prev = new AActor**[blockcnt];
+	m_capacity = blockcnt;
+}
+
+void AActor::ActorBlockMapListNode::copyFrom(const ActorBlockMapListNode& other)
+{
+	m_originx   = other.m_originx;
+	m_originy   = other.m_originy;
+	m_blockcntx = other.m_blockcntx;
+	m_blockcnty = other.m_blockcnty;
+
+	int blockcnt = m_blockcntx * m_blockcnty;
+	blockcnt = std::max(blockcnt, 1); // index 0 must always be a valid slot
+
+	ensureCapacity(blockcnt);
+
+	for (int i = 0; i < blockcnt; i++)
+	{
+		m_next[i] = other.m_next[i];
+		m_prev[i] = other.m_prev[i];
+	}
+}
+
 void AActor::ActorBlockMapListNode::Link()
 {
-	int left    = (actor->x - actor->radius - bmaporgx) >> MAPBLOCKSHIFT;
-	int right   = (actor->x + actor->radius - bmaporgx) >> MAPBLOCKSHIFT;
-	int top     = (actor->y - actor->radius - bmaporgy) >> MAPBLOCKSHIFT;
-	int bottom  = (actor->y + actor->radius - bmaporgy) >> MAPBLOCKSHIFT;
+	int left    = (m_actor->x - m_actor->radius - blockmap.originx()) >> MAPBLOCKSHIFT;
+	int right   = (m_actor->x + m_actor->radius - blockmap.originx()) >> MAPBLOCKSHIFT;
+	int top     = (m_actor->y - m_actor->radius - blockmap.originy()) >> MAPBLOCKSHIFT;
+	int bottom  = (m_actor->y + m_actor->radius - blockmap.originy()) >> MAPBLOCKSHIFT;
 
 	if (!co_blockmapfix)
 	{
 		// originally Doom only used the block containing the center point
 		// of the actor even if the actor overlapped into other blocks
-		top = bottom = (actor->y - bmaporgy) >> MAPBLOCKSHIFT;
-		left = right = (actor->x - bmaporgx) >> MAPBLOCKSHIFT;
+		top = bottom = (m_actor->y - blockmap.originy()) >> MAPBLOCKSHIFT;
+		left = right = (m_actor->x - blockmap.originx()) >> MAPBLOCKSHIFT;
 	}
 
 	// do not ignore actors only *partially* outside blockmap
 	// e.g. do not ignore an actor just because its left edge is off the left
 	// side of the blockmap - its *right* edge must be off the left side as well
-	if (right >= 0 && left < bmapwidth && bottom >= 0 && top < bmapheight)
+	if (right >= 0 && left < blockmap.width() && bottom >= 0 && top < blockmap.height())
 	{
 		// however, need to clamp a partially off-limits actor to the grid
-		if (left < 0) left = 0;
-		if (right >= bmapwidth) right = bmapwidth - 1;
-		if (top < 0) top = 0;
-		if (bottom >= bmapheight) bottom = bmapheight - 1;
+		left = std::max(left, 0);
+		if (right >= blockmap.width()) right = blockmap.width() - 1;
+		top = std::max(top, 0);
+		if (bottom >= blockmap.height()) bottom = blockmap.height() - 1;
 
-		originx = left;
-		originy = top;
-		blockcntx = right - left + 1;
-		blockcnty = bottom - top + 1;
+		m_originx = left;
+		m_originy = top;
+		m_blockcntx = right - left + 1;
+		m_blockcnty = bottom - top + 1;
+
+		ensureCapacity(m_blockcntx * m_blockcnty);
 
 		// [SL] 2012-05-15 - Add the actor to the blocklinks list for all of the
 		// blockmaps it overlaps, not just the blockmap for the actor's center point.
@@ -142,19 +213,19 @@ void AActor::ActorBlockMapListNode::Link()
 				// killough 8/11/98: simpler scheme using pointer-to-pointer prev
 				// pointers, allows head nodes to be treated like everything else
 
-				AActor **headptr = &blocklinks[bmy * bmapwidth + bmx];
-				AActor *headactor = *headptr;
+				AActor** headptr   = &blocklinks[(bmy * blockmap.width()) + bmx];
+				AActor*  headactor = *headptr;
 
-				size_t thisidx = getIndex(bmx, bmy);
+				const size_t thisidx = getIndex(bmx, bmy);
 
-		        if ((next[thisidx] = headactor))
-		        {
-		        	size_t nextidx = headactor->bmapnode.getIndex(bmx, bmy);
-					headactor->bmapnode.prev[nextidx] = &next[thisidx];
+				if ((m_next[thisidx] = headactor))
+				{
+					const size_t nextidx = headactor->bmapnode.getIndex(bmx, bmy);
+					headactor->bmapnode.m_prev[nextidx] = & m_next[thisidx];
 				}
 
-		        prev[thisidx] = headptr;
-		        *headptr = actor;
+				m_prev[thisidx] = headptr;
+				*headptr = m_actor;
 			}
 		}
 	}
@@ -166,9 +237,9 @@ void AActor::ActorBlockMapListNode::Link()
 
 void AActor::ActorBlockMapListNode::Unlink()
 {
-	for (int bmy = originy; bmy < originy + blockcnty; bmy++)
+	for (int bmy = m_originy; bmy < m_originy + m_blockcnty; bmy++)
 	{
-		for (int bmx = originx; bmx < originx + blockcntx; bmx++)
+		for (int bmx = m_originx; bmx < m_originx + m_blockcntx; bmx++)
 		{
 			// killough 8/11/98: simpler scheme using pointers-to-pointers for prev
 			// pointers, allows head node pointers to be treated like everything else
@@ -180,45 +251,26 @@ void AActor::ActorBlockMapListNode::Unlink()
 
 			size_t thisidx = getIndex(bmx, bmy);
 
-			AActor *nextactor = next[thisidx];
-			AActor **prevactor = prev[thisidx];
+			AActor*  nextactor = m_next[thisidx];
+			AActor** prevactor = m_prev[thisidx];
 
 			if (prevactor && (*prevactor = nextactor))
 			{
 				size_t nextidx = nextactor->bmapnode.getIndex(bmx, bmy);
-				nextactor->bmapnode.prev[nextidx] = prevactor;
+				nextactor->bmapnode.m_prev[nextidx] = prevactor;
 			}
 		}
 	}
 }
 
-AActor* AActor::ActorBlockMapListNode::Next(int bmx, int bmy)
-{
-	if (bmx < 0 || bmx >= bmapwidth || bmy < 0 || bmy >= bmapheight)
-		return NULL;
-
-	return next[getIndex(bmx, bmy)];
-}
-
 void AActor::ActorBlockMapListNode::clear()
 {
-	originx = originy = 0;
-	blockcntx = blockcnty = 0;
-	memset(prev, 0, sizeof(prev));
-	memset(next, 0, sizeof(next));
-}
-
-size_t AActor::ActorBlockMapListNode::getIndex(int bmx, int bmy)
-{
-	if (!co_blockmapfix)
-		return 0;
-
-	// range check
-	if (bmx < originx || bmx > originx + blockcntx - 1 ||
-		bmy < originy || bmy > originy + blockcnty - 1)
-		return 0;
-
-	return (bmy - originy) * BLOCKSX + bmx - originx;
+	m_originx = 0;
+	m_originy = 0;
+	m_blockcntx = 0;
+	m_blockcnty = 0;
+	std::fill(m_next, m_next + m_capacity, nullptr);
+	std::fill(m_prev, m_prev + m_capacity, nullptr);
 }
 
 
@@ -302,7 +354,7 @@ int P_PointOnLineSide (fixed_t x, fixed_t y, const line_t *line)
 // Considers the line to be infinite
 // Returns side 0 or 1, -1 if box crosses the line.
 //
-int P_BoxOnLineSide (const fixed_t *tmbox, const line_t *ld)
+int P_BoxOnLineSide (const std::span<const fixed_t, 4> tmbox, const line_t *ld)
 {
 	int p1 = 0;
 	int p2 = 0;
@@ -384,21 +436,6 @@ int P_PointOnDivlineSide (fixed_t x, fixed_t y, const divline_t *line)
 	}
 }
 
-
-
-//
-// P_MakeDivline
-//
-void P_MakeDivline (const line_t *li, divline_t *dl)
-{
-	dl->x = li->v1->x;
-	dl->y = li->v1->y;
-	dl->dx = li->dx;
-	dl->dy = li->dy;
-}
-
-
-
 //
 // P_InterceptVector
 // Returns the fractional intercept point along the first divline.
@@ -420,7 +457,7 @@ fixed_t P_InterceptVector (const divline_t *v2, const divline_t *v1)
 				int64_t(v1->x - v2->x) * int64_t(v1->dy) +
 				int64_t(v2->y - v1->y) * int64_t(v1->dx);
 
-		return (fixed_t)(num / den);
+		return static_cast<fixed_t>(num / den);
 	}
 	else
 	{
@@ -469,7 +506,7 @@ void P_LineOpening (const line_t *linedef, fixed_t x, fixed_t y, fixed_t refx, f
 	fixed_t bc = P_CeilingHeight(x, y, back);
 	fixed_t bf = P_FloorHeight(x, y, back);
 
-	opentop = MIN<fixed_t>(fc, bc);
+	opentop = std::min<fixed_t>(fc, bc);
 
 	bool fflevel = P_IsPlaneLevel(&front->floorplane);
 	bool bflevel = P_IsPlaneLevel(&back->floorplane);
@@ -488,7 +525,7 @@ void P_LineOpening (const line_t *linedef, fixed_t x, fixed_t y, fixed_t refx, f
 			usefront = true;
 		else if (bflevel)
 			usefront = false;
-		else if (refx != MINFIXED)
+		else if (refx != limits::MINFIXED)
 			usefront = !P_PointOnLineSide(refx, refy, linedef);
 	}
 
@@ -621,431 +658,6 @@ void AActor::SetOrigin (fixed_t ix, fixed_t iy, fixed_t iz)
 	y = iy;
 	z = iz;
 	LinkToWorld ();
-}
-
-
-//
-// BLOCK MAP ITERATORS
-// For each line/thing in the given mapblock,
-// call the passed PIT_* function.
-// If the function returns false,
-// exit with false without checking anything else.
-//
-
-
-//
-// P_BlockLinesIterator
-// The validcount flags are used to avoid checking lines
-// that are marked in multiple mapblocks,
-// so increment validcount before the first call
-// to P_BlockLinesIterator, then make one or more calls
-// to it.
-//
-extern polyblock_t **PolyBlockMap;
-
-bool P_BlockLinesIterator (int x, int y, bool(*func)(line_t*))
-{
-	if (x<0 || y<0 || x>=bmapwidth || y>=bmapheight)
-		return true;
-
-	int offset = *(blockmap + (bmapwidth*y + x));
-	int *list = blockmaplump + offset;
-
-	/* [RH] Polyobj stuff from Hexen --> */
-	polyblock_t *polyLink;
-
-	offset = y*bmapwidth + x;
-	if (PolyBlockMap)
-	{
-		polyLink = PolyBlockMap[offset];
-
-		while (polyLink)
-		{
-			if (polyLink->polyobj && polyLink->polyobj->validcount != validcount)
-			{
-				int i;
-				seg_t **tempSeg = polyLink->polyobj->segs;
-				polyLink->polyobj->validcount = validcount;
-
-				for (i = polyLink->polyobj->numsegs; i; i--, tempSeg++)
-				{
-					if ((*tempSeg)->linedef->validcount != validcount)
-					{
-						(*tempSeg)->linedef->validcount = validcount;
-						if (!func ((*tempSeg)->linedef))
-							return false;
-					}
-				}
-			}
-			polyLink = polyLink->next;
-		}
-	}
-	/* <-- Polyobj stuff from Hexen */
-
-	// [RH] Get past starting 0 (from BOOM)
-	// denis - not so fast, this breaks doom1.wad 1.9 demo1
-	// [SL] The first entry in each block list appears to have been intended to
-	// be used for a special purpose but instead contains garbage (most often
-	// referencing linedef 0). Using this first entry (as vanilla Doom does) can
-	// cause hitscan weapons to erroneously hit the first linedef entry regardless
-	// of where that linedef is located in relation to the block.
-	if (co_blockmapfix)
-		++list;
-
-	for (; *list != -1; list++)
-	{
-		line_t *ld = &lines[*list];
-
-		if (ld->validcount != validcount) {
-			ld->validcount = validcount;
-
-			if ( !func(ld) )
-				return false;
-		}
-	}
-
-	return true;		// everything was checked
-}
-
-
-//
-// P_BlockThingsIterator
-//
-bool P_BlockThingsIterator (int x, int y, bool(*func)(AActor*), AActor *actor)
-{
-	if (x<0 || y<0 || x>=bmapwidth || y>=bmapheight)
-		return true;
-	else
- 	{
-		AActor *mobj = (actor != NULL ? actor : blocklinks[y*bmapwidth+x]);
-		while (mobj)
- 		{
- 			if (!func (mobj))
- 				return false;
-
-			mobj = mobj->bmapnode.Next(x, y);
-		}
-	}
-	return true;
-}
-
-
-
-//
-// INTERCEPT ROUTINES
-//
-// denis - make intercepts array resizeable
-TArray<intercept_t> intercepts;
-
-divline_t		trace;
-bool 			earlyout;
-int 			ptflags;
-
-//
-// PIT_AddLineIntercepts.
-// Looks for lines in the given block
-// that intercept the given trace
-// to add to the intercepts list.
-//
-// A line is crossed if its endpoints
-// are on opposite sides of the trace.
-// Returns true if earlyout and a solid line hit.
-//
-bool PIT_AddLineIntercepts (line_t *ld)
-{
-	int 				s1;
-	int 				s2;
-	fixed_t 			frac;
-	divline_t			dl;
-
-	// avoid precision problems with two routines
-	if ( trace.dx > FRACUNIT*16
-		 || trace.dy > FRACUNIT*16
-		 || trace.dx < -FRACUNIT*16
-		 || trace.dy < -FRACUNIT*16)
-	{
-		s1 = P_PointOnDivlineSide (ld->v1->x, ld->v1->y, &trace);
-		s2 = P_PointOnDivlineSide (ld->v2->x, ld->v2->y, &trace);
-	}
-	else
-	{
-		s1 = P_PointOnLineSide (trace.x, trace.y, ld);
-		s2 = P_PointOnLineSide (trace.x+trace.dx, trace.y+trace.dy, ld);
-	}
-
-	if (s1 == s2)
-		return true;	// line isn't crossed
-
-	// hit the line
-	P_MakeDivline (ld, &dl);
-	frac = P_InterceptVector (&trace, &dl);
-
-	if (frac < 0)
-		return true;	// behind source
-
-	// try to early out the check
-	if (earlyout
-		&& frac < FRACUNIT
-		&& !ld->backsector)
-	{
-		return false;	// stop checking
-	}
-
-
-	intercept_t intercept;
-	intercept.frac = frac;
-	intercept.isaline = true;
-	intercept.d.line = ld;
-	intercepts.Push(intercept);
-
-	return true;		// continue
-}
-
-
-
-//
-// PIT_AddThingIntercepts
-//
-bool PIT_AddThingIntercepts (AActor* thing)
-{
-	fixed_t 		x1;
-	fixed_t 		y1;
-	fixed_t 		x2;
-	fixed_t 		y2;
-
-	int 			s1;
-	int 			s2;
-
-	bool 			tracepositive;
-
-	divline_t		dl;
-
-	fixed_t 		frac;
-
-	tracepositive = (trace.dx ^ trace.dy)>0;
-
-	// check a corner to corner crossection for hit
-	if (tracepositive)
-	{
-		x1 = thing->x - thing->radius;
-		y1 = thing->y + thing->radius;
-
-		x2 = thing->x + thing->radius;
-		y2 = thing->y - thing->radius;
-	}
-	else
-	{
-		x1 = thing->x - thing->radius;
-		y1 = thing->y - thing->radius;
-
-		x2 = thing->x + thing->radius;
-		y2 = thing->y + thing->radius;
-	}
-
-	s1 = P_PointOnDivlineSide (x1, y1, &trace);
-	s2 = P_PointOnDivlineSide (x2, y2, &trace);
-
-	if (s1 == s2)
-		return true;			// line isn't crossed
-
-	dl.x = x1;
-	dl.y = y1;
-	dl.dx = x2-x1;
-	dl.dy = y2-y1;
-
-	frac = P_InterceptVector (&trace, &dl);
-
-	if (frac < 0)
-		return true;			// behind source
-
-	intercept_t intercept;
-	intercept.frac = frac;
-	intercept.isaline = false;
-	intercept.d.thing = thing;
-	intercepts.Push(intercept);
-
-	return true;				// keep going
-}
-
-
-//
-// P_TraverseIntercepts
-// Returns true if the traverser function returns true
-// for all lines.
-//
-bool P_TraverseIntercepts (traverser_t func, fixed_t maxfrac)
-{
-	size_t 				count = intercepts.Size();
-	fixed_t 			dist;
-	size_t		scan;
-	intercept_t*		in = 0;
-
-	while (count--)
-	{
-		dist = MAXINT;
-		for (scan = 0 ; scan < intercepts.Size(); scan++)
-		{
-			if (intercepts[scan].frac < dist)
-			{
-				dist = intercepts[scan].frac;
-				in = &intercepts[scan];
-			}
-		}
-
-		if (dist > maxfrac)
-			return true;		// checked everything in range
-
-
-		if ( !func (in) )
-			return false;		// don't bother going farther
-
-		in->frac = MAXINT;
-	}
-
-	return true;				// everything was traversed
-}
-
-
-
-
-//
-// P_PathTraverse
-// Traces a line from x1,y1 to x2,y2,
-// calling the traverser function for each.
-// Returns true if the traverser function returns true
-// for all lines.
-//
-bool P_PathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool (*trav) (intercept_t *))
-{
-	fixed_t 	xt1;
-	fixed_t 	yt1;
-	fixed_t 	xt2;
-	fixed_t 	yt2;
-
-	fixed_t 	xstep;
-	fixed_t 	ystep;
-
-	fixed_t 	partial;
-
-	fixed_t 	xintercept;
-	fixed_t 	yintercept;
-
-	int 		mapx;
-	int 		mapy;
-
-	int 		mapxstep;
-	int 		mapystep;
-
-	int 		count;
-
-	earlyout = flags & PT_EARLYOUT;
-
-	validcount++;
-
-	intercepts.Clear();
-
-	if ( ((x1-bmaporgx)&(MAPBLOCKSIZE-1)) == 0)
-		x1 += FRACUNIT; // don't side exactly on a line
-
-	if ( ((y1-bmaporgy)&(MAPBLOCKSIZE-1)) == 0)
-		y1 += FRACUNIT; // don't side exactly on a line
-
-	trace.x = x1;
-	trace.y = y1;
-	trace.dx = x2 - x1;
-	trace.dy = y2 - y1;
-
-	x1 -= bmaporgx;
-	y1 -= bmaporgy;
-	xt1 = x1>>MAPBLOCKSHIFT;
-	yt1 = y1>>MAPBLOCKSHIFT;
-
-	x2 -= bmaporgx;
-	y2 -= bmaporgy;
-	xt2 = x2>>MAPBLOCKSHIFT;
-	yt2 = y2>>MAPBLOCKSHIFT;
-
-	if (xt2 > xt1)
-	{
-		mapxstep = 1;
-		partial = FRACUNIT - ((x1>>MAPBTOFRAC)&(FRACUNIT-1));
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else if (xt2 < xt1)
-	{
-		mapxstep = -1;
-		partial = (x1>>MAPBTOFRAC)&(FRACUNIT-1);
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else
-	{
-		mapxstep = 0;
-		partial = FRACUNIT;
-		ystep = 256*FRACUNIT;
-	}
-
-	yintercept = (y1>>MAPBTOFRAC) + FixedMul (partial, ystep);
-
-
-	if (yt2 > yt1)
-	{
-		mapystep = 1;
-		partial = FRACUNIT - ((y1>>MAPBTOFRAC)&(FRACUNIT-1));
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else if (yt2 < yt1)
-	{
-		mapystep = -1;
-		partial = (y1>>MAPBTOFRAC)&(FRACUNIT-1);
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else
-	{
-		mapystep = 0;
-		partial = FRACUNIT;
-		xstep = 256*FRACUNIT;
-	}
-	xintercept = (x1>>MAPBTOFRAC) + FixedMul (partial, xstep);
-
-	// Step through map blocks.
-	// Count is present to prevent a round off error
-	// from skipping the break.
-	mapx = xt1;
-	mapy = yt1;
-
-	for (count = 0 ; count < 64 ; count++)
-	{
-		if (flags & PT_ADDLINES)
-		{
-			if (!P_BlockLinesIterator (mapx, mapy,PIT_AddLineIntercepts))
-				return false;	// early out
-		}
-
-		if (flags & PT_ADDTHINGS)
-		{
-			if (!P_BlockThingsIterator (mapx, mapy,PIT_AddThingIntercepts))
-				return false;	// early out
-		}
-
-		if (mapx == xt2 && mapy == yt2)
-		{
-			break;
-		}
-
-		if ( (yintercept >> FRACBITS) == mapy)
-		{
-			yintercept += ystep;
-			mapx += mapxstep;
-		}
-		else if ( (xintercept >> FRACBITS) == mapx)
-		{
-			xintercept += xstep;
-			mapy += mapystep;
-		}
-
-	}
-	// go through the sorted list
-	return P_TraverseIntercepts ( trav, FRACUNIT );
 }
 
 //
@@ -1195,70 +807,49 @@ bool P_ActorInFOV(const AActor* origin, const AActor* mo , float f, fixed_t dist
 	return true;
 }
 
-
 //
-// P_RoughTargetSearch
+// RoughMonsterCheck
 // Searches though the surrounding mapblocks for monsters/players
 // based on Hexen's P_RoughMonsterSearch
 //
+// This allows friendlies (and hostiles) to target each other
+//
 // distance is in MAPBLOCKUNITS
 
-static AActor* RoughBlockCheck(AActor* mo, int index, angle_t fov)
+AActor* RoughMonsterCheck(AActor* mo, int index, angle_t fov)
 {
-	AActor* link;
-
-	link = blocklinks[index];
-	while (link)
+	// TODO: get rid of mod here
+	const int bx = index % blockmap.width();
+	const int by = index / blockmap.width();
+	for (AActor* link = blocklinks[index]; link != nullptr; link = link->bmapnode.Next(bx, by))
 	{
 		// skip non-shootable actors
 		if (!(link->flags & MF_SHOOTABLE))
-		{
-			link = link->snext;
 			continue;
-		}
 
-		// skip the projectile's owner
-		if (link == mo->target)
-		{
-			link = link->snext;
+		// skip yourself
+		if (link == mo)
 			continue;
-		}
 
-		// [Blair] Don't target friendlies
-		if (P_IsFriendlyThing(mo->target, link))
-		{
-			link = link->snext;
+		// skip barrels and other shootable but not alive things
+		if (!sentient(link))
 			continue;
-		}
 
-		// [Blair] Don't target spectators
-		if (link->player && link->player->spectator)
-		{
-			link = link->snext;
+		// Don't target things friendly to you.
+		if (P_IsFriendlyThing(mo, link))
 			continue;
-		}
 
-		// [Blair] Don't target teammates
-		if (mo->target->player && link->player &&
-			P_AreTeammates((player_t&)mo->target->player, (player_t&)link->player))
-		{
-			link = link->snext;
+		// Don't target players or spectators (done elsewhere)
+		if (link->player || (link->player && link->player->spectator))
 			continue;
-		}
 
 		// skip actors outside of specified FOV
-		 if (fov > 0 && !P_CheckFov(mo, link, fov))
-		{
-			link = link->snext;
+		if (fov > 0 && !P_CheckFov(mo, link, fov))
 			continue;
-		}
 
 		// skip actors not in line of sight
 		if (!P_CheckSight(mo, link))
-		{
-			link = link->snext;
 			continue;
-		}
 
 		// all good! return it.
 		return link;
@@ -1268,108 +859,160 @@ static AActor* RoughBlockCheck(AActor* mo, int index, angle_t fov)
 	return NULL;
 }
 
-AActor* P_RoughTargetSearch(AActor* mo, angle_t fov, int distance)
+//
+// RoughTracerCheck
+// Searches though the surrounding mapblocks for monsters/players
+// based on Hexen's P_RoughMonsterSearch
+//
+// Special logic to handle tracers (actor->target is owner of tracer)
+//
+// distance is in MAPBLOCKUNITS
+
+AActor* RoughTracerCheck(AActor* mo, int index, angle_t fov)
 {
-	int blockX;
-	int blockY;
-	int startX, startY;
+	// TODO: get rid of mod here
+	const int bx = index % blockmap.width();
+	const int by = index / blockmap.width();
+	for (AActor* link = blocklinks[index]; link != nullptr; link = link->bmapnode.Next(bx, by))
+	{
+		// skip non-shootable actors
+		if (!(link->flags & MF_SHOOTABLE))
+			continue;
+
+		// skip the projectile's owner
+		if (link == mo->target)
+			continue;
+
+		// [Blair] Don't target friendlies
+		if (P_IsFriendlyThing(mo->target, link))
+			continue;
+
+		// [Blair] Don't target spectators
+		if (link->player && link->player->spectator)
+			continue;
+
+		// [Blair] Don't target teammates
+		if (mo->target->player && link->player &&
+			P_AreTeammates(*mo->target->player, *link->player))
+			continue;
+
+		// skip actors outside of specified FOV
+		if (fov > 0 && !P_CheckFov(mo, link, fov))
+			continue;
+
+		// skip actors not in line of sight
+		if (!P_CheckSight(mo, link))
+			continue;
+
+		// all good! return it.
+		return link;
+	}
+
+	// couldn't find a valid target
+	return NULL;
+}
+
+AActor* P_RoughTargetSearch(AActor* mo, angle_t fov, int distance, AActor* (*searchFunc)(AActor*, int, angle_t))
+{
 	int blockIndex;
 	int firstStop;
 	int secondStop;
 	int thirdStop;
 	int finalStop;
-	int count;
 	AActor* target;
 
-	startX = (mo->x - bmaporgx) >> MAPBLOCKSHIFT;
-	startY = (mo->y - bmaporgy) >> MAPBLOCKSHIFT;
+	const int startX = (mo->x - blockmap.originx()) >> MAPBLOCKSHIFT;
+	const int startY = (mo->y - blockmap.originy()) >> MAPBLOCKSHIFT;
 
-	if (startX >= 0 && startX < bmapwidth && startY >= 0 && startY < bmapheight)
+	if (startX >= 0 && startX < blockmap.width() && startY >= 0 && startY < blockmap.height())
 	{
-		if ((target = RoughBlockCheck(mo, startY * bmapwidth + startX, fov)))
+		target = searchFunc(mo, (startY * blockmap.width()) + startX, fov);
+		if (target)
 		{ // found a target right away
 			return target;
 		}
 	}
-	for (count = 1; count <= distance; count++)
+	for (int count = 1; count <= distance; count++)
 	{
-		blockX = startX - count;
-		blockY = startY - count;
+		int blockX = startX - count;
+		int blockY = startY - count;
 
 		if (blockY < 0)
 		{
 			blockY = 0;
 		}
-		else if (blockY >= bmapheight)
+		else if (blockY >= blockmap.height())
 		{
-			blockY = bmapheight - 1;
+			blockY = blockmap.height() - 1;
 		}
 		if (blockX < 0)
 		{
 			blockX = 0;
 		}
-		else if (blockX >= bmapwidth)
+		else if (blockX >= blockmap.width())
 		{
-			blockX = bmapwidth - 1;
+			blockX = blockmap.width() - 1;
 		}
-		blockIndex = blockY * bmapwidth + blockX;
+		blockIndex = (blockY * blockmap.width()) + blockX;
 		firstStop = startX + count;
 		if (firstStop < 0)
 		{
 			continue;
 		}
-		if (firstStop >= bmapwidth)
+		if (firstStop >= blockmap.width())
 		{
-			firstStop = bmapwidth - 1;
+			firstStop = blockmap.width() - 1;
 		}
 		secondStop = startY + count;
 		if (secondStop < 0)
 		{
 			continue;
 		}
-		if (secondStop >= bmapheight)
+		if (secondStop >= blockmap.height())
 		{
-			secondStop = bmapheight - 1;
+			secondStop = blockmap.height() - 1;
 		}
-		thirdStop = secondStop * bmapwidth + blockX;
-		secondStop = secondStop * bmapwidth + firstStop;
-		firstStop += blockY * bmapwidth;
+		thirdStop = (secondStop * blockmap.width()) + blockX;
+		secondStop = (secondStop * blockmap.width()) + firstStop;
+		firstStop += blockY * blockmap.width();
 		finalStop = blockIndex;
 
 		// Trace the first block section (along the top)
 		for (; blockIndex <= firstStop; blockIndex++)
 		{
-			if ((target = RoughBlockCheck(mo, blockIndex, fov)))
+			target = searchFunc(mo, blockIndex, fov);
+			if (target)
 			{
 				return target;
 			}
 		}
 		// Trace the second block section (right edge)
-		for (blockIndex--; blockIndex <= secondStop; blockIndex += bmapwidth)
+		for (blockIndex--; blockIndex <= secondStop; blockIndex += blockmap.width())
 		{
-			if ((target = RoughBlockCheck(mo, blockIndex, fov)))
+			target = searchFunc(mo, blockIndex, fov);
+			if (target)
 			{
 				return target;
 			}
 		}
 		// Trace the third block section (bottom edge)
-		for (blockIndex -= bmapwidth; blockIndex >= thirdStop; blockIndex--)
+		for (blockIndex -= blockmap.width(); blockIndex >= thirdStop; blockIndex--)
 		{
-			if ((target = RoughBlockCheck(mo, blockIndex, fov)))
+			target = searchFunc(mo, blockIndex, fov);
+			if (target)
 			{
 				return target;
 			}
 		}
 		// Trace the final block section (left edge)
-		for (blockIndex++; blockIndex > finalStop; blockIndex -= bmapwidth)
+		for (blockIndex++; blockIndex > finalStop; blockIndex -= blockmap.width())
 		{
-			if ((target = RoughBlockCheck(mo, blockIndex, fov)))
+			target = searchFunc(mo, blockIndex, fov);
+			if (target)
 			{
 				return target;
 			}
 		}
 	}
-	return NULL;
+	return nullptr;
 }
-
-VERSION_CONTROL (p_maputl_cpp, "$Id$")

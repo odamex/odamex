@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,12 +28,10 @@
 
 #pragma once
 
+#include <unordered_map>
+
 #include "m_fixed.h"
 #include "r_defs.h"
-#include <map>
-
-typedef std::pair<fixed_t, unsigned int> fixed_uint_pair;
-typedef std::pair<std::pair<fixed_t, fixed_t>, unsigned int> fixed_fixed_uint_pair;
 
 class OInterpolation
 {
@@ -53,7 +49,7 @@ public:
 	void beginConsoleInterpolation(fixed_t amount);
 	fixed_t getInterpolatedConsoleBottom(fixed_t amount);
 	// View interpolation
-	void interpolateView(player_t* player, fixed_t amount);
+	void interpolateView(AActor::AActorPtr* cam, fixed_t amount);
 	// State
 	void disable(); // enable gamesim interpolation
 	void enable();  // disable gamesim interpolation
@@ -75,6 +71,10 @@ private:
 	// camera interpolation
 	void interpolateCamera(fixed_t amount, bool use_localview, bool chasecam);
 
+	using fixed_uint_pair = std::pair<fixed_t, uint32_t>;
+	using fixed_fixed_uint_pair = std::pair<std::pair<fixed_t, fixed_t>, uint32_t>;
+	using fixed_fixed_pair = std::pair<fixed_t, fixed_t>;
+
 	// private interpolation state variables
 	// Sector heights
 	std::vector<fixed_uint_pair> prev_ceilingheight;
@@ -83,13 +83,13 @@ private:
 	std::vector<fixed_uint_pair> saved_floorheight;
 
 	// Line scrolling
-	std::vector<fixed_fixed_uint_pair> prev_linescrollingtex; // <x offs, yoffs>, linenum
+	std::unordered_map<uint32_t, fixed_fixed_pair> prev_linescrollingtex; // linenum, <x offs, yoffs>
 	std::vector<fixed_fixed_uint_pair> saved_linescrollingtex;
 
 	// Floor/Ceiling scrolling
-	std::vector<fixed_fixed_uint_pair> prev_sectorceilingscrollingflat; // <x offs, yoffs>, sectornum
+	std::unordered_map<uint32_t, fixed_fixed_pair> prev_sectorceilingscrollingflat; // sectornum, <x offs, yoffs>
 	std::vector<fixed_fixed_uint_pair> saved_sectorceilingscrollingflat;
-	std::vector<fixed_fixed_uint_pair> prev_sectorfloorscrollingflat; // <x offs, yoffs>, sectornum
+	std::unordered_map<uint32_t, fixed_fixed_pair> prev_sectorfloorscrollingflat; // sectornum, <x offs, yoffs>
 	std::vector<fixed_fixed_uint_pair> saved_sectorfloorscrollingflat;
 
 	// Skies

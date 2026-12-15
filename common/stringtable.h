@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2011 by Randy Heit (ZDoom 1.23).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -90,6 +88,22 @@ class StringTable
 		static const char emptystr = 0;
 		return &emptystr;
 	}
+
+	//
+	// Obtain a string by name, retrying with the name uppercased.
+	//
+	// String names are conventionally uppercase but the table is
+	// case-sensitive, so this finds names either way.
+	//
+	[[nodiscard]] const char* lookup(const std::string& name) const;
+
+	//
+	// Resolve a "$NAME" token into the string it names.
+	//
+	// Tokens without the $ prefix, and lookups that find nothing, are
+	// returned unchanged.
+	//
+	[[nodiscard]] std::string maybeLookup(const std::string& token) const;
 
 	//
 	// Obtain a string by index.

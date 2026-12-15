@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -82,6 +80,7 @@ EXTERN_CVAR(screenblocks)
 EXTERN_CVAR(idmypos)
 EXTERN_CVAR(sv_teamsinplay)
 EXTERN_CVAR(g_lives)
+EXTERN_CVAR(sv_allowcrosshair)
 
 static int crosshair_lump;
 
@@ -110,7 +109,7 @@ int V_TextScaleYAmount();
 
 void HU_Init();
 void HU_Drawer();
-bool HU_Responder(event_t *ev);
+bool HU_Responder(const event_t& ev);
 
 lumpHandle_t sbline;
 
@@ -125,7 +124,7 @@ void HU_TeamScores2 (player_t *player);
 
 extern inline int V_StringWidth(const char *str);
 size_t P_NumPlayersInGame();
-static void ShoveChatStr(std::string str, byte who);
+static void ShoveChatStr(const std::string& str, byte who);
 
 static std::string input_text;
 static chatmode_t chatmode;
@@ -208,7 +207,7 @@ void HU_Init()
 //
 // Frees any memory allocated specifically for the HUD.
 //
-void STACK_ARGS HU_Shutdown()
+void HU_Shutdown()
 {
 	::sbline.clear();
 
@@ -269,10 +268,10 @@ static int HU_GetMacroForNumpadKey(int key)
 //
 // Chat mode text entry
 //
-bool HU_Responder(event_t *ev)
+bool HU_Responder(const event_t& ev)
 {
-	if ((ev->mod & OMOD_ALT || (ev->data1 == OKEY_HAT1 && ev->type == ev_keydown)) &&
-	   !(ev->mod & OMOD_RALT && ev->mod & OMOD_LCTRL)) // Ignore AltGr
+	if ((ev.mod & OMOD_ALT || (ev.data1 == OKEY_HAT1 && ev.type == ev_keydown)) &&
+	   !(ev.mod & OMOD_RALT && ev.mod & OMOD_LCTRL)) // Ignore AltGr
 	{
 		altdown = true;
 	}
@@ -281,7 +280,7 @@ bool HU_Responder(event_t *ev)
 		altdown = false;
 	}
 
-	if ((gamestate != GS_LEVEL && gamestate != GS_INTERMISSION) || ev->type != ev_keydown)
+	if ((gamestate != GS_LEVEL && gamestate != GS_INTERMISSION) || ev.type != ev_keydown)
 	{
 		if (HU_ChatMode() != CHAT_INACTIVE)
             return true;
@@ -295,49 +294,49 @@ bool HU_Responder(event_t *ev)
 	if (altdown)
 	{
 		// send a macro
-		if (ev->data1 >= OKEY_JOY1 && ev->data1 <= OKEY_JOY10)
+		if (ev.data1 >= OKEY_JOY1 && ev.data1 <= OKEY_JOY10)
 		{
-			ShoveChatStr(chat_macros[ev->data1 - OKEY_JOY1]->cstring(), HU_ChatMode()- 1);
+			ShoveChatStr(chat_macros[ev.data1 - OKEY_JOY1]->str(), HU_ChatMode()- 1);
 			HU_UnsetChatMode();
 			return true;
 		}
-		else if (ev->data1 >= '0' && ev->data1 <= '9')
+		else if (ev.data1 >= '0' && ev.data1 <= '9')
 		{
-			ShoveChatStr(chat_macros[ev->data1 - '0']->cstring(), HU_ChatMode() - 1);
+			ShoveChatStr(chat_macros[ev.data1 - '0']->str(), HU_ChatMode() - 1);
 			HU_UnsetChatMode();
 			return true;
 		}
-		else if (ev->data1 >= OKEYP_1 && ev->data1 <= OKEYP_0 && ev->mod & OMOD_NUM) // Use numpad keys for chat macros if numlock is on
+		else if (ev.data1 >= OKEYP_1 && ev.data1 <= OKEYP_0 && ev.mod & OMOD_NUM) // Use numpad keys for chat macros if numlock is on
 		{
-			ShoveChatStr(chat_macros[HU_GetMacroForNumpadKey(ev->data1)]->cstring(), HU_ChatMode() - 1);
+			ShoveChatStr(chat_macros[HU_GetMacroForNumpadKey(ev.data1)]->str(), HU_ChatMode() - 1);
 			HU_UnsetChatMode();
 			return true;
 		}
 	}
-	if (ev->data1 == OKEY_ENTER || ev->data1 == OKEYP_ENTER)
+	if (ev.data1 == OKEY_ENTER || ev.data1 == OKEYP_ENTER)
 	{
 		ShoveChatStr(input_text, HU_ChatMode() - 1);
 		HU_UnsetChatMode();
 		return true;
 	}
-	else if (ev->data1 == OKEY_ESCAPE || ev->data1 == OKEY_JOY2)
+	else if (ev.data1 == OKEY_ESCAPE || ev.data1 == OKEY_JOY2)
 	{
 		HU_UnsetChatMode();
 		return true;
 	}
-	else if (ev->data1 == OKEY_BACKSPACE)
+	else if (ev.data1 == OKEY_BACKSPACE)
 	{
 		if (!input_text.empty())
 			input_text.erase(input_text.end() - 1);
 		return true;
 	}
 
-	int textkey = ev->data3;	// [RH] Use localized keymap
+	int textkey = ev.data3;	// [RH] Use localized keymap
 	if (textkey < ' ' || textkey > '~')		// ASCII only please
 		return false;
 
 	if (input_text.length() < MAX_CHATSTR_LEN)
-		input_text += (char)textkey;
+		input_text += static_cast<char>(textkey);
 
 	return true;
 }
@@ -383,29 +382,39 @@ static void HU_DrawCrosshair()
 		return;
 
     // Don't draw the crosshair when automap is visible.
-	if (AM_ClassicAutomapVisible() || AM_OverlayAutomapVisible())
+	if (AM_ClassicAutomapVisible() || AM_OverlayAutomapVisible(true))
         return;
 
 	// Don't draw the crosshair in spectator mode
 	if (camera->player && camera->player->spectator)
 		return;
 
+	// servers can disallow
+	if (connected and not netdemo.isInPlayback() and not sv_allowcrosshair)
+		return;
+
 	if (hud_crosshair && crosshair_lump)
 	{
 		static constexpr byte crosshair_color = 0xB0;
+
+		constexpr int threequarters = 75;
+		constexpr int half = 50;
+		constexpr int quarter = 25;
 		if (hud_crosshairhealth)
 		{
-			if (camera->health > 75)
+			const int health = camera->player ? camera->player->health : camera->health;
+
+			if (health > threequarters)
 			{
 				crosshair_trans[crosshair_color] =
 				    V_BestColor(V_GetDefaultPalette()->basecolors, 0x00, 0xFF, 0x00);
 			}
-			else if (camera->health > 50)
+			else if (health > half)
 			{
 				crosshair_trans[crosshair_color] =
 				    V_BestColor(V_GetDefaultPalette()->basecolors, 0xFF, 0xFF, 0x00);
 			}
-			else if (camera->health > 25)
+			else if (health > quarter)
 			{
 				crosshair_trans[crosshair_color] =
 				    V_BestColor(V_GetDefaultPalette()->basecolors, 0xFF, 0x7F, 0x00);
@@ -452,8 +461,8 @@ static void HU_DrawChatPrompt()
 	int surface_width = I_GetSurfaceWidth(), surface_height = I_GetSurfaceHeight();
 
 	// Set up text scaling
-	int scaledxfac = hud_scaletext ? V_TextScaleXAmount() : CleanXfac;
-	int scaledyfac = hud_scaletext ? V_TextScaleYAmount() : CleanYfac;
+	int scaledxfac = V_TextScaleXAmount();
+	int scaledyfac = V_TextScaleYAmount();
 
 	// Determine what Y height to display the chat prompt at.
 	// * I_GetSurfaceHeight() is the "actual" screen height.
@@ -524,7 +533,9 @@ void HU_Drawer()
 
 	if (gamestate == GS_LEVEL)
 	{
-		bool spechud = consoleplayer().spectator && consoleplayer_id == displayplayer_id;
+		const bool spechud = consoleplayer().spectator and cmdstate.IsSpyingSelf();
+
+		hud::ResetMessageColumn();
 
 		hud::DrawToasts();
 
@@ -534,6 +545,8 @@ void HU_Drawer()
 			{
 				if (spechud)
 					hud::SpectatorHUD();
+				else if (cmdstate.IsFreecam())
+					hud::FreecamHUD();
 				else
 					hud::OdamexHUD();
 			}
@@ -544,11 +557,15 @@ void HU_Drawer()
 		}
 
 		hud::LevelStateHUD();
+
+		hud::MultiKillHud();
+
+		hud::SpreeHud();
 	}
 
 	// [csDoom] draw disconnected wire [Toke] Made this 1337er
 	// denis - moved to hu_stuff and uncommented
-	if (noservermsgs && (gamestate == GS_INTERMISSION || gamestate == GS_LEVEL))
+	if (CL_NetworkErrorIsIndicated() and (gamestate == GS_INTERMISSION or gamestate == GS_LEVEL))
 		screen->DrawPatchCleanNoMove(W_CachePatch("NET"), 50 * CleanXfac, 1 * CleanYfac);
 
 	if (cl_netgraph)
@@ -558,11 +575,14 @@ void HU_Drawer()
 		mousegraph.draw(hud_mousegraph);
 
 	if (idmypos && gamestate == GS_LEVEL)
-		Printf (PRINT_HIGH, "ang=%d;x,y,z=(%d,%d,%d)\n",
-				displayplayer().camera->angle/FRACUNIT,
-				displayplayer().camera->x/FRACUNIT,
-				displayplayer().camera->y/FRACUNIT,
-				displayplayer().camera->z/FRACUNIT);
+	{
+		const AActor* camera = CL_GetDisplayCamera();
+		PrintFmt(PRINT_HIGH, "ang={};x,y,z=({},{},{})\n",
+			     camera->angle/FRACUNIT,
+			     camera->x/FRACUNIT,
+			     camera->y/FRACUNIT,
+			     camera->z/FRACUNIT);
+	}
 
 	// Draw Netdemo info
 	hud::drawNetdemo();
@@ -573,11 +593,11 @@ void HU_Drawer()
 	if (gamestate == GS_LEVEL)
 		HU_DrawCrosshair();
 
-	if (consoleplayer().camera && !(demoplayback))
+	if (consoleplayer().camera and not demoplayback)
 	{
-		if ((gamestate != GS_INTERMISSION && Actions[ACTION_SHOWSCORES]) ||
-		    (::multiplayer && hud_show_scoreboard_ondeath &&
-		     displayplayer().health <= 0 && !displayplayer().spectator))
+		if ((gamestate != GS_INTERMISSION and Actions[ACTION_SHOWSCORES]) or
+		    (::multiplayer and hud_show_scoreboard_ondeath and
+		     displayplayer().health <= 0 and not displayplayer().spectator and not cmdstate.IsFreecam()))
 		{
 			HU_DrawScores(&displayplayer());
 		}
@@ -587,37 +607,31 @@ void HU_Drawer()
 		HU_DrawChatPrompt();
 }
 
-static void ShoveChatStr (std::string str, byte who)
+static void ShoveChatStr (const std::string& str, byte visibility)
 {
 	// Do not send this chat message if the chat string is empty
 	if (str.length() == 0)
 		return;
 
-	if(str.length() > MAX_CHATSTR_LEN)
-		str.resize(MAX_CHATSTR_LEN);
+	const std::string_view visiblePortion {str.begin(), str.begin() + std::min(str.length(), size_t(MAX_CHATSTR_LEN))};
 
-	MSG_WriteMarker (&net_buffer, clc_say);
-	MSG_WriteByte (&net_buffer, who);
-	MSG_WriteString (&net_buffer, str.c_str());
+	messenger.Reliable().Write(CLC_Say(visiblePortion, visibility));
 }
 
-static void ShovePrivMsg(byte pid, std::string str)
+static void ShovePrivMsg(byte pid, const std::string& str)
 {
 	// Do not send this chat message if the chat string is empty
 	if (str.length() == 0)
 		return;
 
-	if (str.length() > MAX_CHATSTR_LEN)
-		str.resize(MAX_CHATSTR_LEN);
+	const std::string_view visiblePortion {str.begin(), str.begin() + std::min(str.length(), size_t(MAX_CHATSTR_LEN))};
 
-	MSG_WriteMarker(&net_buffer, clc_privmsg);
-	MSG_WriteByte(&net_buffer, pid);
-	MSG_WriteString(&net_buffer, str.c_str());
+	messenger.Reliable().Write(CLC_PrivMsg(pid, visiblePortion));
 }
 
 BEGIN_COMMAND (messagemode)
 {
-	if(!connected)
+	if (!connected || ::netdemo.isInPlayback())
 		return;
 
 	HU_SetChatMode();
@@ -631,7 +645,7 @@ BEGIN_COMMAND (say)
 {
 	if (argc > 1)
 	{
-		std::string chat = C_ArgCombine(argc - 1, (const char **)(argv + 1));
+		std::string chat = C_ArgCombine(argc - 1, const_cast<const char **>(argv + 1));
 		ShoveChatStr(chat, 0);
 	}
 }
@@ -639,7 +653,8 @@ END_COMMAND (say)
 
 BEGIN_COMMAND (messagemode2)
 {
-	if(!connected || (sv_gametype != GM_TEAMDM && sv_gametype != GM_CTF && !consoleplayer().spectator))
+	if (!connected || ::netdemo.isInPlayback() ||
+	   (sv_gametype != GM_TEAMDM && sv_gametype != GM_CTF && !consoleplayer().spectator))
 		return;
 
 	HU_SetTeamChatMode();
@@ -653,7 +668,7 @@ BEGIN_COMMAND (say_team)
 {
 	if (argc > 1)
 	{
-		std::string chat = C_ArgCombine(argc - 1, (const char **)(argv + 1));
+		std::string chat = C_ArgCombine(argc - 1, const_cast<const char **>(argv + 1));
 		ShoveChatStr(chat, 1);
 	}
 }
@@ -663,14 +678,14 @@ BEGIN_COMMAND (say_to)
 {
 	if (argc > 2)
 	{
-		player_t &player = nameplayer(argv[1]);
+		const player_t &player = nameplayer(argv[1]);
 		if (!validplayer(player))
 		{
-			Printf(PRINT_HIGH, "%s isn't the name of anybody on the server.\n", argv[1]);
+			PrintFmt(PRINT_HIGH, "{} isn't the name of anybody on the server.\n", argv[1]);
 			return;
 		}
 
-		std::string chat = C_ArgCombine(argc - 2, (const char **)(argv + 2));
+		std::string chat = C_ArgCombine(argc - 2, const_cast<const char **>(argv + 2));
 		ShovePrivMsg(player.id, chat);
 	}
 }
@@ -777,11 +792,11 @@ void drawHeader(player_t *player, int y)
 			std::string points;
 			if (g_rounds)
 			{
-				points = fmt::sprintf("%d", GetTeamInfo((team_t)i)->RoundWins);
+				points = fmt::sprintf("%d", GetTeamInfo(static_cast<team_t>(i))->RoundWins);
 			}
 			else
 			{
-				points = fmt::sprintf("%d", GetTeamInfo((team_t)i)->Points);
+				points = fmt::sprintf("%d", GetTeamInfo(static_cast<team_t>(i))->Points);
 			}
 
 			hud::DrawText(-236 + xOffset, y + yOffset, hud_scalescoreboard, hud::X_CENTER,
@@ -1116,7 +1131,7 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 			hud::X_RIGHT, hud::Y_TOP,
 			"PNG", CR_GREY, true);
 
-		color = V_GetTextColor(GetTeamInfo((team_t)i)->TextColor.c_str());
+		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
 
 		patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 		for (short xi = xOffset; xi < xOffset + 232; xi += 2)
@@ -1339,8 +1354,8 @@ void Scoreboard(player_t *player)
 	int extra_player_rows = 0;
 
 	// Reset playerID to self if ever happening to spy.
-	if (gamestate == GS_INTERMISSION)
-		displayplayer_id = consoleplayer_id;
+	if (gamestate == GS_INTERMISSION and not (netdemo.isInPlayback() and cmdstate.IsFreecam()))
+		cmdstate.ResetDisplayPlayer();
 
 	int extraQuadRows = 0;
 
@@ -1584,7 +1599,7 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 	patch_t* pSBLine = W_ResolvePatchHandle(::sbline);
 	for (int i = 0; i < sv_teamsinplay; i++)
 	{
-		color = V_GetTextColor(GetTeamInfo((team_t)i)->TextColor.c_str());
+		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
 
 		for (short xi = -146 + 1;xi < 146;xi += 2)
 		{
@@ -1733,7 +1748,7 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		                       hud::X_RIGHT, hud::Y_TOP,
 		                       1, limit, i, true);
 
-		int count = MAX(hud::CountTeamPlayers(i), 4);
+		int count = std::max(hud::CountTeamPlayers(i), 4);
 		yOffset += 14 + count * 8;
 	}
 
@@ -2159,7 +2174,7 @@ void HU_ConsoleScores(player_t *player)
 		}
 	}
 
-	Printf(PRINT_HIGH, "\n");
+	PrintFmt(PRINT_HIGH, "\n");
 
 	C_ToggleConsole();
 }
@@ -2169,8 +2184,6 @@ BEGIN_COMMAND (displayscores)
 	if (multiplayer)
 	    HU_ConsoleScores(&consoleplayer());
 	else
-		Printf(PRINT_HIGH, "This command is only used for multiplayer games.");
+		PrintFmt(PRINT_HIGH, "This command is only used for multiplayer games.");
 }
 END_COMMAND (displayscores)
-
-VERSION_CONTROL (hu_stuff_cpp, "$Id$")

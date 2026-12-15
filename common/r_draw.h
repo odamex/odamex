@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -25,6 +23,8 @@
 
 #include "r_intrin.h"
 #include "r_defs.h"
+
+#include <array>
 
 typedef struct
 {
@@ -90,6 +90,23 @@ typedef struct
 extern "C" drawspan_t dspan;
 
 
+//
+// R_PixelCeil
+//
+// ceil(num / den) in whole pixels, for raw fixed-point numbers where
+// num >= 0 and den > 0.
+//
+// For when you need to ceiling divide 16.16 floating point numbers and NOT
+// discard remainders after a certain quotient.
+//
+// Used for calculating texturefrac post coordinates.
+//
+static inline int R_PixelCeil(fixed_t num, fixed_t den)
+{
+	return static_cast<int>((static_cast<int64_t>(num) + den - 1) / den);
+}
+
+
 // [RH] Temporary buffer for column drawing
 
 void R_RenderColumnRange(int start, int stop, int* top, int* bottom,
@@ -121,6 +138,11 @@ extern void (*R_DrawSkyForegroundColumn)(void);
 // No Sepctre effect needed.
 extern void (*R_DrawSpan)(void);
 
+// Textured spans blended over the framebuffer by dspan.translevel
+// (stacked-sector portal boundary flats).
+extern void (*R_DrawTranslucentSpan)(void);
+extern void (*R_DrawTranslucentSlopeSpan)(void);
+
 extern void (*R_DrawSlopeSpan)(void);
 
 extern void (*R_FillColumn)(void);
@@ -137,6 +159,10 @@ void	R_DrawFuzzColumnP (void);
 void	R_DrawTranslucentColumnP (void);
 void	R_DrawTranslatedColumnP (void);
 void	R_DrawSpanP (void);
+void	R_DrawTranslucentSpanP (void);
+void	R_DrawTranslucentSpanD (void);
+void	R_DrawTranslucentSlopeSpanP (void);
+void	R_DrawTranslucentSlopeSpanD (void);
 void	R_DrawSlopeSpanIdealP_C (void);
 
 void	R_DrawColumnD (void);
@@ -187,10 +213,11 @@ extern void (*R_DrawSpanD)(void);
 extern void (*R_DrawSlopeSpanD)(void);
 extern void (*r_dimpatchD)(IWindowSurface* surface, argb_t color, int alpha, int x1, int y1, int w, int h);
 
-extern byte bosstable[256];
-extern byte greentable[MAXPLAYERS+1][256];
-extern byte redtable[MAXPLAYERS + 1][256];
-extern byte*			translationtables;
+inline byte bosstable[256];
+inline byte friendtable[256];
+inline byte greentable[MAXPLAYERS+1][256];
+inline byte redtable[MAXPLAYERS + 1][256];
+inline byte*			translationtables;
 extern argb_t           translationRGB[MAXPLAYERS+1][16];
 
 enum
@@ -219,10 +246,92 @@ void R_CopyTranslationRGB (int fromplayer, int toplayer);
 void R_RebuildPlayerTintTables(int player);
 
 // [RH] Actually create a player's translation table.
-void R_BuildPlayerTranslation(int player, argb_t dest_color);
+void R_BuildPlayerTranslation(int player, argb_t dest_color, int colorpreset);
 
 // [Nes] Classic player translation table.
 void R_BuildClassicPlayerTranslation(int player, int color);
+
+// The green ramp that player colors are built out of.
+constexpr palindex_t PLAYER_COLOR_START = 0x70;
+constexpr palindex_t PLAYER_COLOR_END = 0x7F;
+
+//
+// A self-contained color translation
+//
+// Unlike the global translationtables / translationRGB pair, which are fixed
+// arrays indexed by player id and only ever recolor the player range, this owns
+// both halves of a translation over any part of the palette and can be handed
+// out by pointer.
+//
+// Corpses use these today, but can be expanded for:
+// 
+// 1. blood colors
+// 2. recolored fonts
+// 3. player translations
+//
+// An rgb entry with zero alpha means that index is not translated in 32bpp and
+// falls back to the 8bpp remap, so a translation may cover as much or as
+// little of the palette as it likes.
+//
+struct translationtable_t
+{
+	std::array<palindex_t, 256> remap{}; // 8bpp palette remap
+	std::array<argb_t, 256>     rgb;     // 32bpp colors, alpha 0 where untranslated
+
+	[[nodiscard]] translationref_t ref() const { return {remap.data(), rgb.data()}; }
+};
+
+// Resets a translation to the identity, translating nothing.
+void R_ClearTranslation(translationtable_t& tlate);
+
+// Recolors from start to end into a ramp running towards dest_color, the way player
+// colors are built.
+void R_BuildTranslationRamp(translationtable_t& tlate, palindex_t start, palindex_t end,
+                            argb_t dest_color);
+
+//
+// Shared translation lifetime
+//
+enum translationlife_t
+{
+	TRANSLIFE_MAP,    // until the map is unloaded - corpses and the like
+	TRANSLIFE_WAD,    // until the resource set changes - dehacked and font recolors
+	TRANSLIFE_STATIC, // for the run - fonts and other engine-defined colors
+};
+
+//
+// Shared translations, built on demand and reused between everyone asking for
+// the same one.
+//
+// If you request a translation with a color that exists in a shorter lifetime,
+// that translation gets "promoted" rather than rebuilt.
+//
+translationref_t R_GetRampTranslation(translationlife_t life, palindex_t start, palindex_t end,
+                                      argb_t color);
+
+// Drops every shared translation that does not outlive the specified lifetime.
+void R_ExpireTranslations(translationlife_t life);
+
+// Rebuilds every shared translation against the current palette.
+// The tables keep their addresses, so refs already handed out pick up the new colors.
+void R_RebuildTranslations();
+
+// The color a player is drawn in, once the game mode and the r_force*color
+// cvars have had their say.
+// isconsoleplayer is asked because playerids are recycled between the players
+// who hold them (depending on connect/disconnect during a game).
+argb_t R_GetPlayerDrawColor(argb_t user_color, team_t team, bool isconsoleplayer);
+
+// A translation for one player identity.
+translationref_t R_GetPlayerTranslation(translationlife_t life, argb_t user_color, team_t team,
+                                        bool isconsoleplayer);
+
+// The identity a corpse's owner died with.
+// Corpses do not survive the map, so neither do their translations.
+inline translationref_t R_GetCorpseTranslation(argb_t user_color, team_t team, bool isconsoleplayer)
+{
+	return R_GetPlayerTranslation(TRANSLIFE_MAP, user_color, team, isconsoleplayer);
+}
 
 // If the view size is not full screen, draws a border around it.
 void R_DrawViewBorder (void);

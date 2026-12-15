@@ -17,7 +17,7 @@ if ($env:new_version.length -gt 0)
 }
 else
 {
-    Set-Variable -Name "OdamexVersion" -Value "10.2.0"
+    Set-Variable -Name "OdamexVersion" -Value "13.0.0"
 }
 
 if ($env:build_number.length -gt 0)
@@ -47,10 +47,11 @@ function BuildX64 {
     New-Item  -Force -ItemType "directory" -Path "${CurrentDir}\BuildX64"
     Set-Location -Path "${CurrentDir}\BuildX64"
 
-    cmake.exe -G "Visual Studio 17 2022" -A "x64" "${CurrentDir}" `
+    cmake.exe -G "Visual Studio 18 2026" -A "x64" "${CurrentDir}" `
         -DBUILD_OR_FAIL=1 `
         -DBUILD_CLIENT=1 -DBUILD_SERVER=1 `
-        -DBUILD_MASTER=1 -DBUILD_LAUNCHER=1
+        -DBUILD_MASTER=1 -DBUILD_LAUNCHER=1 `
+        -DODAMEX_UPDATE_CVARDOCS=0
     cmake.exe --build . --config RelWithDebInfo
 
     Set-Location -Path "${CurrentDir}"
@@ -93,23 +94,23 @@ function CopyFilesX64 {
         -Destination "${CommonDir}\MAINTAINERS.txt"
     Copy-Item -Force -Path "${CurrentDir}\README" `
         -Destination "${CommonDir}\README.txt"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\wad\odamex.wad" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odamex.wad" `
         -Destination "${CommonDir}"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\LICENSE.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\LICENSE.txt" `
         -Destination "${CommonDir}\licenses\COPYING.SDL2_mixer.txt"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.xmp.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.xmp.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.ogg-vorbis.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.ogg-vorbis.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.opus.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.opus.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.opusfile.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.opusfile.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.wavpack.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.wavpack.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.1\lib\x64\optional\LICENSE.gme.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2_mixer-2.8.2\lib\x64\optional\LICENSE.gme.txt" `
         -Destination "${CommonDir}\licenses"
-    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2-2.32.8\LICENSE.txt" `
+    Copy-Item -Force -Path "${CurrentDir}\BuildX64\libraries\SDL2-2.32.10\LICENSE.txt" `
         -Destination "${CommonDir}\licenses\LICENSE.SDL2.txt"
 
     ########################################
@@ -120,27 +121,27 @@ function CopyFilesX64 {
     New-Item -Force -ItemType "directory" -Path "${X64Dir}\redist"
 
     Copy-Item -Force -Path `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libgme.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libwavpack-1.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libxmp.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libogg-0.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libopus-0.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\libopusfile-0.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\odamex.exe", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\SDL2_mixer.dll", `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\SDL2.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\odalaunch.exe", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxbase315u_net_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxbase315u_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxbase315u_xml_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxmsw315u_core_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxmsw315u_html_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\wxmsw315u_xrc_vc14x_x64.dll", `
-        "${CurrentDir}\BuildX64\server\RelWithDebInfo\odasrv.exe" `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libgme.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libwavpack-1.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libxmp.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libogg-0.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libopus-0.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\libopusfile-0.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odamex.exe", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\SDL2_mixer.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\SDL2.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odalaunch.exe", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxbase334u_net_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxbase334u_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxbase334u_xml_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxmsw334u_core_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxmsw334u_html_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\wxmsw334u_xrc_vc14x_x64.dll", `
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odasrv.exe" `
         -Destination "${X64Dir}\"
 
     # Get VC++ Redist
-    Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "${X64Dir}\redist\vc_redist.x64.exe"
+    Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.x64.exe" -OutFile "${X64Dir}\redist\vc_redist.x64.exe"
 }
 
 function OutputsX64 {
@@ -169,17 +170,17 @@ function ZipDebugX64 {
 
     # Copy pdb files into zip.  DO NOT THROW THESE AWAY!
     Copy-Item -Force -Path `
-        "${CurrentDir}\BuildX64\client\RelWithDebInfo\odamex.pdb" `
-        -Destination "${OutputDir}\odamex-x64-${OdamexVersion}.pdb"
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odamex.pdb" `
+        -Destination "${OutputDir}\odamex-x64-${OdamexVersion}${OdamexTestSuffix}.pdb"
     Copy-Item -Force -Path `
-        "${CurrentDir}\BuildX64\server\RelWithDebInfo\odasrv.pdb" `
-        -Destination "${OutputDir}\odasrv-x64-${OdamexVersion}.pdb"
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odasrv.pdb" `
+        -Destination "${OutputDir}\odasrv-x64-${OdamexVersion}${OdamexTestSuffix}.pdb"
     Copy-Item -Force -Path `
-        "${CurrentDir}\BuildX64\odalaunch\RelWithDebInfo\odalaunch.pdb" `
-        -Destination "${OutputDir}\odalaunch-x64-${OdamexVersion}.pdb"
+        "${CurrentDir}\BuildX64\odamex\RelWithDebInfo\odalaunch.pdb" `
+        -Destination "${OutputDir}\odalaunch-x64-${OdamexVersion}${OdamexTestSuffix}.pdb"
 
     7z.exe a `
-        "${PdbDir}\odamex-debug-pdb-${OdamexVersion}-x64.zip" `
+        "${PdbDir}\odamex-debug-pdb-${OdamexVersion}${OdamexTestSuffix}-x64.zip" `
         "${OutputDir}\*.pdb"
 
     Remove-Item -Force -Path "${OutputDir}\*.pdb"

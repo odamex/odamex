@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -28,15 +26,18 @@
 #include "i_sdl.h"
 #include <stdlib.h>
 #include <cassert>
+#include <cmath>
 
 #include <algorithm>
 #include <functional>
+#include <array>
 
 #include "i_video.h"
 #include "v_video.h"
 
 #include "v_palette.h"
 #include "i_system.h"
+#include "i_time.h"
 #include "i_input.h"
 #include "i_icon.h"
 
@@ -44,18 +45,13 @@
 
 // [Russell] - Just for windows, display the icon in the system menu and alt-tab display
 #include "win32inc.h"
-#if defined(_WIN32) && !defined(_XBOX)
+#if defined(_WIN32)
     #include <SDL_syswm.h>
     #include "resource.h"
 #endif // WIN32
 
-#ifdef _XBOX
-#include "i_xbox.h"
-#endif
-
 EXTERN_CVAR (vid_fullscreen)
 EXTERN_CVAR (vid_widescreen)
-EXTERN_CVAR (vid_pillarbox)
 
 #ifdef SDL20
 // ============================================================================
@@ -73,7 +69,7 @@ EXTERN_CVAR (vid_pillarbox)
 static void I_AddSDL20VideoModes(IVideoModeList* modelist, int bpp)
 {
 	int display_index = 0;
-	SDL_DisplayMode mode = { SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, 0 };
+	SDL_DisplayMode mode = { .format = SDL_PIXELFORMAT_UNKNOWN, .w = 0, .h = 0, .refresh_rate = 0, .driverdata = nullptr };
 
 	int display_mode_count = SDL_GetNumDisplayModes(display_index);
 	if (display_mode_count < 1)
@@ -211,19 +207,19 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 	bool vsync, const char *render_scale_quality
 ) :
 		mWindow(window),
-		mSDLRenderer(NULL), mSDLTexture(NULL),
-		mSurface(NULL), m8bppTo32BppSurface(NULL),
+		mSDLRenderer(nullptr), mSDLTexture(nullptr),
+		mSurface(nullptr), m8bppTo32BppSurface(nullptr),
         mWidth(width), mHeight(height)
 {
-	assert(mWindow != NULL);
-    assert(mWindow->mSDLWindow != NULL);
+	assert(mWindow != nullptr);
+    assert(mWindow->mSDLWindow != nullptr);
 
 	memcpy(&mFormat, format, sizeof(mFormat));
 
 	// [jsd] set the user's preferred render scaling hint if non-empty:
 	// acceptable values are [("0" or "nearest"), ("1" or "linear"), ("2" or "best")].
 	bool quality_set = false;
-	if (render_scale_quality != NULL && render_scale_quality[0] != '\0') {
+	if (render_scale_quality != nullptr && render_scale_quality[0] != '\0') {
 		if (SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, render_scale_quality) == SDL_TRUE) {
 			quality_set = true;
 		}
@@ -231,39 +227,24 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 
 	if (!quality_set) {
 		// Select the best RENDER_SCALE_QUALITY that is supported
-		const char *scale_hints[] = {"best", "linear", "nearest", ""};
-		for (int i = 0; scale_hints[i][0] != '\0'; i++) {
-			if (SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, scale_hints[i]))
+		static constexpr std::array scale_hints = {"best", "linear", "nearest"};
+		for (auto hint : scale_hints) {
+			if (SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, hint))
 				break;
 		}
 	}
 
 	mSDLRenderer = createRenderer(vsync);
-	if (mSDLRenderer == NULL)
+	if (mSDLRenderer == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 renderer: {}\n", SDL_GetError());
 
-	const IVideoMode& native_mode = I_GetVideoCapabilities()->getNativeMode();
-	if (vid_widescreen.asInt() == 0 && vid_pillarbox && (3 * native_mode.width > 4 * native_mode.height))
+	SDL_RendererInfo info;
+	if (SDL_GetRendererInfo(mSDLRenderer, &info) == 0)
 	{
-		int windowWidth, windowHeight;
-		SDL_GetWindowSize(mWindow->mSDLWindow, &windowWidth, &windowHeight);
-
-		float ratio = (mWidth* windowHeight) / (float)(windowWidth * mHeight);
-		int logicalWidth = windowWidth * ratio;
-
-		mLogicalRect.h = windowHeight;
-		mLogicalRect.w = logicalWidth;
-		mLogicalRect.x = (windowWidth - logicalWidth) / 2;
-		mLogicalRect.y = 0;
-
-		mDrawLogicalRect = true;
-		SDL_RenderSetLogicalSize(mSDLRenderer, mLogicalRect.w, mLogicalRect.h);
+		PrintFmt(PRINT_HIGH, "V_Init: rendering mode \"{}\"\n", info.name);
 	}
-	else
-	{
-		mDrawLogicalRect = false;
-		SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
-	}
+
+	SDL_RenderSetLogicalSize(mSDLRenderer, mWidth, mHeight);
 
 	// Ensure the game window is clear, even if using -noblit
 	SDL_SetRenderDrawColor(mSDLRenderer, 0, 0, 0, 255);
@@ -281,11 +262,11 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 				texture_flags,
 				mWidth, mHeight);
 
-	if (mSDLTexture == NULL)
+	if (mSDLTexture == nullptr)
 		I_FatalError("I_InitVideo: unable to create SDL2 texture: {}\n", SDL_GetError());
 
 	mSurface = new IWindowSurface(width, height, &mFormat);
-    if (mSurface->getBitsPerPixel() ==8)
+    if (mSurface->getBitsPerPixel() == 8)
         m8bppTo32BppSurface = new IWindowSurface(width, height, mWindow->getPixelFormat());
 }
 
@@ -310,13 +291,7 @@ ISDL20TextureWindowSurfaceManager::~ISDL20TextureWindowSurfaceManager()
 //
 SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) const
 {
-	const char* driver = mWindow->getRendererDriver();
-
 	uint32_t renderer_flags = 0;
-	if (strncmp(driver, "software", strlen(driver)) == 0)
-		renderer_flags |= SDL_RENDERER_SOFTWARE;
-	else
-		renderer_flags |= SDL_RENDERER_ACCELERATED;
 	if (vsync)
 		renderer_flags |= SDL_RENDERER_PRESENTVSYNC;
 
@@ -361,12 +336,47 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	   SDL_UpdateTexture(mSDLTexture, NULL, mSurface->getBuffer(), mSurface->getPitch());
     }
 
-	if (mDrawLogicalRect)
-		SDL_RenderCopy(mSDLRenderer, mSDLTexture, NULL, &mLogicalRect);
-	else
-		SDL_RenderCopy(mSDLRenderer, mSDLTexture, NULL, NULL);
+	SDL_RenderCopy(mSDLRenderer, mSDLTexture, nullptr, nullptr);
 
 	SDL_RenderPresent(mSDLRenderer);
+}
+
+
+//
+// ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords
+//
+// Inverts the transformation the finishRefresh() function applies when
+// presenting the texture:
+//
+// window pixels -> renderer logical coordinates -> surface pixels.
+//
+bool ISDL20TextureWindowSurfaceManager::windowToSurfaceCoords(
+		int window_x, int window_y, int& surface_x, int& surface_y) const
+{
+	if (mSDLRenderer == nullptr)
+		return false;
+
+	// Undo the letterboxing/scaling applied by SDL_RenderSetLogicalSize.
+	float logical_x, logical_y;
+
+	// Do people even sub in old SDL.dlls anymore?
+	#if SDL_VERSION_ATLEAST(2, 0, 18)
+		SDL_RenderWindowToLogical(mSDLRenderer, window_x, window_y, &logical_x, &logical_y);
+	#else
+		SDL_Rect viewport;
+		float scale_x, scale_y;
+		SDL_RenderGetViewport(mSDLRenderer, &viewport);
+		SDL_RenderGetScale(mSDLRenderer, &scale_x, &scale_y);
+		if (scale_x <= 0.0f || scale_y <= 0.0f)
+			return false;
+		logical_x = window_x / scale_x - viewport.x;
+		logical_y = window_y / scale_y - viewport.y;
+	#endif
+
+	surface_x = static_cast<int>(std::floor(logical_x));
+	surface_y = static_cast<int>(std::floor(logical_y));
+
+	return surface_x >= 0 && surface_x < mWidth && surface_y >= 0 && surface_y < mHeight;
 }
 
 
@@ -382,27 +392,25 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 //
 // ISDL20Window::ISDL20Window (if windowed modes are supported)
 //
-// Constructs a new application window using SDL 1.2.
+// Constructs a new application window using SDL2.
 // A ISDL20WindowSurface object is instantiated for frame rendering.
 //
 ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindowMode window_mode, bool vsync) :
 	IWindow(),
-	mSDLWindow(NULL), mSurfaceManager(NULL),
+	mSDLWindow(nullptr),
 	mVideoMode(0, 0, 0, WINDOW_Windowed),
 	mNeedPaletteRefresh(true), mBlit(true),
 	mMouseFocus(false), mKeyboardFocus(false),
 	mAcceptResizeEventsTime(0), mLocks(0)
 {
-	setRendererDriver();
-	const char* driver_name = getRendererDriver();
-	Printf(PRINT_HIGH, "V_Init: rendering mode \"%s\"\n", driver_name);
+	if (auto driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER))
+	{
+		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
+	}
 
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
 	uint32_t window_flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
-
-	if (strncmp(driver_name, "open", 4) == 0)
-		window_flags |= SDL_WINDOW_OPENGL;
 
 	if (window_mode == WINDOW_Fullscreen)
 		window_flags |= SDL_WINDOW_FULLSCREEN;
@@ -431,62 +439,8 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 //
 ISDL20Window::~ISDL20Window()
 {
-	delete mSurfaceManager;
-
 	if (mSDLWindow)
 		SDL_DestroyWindow(mSDLWindow);
-}
-
-
-//
-// ISDL20Window::setRendererDriver
-//
-void ISDL20Window::setRendererDriver()
-{
-	// Preferred ordering of drivers
-	const char* drivers[] = {"direct3d", "opengl", "opengles2", "opengles", "software", ""};
-
-	for (int i = 0; drivers[i][0] != '\0'; i++)
-	{
-		const char* driver = drivers[i];
-		if (isRendererDriverAvailable(driver))
-		{
-			SDL_SetHint(SDL_HINT_RENDER_DRIVER, driver);
-			return;
-		}
-	}
-}
-
-
-//
-// ISDL20Window::isRendererDriverAvailable
-//
-bool ISDL20Window::isRendererDriverAvailable(const char* driver) const
-{
-	SDL_RendererInfo info;
-	int num_drivers = SDL_GetNumRenderDrivers();
-
-	for (int i = 0; i < num_drivers; i++)
-	{
-		SDL_GetRenderDriverInfo(i, &info);
-		if (strncmp(info.name, driver, strlen(driver)) == 0)
-			return true;
-	}
-	return false;
-}
-
-
-//
-// ISDL20Window::getRendererDriver
-//
-const char* ISDL20Window::getRendererDriver() const
-{
-    static char driver_name[20];
-    memset(driver_name, 0, sizeof(driver_name));
-    const char* hint_value = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
-    if (hint_value)
-        strncpy(driver_name, hint_value, sizeof(driver_name) - 1);
-    return driver_name;
 }
 
 
@@ -605,7 +559,7 @@ void ISDL20Window::getEvents()
 					DPrintFmt("SDL_WINDOWEVENT_RESIZED ({}x{})\n", width, height);
 
 					int current_time = I_MSTime();
-					if ((EWindowMode)vid_fullscreen.asInt() == WINDOW_Windowed && current_time > mAcceptResizeEventsTime)
+					if (vid_fullscreen.asEnum<EWindowMode>() == WINDOW_Windowed && current_time > mAcceptResizeEventsTime)
 					{
 						AddCommandString(fmt::format("vid_setmode {} {}", width, height));
 					}
@@ -664,7 +618,7 @@ void ISDL20Window::setWindowTitle(const std::string& str)
 //
 void ISDL20Window::setWindowIcon()
 {
-	#if defined(_WIN32) && !defined(_XBOX)
+	#if defined(_WIN32)
 	// [SL] Use Win32-specific code to make use of multiple-icon sizes
 	// stored in the executable resources.
 	//
@@ -686,17 +640,17 @@ void ISDL20Window::setWindowIcon()
 			SendMessage(WindowHandle, WM_SETICON, ICON_BIG, (LPARAM)hIcon);
 		}
 	}
-	#endif	// _WIN32 && !_XBOX
+	#endif	// _WIN32
 
-	#if !defined(_WIN32) && !defined(_XBOX)
+	#if !defined(_WIN32)
 	SDL_Surface* icon_surface = SDL_CreateRGBSurfaceFrom(
-											(void*)app_icon.pixel_data, app_icon.width, app_icon.height,
+											const_cast<byte*>(app_icon.pixel_data), app_icon.width, app_icon.height,
 											app_icon.bytes_per_pixel * 8, app_icon.width * app_icon.bytes_per_pixel,
 											0xff << 0, 0xff << 8, 0xff << 16, 0xff << 24);
 
 	SDL_SetWindowIcon(mSDLWindow, icon_surface);
 	SDL_FreeSurface(icon_surface);
-	#endif	// !_WIN32 && !_XBOX
+	#endif	// !_WIN32
 }
 
 
@@ -897,8 +851,8 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.vsync = video_mode.vsync;
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
-	delete mSurfaceManager;
-	mSurfaceManager = new ISDL20TextureWindowSurfaceManager(
+	mSurfaceManager.reset();
+	mSurfaceManager = std::make_unique<ISDL20TextureWindowSurfaceManager>(
 			mVideoMode.width, mVideoMode.height,
 			&format,
 			this,
@@ -966,7 +920,7 @@ ISDL20VideoSubsystem::ISDL20VideoSubsystem() : IVideoSubsystem()
 	SDL_GetVersion(&linked);
 	SDL_VERSION(&compiled);
 
-	if (linked.major != compiled.major || linked.minor != compiled.minor)
+	if (linked.major != compiled.major || linked.minor < compiled.minor)
 	{
 		I_FatalError("SDL version conflict ({}.{}.{} vs {}.{}.{} dll)\n",
 			compiled.major, compiled.minor, compiled.patch,
@@ -974,9 +928,9 @@ ISDL20VideoSubsystem::ISDL20VideoSubsystem() : IVideoSubsystem()
 		return;
 	}
 
-	if (linked.patch != compiled.patch)
+	if (linked.minor != linked.patch || linked.patch != compiled.patch)
 	{
-		PrintFmt(PRINT_WARNING, "SDL version warning ({}.{}.{} vs {}.{}.{} dll)\n",
+		DPrintFmt("SDL version warning ({}.{}.{} vs {}.{}.{} dll)\n",
 			compiled.major, compiled.minor, compiled.patch,
 			linked.major, linked.minor, linked.patch);
 	}
@@ -1013,5 +967,3 @@ int ISDL20VideoSubsystem::getMonitorCount() const
 	return SDL_GetNumVideoDisplays();
 }
 #endif	// SDL20
-
-VERSION_CONTROL (i_video_sdl20_cpp, "$Id$")

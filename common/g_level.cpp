@@ -1,11 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -34,6 +32,7 @@
 #include "d_event.h"
 #include "d_main.h"
 #include "g_game.h"
+#include "g_mapinfo.h"
 #include "gi.h"
 #include "i_system.h"
 #include "p_acs.h"
@@ -49,6 +48,8 @@
 
 level_locals_t level;			// info about current level
 maplist_lastmaps_t forcedlastmaps;		// forced last map for the current wad
+
+std::string startupwadstring;
 
 level_pwad_info_t g_EmptyLevel;
 cluster_info_t g_EmptyCluster;
@@ -118,8 +119,7 @@ void LevelInfos::clearSnapshots()
 // Add a new levelinfo and return it by reference
 level_pwad_info_t& LevelInfos::create()
 {
-	m_infos.emplace_back();
-	return m_infos.back();
+	return m_infos.emplace_back();
 }
 
 // Find a levelinfo by mapname
@@ -241,8 +241,7 @@ void ClusterInfos::clear()
 // Add a new levelinfo and return it by reference
 cluster_info_t& ClusterInfos::create()
 {
-	m_infos.emplace_back();
-	return m_infos.back();
+	return m_infos.emplace_back();
 }
 
 // Find a clusterinfo by mapname
@@ -269,12 +268,28 @@ void P_RemoveDefereds()
 	::getLevelInfos().zapDeferreds();
 }
 
-// [ML] Not sure where to put this for now...
-// 	G_ParseMusInfo
-void G_ParseMusInfo()
+namespace
 {
-	// Nothing yet...
+
+//
+// MatchesLoadedFilename
+//
+// True if a wanted (case insensitive) filename names the resolved one already
+// loaded.
+//
+bool MatchesLoadedFilename(const std::string& wanted, const std::string& loaded)
+{
+	if (iequals(wanted, loaded))
+		return true;
+
+	if (wanted.find_last_of('.') != std::string::npos)
+		return false;
+
+	const size_t dot = loaded.find_last_of('.');
+	return dot != std::string::npos && iequals(wanted, loaded.substr(0, dot));
 }
+
+} // namespace
 
 //
 // G_LoadWad
@@ -299,7 +314,8 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 	// Did we switch IWAD files?
 	if (AddedIWAD && !::wadfiles.empty())
 	{
-		if (newwadfiles.at(0).getBasename() != wadfiles.at(1).getBasename())
+		if (!MatchesLoadedFilename(newwadfiles.at(0).getBasename(),
+		                           wadfiles.at(1).getBasename()))
 		{
 			Reboot = true;
 		}
@@ -308,7 +324,8 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 	// Do the sizes of the WAD lists not match up?
 	if (!Reboot)
 	{
-		if (::wadfiles.size() - 2 != newwadfiles.size() - (AddedIWAD ? 1 : 0))
+		if (::wadfiles.size() < 2 ||
+		    ::wadfiles.size() - 2 != newwadfiles.size() - (AddedIWAD ? 1 : 0))
 		{
 			Reboot = true;
 		}
@@ -320,7 +337,8 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 		for (size_t i = 2, j = (AddedIWAD ? 1 : 0);
 		     i < ::wadfiles.size() && j < newwadfiles.size(); i++, j++)
 		{
-			if (!(newwadfiles.at(j).getBasename() == ::wadfiles.at(i).getBasename()))
+			if (!MatchesLoadedFilename(newwadfiles.at(j).getBasename(),
+			                           ::wadfiles.at(i).getBasename()))
 			{
 				Reboot = true;
 				break;
@@ -343,7 +361,8 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 		for (size_t i = 0, j = 0; i < ::patchfiles.size() && j < newpatchfiles.size();
 		     i++, j++)
 		{
-			if (!(newpatchfiles.at(j).getBasename() == ::patchfiles.at(i).getBasename()))
+			if (!MatchesLoadedFilename(newpatchfiles.at(j).getBasename(),
+			                           ::patchfiles.at(i).getBasename()))
 			{
 				Reboot = true;
 				break;
@@ -388,30 +407,26 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 	return true;
 }
 
-const char *ParseString2(const char *data);
-
 //
-// G_LoadWadString
+// G_ParseWadString
 //
-// Takes a string of random wads and patches, which is sorted through and
-// trampolined to the implementation of G_LoadWad.
+// Sorts a string of random wads and patches into two file lists without
+// loading anything.
 //
-bool G_LoadWadString(const std::string& str, const std::string& mapname, const maplist_lastmaps_t& lastmaps)
+void G_ParseWadString(const std::string& str, OWantFiles& newwadfiles,
+                      OWantFiles& newpatchfiles)
 {
 	const std::vector<std::string>& wad_exts = M_FileTypeExts(OFILE_WAD);
 	const std::vector<std::string>& deh_exts = M_FileTypeExts(OFILE_DEH);
 
-	OWantFiles newwadfiles;
-	OWantFiles newpatchfiles;
-
-	const char* data = str.c_str();
-	for (size_t i = 0; (data = ParseString2(data)); i++)
+	auto parser = ParseString(str, false);
+	while(std::optional<std::string> token = parser().token)
 	{
 		OWantFile file;
-		if (!OWantFile::make(file, ::com_token, OFILE_UNKNOWN))
+		if (!OWantFile::make(file, *token, OFILE_UNKNOWN))
 		{
-			Printf(PRINT_WARNING, "Could not parse \"%s\" into file, skipping...\n",
-			       ::com_token);
+			PrintFmt(PRINT_WARNING, "Could not parse \"{}\" into file, skipping...\n",
+			         *token);
 			continue;
 		}
 
@@ -420,11 +435,11 @@ bool G_LoadWadString(const std::string& str, const std::string& mapname, const m
 		    std::find(deh_exts.begin(), deh_exts.end(), StdStringToUpper(file.getExt())) != deh_exts.end();
 		if (is_deh)
 		{
-			if (!OWantFile::make(file, ::com_token, OFILE_DEH))
+			if (!OWantFile::make(file, *token, OFILE_DEH))
 			{
-				Printf(PRINT_WARNING,
-				       "Could not parse \"%s\" into patch file, skipping...\n",
-				       ::com_token);
+				PrintFmt(PRINT_WARNING,
+				         "Could not parse \"{}\" into patch file, skipping...\n",
+				         *token);
 				continue;
 			}
 
@@ -437,11 +452,11 @@ bool G_LoadWadString(const std::string& str, const std::string& mapname, const m
 		    std::find(wad_exts.begin(), wad_exts.end(), StdStringToUpper(file.getExt())) != wad_exts.end();
 		if (is_wad)
 		{
-			if (!OWantFile::make(file, ::com_token, OFILE_WAD))
+			if (!OWantFile::make(file, *token, OFILE_WAD))
 			{
-				Printf(PRINT_WARNING,
-				       "Could not parse \"%s\" into WAD file, skipping...\n",
-				       ::com_token);
+				PrintFmt(PRINT_WARNING,
+				         "Could not parse \"{}\" into WAD file, skipping...\n",
+				         *token);
 				continue;
 			}
 
@@ -453,6 +468,20 @@ bool G_LoadWadString(const std::string& str, const std::string& mapname, const m
 		newwadfiles.push_back(file);
 		continue;
 	}
+}
+
+//
+// G_LoadWadString
+//
+// Takes a string of random wads and patches, which is sorted through and
+// trampolined to the implementation of G_LoadWad.
+//
+bool G_LoadWadString(const std::string& str, const std::string& mapname, const maplist_lastmaps_t& lastmaps)
+{
+	OWantFiles newwadfiles;
+	OWantFiles newpatchfiles;
+
+	G_ParseWadString(str, newwadfiles, newpatchfiles);
 
 	forcedlastmaps = lastmaps;
 	return G_LoadWad(newwadfiles, newpatchfiles, mapname);
@@ -484,7 +513,7 @@ BEGIN_COMMAND (map)
 
 			if (W_CheckNumForName (mapname) == -1)
 			{ // Still no luck, oh well.
-				Printf (PRINT_WARNING, "Map %s not found.\n", argv[1]);
+				PrintFmt(PRINT_WARNING, "Map {} not found.\n", argv[1]);
 			}
 			else
 			{ // Success
@@ -498,7 +527,7 @@ BEGIN_COMMAND (map)
 			// Ch0wW - Map was still not found, so don't bother trying loading the map.
 			if (W_CheckNumForName (argv[1]) == -1)
 			{
-				Printf (PRINT_WARNING, "Map %s not found.\n", argv[1]);
+				PrintFmt(PRINT_WARNING, "Map {} not found.\n", argv[1]);
 			}
 			else
 			{
@@ -510,7 +539,12 @@ BEGIN_COMMAND (map)
 	}
 	else
 	{
-		PrintFmt(PRINT_HIGH, "The current map is {}: \"{}\"\n", level.mapname, level.level_name);
+		std::string current =
+		    fmt::format("The current map is {}: \"{}\"", level.mapname, level.level_name);
+		if (!level.author.empty())
+			current += fmt::format(" by {}", G_StripAuthorPrefix(level.author));
+
+		PrintFmt(PRINT_HIGH, "{}\n", current);
 	}
 }
 END_COMMAND (map)
@@ -536,8 +570,8 @@ void G_AirControlChanged()
 	else
 	{
 		// Friction is inversely proportional to the amount of control
-		float fric = ((float)level.aircontrol/65536.f) * -0.0941f + 1.0004f;
-		level.airfriction = (fixed_t)(fric * 65536.f);
+		float fric = (static_cast<float>(level.aircontrol)/65536.f) * -0.0941f + 1.0004f;
+		level.airfriction = static_cast<fixed_t>(fric * 65536.f);
 	}
 }
 
@@ -550,9 +584,10 @@ void G_SerializeLevel(FArchive &arc, bool hubLoad)
 {
 	if (arc.IsStoring ())
 	{
-		unsigned int playernum = players.size();
+		const unsigned int playernum = players.size();
 		arc << level.flags
 			<< level.flags2
+			<< level.metadataflags
 			<< level.fadeto_color[0] << level.fadeto_color[1] << level.fadeto_color[2] << level.fadeto_color[3]
 			<< level.found_secrets
 			<< level.found_items
@@ -572,6 +607,7 @@ void G_SerializeLevel(FArchive &arc, bool hubLoad)
 	{
 		arc >> level.flags
 			>> level.flags2
+			>> level.metadataflags
 			>> level.fadeto_color[0] >> level.fadeto_color[1] >> level.fadeto_color[2] >> level.fadeto_color[3]
 			>> level.found_secrets
 			>> level.found_items
@@ -784,7 +820,7 @@ void P_SerializeACSDefereds(FArchive &arc)
 		}
 
 		// Signal end of defereds
-		arc << (byte)0;
+		arc << 0_u8;
 	}
 	else
 	{
@@ -820,7 +856,7 @@ void G_DoWorldDone()
 	{
 		// Don't die if no next map is given,
 		// just repeat the current one.
-		Printf (PRINT_WARNING, "No next map specified.\n");
+		PrintFmt(PRINT_WARNING, "No next map specified.\n");
 	}
 	else
 	{
@@ -842,8 +878,7 @@ EXTERN_CVAR (sv_freelook)
 
 void G_InitLevelLocals()
 {
-	byte old_fadeto_color[4];
-	memcpy(old_fadeto_color, level.fadeto_color, 4);
+	const std::array<byte, 4> old_fadeto_color = level.fadeto_color;
 
 	R_ExitLevel();
 
@@ -855,16 +890,16 @@ void G_InitLevelLocals()
 	G_AirControlChanged();
 
 	// clear all ACS variables
-	memset(level.vars, 0, sizeof(level.vars));
+	level.vars.fill(0);
 
 	// Get our canonical level data.
 	level_pwad_info_t& info = getLevelInfos().findByName(::level.mapname);
 
 	// [ML] 5/11/06 - Remove sky scrolling and sky2
 	// [SL] 2012-03-19 - Add sky2 back
-	::level.info = (level_info_t*)&info;
+	::level.info = reinterpret_cast<level_info_t*>(&info); // TODO: this is UB, should rework so static_cast is valid
 	::level.skypic2 = info.skypic2;
-	memcpy(::level.fadeto_color, info.fadeto_color, 4);
+	::level.fadeto_color = info.fadeto_color;
 
 	if (::level.fadeto_color[0] || ::level.fadeto_color[1] || ::level.fadeto_color[2] || ::level.fadeto_color[3])
 	{
@@ -875,7 +910,7 @@ void G_InitLevelLocals()
 		R_ForceDefaultColormap(info.fadetable.c_str());
 	}
 
-	memcpy(::level.outsidefog_color, info.outsidefog_color, 4);
+	::level.outsidefog_color = info.outsidefog_color;
 
 	::level.flags |= LEVEL_DEFINEDINMAPINFO;
 	if (info.gravity != 0.f)
@@ -892,8 +927,9 @@ void G_InitLevelLocals()
 	::level.cluster = info.cluster;
 	::level.flags = info.flags;
 	::level.flags2 = info.flags2;
+	::level.metadataflags = info.metadataflags;
 	::level.levelnum = info.levelnum;
-	ArrayCopy(::level.level_fingerprint, info.level_fingerprint);
+	::level.level_fingerprint = info.level_fingerprint;
 
 	// Only copy the level name if there's a valid level name to be copied.
 
@@ -980,7 +1016,7 @@ void G_InitLevelLocals()
 
 //	memset (level.vars, 0, sizeof(level.vars));
 
-	if (memcmp(::level.fadeto_color, old_fadeto_color, 4) != 0)
+	if (::level.fadeto_color != old_fadeto_color)
 	{
 		V_RefreshColormaps();
 	}
@@ -1004,6 +1040,8 @@ void G_InitLevelLocals()
 	::level.clearlabel = info.clearlabel;
 	::level.author = info.author;
 
+	::level.musinfo_map = info.musinfo_map;
+
 	::level.detected_gametype = GM_COOP;
 
 	movingsectors.clear();
@@ -1011,7 +1049,7 @@ void G_InitLevelLocals()
 
 static void MapinfoHelp()
 {
-	Printf(PRINT_HIGH,
+	PrintFmt(PRINT_HIGH,
 		"mapinfo - Looks up internal information about levels\n\n"
 		"Usage:\n"
 		"  ] mapinfo mapname <LUMPNAME>\n"
@@ -1036,7 +1074,7 @@ BEGIN_COMMAND(mapinfo)
 	LevelInfos& levels = getLevelInfos();
 	if (stricmp(argv[1], "size") == 0)
 	{
-		Printf(PRINT_HIGH, "%zu maps found\n", levels.size());
+		PrintFmt(PRINT_HIGH, "{} maps found\n", levels.size());
 		return;
 	}
 
@@ -1052,7 +1090,7 @@ BEGIN_COMMAND(mapinfo)
 		infoptr = &levels.findByName(argv[2]);
 		if (!infoptr->exists())
 		{
-			Printf(PRINT_HIGH, "Map \"%s\" not found\n", argv[2]);
+			PrintFmt(PRINT_HIGH, "Map \"{}\" not found\n", argv[2]);
 			return;
 		}
 	}
@@ -1062,7 +1100,7 @@ BEGIN_COMMAND(mapinfo)
 		infoptr = &levels.findByNum(levelnum);
 		if (!infoptr->exists())
 		{
-			Printf(PRINT_HIGH, "Map number %d not found\n", levelnum);
+			PrintFmt(PRINT_HIGH, "Map number {} not found\n", levelnum);
 			return;
 		}
 	}
@@ -1072,7 +1110,7 @@ BEGIN_COMMAND(mapinfo)
 		int id = atoi(argv[2]);
 		if (id < 0 || id >= static_cast<int>(levels.size()))
 		{
-			Printf(PRINT_HIGH, "Map index %d does not exist\n", id);
+			PrintFmt(PRINT_HIGH, "Map index {} does not exist\n", id);
 			return;
 		}
 		infoptr = &levels.at(id);
@@ -1088,10 +1126,11 @@ BEGIN_COMMAND(mapinfo)
 	PrintFmt(PRINT_HIGH, "Map Name: {}\n", info.mapname);
 	PrintFmt(PRINT_HIGH, "Level Number: {}\n", info.levelnum);
 	PrintFmt(PRINT_HIGH, "Level Name: {}\n", info.level_name);
+	PrintFmt(PRINT_HIGH, "Author: {}\n", info.author);
 	PrintFmt(PRINT_HIGH, "Intermission Graphic: {}\n", info.pname);
 	PrintFmt(PRINT_HIGH, "Next Map: {}\n", info.nextmap);
 	PrintFmt(PRINT_HIGH, "Secret Map: {}\n", info.secretmap);
-	PrintFmt(PRINT_HIGH, "Par Time: %d\n", info.partime);
+	PrintFmt(PRINT_HIGH, "Par Time: {}\n", info.partime);
 	PrintFmt(PRINT_HIGH, "Sky: {}\n", info.skypic);
 	PrintFmt(PRINT_HIGH, "Music: {}\n", info.music);
 
@@ -1123,6 +1162,7 @@ BEGIN_COMMAND(mapinfo)
 	flags += (info.flags & LEVEL_CHANGEMAPCHEAT ? " CHANGEMAPCHEAT" : "");
 	flags += (info.flags & LEVEL_VISITED ? " VISITED" : "");
 	flags += (info.flags & LEVEL_COMPAT_DROPOFF ? " COMPAT_DROPOFF" : "");
+	flags += (info.flags2 & LEVEL2_COMPAT_CROSSDROPOFF ? " COMPAT_CROSSDROPOFF" : "");
 	flags += (info.flags & LEVEL_COMPAT_NOPASSOVER ? " COMPAT_NOPASSOVER" : "");
 	flags += (info.flags & LEVEL_COMPAT_LIMITPAIN ? " COMPAT_LIMITPAIN" : "");
 	flags += (info.flags & LEVEL_COMPAT_SHORTTEX ? " COMPAT_SHORTTEX" : "");
@@ -1132,16 +1172,16 @@ BEGIN_COMMAND(mapinfo)
 
 	if (flags.length() > 0)
 	{
-		Printf(PRINT_HIGH, "Flags:%s\n", flags);
+		PrintFmt(PRINT_HIGH, "Flags:{}\n", flags);
 	}
 	else
 	{
-		Printf(PRINT_HIGH, "Flags: None\n");
+		PrintFmt(PRINT_HIGH, "Flags: None\n");
 	}
 
-	Printf(PRINT_HIGH, "Cluster: %d\n", info.cluster);
-	Printf(PRINT_HIGH, "Snapshot? %s\n", info.snapshot ? "Yes" : "No");
-	Printf(PRINT_HIGH, "ACS defereds? %s\n", info.defered ? "Yes" : "No");
+	PrintFmt(PRINT_HIGH, "Cluster: {}\n", info.cluster);
+	PrintFmt(PRINT_HIGH, "Snapshot? {}\n", info.snapshot ? "Yes" : "No");
+	PrintFmt(PRINT_HIGH, "ACS defereds? {}\n", info.defered ? "Yes" : "No");
 }
 END_COMMAND(mapinfo)
 
@@ -1150,14 +1190,14 @@ BEGIN_COMMAND(clusterinfo)
 {
 	if (argc < 2)
 	{
-		Printf(PRINT_HIGH, "Usage: clusterinfo <cluster id>\n");
+		PrintFmt(PRINT_HIGH, "Usage: clusterinfo <cluster id>\n");
 		return;
 	}
 
 	cluster_info_t& info = getClusterInfos().findByCluster(std::atoi(argv[1]));
 	if (info.cluster == 0)
 	{
-		Printf(PRINT_HIGH, "Cluster %s not found\n", argv[1]);
+		PrintFmt(PRINT_HIGH, "Cluster {} not found\n", argv[1]);
 		return;
 	}
 
@@ -1166,19 +1206,19 @@ BEGIN_COMMAND(clusterinfo)
 	PrintFmt(PRINT_HIGH, "Message Flat: {}\n", info.finaleflat);
 	if (!info.exittext.empty())
 	{
-		Printf(PRINT_HIGH, "- = Exit Text = -\n%s\n- = = = -\n", info.exittext);
+		PrintFmt(PRINT_HIGH, "- = Exit Text = -\n{}\n- = = = -\n", info.exittext);
 	}
 	else
 	{
-		Printf(PRINT_HIGH, "Exit Text: None\n");
+		PrintFmt(PRINT_HIGH, "Exit Text: None\n");
 	}
 	if (!info.entertext.empty())
 	{
-		Printf(PRINT_HIGH, "- = Enter Text = -\n%s\n- = = = -\n", info.entertext);
+		PrintFmt(PRINT_HIGH, "- = Enter Text = -\n{}\n- = = = -\n", info.entertext);
 	}
 	else
 	{
-		Printf(PRINT_HIGH, "Enter Text: None\n");
+		PrintFmt(PRINT_HIGH, "Enter Text: None\n");
 	}
 
 	// Stringify the set cluster flags.
@@ -1188,11 +1228,11 @@ BEGIN_COMMAND(clusterinfo)
 
 	if (flags.length() > 0)
 	{
-		Printf(PRINT_HIGH, "Flags:%s\n", flags);
+		PrintFmt(PRINT_HIGH, "Flags:{}\n", flags);
 	}
 	else
 	{
-		Printf(PRINT_HIGH, "Flags: None\n");
+		PrintFmt(PRINT_HIGH, "Flags: None\n");
 	}
 }
 END_COMMAND(clusterinfo)
@@ -1214,7 +1254,7 @@ ClusterInfos& getClusterInfos()
 // P_AllowDropOff()
 bool P_AllowDropOff()
 {
-	return level.flags & LEVEL_COMPAT_DROPOFF || co_allowdropoff;
+	return co_allowdropoff && !(level.flags2 & LEVEL2_COMPAT_CROSSDROPOFF);
 }
 
 bool P_AllowPassover()
@@ -1224,5 +1264,3 @@ bool P_AllowPassover()
 
 	return co_realactorheight;
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -40,13 +38,6 @@ void R_SpanInitData ();
 extern int *walllights;
 extern dyncolormap_t NormalLight;
 
-// [Russell] - Server expects these to exist
-// [Russell] - Doesn't get used serverside
-byte *translationtables;
-byte bosstable[256];
-byte greentable[MAXPLAYERS + 1][256];
-byte redtable[MAXPLAYERS + 1][256];
-
 fixed_t			FocalLengthX;
 fixed_t			FocalLengthY;
 int 			viewangleoffset;
@@ -54,8 +45,6 @@ int 			viewangleoffset;
 //
 // precalculated math tables
 //
-
-const fixed_t	*finecosine = &finesine[FINEANGLES/4];
 
 int				scalelight[LIGHTLEVELS][MAXLIGHTSCALE];
 int				scalelightfixed[MAXLIGHTSCALE];
@@ -170,7 +159,7 @@ angle_t R_PointToAngle2(fixed_t viewx, fixed_t viewy, fixed_t x, fixed_t y)
 	}
 	else
 	{
-      return (angle_t)(atan2((double)y, (double)x) * (ANG180 / PI));
+      return static_cast<angle_t>(atan2(static_cast<double>(y), static_cast<double>(x)) * (ANG180 / PI));
 	}
 
    return 0;
@@ -205,5 +194,3 @@ void R_Init (void)
 {
 	R_InitData ();
 }
-
-VERSION_CONTROL (r_main_cpp, "$Id$")

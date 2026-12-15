@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -26,6 +24,8 @@
 #include <cassert>
 #include <utility>
 #include <memory>
+#include <bit>
+#include <array>
 
 // ============================================================================
 //
@@ -36,7 +36,7 @@
 // 		key type,
 //		value type,
 //		hash functor with the following signature (optional):
-//			unsigned int operator()(KT) const;
+//			size_t operator()(KT) const;
 //
 // ============================================================================
 
@@ -82,16 +82,16 @@ static inline unsigned int __hash_rot(unsigned int x, unsigned int k)
 // See: http://burtleburtle.net/bob/c/lookup3.c
 // ----------------------------------------------------------------------------
 
-static inline unsigned int __hash_jenkins_64bit(unsigned long long key)
+static inline unsigned int __hash_jenkins_64bit(uint64_t key)
 {
-	unsigned int* k = (unsigned int*)&key;
+	const auto [k0, k1] = std::bit_cast<std::array<uint32_t, 2>>(key);
 	const unsigned int initval = 0xABCDEF01;	// any random value
 
   	unsigned int a, b, c;
 	a = b = c = 0xDEADBEEF + 8 + initval;
 
-	b += k[1];
-	a += k[0];
+	b += k1;
+	a += k0;
 
 	c ^= b; c -= __hash_rot(b, 14);
 	a ^= c; a -= __hash_rot(c, 11);
@@ -126,7 +126,7 @@ template <> struct hashfunc<unsigned long>
 {
 	unsigned int operator()(unsigned long val) const
 	{
-		if (sizeof(unsigned long) == 8)
+		if constexpr (sizeof(unsigned long) == 8)
 			return __hash_jenkins_64bit(val);
 		else
 			return __hash_jenkins_32bit(val);
@@ -137,7 +137,7 @@ template <> struct hashfunc<signed long>
 {
 	unsigned int operator()(signed long val) const
 	{
-		if (sizeof(signed long) == 8)
+		if constexpr (sizeof(signed long) == 8)
 			return __hash_jenkins_64bit(val);
 		else
 			return __hash_jenkins_32bit(val);
@@ -150,14 +150,15 @@ template <> struct hashfunc<unsigned long long>
 template <> struct hashfunc<signed long long>
 {	unsigned int operator()(signed long long val) const { return __hash_jenkins_64bit(val); }	};
 
-template <> struct hashfunc<void*>
+template <>
+struct hashfunc<void*>
 {
 	unsigned int operator()(void* ptr) const
 	{
-		if (sizeof(ptrdiff_t) == 8)
-			return __hash_jenkins_64bit((ptrdiff_t)ptr);
+		if constexpr (sizeof(uintptr_t) == 8)
+			return __hash_jenkins_64bit(reinterpret_cast<uintptr_t>(ptr));
 		else
-			return __hash_jenkins_32bit((ptrdiff_t)ptr);
+			return __hash_jenkins_32bit(reinterpret_cast<uintptr_t>(ptr));
 	}
 };
 
@@ -166,10 +167,10 @@ struct hashfunc<const void*>
 {
 	unsigned int operator()(const void* ptr) const
 	{
-		if (sizeof(ptrdiff_t) == 8)
-			return __hash_jenkins_64bit((ptrdiff_t)ptr);
+		if constexpr (sizeof(uintptr_t) == 8)
+			return __hash_jenkins_64bit(reinterpret_cast<uintptr_t>(ptr));
 		else
-			return __hash_jenkins_32bit((ptrdiff_t)ptr);
+			return __hash_jenkins_32bit(reinterpret_cast<uintptr_t>(ptr));
 	}
 };
 
@@ -187,10 +188,6 @@ template <> struct hashfunc<char*>
 template <> struct hashfunc<const char*>
 {	unsigned int operator()(const char* str) const { return __hash_cstring(str); } };
 
-template <> struct hashfunc<std::string>
-{	unsigned int operator()(const std::string& str) const { return __hash_cstring(str.c_str()); } };
-
-
 // ----------------------------------------------------------------------------
 // OHashTable interface & inline implementation
 //
@@ -199,7 +196,7 @@ template <> struct hashfunc<std::string>
 // is done quickly by iterating through the internal array of key/value pairs.
 // ----------------------------------------------------------------------------
 
-template <typename KT, typename VT, typename HF = hashfunc<KT> >
+template <typename KT, typename VT, typename HF = std::hash<KT> >
 class OHashTable
 {
 private:
@@ -250,6 +247,7 @@ public:
 		{ }
 
 		// allow implicit converstion from iterator to const_iterator
+		// NOLINTNEXTLINE(misc-explicit-constructor)
 		operator ConstThisClass() const
 		{
 			return ConstThisClass(mBucketNum, mHashTable);
@@ -266,12 +264,12 @@ public:
 			return !(operator==(other));
 		}
 
-		IVT& operator* ()
+		IVT& operator* () const
 		{
 			return mHashTable->mElements[mBucketNum].pair;
 		}
 
-		IVT* operator-> ()
+		IVT* operator-> () const
 		{
 			return &(operator*());
 		}
@@ -330,10 +328,20 @@ public:
 		copyFromOther(other);
 	}
 
+	OHashTable(std::initializer_list<HashPairType> list)
+	{
+		resize(list.size());
+		for (const HashPairType& pair : list)
+			insert(pair);
+	}
+
 	~OHashTable() = default;
 
 	OHashTable& operator= (const HashTableType& other)
 	{
+		if (this == &other)
+			return *this;
+
 		copyFromOther(other);
 		return *this;
 	}
@@ -351,6 +359,11 @@ public:
 	unsigned int count(const KT& key) const
 	{
 		return emptyBucket(findBucket(key)) ? 0 : 1;
+	}
+
+	bool contains(const KT& key) const
+	{
+		return !emptyBucket(findBucket(key));
 	}
 
 	void clear()
@@ -527,6 +540,7 @@ private:
 	void copyFromOther(const HashTableType& other)
 	{
 		clear();
+		// FIXME: this fails if other.mSize <= mSize
 		resize(other.mSize);
 		for (size_t i = 0; i < mSize; i++)
 		{

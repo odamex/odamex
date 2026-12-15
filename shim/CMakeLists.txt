@@ -91,7 +91,14 @@ endif()
 
 add_executable(odashim
   ${SHIM_SOURCES} ${SHIM_WIN32_SOURCES} ${SHIM_DISCORD_SOURCES})
-odamex_target_settings(odashim)
+odamex_target_settings(TARGET odashim)
+
+# Copy the Discord SDK runtime next to odashim in the artifact directory
+if(WIN32)
+  add_custom_command(TARGET odashim POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${DISCORD_LIB_DIR}/discord_game_sdk.dll" $<TARGET_FILE_DIR:odashim> VERBATIM)
+endif()
 
 target_link_libraries(odashim dsdk_lib_import)
 

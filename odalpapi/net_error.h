@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -32,7 +32,7 @@ namespace odalpapi
 
 void _ReportError(const char* file, int line, const char* func,
                   const char* fmt, ...);
-#if (_MSC_VER < 1400) // __VA_ARGS__ not supported by older ANSI C++
+#if defined(_MSC_VER) && (_MSC_VER < 1400) // __VA_ARGS__ not supported by older ANSI C++
 	void NET_ReportError(const char* fmt, ...);
 #else
 	#define NET_ReportError(...) \

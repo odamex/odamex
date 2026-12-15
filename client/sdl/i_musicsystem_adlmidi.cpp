@@ -1,6 +1,6 @@
 //-----------------------------------------------------------------------------
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -60,7 +60,7 @@ CVAR_FUNC_IMPL (snd_oplbank)
 		static_cast<AdlMidiMusicSystem *>(musicsystem)->applyCVars();
 }
 
-static int oplCoreMap[] = {ADLMIDI_EMU_DOSBOX, ADLMIDI_EMU_NUKED_174, ADLMIDI_EMU_NUKED};
+static int oplCoreMap[] = {ADLMIDI_EMU_DOSBOX, ADLMIDI_EMU_NUKED_FAST, ADLMIDI_EMU_NUKED};
 static int oplBankMap[] = {16, 14, 72};
 
 
@@ -76,7 +76,7 @@ AdlMidiMusicSystem::AdlMidiMusicSystem() : m_mutex()
 		return;
 	}
 	else
-		PrintFmt("I_InitMusic: Music playback enabled using libADLMIDI.\n");
+		PrintFmt(PRINT_FILTERHIGH, "I_InitMusic: Music playback enabled using libADLMIDI.\n");
 
 	m_isInitialized = true;
 
@@ -121,13 +121,13 @@ static void adlmidi_music_hook (void *data, byte *stream, int len)
 	{
 		int16_t samp;
 		memcpy(&samp, stream + i, 2);
-		samp = clamp(samp * hdata->volume, -32768.f, 32767.f);
+		samp = std::clamp(samp * hdata->volume, -32768.f, 32767.f);
 		memcpy(stream + i, &samp, 2);
 	}
 }
 
 
-void AdlMidiMusicSystem::startSong(byte* data, size_t length, bool loop)
+void AdlMidiMusicSystem::startSong(byte* data, size_t length, bool loop, int order)
 {
 	if (!isInitialized())
 		return;
@@ -145,7 +145,7 @@ void AdlMidiMusicSystem::startSong(byte* data, size_t length, bool loop)
 	adl_setLoopEnabled(m_midiPlayer, loop);
 	_UpdateMidiHook();
 
-	MusicSystem::startSong(data, length, loop);
+	MusicSystem::startSong(data, length, loop, order);
 }
 
 //

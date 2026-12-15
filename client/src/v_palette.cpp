@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -36,6 +34,7 @@
 #include "i_video.h"
 #include "c_dispatch.h"
 #include "cmdlib.h"
+#include "oscanner.h"
 
 #include "v_palette.h"
 
@@ -91,33 +90,22 @@ static OLumpName palette_lumpname;
 static int current_palette_num;
 
 translationref_t::translationref_t() :
-	m_table(NULL), m_player_id(-1)
-{
-}
-
-translationref_t::translationref_t(const translationref_t &other) :
-	m_table(other.m_table), m_player_id(other.m_player_id)
+	m_table(nullptr), m_player_id(-1), m_rgb(nullptr)
 {
 }
 
 translationref_t::translationref_t(const byte *table) :
-	m_table(table), m_player_id(-1)
+	m_table(table), m_player_id(-1), m_rgb(nullptr)
 {
 }
 
 translationref_t::translationref_t(const byte *table, const int player_id) :
-	m_table(table), m_player_id(player_id)
+	m_table(table), m_player_id(player_id), m_rgb(nullptr)
 {
 }
 
 shaderef_t::shaderef_t() :
 	m_colors(NULL), m_mapnum(-1), m_colormap(NULL), m_shademap(NULL)
-{
-}
-
-shaderef_t::shaderef_t(const shaderef_t &other) :
-	m_colors(other.m_colors), m_mapnum(other.m_mapnum),
-	m_colormap(other.m_colormap), m_shademap(other.m_shademap), m_dyncolormap(other.m_dyncolormap)
 {
 }
 
@@ -200,25 +188,29 @@ EXTERN_CVAR(gammalevel)
 class GammaStrategy
 {
 public:
-	virtual float min() const = 0;
-	virtual float max() const = 0;
-	virtual float increment(float level) const = 0;
+	[[nodiscard]] virtual float min() const = 0;
+	[[nodiscard]] virtual float max() const = 0;
+	[[nodiscard]] virtual float increment(float level) const = 0;
 	virtual void generateGammaTable(byte* table, float level) const = 0;
+	virtual ~GammaStrategy() = default;
 };
 
 class DoomGammaStrategy : public GammaStrategy
 {
 public:
+	[[nodiscard]]
 	float min() const override
 	{
 		return 0.0f;
 	}
 
+	[[nodiscard]]
 	float max() const override
 	{
 		return 7.0f;
 	}
 
+	[[nodiscard]]
 	float increment(float level) const override
 	{
 		level += 1.0f;
@@ -237,27 +229,30 @@ public:
 		// This generates a 1:1 match with the original gammatable but also
 		// allows for intermediate values.
 
-		const double basefac = pow(2.0, (double)level) * (255.0/256.0);
+		const double basefac = pow(2.0, static_cast<double>(level)) * (255.0/256.0);
 		const double exp = 1.0 - 0.125 * level;
 
 		for (int i = 0; i < 256; i++)
-			table[i] = (byte)(0.5 + basefac * pow(double(i) + 1.0, exp));
+			table[i] = static_cast<byte>(0.5 + basefac * pow(static_cast<double>(i) + 1.0, exp));
 	}
 };
 
 class ZDoomGammaStrategy : public GammaStrategy
 {
 public:
+	[[nodiscard]]
 	float min() const override
 	{
 		return 0.5f;
 	}
 
+	[[nodiscard]]
 	float max() const override
 	{
 		return 3.0f;
 	}
 
+	[[nodiscard]]
 	float increment(float level) const override
 	{
 		level += 0.1f;
@@ -276,13 +271,13 @@ public:
 		const double invgamma = 1.0 / level;
 
 		for (int i = 0; i < 256; i++)
-			table[i] = (byte)(255.0 * pow(double(i) / 255.0, invgamma));
+			table[i] = static_cast<byte>(255.0 * pow(double(i) / 255.0, invgamma));
 	}
 };
 
-static DoomGammaStrategy doomgammastrat;
-static ZDoomGammaStrategy zdoomgammastrat;
-GammaStrategy* gammastrat = &doomgammastrat;
+static const DoomGammaStrategy doomgammastrat;
+static const ZDoomGammaStrategy zdoomgammastrat;
+const GammaStrategy* gammastrat = &doomgammastrat;
 
 float V_GetMinimumGammaLevel()
 {
@@ -371,7 +366,7 @@ CVAR_FUNC_IMPL(vid_gammatype)
 //
 CVAR_FUNC_IMPL(gammalevel)
 {
-	float sanitized_var = clamp(var.value(), gammastrat->min(), gammastrat->max());
+	const float sanitized_var = std::clamp(var.value(), gammastrat->min(), gammastrat->max());
 	if (var == sanitized_var)
 		V_UpdateGammaLevel(var);
 	else
@@ -389,9 +384,9 @@ BEGIN_COMMAND(bumpgamma)
 	V_IncrementGammaLevel();
 
 	if (gammalevel.value() == 0.0f)
-	    Printf (PRINT_HIGH, "Gamma correction off\n");
+	    PrintFmt(PRINT_HIGH, "Gamma correction off\n");
 	else
-	    Printf (PRINT_HIGH, "Gamma correction level %g\n", gammalevel.value());
+	    PrintFmt(PRINT_HIGH, "Gamma correction level {:g}\n", gammalevel.value());
 }
 END_COMMAND(bumpgamma)
 
@@ -412,7 +407,7 @@ void V_RestoreScreenPalette()
 //
 palindex_t V_BestColor(const argb_t* palette_colors, int r, int g, int b)
 {
-	int bestdistortion = MAXINT;
+	int bestdistortion = limits::MAXINT;
 	int bestcolor = 0;		/// let any color go to 0 as a last resort
 
 	for (int i = 0; i < 256; i++)
@@ -451,7 +446,7 @@ palindex_t V_BestColor(const argb_t* palette_colors, argb_t color)
 //
 void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_t& color2)
 {
-	int bestdistortion = MAXINT;
+	int bestdistortion = limits::MAXINT;
 
 	color1 = color2 = 0;	// go to color 0 as a last resort
 
@@ -463,9 +458,9 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 			if (x == y)
 				continue;
 
-			int dr = (int)palette_colors[y].getr() - (int)palette_colors[x].getr();
-			int dg = (int)palette_colors[y].getg() - (int)palette_colors[x].getg();
-			int db = (int)palette_colors[y].getb() - (int)palette_colors[x].getb();
+			int dr = static_cast<int>(palette_colors[y].getr()) - static_cast<int>(palette_colors[x].getr());
+			int dg = static_cast<int>(palette_colors[y].getg()) - static_cast<int>(palette_colors[x].getg());
+			int db = static_cast<int>(palette_colors[y].getb()) - static_cast<int>(palette_colors[x].getb());
 			int distortion = dr*dr + dg*dg + db*db;
 			if (distortion < bestdistortion)
 			{
@@ -478,7 +473,6 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 	}
 }
 
-
 //
 // V_GetColorStringByName
 //
@@ -488,48 +482,49 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 //
 static std::string V_GetColorStringByName(const std::string& name)
 {
-	/* Note: The X11R6RGB lump used by this function *MUST* end
-	 * with a NULL byte. This is so that COM_Parse is able to
-	 * detect the end of the lump.
-	 */
-	char *rgbNames, *data;
-	int c[3], step;
+	int lumpnum = W_CheckNumForName("X11R6RGB");
 
-	if (!(rgbNames = (char*)W_CacheLumpName("X11R6RGB", PU_CACHE)))
+	if (lumpnum == -1)
 	{
-		Printf(PRINT_HIGH, "X11R6RGB lump not found\n");
+		PrintFmt(PRINT_HIGH, "X11R6RGB lump not found\n");
 		return "";
 	}
 
-	// skip past the header line
-	data = strchr(rgbNames, '\n');
-	step = 0;
+	const char* buffer = W_CacheLumpName<char>("X11R6RGB", PU_CACHE);
 
-	while ( (data = COM_Parse (data)) )
+	OScannerConfig config = {
+		"X11R6RGB", // lumpName
+		false,      // semiComments
+		false,      // cComments
+	};
+	OScanner os = OScanner::openBuffer(config, buffer, buffer + W_LumpLength(lumpnum));
+
+
+	while (os.scan() && !os.crossed());
+	os.unScan();
+
+	int c[3];
+	bool notEOF = os.scan();
+	while (notEOF)
 	{
-		if (step < 3)
+		for (int& i : c)
 		{
-			c[step++] = atoi (com_token);
+			i = os.getTokenInt();
+			os.scan();
 		}
-		else
+
+		std::string colorname = os.getToken();
+		while((notEOF = os.scan()) && !os.crossed())
 		{
-			step = 0;
-			if (*data >= ' ')		// In case this name contains a space...
-			{
-				char *newchar = com_token + strlen(com_token);
-
-				while (*data >= ' ')
-					*newchar++ = *data++;
-				*newchar = 0;
-			}
-
-			if (!stricmp(com_token, name.c_str()))
-			{
-				return fmt::format("{:04x} {:04x} {:04x}",
-				                   (c[0] << 8) | c[0],
-				                   (c[1] << 8) | c[1],
-				                   (c[2] << 8) | c[2]);
-			}
+			colorname += " ";
+			colorname += os.getToken();
+		}
+		if (iequals(name, colorname))
+		{
+			return fmt::format("{:04x} {:04x} {:04x}",
+			                   (c[0] << 8) | c[0],
+			                   (c[1] << 8) | c[1],
+			                   (c[2] << 8) | c[2]);
 		}
 	}
 	return "";
@@ -583,7 +578,7 @@ argb_t V_GetColorFromString(const std::string& input_string)
 			while (p < 4)
 				val[p++] = *g++;
 
-			c[i] = ParseHex(val);
+			c[i] = ParseNum<int32_t>(val, 16).value_or(0);
 		}
 	}
 
@@ -618,7 +613,7 @@ void V_InitPalette(const char* lumpname)
 	default_palette.maps.colormap = new palindex_t[(NUMCOLORMAPS + 1) * 256];
 	default_palette.maps.shademap = new argb_t[(NUMCOLORMAPS + 1) * 256];
 
-	const byte* data = (byte*)W_CacheLumpNum(lumpnum, PU_CACHE);
+	const byte* data = W_CacheLumpNum<byte>(lumpnum, PU_CACHE);
 
 	for (int i = 0; i < 256; i++, data += 3)
 		default_palette.basecolors[i] = argb_t(255, data[0], data[1], data[2]);
@@ -684,16 +679,15 @@ static float lightScale(float a)
 	static float e1 = exp(1.0f);
 	static float e1sube0 = e1 - exp(-1.0f);
 
-	return clamp(1.0f - (e1 - (float)exp(a * 2.0f - 1.0f)) / e1sube0, 0.0f, 1.0f);
+	return std::clamp(1.0f - ((e1 - static_cast<float>(exp((a * 2.0f) - 1.0f))) / e1sube0), 0.0f, 1.0f);
 }
 
 void BuildLightRamp (shademap_t &maps)
 {
-	int l;
 	// Build light ramp:
-	for (l = 0; l < 256; ++l)
+	for (int l = 0; l < 256; ++l)
 	{
-		int a = (int)(255 * lightScale(l / 255.0f));
+		const int a = static_cast<int>(255 * lightScale(l / 255.0f));
 		maps.ramp[l] = a;
 	}
 }
@@ -731,7 +725,7 @@ void BuildDefaultColorAndShademap(const palette_t* pal, shademap_t& maps)
 	// build special maps (e.g. invulnerability)
 	for (int c = 0; c < 256; c++)
 	{
-		int grayint = (int)(255.0f * clamp(1.0f -
+		const int grayint = static_cast<int>(255.0f * std::clamp(1.0f -
 						(palette[c].getr() * 0.00116796875f +
 						 palette[c].getg() * 0.00229296875f +
 			 			 palette[c].getb() * 0.0005625f), 0.0f, 1.0f));
@@ -773,7 +767,7 @@ void BuildDefaultShademap(const palette_t* pal, shademap_t& maps)
 	// build special maps (e.g. invulnerability)
 	for (int c = 0; c < 256; c++)
 	{
-		int grayint = (int)(255.0f * clamp(1.0f -
+		const int grayint = static_cast<int>(255.0f * std::clamp(1.0f -
 						(palette[c].getr() * 0.00116796875f +
 						 palette[c].getg() * 0.00229296875f +
 			 			 palette[c].getb() * 0.0005625f), 0.0f, 1.0f));
@@ -783,6 +777,7 @@ void BuildDefaultShademap(const palette_t* pal, shademap_t& maps)
 	}
 }
 
+static void V_RefreshSpecialLights();
 
 //
 // V_RefreshColormaps
@@ -795,6 +790,8 @@ void V_RefreshColormaps()
 	NormalLight.color = argb_t(255, 255, 255, 255);
 	NormalLight.fade = argb_t(level.fadeto_color[0], level.fadeto_color[1],
 							level.fadeto_color[2], level.fadeto_color[3]);
+
+	V_RefreshSpecialLights();
 
 	R_ReinitColormap();
 }
@@ -837,7 +834,7 @@ void V_ForceBlend(const argb_t color)
 	// blend the palette for 8-bit mode
 	// shademap_t::shade takes care of blending
 	// [SL] actually, an alpha overlay is drawn on top of the rendered screen
-	// in R_RenderPlayerView
+	// in R_RenderView
 	if (I_GetPrimarySurface()->getBitsPerPixel() == 8)
 	{
 		argb_t palette_colors[256];
@@ -881,13 +878,13 @@ BEGIN_COMMAND (testblend)
 {
 	if (argc < 3)
 	{
-		Printf (PRINT_HIGH, "testblend <color> <amount>\n");
+		PrintFmt(PRINT_HIGH, "testblend <color> <amount>\n");
 	}
 	else
 	{
 		argb_t color(V_GetColorFromString(argv[1]));
 
-		int alpha = 255.0 * clamp((float)atof(argv[2]), 0.0f, 1.0f);
+		const int alpha = 255.0 * std::clamp(static_cast<float>(atof(argv[2])), 0.0f, 1.0f);
 		R_SetSectorBlend(argb_t(alpha, color.getr(), color.getg(), color.getb()));
 	}
 }
@@ -897,7 +894,7 @@ BEGIN_COMMAND (testfade)
 {
 	if (argc < 2)
 	{
-		Printf (PRINT_HIGH, "testfade <color>\n");
+		PrintFmt(PRINT_HIGH, "testfade <color>\n");
 	}
 	else
 	{
@@ -914,97 +911,20 @@ BEGIN_COMMAND (testfade)
 }
 END_COMMAND (testfade)
 
-/****** Colorspace Conversion Functions ******/
-
-//
-// V_RGBtoHSV
-//
-// Converts from the RGB color space to the HSV color space.
-// Code from http://www.cs.rit.edu/~yxv4997/t_convert.html
-//
-// r,g,b values are from 0 to 1
-// h = [0,360], s = [0,1], v = [0,1]
-// if s == 0, then h = -1 (undefined)
-// RGB - 0: {    .46  1 .429 } 7: {    .254 .571 .206 } 15: {    .0317 .0794 .0159 }
-// HSV - 0: { 116.743 .571 1 } 7: { 112.110 .639 .571 } 15: { 105.071  .800 .0794 }
-//
-fahsv_t V_RGBtoHSV(const fargb_t &color)
-{
-	float a = color.geta(), r = color.getr(), g = color.getg(), b = color.getb();
-
-	float smallest = std::min(std::min(r, g), b);
-	float largest = std::max(std::max(r, g), b);
-	float delta = largest - smallest;
-
-	if (delta == 0.0f)
-		return fahsv_t(a, 0, 0, largest);
-
-	float hue;
-
-	if (largest == r)
-		hue = (g - b) / delta;					// between yellow & magenta
-	else if (largest == g)
-		hue = 2.0f + (b - r) / delta;				// between cyan & yellow
-	else
-		hue = 4.0f + (r - g) / delta;				// between magenta & cyan
-
-	hue *= 60.f;
-	if (hue < 0.0f)
-		hue += 360.0f;
-
-	return fahsv_t(a, hue, delta / largest, largest);
-}
-
-
-//
-// V_HSVtoRGB
-//
-// Converts from the HSV color space to the RGB color space.
-//
-fargb_t V_HSVtoRGB(const fahsv_t &color)
-{
-	float a = color.geta(), h = color.geth(), s = color.gets(), v = color.getv();
-
-	if (s == 0.0f)						// achromatic (grey)
-		return fargb_t(a, v, v, v);
-
-	float f = (h / 60.0f) - floor(h / 60.0f);
-	float p = v * (1.0f - s);
-	float q = v * (1.0f - s * f);
-	float t = v * (1.0f - s * (1.0f - f));
-
-	int sector = int(h / 60.0f);
-	switch (sector)
-	{
-		case 0:
-			return fargb_t(a, v, t, p);
-		case 1:
-			return fargb_t(a, q, v, p);
-		case 2:
-			return fargb_t(a, p, v, t);
-		case 3:
-			return fargb_t(a, p, q, v);
-		case 4:
-			return fargb_t(a, t, p, v);
-		case 5:
-			return fargb_t(a, v, p, q);
-	}
-
-	return fargb_t(a, v, v, v);
-}
-
 
 /****** Colored Lighting Stuffs (Sorry, 8-bit only) ******/
 
 // Builds NUMCOLORMAPS colormaps lit with the specified color
 static void BuildColoredLights(shademap_t* maps, const int lr, const int lg, const int lb,
-                               const int fr, const int fg, const int fb)
+                               const int fr, const int fg, const int fb,
+                               const bool build_colormap = true)
 {
 	// The default palette is assumed to contain the maps for white light.
 	if (!maps)
 		return;
 
-	BuildLightRamp(*maps);
+	if (build_colormap)
+		BuildLightRamp(*maps);
 
 	const argb_t* palette_colors = V_GetDefaultPalette()->basecolors;
 
@@ -1012,7 +932,7 @@ static void BuildColoredLights(shademap_t* maps, const int lr, const int lg, con
 	for (unsigned int l = 0; l < NUMCOLORMAPS; l++)
 	{
 		// Build the colormap and shademap:
-		palindex_t* colormap = maps->colormap + 256 * l;
+		palindex_t* colormap = build_colormap ? maps->colormap + 256 * l : nullptr;
 		argb_t* shademap = maps->shademap + 256 * l;
 		for (unsigned int c = 0; c < 256; c++)
 		{
@@ -1028,8 +948,22 @@ static void BuildColoredLights(shademap_t* maps, const int lr, const int lg, con
 			argb_t color(255, r * lr / 255, g * lg / 255, b * lb / 255);
 
 			shademap[c] = V_GammaCorrect(color);
-			colormap[c] = V_BestColor(palette_colors, color);
+
+			if (build_colormap)
+				colormap[c] = V_BestColor(palette_colors, color);
 		}
+	}
+}
+
+static void V_RefreshSpecialLights()
+{
+	for (dyncolormap_t* colormap = NormalLight.next; colormap; colormap = colormap->next)
+	{
+		// Gamma changes only affect the 32-bit shademap.
+		BuildColoredLights(const_cast<shademap_t*>(colormap->maps.map()),
+				colormap->color.getr(), colormap->color.getg(), colormap->color.getb(),
+				colormap->fade.getr(), colormap->fade.getg(), colormap->fade.getb(),
+				false);
 	}
 }
 
@@ -1054,11 +988,11 @@ dyncolormap_t* GetSpecialLights(int lr, int lg, int lb, int fr, int fg, int fb)
 	}
 
 	// Not found. Create it.
-	colormap = (dyncolormap_t*)Z_Malloc(sizeof(*colormap), PU_LEVEL, 0);
+	colormap = Z_Malloc<dyncolormap_t>(PU_LEVEL);
 
 	shademap_t* maps = new shademap_t();
-	maps->colormap = (palindex_t*)Z_Malloc(NUMCOLORMAPS * 256 * sizeof(palindex_t), PU_LEVEL, 0);
-	maps->shademap = (argb_t*)Z_Malloc(NUMCOLORMAPS * 256 * sizeof(argb_t), PU_LEVEL, 0);
+	maps->colormap = Z_Malloc<palindex_t>(NUMCOLORMAPS * 256, PU_LEVEL);
+	maps->shademap = Z_Malloc<argb_t>(NUMCOLORMAPS * 256, PU_LEVEL);
 
 	colormap->maps = shaderef_t(maps, 0);
 	colormap->color = color;
@@ -1075,13 +1009,13 @@ BEGIN_COMMAND (testcolor)
 {
 	if (argc < 2)
 	{
-		Printf (PRINT_HIGH, "testcolor <color>\n");
+		PrintFmt(PRINT_HIGH, "testcolor <color>\n");
 	}
 	else
 	{
 		argb_t color(V_GetColorFromString(argv[1]));
 
-		BuildColoredLights((shademap_t*)NormalLight.maps.map(),
+		BuildColoredLights(const_cast<shademap_t*>(NormalLight.maps.map()),
 				color.getr(), color.getg(), color.getb(),
 				level.fadeto_color[1], level.fadeto_color[2], level.fadeto_color[3]);
 	}
@@ -1100,23 +1034,26 @@ void V_DoPaletteEffects()
 
 	player_t* plyr = &displayplayer();
 
+	// these pretty much are just confusing magic numbers
+	// that don't really have easy names to give them
+	// NOLINTBEGIN(readability-magic-numbers)
 	if (primary_surface->getBitsPerPixel() == 8)
 	{
 		int palette_num = 0;
 
-		float red_count = (float)plyr->damagecount;
+		float red_count = static_cast<float>(plyr->damagecount);
 		if (!multiplayer || sv_allowredscreen)
 			red_count *= r_painintensity;
 
 		// slowly fade the berzerk out
 		if (plyr->powers[pw_strength])
-			red_count = MAX(red_count, 12.0f - float(plyr->powers[pw_strength] >> 6));
+			red_count = std::max(red_count, 12.0f - static_cast<float>(plyr->powers[pw_strength] >> 6));
 
 		if (red_count > 0.0f)
 		{
-			palette_num = ((int)red_count + 7) >> 3;
+			palette_num = (static_cast<int>(red_count) + 7) >> 3;
 
-			if (gamemode == retail_chex)
+			if (IsChexMission(gamemission))
 				palette_num = RADIATIONPAL;
 			else
 			{
@@ -1125,8 +1062,7 @@ void V_DoPaletteEffects()
 
 				palette_num += STARTREDPALS;
 
-				if (palette_num < 0)
-					palette_num = 0;
+				palette_num = std::max(palette_num, 0);
 			}
 		}
 		else if (plyr->bonuscount)
@@ -1145,7 +1081,7 @@ void V_DoPaletteEffects()
 		{
 			// [SL] Load palette_num from disk and setup game_palette
 			current_palette_num = palette_num;
-			const byte* data = (byte*)W_CacheLumpName(palette_lumpname, PU_CACHE) + palette_num * 768;
+			const byte* data = W_CacheLumpName<byte>(palette_lumpname, PU_CACHE) + palette_num * 768;
 
 			for (int i = 0; i < 256; i++, data += 3)
 			{
@@ -1173,15 +1109,15 @@ void V_DoPaletteEffects()
 
 			// slowly fade the berzerk out
 			if (plyr->powers[pw_strength])
-				red_amount = MAX(red_amount, 12.0f - float(plyr->powers[pw_strength]) / 64.0f);
+				red_amount = std::max(red_amount, 12.0f - (float(plyr->powers[pw_strength]) / 64.0f));
 
 			if (red_amount > 0.0f)
 			{
-				red_amount = MIN(red_amount, 56.0f);
+				red_amount = std::min(red_amount, 56.0f);
 				float alpha = (red_amount + 8.0f) / 72.0f;
 
-				const float red = gamemode == retail_chex ? 0.0f : 1.0f;
-				const float green = gamemode == retail_chex ? 1.0f : 0.0f;
+				const float red = IsChexMission(gamemission) ? 0.0f : 1.0f;
+				const float green = IsChexMission(gamemission) ? 1.0f : 0.0f;
 				static constexpr float blue = 0.0f;
 				V_AddBlend(blend, fargb_t(alpha, red, green, blue));
 			}
@@ -1190,10 +1126,10 @@ void V_DoPaletteEffects()
 		// yellow tint for item pickup
 		if (plyr->bonuscount)
 		{
-			float bonus_amount = (float)plyr->bonuscount;
+			float bonus_amount = static_cast<float>(plyr->bonuscount);
 			if (bonus_amount > 0.0f)
 			{
-				bonus_amount = MIN(bonus_amount, 24.0f);
+				bonus_amount = std::min(bonus_amount, 24.0f);
 				float alpha = (bonus_amount + 8.0f) / 64.0f;
 
 				static constexpr float red = 215.0f / 255.0f;
@@ -1215,6 +1151,7 @@ void V_DoPaletteEffects()
 
 		V_SetBlend(blend);
 	}
+	// NOLINTEND(readability-magic-numbers)
 }
 
 
@@ -1235,5 +1172,3 @@ void V_ResetPalette()
 }
 
 
-
-VERSION_CONTROL (v_palette_cpp, "$Id$")

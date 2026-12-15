@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,6 +22,7 @@
 
 #include "odamex.h"
 
+#include "cmdlib.h"
 #include "z_zone.h"
 #include "p_local.h"
 #include "p_spec.h"
@@ -39,9 +38,16 @@
 #include "m_vectors.h"
 #include "p_inter.h"
 #include "gi.h"
+#include "g_skill.h"
+#include "infomap.h"
+#include "p_mobj.h"
+#include "r_sky.h"
+#include "c_effect.h"
 
 #if defined(SERVER_APP)
 #include "sv_main.h"
+#else
+#include "cl_stubs.h"
 #endif
 
 #define CLAMPCOLOR(c)	(EColorRange)((unsigned)(c)>CR_UNTRANSLATED?CR_UNTRANSLATED:(c))
@@ -51,34 +57,39 @@ struct CallReturn
 {
 	int ReturnAddress;
 	ScriptFunction *ReturnFunction;
-	BYTE bDiscardResult;
-	BYTE Pad[3];
+	byte bDiscardResult;
+	byte Pad[3];
 };
-
-static int Stack[STACK_SIZE];
-
-static bool P_GetScriptGoing (AActor *who, line_t *where, int num, int *code,
-	int lineSide, int arg0, int arg1, int arg2, int always, bool delay);
-AActor* P_FindThingById(uint32_t id);
-
-template <size_t N>
-static std::vector<int> ArgvToArgs(const int (&a)[N])
-{
-	return std::vector<int>(a, a + N);
-}
 
 struct FBehavior::ArrayInfo
 {
 	int ArraySize;
-	SDWORD *Elements;
+	int32_t *Elements;
 };
 
-static void DoClearInv(player_t* player)
+ItemEquipVal P_GiveAmmo(player_t *player, ammotype_t ammo, float num);
+ItemEquipVal P_GiveWeapon(player_t *player, weapontype_t weapon, OUtil::SafeBool dropped);
+ItemEquipVal P_GiveCard(player_t *player, card_t card);
+ItemEquipVal P_GivePower(player_t *player, int  power);
+
+AActor* P_FindThingById(uint32_t id);
+void P_SwitchWeapon(player_t& player);
+bool P_CheckAmmo (player_t& player);
+
+namespace
 {
-	memset(player->weaponowned, 0, sizeof(player->weaponowned));
-	memset(player->powers, 0, sizeof(player->powers));
-	memset(player->cards, 0, sizeof(player->cards));
-	memset(player->ammo, 0, sizeof(player->ammo));
+
+std::array<int, STACK_SIZE> Stack;
+
+bool P_GetScriptGoing (AActor *who, line_t *where, int num, int *code,
+	int lineSide, int arg0, int arg1, int arg2, int always, bool delay);
+
+void DoClearInv(player_t* player)
+{
+	player->weaponowned.fill(false);
+	player->powers.fill(0);
+	player->cards.fill(false);
+	player->ammo.fill(0);
 
 	if (player->backpack)
 	{
@@ -89,13 +100,13 @@ static void DoClearInv(player_t* player)
 		}
 	}
 
-	player->pendingweapon = NUMWEAPONS;
+	player->weaponowned[wp_none] = true;
+	player->pendingweapon = wp_none;
 
-	SERVER_ONLY(
-	    SV_ACSExecuteSpecial(DLevelScript::PCD_CLEARINVENTORY, player->mo, NULL, true));
+	SERVER_ONLY(SV_ACSExecuteSpecial(DLevelScript::PCD_CLEARINVENTORY, player->mo, NULL, true));
 }
 
-static void ClearInventory(AActor* activator)
+void ClearInventory(AActor* activator)
 {
 	if (activator == NULL)
 	{
@@ -115,254 +126,89 @@ static void ClearInventory(AActor* activator)
 	}
 }
 
-// TODO: HACKY WACKY, need to port classes from ZDOOM 1.23 to make that way cleaner
-struct DoomEntity{
-	const char* Name;
-	mobjtype_t Type;
-};
-#define NUMMONSTERS 22
-
-static DoomEntity DoomMonsterNames[NUMMONSTERS] = {
-    {"ZombieMan", MT_POSSESSED},  {"ShotgunGuy", MT_SHOTGUY},
-    {"ChaingunGuy", MT_CHAINGUY}, {"DoomImp", MT_TROOP},
-    {"Demon", MT_SERGEANT},       {"Spectre", MT_SHADOWS},
-    {"LostSoul", MT_SKULL},       {"Cacodemon", MT_HEAD},
-    {"HellKnight", MT_KNIGHT},    {"BaronOfHell", MT_BRUISER},
-    {"Arachnotron", MT_BABY},     {"PainElemental", MT_PAIN},
-    {"Revenant", MT_UNDEAD},      {"Fatso", MT_FATSO},
-    {"Archvile", MT_VILE},        {"SpiderMastermind", MT_SPIDER},
-    {"Cyberdemon", MT_CYBORG},    {"CommanderKeen", MT_KEEN},
-    {"WolfensteinSS", MT_WOLFSS}, {"BossBrain", MT_BOSSBRAIN},
-    {"BossTarget", MT_BOSSTARGET}, {"BossEye", MT_BOSSSPIT}};
-
-static DoomEntity DoomAmmoNames[8] = {{"Clip", MT_CLIP},        {"Shell", MT_MISC22},
-                                      {"Cell", MT_MISC20},      {"RocketAmmo", MT_MISC18},
-                                      {"ClipBox", MT_MISC17},   {"ShellBox", MT_MISC23},
-                                      {"RocketBox", MT_MISC19}, {"CellPack", MT_MISC21}};
-
-static DoomEntity DoomWeaponNames[9] = {
-    {"Fist", MT_NULL}, // Default weapon, no entity
-    {"Pistol", MT_NULL},          {"Shotgun", MT_SHOTGUN},
-    {"Chaingun", MT_CHAINGUN},    {"RocketLauncher", MT_MISC27},
-    {"PlasmaRifle", MT_MISC28},   {"BFG9000", MT_MISC25},
-    {"Chainsaw", MT_MISC26},      {"SuperShotgun", MT_SUPERSHOTGUN}};
-
-static DoomEntity DoomKeyNames[6] = {{"BlueCard", MT_MISC4},
-                                     {"YellowCard", MT_MISC6},
-                                     {"RedCard", MT_MISC5},
-                                     {"BlueSkull", MT_MISC9},
-                                     {"YellowSkull", MT_MISC7},
-									 {"RedSkull", MT_MISC8}};
-
-static DoomEntity DoomPowerNames[7] = {{"InvulnerabilitySphere", MT_INV},
-                                       {"Berserk", MT_MISC13},
-                                       {"BlurSphere", MT_INS},
-                                       {"RadSuit", MT_MISC14},
-                                       {"Allmap", MT_MISC15},
-                                       {"Infrared", MT_MISC16}};
-
-static DoomEntity DoomHealthArmorNames[9] = {
-    {"HealthBonus", MT_MISC2}, {"ArmorBonus", MT_MISC3}, {"GreenArmor", MT_MISC0},
-    {"BlueArmor", MT_MISC1},   {"Stimpack", MT_MISC10},  {"Medikit", MT_MISC11},
-    {"Soulsphere", MT_MISC12}, {"Megasphere", MT_MEGA},  {"Backpack", MT_MISC24}};
-
-static DoomEntity DoomDecorationNames[60] = {{"BurningBarrel", MT_MISC77},
-                                             {"HangNoGuts", MT_MISC78},
-                                             {"HangBNoBrain", MT_MISC79},
-                                             {"HangTLookingDown", MT_MISC80},
-                                             {"HangTSkull", MT_MISC81},
-                                             {"HangTLookingUp", MT_MISC82},
-                                             {"HangTNoBrain", MT_MISC83},
-                                             {"ColonGibs", MT_MISC84},
-                                             {"SmallBloodPool", MT_MISC85},
-                                             {"BrainStem", MT_MISC86},
-                                             {"TechLamp", MT_MISC29},
-                                             {"TechLamp2", MT_MISC30},
-                                             {"GibbedMarine", MT_MISC68},
-                                             {"GibbedMarineExtra", MT_MISC69},
-                                             {"DeadMarine", MT_MISC62},
-                                             {"DeadZombieMan", MT_MISC63},
-                                             {"DeadShotgunGuy", MT_MISC67},
-                                             {"DeadDoomImp", MT_MISC66},
-                                             {"DeadDemon", MT_MISC64},
-                                             {"DeadCacodemon", MT_MISC61},
-                                             {"DeadLostSoul", MT_MISC65},
-                                             {"Gibs", MT_MISC71},
-                                             {"DeadStick", MT_MISC74},
-                                             {"LiveStick", MT_MISC75},
-                                             {"HeadOnAStick", MT_MISC72},
-                                             {"HeadsOnAStick", MT_MISC70},
-                                             {"HeadCandles", MT_MISC73},
-                                             {"TallGreenColumn", MT_MISC32},
-                                             {"ShortGreenColumn", MT_MISC33},
-                                             {"TallRedColumn", MT_MISC34},
-                                             {"ShortRedColumn", MT_MISC35},
-                                             {"Candlestick", MT_MISC49},
-                                             {"Candelabra", MT_MISC50},
-                                             {"HeartColumn", MT_MISC37},
-                                             {"SkullColumn", MT_MISC36},
-                                             {"EvilEye", MT_MISC38},
-                                             {"FloatingSkull", MT_MISC39},
-                                             {"TorchTree", MT_MISC40},
-                                             {"BlueTorch", MT_MISC41},
-                                             {"GreenTorch", MT_MISC42},
-                                             {"RedTorch", MT_MISC43},
-                                             {"Stalagtite", MT_MISC47},
-                                             {"TechPillar", MT_MISC48},
-                                             {"BloodyTwitch", MT_MISC51},
-                                             {"Meat2", MT_MISC52},
-                                             {"Meat3", MT_MISC53},
-                                             {"Meat4", MT_MISC54},
-                                             {"Meat5", MT_MISC55},
-                                             {"BigTree", MT_MISC76},
-                                             {"ShortBlueTorch", MT_MISC44},
-                                             {"ShortGreenTorch", MT_MISC45},
-                                             {"ShortRedTorch", MT_MISC46},
-                                             {"NonsolidMeat2", MT_MISC56},
-                                             {"NonsolidMeat4", MT_MISC57},
-                                             {"NonsolidMeat3", MT_MISC58},
-                                             {"NonsolidMeat5", MT_MISC59},
-                                             {"NonsolidTwitch", MT_MISC60},
-                                             {"ZBridge", MT_BRIDGE},
-                                             {"Column", MT_MISC31},
-                                             {"ExplosiveBarrel", MT_BARREL}};
-
-extern ItemEquipVal P_GiveAmmo(player_t *player, ammotype_t ammo, float num);
-extern ItemEquipVal P_GiveWeapon(player_t *player, weapontype_t weapon, bool dropped);
-extern ItemEquipVal P_GiveCard(player_t *player, card_t card);
-extern ItemEquipVal P_GivePower(player_t *player, int  power);
-
-mobjtype_t FindWeaponEntity(const char* type)
+void GiveBackpack(player_t& player)
 {
-	int i;
-	for (i = 0; i < 9; i++)
+	if (!player.backpack)
 	{
-		if (strcmp(DoomWeaponNames[i].Name, type) == 0)
+		for (auto& ammo : player.maxammo)
 		{
-			if (DoomWeaponNames[i].Type == MT_NULL)
-			{
-				DPrintFmt("ACS: LOGIC ERROR - Cannot spawn default weapons!\n");
-				return MT_NULL;
-			}
-			return DoomWeaponNames[i].Type;
+			ammo *= 2;
 		}
+		player.backpack = true;
 	}
-
-	return MT_NULL;
-}
-
-mobjtype_t FindDoomEntity(const char* type, DoomEntity list[], int size)
-{
-	int i;
-	for (i = 0; i < size; i++)
-	{
-		if (strcmp(list[i].Name, type) == 0)
-		{
-			return list[i].Type;
-		}
-	}
-
-	return MT_NULL;
-}
-
-static void GiveBackpack(player_t* player)
-{
-	if (!player->backpack)
-	{
-		for (int i=0 ; i<NUMAMMO ; i++)
-		{
-			player->maxammo[i] *= 2;
-		}
-		player->backpack = true;
-	}
-	for (int i=0 ; i<NUMAMMO ; i++)
+	for (int i = 0; i < NUMAMMO; i++)
 	{
 		P_GiveAmmo(player, static_cast<ammotype_t>(i), 1);
 	}
-	SERVER_ONLY(SV_SendPlayerInfo(*player));
+	SERVER_ONLY(SV_SendPlayerInfo(player));
 }
 
-static void DoGiveInv(player_t* player, const char* type, int amount)
+void DoGiveInv(player_t& player, const char* type, int amount)
 {
-	weapontype_t savedpendingweap = player->pendingweapon;
-
-	// Give ammo
-	for (int i = 0; i < NUMAMMO; i++)
-	{
-		if (strcmp(DoomAmmoNames[i].Name, type) == 0)
-		{
-			player->ammo[i] = MIN(player->ammo[i]+amount, player->maxammo[i]);
-			SERVER_ONLY(SV_SendPlayerInfo(*player));
-			return;
-		}
-	}
+	const weapontype_t savedpendingweap = player.pendingweapon;
 
 	// Give weapon
-	for (int i = 0; i < NUMWEAPONS; i++)
-	{
-		if (strcmp(DoomWeaponNames[i].Name, type) == 0)
-		{
-			do
-			{
-				P_GiveWeapon(player, static_cast<weapontype_t>(i), false);
-			}
-			while (--amount > 0);
-
-			// Don't bring it up automatically
-			if (player->readyweapon != NUMWEAPONS && player->pendingweapon != NUMWEAPONS)
-				player->pendingweapon = savedpendingweap;
-			SERVER_ONLY(SV_SendPlayerInfo(*player));
-			return;
-		}
-	}
-
-	// Give keycard
-	for (int i = 0; i < NUMCARDS; i++)
-	{
-		if (strcmp(DoomKeyNames[i].Name, type) == 0)
-		{
-			do
-			{
-				P_GiveCard(player, static_cast<card_t>(i));
-			}
-			while (--amount > 0);
-			SERVER_ONLY(SV_SendPlayerInfo(*player));
-			return;
-		}
-	}
-
-	// Give power
-	for (int i = 0; i < NUMPOWERS; i++)
-	{
-		if (strcmp(DoomPowerNames[i].Name, type) == 0)
-		{
-			do
-			{
-				P_GivePower(player, i);
-			}
-			while (--amount > 0);
-			SERVER_ONLY(SV_SendPlayerInfo(*player));
-			return;
-		}
-	}
-
-	// Give backpack
-	if (strcmp("Backpack", type) == 0)
+	// Needs separate handling because fist/pistol have no mobjtype
+	const weapontype_t weapon = P_INameToWeapon(type);
+	if (weapon != wp_none)
 	{
 		do
 		{
-			GiveBackpack(player);
+			P_GiveWeapon(player, weapon, false);
 		}
 		while (--amount > 0);
-		SERVER_ONLY(SV_SendPlayerInfo(*player));
+
+		// Don't bring it up automatically
+		if (player.readyweapon != wp_none && player.pendingweapon != wp_none)
+			player.pendingweapon = savedpendingweap;
+		SERVER_ONLY(SV_SendPlayerInfo(player));
 		return;
 	}
 
-	// Unknown item.
-	Printf(PRINT_HIGH, "I don't know what %s is\n", type);
+	const auto [_, givetype] = P_INameToMobjFull(type);
+	if (!givetype)
+	{
+		DPrintFmt("ACS: LOGIC ERROR - Could not give {}\n", type);
+		return;
+	}
+
+	std::visit(OUtil::visitor {
+		[&](const card_t card) {
+			do
+			{
+				P_GiveCard(player, card);
+			}
+			while (--amount > 0);
+			SERVER_ONLY(SV_SendPlayerInfo(player));
+		},
+		[&](const ammotype_t ammo) {
+			player.ammo[ammo] = std::min(player.ammo[ammo]+amount, player.maxammo[ammo]);
+			SERVER_ONLY(SV_SendPlayerInfo(player));
+		},
+		[&](const powertype_t power) {
+			// TODO: check if do-while is correct here
+			do
+			{
+				P_GivePower(player, power);
+			}
+			while (--amount > 0);
+			SERVER_ONLY(SV_SendPlayerInfo(player));
+		},
+		[&](const infomap::backpack_t) {
+			do
+			{
+				GiveBackpack(player);
+			}
+			while (--amount > 0);
+			SERVER_ONLY(SV_SendPlayerInfo(player));
+		},
+		[](const weapontype_t) {
+			// already handled above, do nothing
+		}
+	}, *givetype);
 }
 
-static void GiveInventory(AActor* activator, const char* type, int amount)
+void GiveInventory(AActor* activator, const char* type, int amount)
 {
 	if (activator == NULL)
 	{
@@ -371,29 +217,27 @@ static void GiveInventory(AActor* activator, const char* type, int amount)
 			for (auto& player : players)
 			{
 				if (player.ingame() && !player.spectator)
-					DoGiveInv(&player, type, amount);
+					DoGiveInv(player, type, amount);
 			}
 		}
 	}
 	else if (activator->player != NULL)
 	{
-		DoGiveInv(activator->player, type, amount);
+		DoGiveInv(*activator->player, type, amount);
 	}
 }
 
-extern void P_SwitchWeapon(player_t *player);
-
-static void TakeWeapon(player_t* player, int weapon)
+void TakeWeapon(player_t& player, int weapon)
 {
-	player->weaponowned[weapon] = false;
-	if (player->readyweapon == weapon || player->pendingweapon == weapon)
+	player.weaponowned[weapon] = false;
+	if (player.readyweapon == weapon || player.pendingweapon == weapon)
 	{
 		P_SwitchWeapon(player);
 
 		bool hasWeapon = false;
 		for (int i = 0; i < NUMWEAPONS; i++)
 		{
-			if (player->weaponowned[i])
+			if (player.weaponowned[i])
 			{
 				hasWeapon = true;
 				break;
@@ -401,38 +245,40 @@ static void TakeWeapon(player_t* player, int weapon)
 		}
 
 		if (!hasWeapon)
-			player->pendingweapon = NUMWEAPONS;
+		{
+			// Safety net - if we're COMPLETELY without weapons, we want to allow and switch to wp_none.
+			player.weaponowned[wp_none] = true;
+			player.pendingweapon = wp_none;
+		}
 	}
-	SERVER_ONLY(SV_SendPlayerInfo(*player));
+	SERVER_ONLY(SV_SendPlayerInfo(player));
 }
 
-extern bool P_CheckAmmo (player_t *player);
-
-static void TakeAmmo(player_t* player, int ammo, int amount)
+void TakeAmmo(player_t& player, int ammo, int amount)
 {
 	if (amount == 0)
 	{
-		player->ammo[ammo] = 0;
+		player.ammo[ammo] = 0;
 	}
 	else
 	{
-		player->ammo[ammo] = MAX(player->ammo[ammo]-amount, 0);
+		player.ammo[ammo] = std::max(player.ammo[ammo]-amount, 0);
 	}
-	if (player->pendingweapon != wp_nochange)
+	if (player.pendingweapon != wp_nochange)
 	{
 		// Make sure we have the ammo for the weapon being switched to
-		weapontype_t readynow = player->readyweapon;
-		player->readyweapon = player->pendingweapon;
-		player->pendingweapon = wp_nochange;
+		weapontype_t readynow = player.readyweapon;
+		player.readyweapon = player.pendingweapon;
+		player.pendingweapon = wp_nochange;
 		if (P_CheckAmmo(player))
 		{
 			// There was enough ammo for the pending weapon, so keep switching
-			player->pendingweapon = player->readyweapon;
-			player->readyweapon = readynow;
+			player.pendingweapon = player.readyweapon;
+			player.readyweapon = readynow;
 		}
 		else
 		{
-			player->pendingweapon = player->readyweapon = readynow;
+			player.pendingweapon = player.readyweapon = readynow;
 			P_CheckAmmo(player);
 		}
 	}
@@ -441,10 +287,10 @@ static void TakeAmmo(player_t* player, int ammo, int amount)
 		// Make sure we still have enough ammo for the current weapon
 		P_CheckAmmo(player);
 	}
-	SERVER_ONLY(SV_SendPlayerInfo(*player));
+	SERVER_ONLY(SV_SendPlayerInfo(player));
 }
 
-static AActor* SingleActorFromTID(int tid, AActor* defactor)
+AActor* SingleActorFromTID(int tid, AActor* defactor)
 {
 	if (tid == 0)
 	{
@@ -457,123 +303,170 @@ static AActor* SingleActorFromTID(int tid, AActor* defactor)
 	}
 }
 
-static void TakeBackpack(player_t* player)
+void TakeBackpack(player_t& player)
 {
-	if (!player->backpack)
+	if (!player.backpack)
 		return;
 
-	player->backpack = false;
+	player.backpack = false;
 	for (int i = 0; i < NUMAMMO; ++i)
 	{
-		player->maxammo[i] /= 2;
-		if (player->ammo[i] > player->maxammo[i])
-		{
-			player->ammo[i] = player->maxammo[i];
-		}
+		player.maxammo[i] /= 2;
+		player.ammo[i] = std::min(player.ammo[i], player.maxammo[i]);
 	}
-	SERVER_ONLY(SV_SendPlayerInfo(*player));
+	SERVER_ONLY(SV_SendPlayerInfo(player));
 }
 
-static void DoTakeInv(player_t* player, const char* type, int amount)
+void DoTakeInv(player_t& player, const char* type, int amount)
 {
-	int i;
+	const weapontype_t weapon = P_INameToWeapon(type);
+	if (weapon != wp_none)
+	{
+			TakeWeapon(player, weapon);
+			return;
+	}
 
-	for (i = 0; i < NUMAMMO; ++i)
+	const auto [_, givetype] = P_INameToMobjFull(type);
+	if (!givetype)
 	{
-		if (strcmp(DoomAmmoNames[i].Name, type) == 0)
-		{
-			TakeAmmo(player, i, amount);
-			return;
+		DPrintFmt("ACS: LOGIC ERROR - Could not take {}\n", type);
+		return;
+	}
+
+	std::visit(OUtil::visitor {
+		[&](const card_t card) {
+			player.cards[card] = false;
+			SERVER_ONLY(SV_SendPlayerInfo(player));
+		},
+		[&](const ammotype_t ammo) {
+			TakeAmmo(player, ammo, amount);
+		},
+		[&](const powertype_t power) {
+			// TODO: implement this
+			PrintFmt("Taking powerups is not yet supported\n");
+		},
+		[&](const infomap::backpack_t) {
+			// TODO: Eternity uses the amount, check if this applies to ZDoom too
+			// see https://eternity.youfailit.net/wiki/TakeInventory
+			TakeBackpack(player);
+		},
+		[](const weapontype_t) {
+			// already handled above, do nothing
 		}
-	}
-	for (i = 0; i < NUMWEAPONS; ++i)
-	{
-		if (strcmp(DoomWeaponNames[i].Name, type) == 0)
-		{
-			TakeWeapon(player, i);
-			return;
-		}
-	}
-	for (i = 0; i < NUMCARDS; ++i)
-	{
-		if (strcmp(DoomKeyNames[i].Name, type) == 0)
-		{
-			player->cards[i] = 0;
-		}
-	}
-	if (strcmp("Backpack", type) == 0)
-	{
-		TakeBackpack(player);
-	}
+	}, *givetype);
+
+	// TODO: Eternity allows taking health, check if this applies to ZDoom too
 }
 
-static void TakeInventory(AActor* activator, const char* type, int amount)
+void TakeInventory(AActor* activator, const char* type, int amount)
 {
-	if (activator == NULL)
+	if (activator == nullptr)
 	{
 		for (auto& player : players)
 		{
 			if (player.ingame() && !player.spectator)
-				DoTakeInv(&player, type, amount);
+				DoTakeInv(player, type, amount);
 		}
 	}
-	else if (activator->player != NULL)
+	else if (activator->player != nullptr)
 	{
-		DoTakeInv(activator->player, type, amount);
+		DoTakeInv(*activator->player, type, amount);
 	}
 }
 
-static int CheckInventory(AActor* activator, const char* type)
+int CheckInventory(AActor* activator, const char* type)
 {
-	if (activator == NULL || activator->player == NULL)
+	if (activator == nullptr || activator->player == nullptr)
 		return 0;
 
-	player_t* player = activator->player;
+	const player_t& player = *activator->player;
 
-	for (int i = 0; i < NUMAMMO; ++i)
+	const weapontype_t weapon = P_INameToWeapon(type);
+	if (weapon != wp_none)
 	{
-		if (strcmp(DoomAmmoNames[i].Name, type) == 0)
-		{
-			return player->ammo[i];
+		return player.weaponowned[weapon] ? 1 : 0;
+	}
+
+	const auto [_, givetype] = P_INameToMobjFull(type);
+	if (!givetype)
+	{
+		DPrintFmt("ACS: LOGIC ERROR - Could not check {}\n", type);
+		return 0;
+	}
+
+	return std::visit(OUtil::visitor {
+		[&](const card_t card) {
+			return player.cards[card] ? 1 : 0;
+		},
+		[&](const ammotype_t ammo) {
+			return player.ammo[ammo];
+		},
+		[&](const powertype_t power) {
+			// TODO: implement this
+			PrintFmt("Checking powerups is not yet supported\n");
+			return 0;
+		},
+		[&](const infomap::backpack_t) {
+			return player.backpack ? 1 : 0;
+		},
+		[](const weapontype_t) {
+			// already handled above, do nothing
+			return 0;
 		}
-	}
-	for (int i = 0; i < NUMWEAPONS; ++i)
-	{
-		if (strcmp(DoomWeaponNames[i].Name, type) == 0)
-		{
-			return player->weaponowned[i] ? 1 : 0;
-		}
-	}
-	for (int i = 0; i < NUMCARDS; ++i)
-	{
-		if (strcmp(DoomKeyNames[i].Name, type) == 0)
-		{
-			return player->cards[i] ? 1 : 0;
-		}
-	}
-	if (strcmp("Backpack", type) == 0)
-	{
-		return player->backpack ? 1 : 0;
-	}
-	return 0;
+	}, *givetype);
 }
+
+int16_t StrToMOD(const char* str)
+{
+	// TODO: find out whether this is supposed to be case sensitive
+	using OUtil::CONST_HASH_NO_CASE;
+	switch (CONST_HASH_NO_CASE(str))
+	{
+		default:
+		case CONST_HASH_NO_CASE("Ice"):
+		case CONST_HASH_NO_CASE("Disintegrate"):
+		case CONST_HASH_NO_CASE("Poison"):
+		case CONST_HASH_NO_CASE("Electric"):
+		case CONST_HASH_NO_CASE("Massacre"):
+		case CONST_HASH_NO_CASE("None"):
+			return MOD_UNKNOWN;
+		case CONST_HASH_NO_CASE("BFGSplash"):
+			return MOD_BFG_SPLASH;
+		case CONST_HASH_NO_CASE("Drowning"):
+			return MOD_WATER;
+		case CONST_HASH_NO_CASE("Slime"):
+			return MOD_SLIME;
+		case CONST_HASH_NO_CASE("Fire"):
+			return MOD_LAVA;
+		case CONST_HASH_NO_CASE("Crush"):
+			return MOD_CRUSH;
+		case CONST_HASH_NO_CASE("Telefrag"):
+			return MOD_TELEFRAG;
+		case CONST_HASH_NO_CASE("Falling"):
+			return MOD_FALLING;
+		case CONST_HASH_NO_CASE("Suicide"):
+			return MOD_SUICIDE;
+		case CONST_HASH_NO_CASE("Exit"):
+			return MOD_EXIT;
+		case CONST_HASH_NO_CASE("Melee"):
+			return MOD_HIT;
+		case CONST_HASH_NO_CASE("Railgun"):
+			return MOD_RAILGUN;
+	}
+}
+
+} // namespace
 
 EXTERN_CVAR (sv_skill)
 EXTERN_CVAR (sv_gametype)
 
 //---- ACS lump manager ----//
 
-FBehavior::FBehavior (BYTE *object, int len)
+FBehavior::FBehavior (byte* object, int len)
+: Chunks(nullptr), Scripts(nullptr), NumScripts(0),
+  Functions(nullptr), NumFunctions(0), ScriptFlags(nullptr), NumScriptFlags(0),
+  Arrays(nullptr), NumArrays(0)
 {
-	int i;
-
-	NumScripts = 0;
-	NumFunctions = 0;
-	NumArrays = 0;
-	Scripts = NULL;
-	Functions = NULL;
-	Arrays = NULL;
-	Chunks = NULL;
 
 	if (object[0] != 'A' || object[1] != 'C' || object[2] != 'S')
 	{
@@ -603,25 +496,25 @@ FBehavior::FBehavior (BYTE *object, int len)
 	if (Format == ACS_Old)
 	{
 		Chunks = object + len;
-		Scripts = object + ((DWORD *)object)[1];
-		NumScripts = ((DWORD *)Scripts)[0];
+		Scripts = object + (reinterpret_cast<uint32_t*>(object))[1];
+		NumScripts = (reinterpret_cast<uint32_t*>(Scripts))[0];
 		// Check for redesigned ACSE/ACSe
-		if (((DWORD *)object)[1] >= 6*4 &&
-			(((DWORD *)Scripts)[-1] == MAKE_ID('A','C','S','e') ||
-			((DWORD *)Scripts)[-1] == MAKE_ID('A','C','S','E')))
+		if ((reinterpret_cast<uint32_t*>(object))[1] >= 6*4 &&
+			((reinterpret_cast<uint32_t*>(Scripts))[-1] == MAKE_ID('A','C','S','e') ||
+			(reinterpret_cast<uint32_t*>(Scripts))[-1] == MAKE_ID('A','C','S','E')))
 		{
-			Format = (((BYTE *)Scripts)[-1] == 'e') ? ACS_LittleEnhanced : ACS_Enhanced;
-			Chunks = object + ((DWORD *)Scripts)[-2];
+			Format = ((reinterpret_cast<byte*>(Scripts))[-1] == 'e') ? ACS_LittleEnhanced : ACS_Enhanced;
+			Chunks = object + (reinterpret_cast<uint32_t*>(Scripts))[-2];
 			// Forget about the compatibility cruft at the end of the lump
-			DataSize = ((DWORD *)object)[1] - 8;
+			DataSize = (reinterpret_cast<uint32_t*>(object))[1] - 8;
 		}
 		else
 		{
 			Scripts += 4;
-			for (i = 0; i < NumScripts; ++i)
+			for (int i = 0; i < NumScripts; ++i)
 			{
-				ScriptPtr2 ptr1 = *(ScriptPtr2 *)(Scripts + 12*i);
-				ScriptPtr *ptr2 =  (ScriptPtr  *)(Scripts +  8*i);
+				ScriptPtr2 ptr1 = *reinterpret_cast<ScriptPtr2*>(Scripts + 12*i);
+				ScriptPtr *ptr2 =  reinterpret_cast<ScriptPtr*> (Scripts +  8*i);
 				ptr2->Number = ptr1.Number % 1000;
 				ptr2->Type = ptr1.Number / 1000;
 				ptr2->ArgCount = ptr1.ArgCount;
@@ -631,19 +524,19 @@ FBehavior::FBehavior (BYTE *object, int len)
 	}
 	else
 	{
-		Chunks = object + ((DWORD *)object)[1];
+		Chunks = object + (reinterpret_cast<uint32_t*>(object))[1];
 	}
 	if (Format != ACS_Old)
 	{
 		Scripts = FindChunk (MAKE_ID('S','P','T','R'));
 		if (object[3] != 0)
 		{
-			NumScripts = ((DWORD *)Scripts)[1] / 12;
+			NumScripts = (reinterpret_cast<uint32_t*>(Scripts))[1] / 12;
 			Scripts += 8;
-			for (i = 0; i < NumScripts; ++i)
+			for (int i = 0; i < NumScripts; ++i)
 			{
-				ScriptPtr1 ptr1 = *(ScriptPtr1 *)(Scripts + 12*i);
-				ScriptPtr *ptr2 =  (ScriptPtr  *)(Scripts +  8*i);
+				ScriptPtr1 ptr1 = *reinterpret_cast<ScriptPtr1*>(Scripts + 12*i);
+				ScriptPtr *ptr2 =  reinterpret_cast<ScriptPtr *>(Scripts +  8*i);
 				ptr2->Number = ptr1.Number;
 				ptr2->Type = ptr1.Type;
 				ptr2->ArgCount = ptr1.ArgCount;
@@ -652,7 +545,7 @@ FBehavior::FBehavior (BYTE *object, int len)
 		}
 		else
 		{
-			NumScripts = ((DWORD *)Scripts)[1] / 8;
+			NumScripts = (reinterpret_cast<uint32_t*>(Scripts))[1] / 8;
 			Scripts += 8;
 		}
 	}
@@ -660,13 +553,14 @@ FBehavior::FBehavior (BYTE *object, int len)
 	// Sort scripts, so we can use a binary search to find them
 	if (NumScripts > 0)
 	{
+		// TODO: make it possible to replace with std::sort
 		qsort (Scripts, NumScripts, 8, SortScripts);
 	}
 
 	if (Format == ACS_Old)
 	{
-		LanguageNeutral = ((DWORD *)Data)[1];
-		LanguageNeutral += ((DWORD *)(Data + LanguageNeutral))[0] * 12 + 4;
+		LanguageNeutral = (reinterpret_cast<uint32_t*>(Data))[1];
+		LanguageNeutral += (reinterpret_cast<uint32_t*>(Data + LanguageNeutral))[0] * 12 + 4;
 	}
 	else
 	{
@@ -676,55 +570,63 @@ FBehavior::FBehavior (BYTE *object, int len)
 
 	if (Format != ACS_Old)
 	{
-		DWORD *chunk;
+		uint32_t *chunk;
 
 		Functions = FindChunk(MAKE_ID('F','U','N','C'));
 		if (Functions != NULL)
 		{
-			NumFunctions = LELONG(((DWORD *)Functions)[1]);
+			NumFunctions = LELONG((reinterpret_cast<uint32_t*>(Functions))[1]);
 			Functions += 8;
 		}
 
-		chunk = (DWORD *)FindChunk(MAKE_ID('M','I','N','I'));
+		// Per-script flags (clientside etc)
+		ScriptFlags = FindChunk(MAKE_ID('S','F','L','G'));
+		if (ScriptFlags != NULL)
+		{
+			NumScriptFlags = LELONG((reinterpret_cast<uint32_t*>(ScriptFlags))[1]) / 4;
+			ScriptFlags += 8;
+		}
+
+		chunk = reinterpret_cast<uint32_t*>(FindChunk(MAKE_ID('M','I','N','I')));
 		if (chunk != NULL)
 		{
 			int numvars = LELONG(chunk[1])/4;
 			int firstvar = LELONG(chunk[2]);
-			for (i = 0; i < numvars; ++i)
+			for (int i = 0; i < numvars; ++i)
 			{
 				level.vars[i+firstvar] = LELONG(chunk[3+i]);
 			}
 		}
 
-		chunk = (DWORD *)FindChunk(MAKE_ID('A','R','A','Y'));
+		chunk = reinterpret_cast<uint32_t*>(FindChunk(MAKE_ID('A','R','A','Y')));
 		if (chunk != NULL)
 		{
 			NumArrays = LELONG(chunk[1])/8;
 			Arrays = new ArrayInfo[NumArrays];
 			memset (Arrays, 0, sizeof(*Arrays)*NumArrays);
-			for (i = 0; i < NumArrays; ++i)
+			for (int i = 0; i < NumArrays; ++i)
 			{
 				level.vars[LELONG(chunk[2+i*2])] = i;
 				Arrays[i].ArraySize = LELONG(chunk[3+i*2]);
-				Arrays[i].Elements = new SDWORD[Arrays[i].ArraySize];
-				memset(Arrays[i].Elements, 0, Arrays[i].ArraySize*sizeof(DWORD));
+				Arrays[i].Elements = new int32_t[Arrays[i].ArraySize];
+				memset(Arrays[i].Elements, 0, Arrays[i].ArraySize*sizeof(uint32_t));
 			}
 		}
 
-		chunk = (DWORD *)FindChunk(MAKE_ID('A','I','N','I'));
+		chunk = reinterpret_cast<uint32_t*>(FindChunk(MAKE_ID('A','I','N','I')));
 		while (chunk != NULL)
 		{
 			int arraynum = level.vars[LELONG(chunk[2])];
-			if ((unsigned)arraynum < (unsigned)NumArrays)
+			if (static_cast<unsigned>(arraynum) < static_cast<unsigned>(NumArrays))
 			{
-				int initsize = MIN<int> (Arrays[arraynum].ArraySize, (LELONG(chunk[1])-4)/4);
-				SDWORD *elems = Arrays[arraynum].Elements;
-				for (i = 0; i < initsize; ++i)
+				int initsize = std::min<int> (Arrays[arraynum].ArraySize, (LELONG(chunk[1])-4)/4);
+				int32_t *elems = Arrays[arraynum].Elements;
+				for (int i = 0; i < initsize; ++i)
 				{
 					elems[i] = LELONG(chunk[3+i]);
 				}
 			}
-			chunk = (DWORD *)NextChunk((BYTE *)chunk);
+			chunk = reinterpret_cast<uint32_t*>(NextChunk(reinterpret_cast<byte*>(chunk)));
 		}
 	}
 
@@ -749,10 +651,10 @@ FBehavior::~FBehavior ()
 	}
 }
 
-int STACK_ARGS FBehavior::SortScripts (const void *a, const void *b)
+int FBehavior::SortScripts (const void *a, const void *b)
 {
-	ScriptPtr *ptr1 = (ScriptPtr *)a;
-	ScriptPtr *ptr2 = (ScriptPtr *)b;
+	const ScriptPtr *ptr1 = reinterpret_cast<const ScriptPtr*>(a);
+	const ScriptPtr *ptr2 = reinterpret_cast<const ScriptPtr*>(b);
 	return ptr1->Number - ptr2->Number;
 }
 
@@ -763,80 +665,80 @@ bool FBehavior::IsGood ()
 
 int *FBehavior::FindScript (int script) const
 {
-	const ScriptPtr *ptr = BinarySearch<ScriptPtr, WORD>
-		((ScriptPtr *)Scripts, NumScripts, &ScriptPtr::Number, (WORD)script);
+	const ScriptPtr *ptr = BinarySearch<ScriptPtr, uint16_t>
+		(reinterpret_cast<ScriptPtr*>(Scripts), NumScripts, &ScriptPtr::Number, static_cast<uint16_t>(script));
 
-	return ptr ? (int *)(ptr->Address + Data) : NULL;
+	return ptr ? reinterpret_cast<int*>(ptr->Address + Data) : NULL;
 }
 
 ScriptFunction *FBehavior::GetFunction (int funcnum) const
 {
-	if ((unsigned)funcnum >= (unsigned)NumFunctions)
+	if (static_cast<unsigned>(funcnum) >= static_cast<unsigned>(NumFunctions))
 	{
 		return NULL;
 	}
-	return (ScriptFunction *)Functions + funcnum;
+	return reinterpret_cast<ScriptFunction*>(Functions) + funcnum;
 }
 
 int FBehavior::GetArrayVal (int arraynum, int index) const
 {
-	if ((unsigned)arraynum >= (unsigned)NumArrays)
+	if (static_cast<unsigned>(arraynum) >= static_cast<unsigned>(NumArrays))
 		return 0;
 	const ArrayInfo *array = &Arrays[arraynum];
-	if ((unsigned)index >= (unsigned)array->ArraySize)
+	if (static_cast<unsigned>(index) >= static_cast<unsigned>(array->ArraySize))
 		return 0;
 	return array->Elements[index];
 }
 
 void FBehavior::SetArrayVal (int arraynum, int index, int value)
 {
-	if ((unsigned)arraynum >= (unsigned)NumArrays)
+	if (static_cast<unsigned>(arraynum) >= static_cast<unsigned>(NumArrays))
 		return;
 	const ArrayInfo *array = &Arrays[arraynum];
-	if ((unsigned)index >= (unsigned)array->ArraySize)
+	if (static_cast<unsigned>(index) >= static_cast<unsigned>(array->ArraySize))
 		return;
 	array->Elements[index] = value;
 }
 
-BYTE *FBehavior::FindChunk (DWORD id) const
+byte *FBehavior::FindChunk (uint32_t id) const
 {
-	BYTE *chunk = Chunks;
+	byte *chunk = Chunks;
 
 	while (chunk != NULL && chunk < Data + DataSize)
 	{
-		if (((DWORD *)chunk)[0] == id)
+		if ((reinterpret_cast<uint32_t*>(chunk))[0] == id)
 		{
 			return chunk;
 		}
-		chunk += ((DWORD *)chunk)[1] + 8;
+		chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8;
 	}
 	return NULL;
 }
 
-BYTE *FBehavior::NextChunk (BYTE *chunk) const
+byte *FBehavior::NextChunk (byte *chunk) const
 {
-	DWORD id = *(DWORD *)chunk;
-	chunk += ((DWORD *)chunk)[1] + 8;
+	uint32_t id = *reinterpret_cast<uint32_t*>(chunk);
+	chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8;
 	while (chunk != NULL && chunk < Data + DataSize)
 	{
-		if (((DWORD *)chunk)[0] == id)
+		if ((reinterpret_cast<uint32_t*>(chunk))[0] == id)
 		{
 			return chunk;
 		}
-		chunk += ((DWORD *)chunk)[1] + 8;
+		chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8;
 	}
 	return NULL;
 }
 
-const char *FBehavior::LookupString (DWORD index, DWORD ofs) const
+const char *FBehavior::LookupString (uint32_t index, uint32_t ofs) const
 {
 	if (Format == ACS_Old)
 	{
-		DWORD *list = (DWORD *)(Data + LanguageNeutral);
+		uint32_t *list = reinterpret_cast<uint32_t*>(Data + LanguageNeutral);
 
 		if (index >= list[0])
 			return NULL;	// Out of range for this list;
-		return (const char *)(Data + list[1+index]);
+		return reinterpret_cast<const char*>(Data + list[1+index]);
 	}
 	else
 	{
@@ -848,26 +750,26 @@ const char *FBehavior::LookupString (DWORD index, DWORD ofs) const
 				return NULL;
 			}
 		}
-		DWORD *list = (DWORD *)(Data + ofs);
+		uint32_t *list = reinterpret_cast<uint32_t*>(Data + ofs);
 
 		if (index >= list[1])
 			return NULL;	// Out of range for this list
 		if (list[3+index] == 0)
 			return NULL;	// Not defined in this list
-		return (const char *)(Data + ofs + list[3+index]);
+		return reinterpret_cast<const char*>(Data + ofs + list[3+index]);
 	}
 }
 
-const char *FBehavior::LocalizeString (DWORD index) const
+const char *FBehavior::LocalizeString (uint32_t index) const
 {
 	if (Format != ACS_Old)
 	{
-		DWORD ofs = Localized;
+		uint32_t ofs = Localized;
 		const char *str = NULL;
 
 		while (ofs != 0 && (str = LookupString (index, ofs)) == NULL)
 		{
-			ofs = ((DWORD *)(Data + ofs))[2];
+			ofs = (reinterpret_cast<uint32_t*>(Data + ofs))[2];
 		}
 		return str;
 	}
@@ -877,15 +779,12 @@ const char *FBehavior::LocalizeString (DWORD index) const
 	}
 }
 
-void FBehavior::PrepLocale (DWORD userpref, DWORD userdef, DWORD syspref, DWORD sysdef)
+void FBehavior::PrepLocale (uint32_t userpref, uint32_t userdef, uint32_t syspref, uint32_t sysdef)
 {
-	BYTE *chunk;
-	DWORD *list;
-
 	// Clear away any existing links
-	for (chunk = Chunks; chunk < Data + DataSize; chunk += ((DWORD *)chunk)[1] + 8)
+	for (byte* chunk = Chunks; chunk < Data + DataSize; chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8)
 	{
-		list = (DWORD *)chunk;
+		uint32_t* list = reinterpret_cast<uint32_t*>(chunk);
 		if (list[0] == MAKE_ID('S','T','R','L'))
 		{
 			list[4] = 0;
@@ -913,21 +812,17 @@ void FBehavior::PrepLocale (DWORD userpref, DWORD userdef, DWORD syspref, DWORD 
 	AddLanguage (0);			// Failing that, use language independent strings
 }
 
-void FBehavior::AddLanguage (DWORD langid)
+void FBehavior::AddLanguage (uint32_t langid)
 {
-	DWORD ofs, *ofsput;
-	DWORD *list;
-	BYTE *chunk;
-
 	// First, make sure language is not already inserted
-	ofsput = CheckIfInList (langid);
+	uint32_t* ofsput = CheckIfInList (langid);
 	if (ofsput == NULL)
 	{ // Already in list
 		return;
 	}
 
 	// Try to find an exact match first
-	ofs = FindLanguage (langid, false);
+	uint32_t ofs = FindLanguage (langid, false);
 	if (ofs != 0)
 	{
 		*ofsput = ofs;
@@ -938,9 +833,9 @@ void FBehavior::AddLanguage (DWORD langid)
 	// type, if not in list already
 	if ((langid & LANGREGIONMASK) == 0)
 	{
-		for (chunk = Chunks; chunk < Data + DataSize; chunk += ((DWORD *)chunk)[1] + 8)
+		for (byte* chunk = Chunks; chunk < Data + DataSize; chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8)
 		{
-			list = (DWORD *)chunk;
+			uint32_t* list = reinterpret_cast<uint32_t*>(chunk);
 			if (list[0] != MAKE_ID('S','T','R','L'))
 				continue;	// not a string list
 			if ((list[2] & ~LANGREGIONMASK) != langid)
@@ -954,16 +849,16 @@ void FBehavior::AddLanguage (DWORD langid)
 	}
 }
 
-DWORD *FBehavior::CheckIfInList (DWORD langid)
+uint32_t *FBehavior::CheckIfInList (uint32_t langid)
 {
-	DWORD ofs, *ofsput;
-	DWORD *list;
+	uint32_t ofs, *ofsput;
+	uint32_t *list;
 
 	ofs = Localized;
 	ofsput = &Localized;
 	while (ofs != 0)
 	{
-		list = (DWORD *)(Data + ofs);
+		list = reinterpret_cast<uint32_t*>(Data + ofs);
 		if (list[0] == langid)
 			return NULL;
 		ofsput = &list[2];
@@ -972,17 +867,16 @@ DWORD *FBehavior::CheckIfInList (DWORD langid)
 	return ofsput;
 }
 
-DWORD FBehavior::FindLanguage (DWORD langid, bool ignoreregion) const
+uint32_t FBehavior::FindLanguage (uint32_t langid, bool ignoreregion) const
 {
-	BYTE *chunk;
-	DWORD *list;
-	DWORD langmask;
+	byte *chunk;
+	uint32_t *list;
 
-	langmask = ignoreregion ? ~LANGREGIONMASK : ~0;
+	const uint32_t langmask = ignoreregion ? ~LANGREGIONMASK : ~0;
 
-	for (chunk = Chunks; chunk < Data + DataSize; chunk += ((DWORD *)chunk)[1] + 8)
+	for (chunk = Chunks; chunk < Data + DataSize; chunk += (reinterpret_cast<uint32_t*>(chunk))[1] + 8)
 	{
-		list = (DWORD *)chunk;
+		list = reinterpret_cast<uint32_t*>(chunk);
 		if (list[0] == MAKE_ID('S','T','R','L') && (list[2] & langmask) == langid)
 		{
 			return chunk - Data + 8;
@@ -991,22 +885,43 @@ DWORD FBehavior::FindLanguage (DWORD langid, bool ignoreregion) const
 	return 0;
 }
 
-void FBehavior::StartTypedScripts (WORD type, AActor *activator, int arg0, int arg1, int arg2, bool always) const
+bool FBehavior::IsScriptClientside (int number) const
 {
-	if (!serverside)
-		return;
+	if (ScriptFlags == NULL)
+		return false;
 
-	ScriptPtr *ptr;
-	int i;
-
-	for (i = 0; i < NumScripts; ++i)
+	const uint16_t* flags = reinterpret_cast<const uint16_t*>(ScriptFlags);
+	for (int i = 0; i < NumScriptFlags; ++i)
 	{
-		ptr = (ScriptPtr *)(Scripts + 8*i);
-		if (ptr->Type == type)
+		if (LESHORT(flags[i*2]) == static_cast<uint16_t>(number))
+			return (LESHORT(flags[i*2+1]) & SCRIPTF_ClientSide) != 0;
+	}
+
+	return false;
+}
+
+void FBehavior::StartTypedScripts (uint16_t type, AActor *activator, int arg0, int arg1, int arg2, bool always) const
+{
+	for (int i = 0; i < NumScripts; ++i)
+	{
+
+		ScriptPtr* ptr = reinterpret_cast<ScriptPtr*>(Scripts + 8 * i);
+
+		if (ptr->Type != type)
+			continue;
+
+		if (IsScriptClientside(ptr->Number))
 		{
-			P_GetScriptGoing (activator, NULL, ptr->Number,
-				(int *)(ptr->Address + Data), 0, arg0, arg1, arg2, always, true);
+			if (!clientside)
+				continue;
 		}
+		else if (!serverside)
+		{
+			continue;
+		}
+
+		P_GetScriptGoing (activator, NULL, ptr->Number,
+				reinterpret_cast<int*>(ptr->Address + Data), 0, arg0, arg1, arg2, always, true);
 	}
 }
 
@@ -1015,6 +930,7 @@ void FBehavior::StartTypedScripts (WORD type, AActor *activator, int arg0, int a
 
 
 #define NEXTWORD	(LELONG(*pc++))
+#define NEXTSHORT	(fmt==ACS_LittleEnhanced?getshort(pc):NEXTWORD)
 #define NEXTBYTE	(fmt==ACS_LittleEnhanced?getbyte(pc):NEXTWORD)
 #define STACK(a)	(Stack[sp - (a)])
 #define PushToStack(a)	(Stack[sp++] = (a))
@@ -1034,10 +950,9 @@ DACSThinker::DACSThinker ()
 	else
 	{
 		ActiveThinker = this;
-		Scripts = NULL;
-		LastScript = NULL;
-		for (int i = 0; i < 1000; i++)
-			RunningScripts[i] = NULL;
+		Scripts = nullptr;
+		LastScript = nullptr;
+		RunningScripts.fill(nullptr);
 	}
 }
 
@@ -1062,7 +977,7 @@ void DACSThinker::Serialize (FArchive &arc)
 		for (int i = 0; i < 1000; i++)
 		{
 			if (RunningScripts[i])
-				arc << RunningScripts[i] << (WORD)i;
+				arc << RunningScripts[i] << static_cast<uint16_t>(i);
 		}
 		arc << static_cast<DLevelScript*>(nullptr);
 	}
@@ -1070,7 +985,7 @@ void DACSThinker::Serialize (FArchive &arc)
 	{
 		arc >> Scripts >> LastScript;
 
-		WORD scriptnum;
+		uint16_t scriptnum;
 		DLevelScript *script;
 		arc >> script;
 		while (script)
@@ -1133,7 +1048,7 @@ void DFlashFader::DestroyedPointer(DObject *obj)
 DFlashFader::DFlashFader (float r1, float g1, float b1, float a1,
 						  float r2, float g2, float b2, float a2,
 						  float time, AActor *who)
-	: TotalTics ((int)(time*TICRATE)), StartTic (level.time), ForWho (who)
+	: TotalTics (static_cast<int>(time*TICRATE)), StartTic (level.time), ForWho (who)
 {
 	Blends[0][0]=r1; Blends[0][1]=g1; Blends[0][2]=b1; Blends[0][3]=a1;
 	Blends[1][0]=r2; Blends[1][1]=g2; Blends[1][2]=b2; Blends[1][3]=a2;
@@ -1179,7 +1094,7 @@ void DFlashFader::RunThink ()
 		Destroy ();
 		return;
 	}
-	SetBlend ((float)(level.time - StartTic) / (float)TotalTics);
+	SetBlend (static_cast<float>(level.time - StartTic) / static_cast<float>(TotalTics));
 }
 
 void DFlashFader::SetBlend (float time)
@@ -1311,12 +1226,32 @@ void DPlaneWatcher::RunThink ()
 		(LastD > WatchD && newd <= WatchD))
 	{
 		TeleportSide = LineSide;
+		P_ClearJustTeleported();
 		LineSpecials[Special] (Line, Activator, Arg0, Arg1, Arg2, Arg3, Arg4);
 
 		if (serverside)
 		{
-			SERVER_ONLY(SV_SendExecuteLineSpecial(Special, Line, Activator, Arg0, Arg1,
-			                                      Arg2, Arg3, Arg4));
+			SV_SendExecuteLineSpecial(Special, Line, Activator, Arg0, Arg1, Arg2, Arg3, Arg4);
+
+			// Arm the mobj so that its final state goes out to the clients at the end of this
+			// tic.  We do this because of the possibility that an attempt was made to teleport
+			// the mobj.  Regardless of whether or not the teleport was successful, the client
+			// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+			// the server, but not the client.  Also possible that the server failed the teleport
+			// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+			// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+			//
+			// We mitigate this risk by always arming the mobj for update.
+
+			if (P_JustTeleported(Activator))
+			{
+				SV_ArmMobjForTeleport(Activator);
+				P_ClearJustTeleported();
+			}
+			else
+			{
+				SV_ArmMobj(Activator);
+			}
 		}
 		Destroy ();
 	}
@@ -1327,7 +1262,7 @@ IMPLEMENT_SERIAL (DLevelScript, DObject)
 
 void *DLevelScript::operator new (size_t size)
 {
-	return Z_Malloc (sizeof(DLevelScript), PU_LEVACS, 0);
+	return Z_Malloc<void>(sizeof(DLevelScript), PU_LEVACS, nullptr);
 }
 
 void DLevelScript::operator delete (void *block)
@@ -1337,7 +1272,7 @@ void DLevelScript::operator delete (void *block)
 
 void DLevelScript::Serialize (FArchive &arc)
 {
-	DWORD i;
+	uint32_t i;
 
 	Super::Serialize (arc);
 
@@ -1462,18 +1397,17 @@ void DLevelScript::PutFirst ()
 
 int DLevelScript::Random (int min, int max)
 {
-	int num1, num2, num3, num4;
 	unsigned int num;
 
-	num1 = P_Random ();
-	num2 = P_Random ();
-	num3 = P_Random ();
-	num4 = P_Random ();
+	const int num1 = P_Random();
+	const int num2 = P_Random();
+	const int num3 = P_Random();
+	const int num4 = P_Random();
 
 	num = ((num1 << 24) | (num2 << 16) | (num3 << 8) | num4);
 	num %= (max - min + 1);
 	num += min;
-	return (int)num;
+	return static_cast<int>(num);
 }
 
 int DLevelScript::ThingCount (int type, int tid)
@@ -1481,7 +1415,7 @@ int DLevelScript::ThingCount (int type, int tid)
 	AActor *mobj = NULL;
 	int count = 0;
 
-	if (type >= NumSpawnableThings)
+	if (static_cast<size_t>(type) >= SpawnableThings.size())
 	{
 		return 0;
 	}
@@ -1545,24 +1479,21 @@ void DLevelScript::ChangeFlat (int tag, int name, bool floorOrCeiling)
 		sectors[secnum].SectorChanges |= SPC_FlatPic;
 	}
 
-	if (serverside)
-	{
-		const int argv[] = {tag, name};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(
-		    SV_ACSExecuteSpecial(floorOrCeiling ? PCD_CHANGECEILING : PCD_CHANGEFLOOR,
-		                         NULL, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {tag, name};
+		SV_ACSExecuteSpecial(floorOrCeiling ? PCD_CHANGECEILING : PCD_CHANGEFLOOR,
+		                     NULL, NULL, false, args);
+	)
 }
 
-extern size_t P_NumPlayersInGame();
+size_t P_NumPlayersInGame();
 
 int DLevelScript::CountPlayers()
 {
 	return static_cast<int>(P_NumPlayersInGame());
 }
 
-void DLevelScript::ACS_SetLineTexture(int* args, byte argCount)
+void DLevelScript::ACS_SetLineTexture(const int* args, byte argCount)
 {
 	if (argCount < 4)
 		return;
@@ -1591,7 +1522,7 @@ void DLevelScript::ACS_Print(byte pcd, AActor* activator, const char* print)
 	}
 }
 
-void DLevelScript::ACS_ChangeMusic(byte pcd, AActor* activator, int* args, byte argCount)
+void DLevelScript::ACS_ChangeMusic(byte pcd, const AActor* activator, const int* args, byte argCount)
 {
 	if (argCount < 2)
 		return;
@@ -1599,7 +1530,7 @@ void DLevelScript::ACS_ChangeMusic(byte pcd, AActor* activator, int* args, byte 
 	ChangeMusic(pcd, activator, args[0], args[1]);
 }
 
-void DLevelScript::ACS_StartSound(byte pcd, AActor* activator, int* args, byte argCount)
+void DLevelScript::ACS_StartSound(byte pcd, const AActor* activator, const int* args, byte argCount)
 {
 	if (pcd == PCD_SECTORSOUND)
 	{
@@ -1626,7 +1557,7 @@ void DLevelScript::ACS_StartSound(byte pcd, AActor* activator, int* args, byte a
 	}
 }
 
-void DLevelScript::ACS_SetLineBlocking(int* args, byte argCount)
+void DLevelScript::ACS_SetLineBlocking(const int* args, byte argCount)
 {
 	if (argCount < 2)
 		return;
@@ -1634,7 +1565,7 @@ void DLevelScript::ACS_SetLineBlocking(int* args, byte argCount)
 	SetLineBlocking(args[0], args[1]);
 }
 
-void DLevelScript::ACS_SetLineMonsterBlocking(int* args, byte argCount)
+void DLevelScript::ACS_SetLineMonsterBlocking(const int* args, byte argCount)
 {
 	if (argCount < 2)
 		return;
@@ -1642,7 +1573,7 @@ void DLevelScript::ACS_SetLineMonsterBlocking(int* args, byte argCount)
 	SetLineMonsterBlocking(args[0], args[1]);
 }
 
-void DLevelScript::ACS_SetLineSpecial(int* args, byte argCount)
+void DLevelScript::ACS_SetLineSpecial(const int* args, byte argCount)
 {
 	if (argCount < 7)
 		return;
@@ -1650,7 +1581,7 @@ void DLevelScript::ACS_SetLineSpecial(int* args, byte argCount)
 	SetLineSpecial(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
 }
 
-void DLevelScript::ACS_SetThingSpecial(int* args, byte argCount)
+void DLevelScript::ACS_SetThingSpecial(const int* args, byte argCount)
 {
 	if (argCount < 7)
 		return;
@@ -1660,7 +1591,7 @@ void DLevelScript::ACS_SetThingSpecial(int* args, byte argCount)
 		SetThingSpecial(actor, args[1], args[2], args[3], args[4], args[5], args[6]);
 }
 
-void DLevelScript::ACS_FadeRange(AActor* activator, int* args, byte argCount)
+void DLevelScript::ACS_FadeRange(AActor* activator, const int* args, byte argCount)
 {
 	if (argCount < 9)
 		return;
@@ -1673,7 +1604,7 @@ void DLevelScript::ACS_CancelFade(AActor* actor)
 	CancelFade(actor);
 }
 
-void DLevelScript::ACS_ChangeFlat(byte pcd, int* args, byte argCount)
+void DLevelScript::ACS_ChangeFlat(byte pcd, const int* args, byte argCount)
 {
 	if (argCount < 2)
 		return;
@@ -1681,7 +1612,7 @@ void DLevelScript::ACS_ChangeFlat(byte pcd, int* args, byte argCount)
 	ChangeFlat(args[0], args[1], pcd == PCD_CHANGECEILING);
 }
 
-void DLevelScript::ACS_SoundSequence(int* args, byte argCount)
+void DLevelScript::ACS_SoundSequence(const int* args, byte argCount)
 {
 	if (argCount < 2)
 		return;
@@ -1698,12 +1629,10 @@ void DLevelScript::SetLineTexture(int lineid, int side, int position, int name)
 	if (texname.empty())
 		return;
 
-	if (serverside)
-	{
-		int argv[] = {lineid, side, position, name};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SETLINETEXTURE, NULL, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {lineid, side, position, name};
+		SV_ACSExecuteSpecial(PCD_SETLINETEXTURE, NULL, NULL, false, args);
+	)
 
 	side = (side) ? 1 : 0;
 
@@ -1764,12 +1693,10 @@ void DLevelScript::SetLineBlocking(int lineid, int flags)
 		}
 	}
 
-	if (serverside)
-	{
-		int argv[] = {lineid, flags};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SETLINEBLOCKING, NULL, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args  = {lineid, flags};
+		SV_ACSExecuteSpecial(PCD_SETLINEBLOCKING, NULL, NULL, false, args);
+	)
 }
 
 void DLevelScript::SetLineMonsterBlocking(int lineid, int toggle)
@@ -1788,12 +1715,10 @@ void DLevelScript::SetLineMonsterBlocking(int lineid, int toggle)
 		}
 	}
 
-	if (serverside)
-	{
-		int argv[] = {lineid, toggle};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SETLINEMONSTERBLOCKING, NULL, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {lineid, toggle};
+		SV_ACSExecuteSpecial(PCD_SETLINEMONSTERBLOCKING, NULL, NULL, false, args);
+	)
 }
 
 void DLevelScript::SetLineSpecial(int lineid, int special, int arg1, int arg2, int arg3, int arg4, int arg5)
@@ -1812,12 +1737,10 @@ void DLevelScript::SetLineSpecial(int lineid, int special, int arg1, int arg2, i
 		line->args[4] = arg5;
 	}
 
-	if (serverside)
-	{
-		int argv[] = {lineid, special, arg1, arg2, arg3, arg4, arg5};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SETLINESPECIAL, NULL, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {lineid, special, arg1, arg2, arg3, arg4, arg5};
+		SV_ACSExecuteSpecial(PCD_SETLINESPECIAL, NULL, NULL, false, args);
+	)
 }
 
 void DLevelScript::ActivateLineSpecial(byte special, line_t* line, AActor* activator,
@@ -1825,13 +1748,34 @@ void DLevelScript::ActivateLineSpecial(byte special, line_t* line, AActor* activ
 {
 	if (serverside)
 	{
+		P_ClearJustTeleported();
 		LineSpecials[special](line, activator, arg0, arg1, arg2, arg3, arg4);
-		SERVER_ONLY(SV_SendExecuteLineSpecial(special, line, activator, arg0, arg1, arg2,
-		                                      arg3, arg4));
+
+		SV_SendExecuteLineSpecial(special, line, activator, arg0, arg1, arg2, arg3, arg4);
+
+		// Arm the mobj so that its final state goes out to the clients at the end of this
+		// tic.  We do this because of the possibility that an attempt was made to teleport
+		// the mobj.  Regardless of whether or not the teleport was successful, the client
+		// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+		// the server, but not the client.  Also possible that the server failed the teleport
+		// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+		// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+		//
+		// We mitigate this risk by always arming the mobj for update.
+
+		if (P_JustTeleported(activator))
+		{
+			SV_ArmMobjForTeleport(activator);
+			P_ClearJustTeleported();
+		}
+		else
+		{
+			SV_ArmMobj(activator);
+		}
 	}
 }
 
-void DLevelScript::ChangeMusic(byte pcd, AActor* activator, int index, int loop)
+void DLevelScript::ChangeMusic(byte pcd, const AActor* activator, int index, int loop)
 {
 	bool local = (pcd == PCD_LOCALSETMUSIC || pcd == PCD_LOCALSETMUSICDIRECT);
 
@@ -1845,16 +1789,14 @@ void DLevelScript::ChangeMusic(byte pcd, AActor* activator, int index, int loop)
 			S_ChangeMusic(lookup, loop);
 	}
 
-	if (serverside)
-	{
-		int argv[] = {index, loop};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(pcd, activator, NULL, local, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {index, loop};
+		SV_ACSExecuteSpecial(pcd, activator, NULL, local, args);
+	)
 }
 
 
-void DLevelScript::StartSound(byte pcd, AActor* activator, int channel, int index, int volume, int attenuation)
+void DLevelScript::StartSound(byte pcd, const AActor* activator, int channel, int index, int volume, int attenuation)
 {
 	bool local = pcd == PCD_LOCALAMBIENTSOUND;
 
@@ -1865,50 +1807,44 @@ void DLevelScript::StartSound(byte pcd, AActor* activator, int channel, int inde
 
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(channel, lookup, (float)volume / 127.0F, attenuation);
+			S_Sound(channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
 	}
 
-	if (serverside)
-	{
-		int argv[] = {channel, index, volume, attenuation};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(pcd, activator, NULL, local, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {channel, index, volume, attenuation};
+		SV_ACSExecuteSpecial(pcd, activator, NULL, local, args);
+	)
 }
 
-void DLevelScript::StartSectorSound(byte pcd, sector_t* sector, int channel, int index, int volume, int attenuation)
+void DLevelScript::StartSectorSound(byte pcd, const sector_t* sector, int channel, int index, int volume, int attenuation)
 {
 	if (clientside)
 	{
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(sector->soundorg, channel, lookup, (float)volume / 127.0F, attenuation);
+			S_Sound(sector->soundorg, channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
 	}
 
-	if (serverside)
-	{
+	SERVER_ONLY(
 		int sectorNum = sector ? sector - sectors : 0;
-		int argv[] = {sectorNum, channel, index, volume, attenuation};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(pcd, NULL, NULL, false, args));
-	}
+		const std::array args = {sectorNum, channel, index, volume, attenuation};
+		SV_ACSExecuteSpecial(pcd, NULL, NULL, false, args);
+	)
 }
 
-void DLevelScript::StartThingSound(byte pcd, AActor* actor, int channel, int index, int volume, int attenuation)
+void DLevelScript::StartThingSound(byte pcd, const AActor* actor, int channel, int index, int volume, int attenuation)
 {
 	if (clientside)
 	{
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(actor, channel, lookup, (float)volume / 127.0F, attenuation);
+			S_Sound(actor, channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
 	}
 
-	if (serverside)
-	{
-		int argv[] = {channel, index, volume, attenuation};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(pcd, actor, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {channel, index, volume, attenuation};
+		SV_ACSExecuteSpecial(pcd, actor, NULL, false, args);
+	)
 }
 
 void DLevelScript::SetThingSpecial(AActor* actor, int special, int arg1, int arg2, int arg3, int arg4, int arg5)
@@ -1920,12 +1856,10 @@ void DLevelScript::SetThingSpecial(AActor* actor, int special, int arg1, int arg
 	actor->args[3] = arg4;
 	actor->args[4] = arg5;
 
-	if (serverside)
-	{
-		int argv[] = {static_cast<int>(actor->netid), special, arg1, arg2, arg3, arg4, arg5};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SETTHINGSPECIAL, actor, NULL, false, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {static_cast<int>(actor->netid), special, arg1, arg2, arg3, arg4, arg5};
+		SV_ACSExecuteSpecial(PCD_SETTHINGSPECIAL, actor, NULL, false, args);
+	)
 }
 
 void DLevelScript::CancelFade(AActor* actor)
@@ -1954,81 +1888,168 @@ void DLevelScript::StartSoundSequence(sector_t* sec, int index)
 			SN_StartSequence(sec, lookup);
 	}
 
-	if (serverside)
-	{
-		int argv[] = {static_cast<int>(sec - sectors), index};
-		std::vector<int> args = ArgvToArgs(argv);
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_SOUNDSEQUENCE, NULL, NULL, false, args));
+	SERVER_ONLY(
+		const std::array args = {static_cast<int>(sec - sectors), index};
+		SV_ACSExecuteSpecial(PCD_SOUNDSEQUENCE, NULL, NULL, false, args);
+	)
+}
+
+EXTERN_CVAR(sv_nomonsters)
+
+namespace
+{
+
+std::optional<std::pair<byte, uint32_t>> GetFountainSpawnInfo(const char* mobjstr)
+{
+	using OUtil::CONST_HASH_NO_CASE;
+	const auto make_return = [](const uint32_t fountaintype) {
+		return std::pair<byte, uint32_t>({ fountaintype >> FX_FOUNTAINSHIFT, fountaintype });
+	};
+	switch (CONST_HASH_NO_CASE(mobjstr)) {
+		case CONST_HASH_NO_CASE("YellowParticleFountain"):
+			return make_return(FX_YELLOWFOUNTAIN);
+		case CONST_HASH_NO_CASE("RedParticleFountain"):
+			return make_return(FX_REDFOUNTAIN);
+		case CONST_HASH_NO_CASE("BlueParticleFountain"):
+			return make_return(FX_BLUEFOUNTAIN);
+		case CONST_HASH_NO_CASE("GreenParticleFountain"):
+			return make_return(FX_GREENFOUNTAIN);
+		case CONST_HASH_NO_CASE("PurpleParticleFountain"):
+			return make_return(FX_PURPLEFOUNTAIN);
+		case CONST_HASH_NO_CASE("BlackParticleFountain"):
+			return make_return(FX_BLACKFOUNTAIN);
+		case CONST_HASH_NO_CASE("WhiteParticleFountain"):
+			return make_return(FX_WHITEFOUNTAIN);
+		default:
+			return std::nullopt;
 	}
 }
 
-int DLevelScript::DoSpawn(int type, fixed_t x, fixed_t y, fixed_t z, int tid, int angle)
+}
+
+// TODO: deduplicate these and the similar functions in P_Interaction
+int DLevelScript::DoSpawn(int type, fixed_t x, fixed_t y, fixed_t z, int tid, angle_t angle, bool force)
 {
 	const char* typestr = level.behavior->LookupString(type);
-	if (typestr == NULL)
+	if (typestr == nullptr)
 		return 0;
-	char name[64];
-	name[0] = 'A';
-	name[63] = 0;
-	strncpy(name+1, typestr, 62);
 
-	//const TypeInfo* info = TypeInfo::FindType(name);
-	mobjtype_t info;
-
+	mobjtype_t info = P_INameToMobj(typestr);
+	std::optional<std::pair<byte, uint32_t>> fountain_info;
+	if (info == MT_NULL)
 	{
-		// Find an entity through cycles
-		info = FindDoomEntity(typestr, DoomMonsterNames, NUMMONSTERS);
-
-		if (info == MT_NULL)
-			info = FindWeaponEntity(typestr);
-		if (info == MT_NULL)
-			info = FindDoomEntity(typestr, DoomAmmoNames, 8);
-		if (info == MT_NULL)
-			info = FindDoomEntity(typestr, DoomKeyNames, 6);
-		if (info == MT_NULL)
-			info = FindDoomEntity(typestr, DoomPowerNames, 6);
-		if (info == MT_NULL)
-			info = FindDoomEntity(typestr, DoomHealthArmorNames, 9); // Ch0wW
-		if (info == MT_NULL)
-			info = FindDoomEntity(typestr, DoomDecorationNames, 60); // Ch0wW
+		fountain_info = GetFountainSpawnInfo(typestr);
+		if (fountain_info)
+			info = MT_FOUNTAIN;
 	}
 
-	AActor* actor = NULL;
+	int spawncount = 0;
 
-	if (info != MT_NULL)
+	if (info != MT_NULL && !((mobjinfo[info].flags & MF_COUNTKILL) && sv_nomonsters))
 	{
-		actor = new AActor (x, y, z, info);
+		auto* actor = new AActor (x, y, z, info);
 
-		if (actor != NULL)
+		if (actor != nullptr)
 		{
-			if (P_TestMobjLocation(actor))
+			if (force || P_TestMobjLocation(actor))
 			{
-				actor->angle = angle << 24;
+				if (fountain_info)
+				{
+					actor->args[0] = fountain_info->first;
+					actor->effects = fountain_info->second;
+				}
+				actor->angle = angle;
 				actor->tid = tid;
 				actor->AddToHash();
 				actor->flags |= MF_DROPPED;  // Don't respawn
+				spawncount++;
 			}
 			else
 			{
 				actor->Destroy();
-				actor = NULL;
+				actor = nullptr;
 			}
 		}
 	}
+	else if (info == MT_NULL)
+	{
+		DPrintFmt("ACS: LOGIC ERROR - Could not spawn thing {}\n", typestr);
+	}
 
-	return (int)reinterpret_cast<uintptr_t>(actor);
+	return spawncount;
 }
 
-int DLevelScript::DoSpawnSpot(int type, int spot, int tid, int angle)
+int DLevelScript::DoSpawnSpot(int type, int spot, int tid, std::optional<angle_t> angle, bool force)
 {
-	FActorIterator iterator(tid);
+	FActorIterator iterator(spot);
 	AActor* aspot;
 	int spawned = 0;
 
 	while ((aspot = iterator.Next())) {
-		spawned = DoSpawn(type, aspot->x, aspot->y, aspot->z, tid, angle);
+		spawned += DoSpawn(type, aspot->x, aspot->y, aspot->z, tid, angle.value_or(aspot->angle), force);
 	}
 	return spawned;
+}
+
+void DLevelScript::DoSpawnProjectile(int tid, int type, angle_t angle, fixed_t speed, fixed_t vspeed, bool gravity, int newtid)
+{
+	const char* typestr = level.behavior->LookupString(type);
+	if (typestr == nullptr)
+		return;
+
+	auto info = P_INameToMobj(typestr);
+	std::optional<std::pair<byte, uint32_t>> fountain_info;
+	if (info == MT_NULL)
+	{
+		fountain_info = GetFountainSpawnInfo(typestr);
+		if (fountain_info)
+			info = MT_FOUNTAIN;
+		else
+			return;
+	}
+
+	if ((mobjinfo[info].flags & MF_COUNTKILL) && sv_nomonsters)
+		return;
+
+	AActor* spot = nullptr;
+	AActor* mobj = nullptr;
+	while ( (spot = AActor::FindByTID (spot, tid)) )
+	{
+		if (spot->type != MT_MAPSPOT && spot->type != MT_MAPSPOTGRAVITY)
+			continue;
+
+		mobj = new AActor(spot->x, spot->y, spot->z, info);
+
+		if (mobj)
+		{
+			if (mobj->info->seesound)
+				S_Sound (mobj, CHAN_VOICE, mobj->info->seesound, 1, ATTN_NORM);
+			if (gravity)
+			{
+				mobj->flags &= ~MF_NOGRAVITY;
+				if (!(mobj->flags & MF_COUNTKILL))
+					mobj->flags2 |= MF2_LOGRAV;
+			}
+			else
+				mobj->flags |= MF_NOGRAVITY;
+			if (fountain_info)
+			{
+				mobj->args[0] = fountain_info->first;
+				mobj->effects = fountain_info->second;
+			}
+			mobj->target = spot->ptr();
+			mobj->angle = angle;
+			mobj->momx = FixedMul(speed, finecosine[angle>>ANGLETOFINESHIFT]);
+			mobj->momy = FixedMul(speed, finesine[angle>>ANGLETOFINESHIFT]);
+			mobj->momz = vspeed;
+			mobj->flags |= MF_DROPPED;
+			mobj->tid = newtid;
+			if (mobj->flags & MF_MISSILE)
+				P_CheckMissileSpawn(mobj, spot);
+			else if (!P_TestMobjLocation(mobj))
+				mobj->Destroy ();
+		}
+	}
 }
 
 void DLevelScript::DoFadeTo(AActor* who, int r, int g, int b, int a, fixed_t time)
@@ -2037,7 +2058,7 @@ void DLevelScript::DoFadeTo(AActor* who, int r, int g, int b, int a, fixed_t tim
 	DoFadeRange(who, 0, 0, 0, -1, r, g, b, a, time);
 }
 
-static void DoActualFadeRange(player_s* viewer, float ftime, bool fadingFrom,
+static void DoActualFadeRange(player_t* viewer, float ftime, bool fadingFrom,
                               float fr1, float fg1, float fb1, float fa1,
                               float fr2, float fg2, float fb2, float fa2)
 {
@@ -2058,7 +2079,7 @@ static void DoActualFadeRange(player_s* viewer, float ftime, bool fadingFrom,
 			}
 			else
 			{
-				fr1 = viewer->blend_color.geta() / 255.0f;
+				fa1 = viewer->blend_color.geta() / 255.0f;
 				fr1 = viewer->blend_color.getr() / 255.0f;
 				fg1 = viewer->blend_color.getg() / 255.0f;
 				fb1 = viewer->blend_color.getb() / 255.0f;
@@ -2073,40 +2094,57 @@ void DLevelScript::DoFadeRange(AActor* who, int r1, int g1, int b1, int a1,
 {
 	if (clientside && who->player != NULL)
 	{
-		float ftime = (float)time / 65536.f;
+		float ftime = static_cast<float>(time) / 65536.f;
 		bool fadingFrom = a1 >= 0;
 		float fr1 = 0.f, fg1 = 0.f, fb1 = 0.f, fa1 = 0.f;
 		float fr2, fg2, fb2, fa2;
 
-		fr2 = (float)r2 / 255.f;
-		fg2 = (float)g2 / 255.f;
-		fb2 = (float)b2 / 255.f;
-		fa2 = (float)a2 / 65536.f;
+		fr2 = static_cast<float>(r2) / 255.f;
+		fg2 = static_cast<float>(g2) / 255.f;
+		fb2 = static_cast<float>(b2) / 255.f;
+		fa2 = static_cast<float>(a2) / 65536.f;
 
 		if (fadingFrom)
 		{
-			fr1 = (float)r1 / 255.f;
-			fg1 = (float)g1 / 255.f;
-			fb1 = (float)b1 / 255.f;
-			fa1 = (float)a1 / 65536.f;
+			fr1 = static_cast<float>(r1) / 255.f;
+			fg1 = static_cast<float>(g1) / 255.f;
+			fb1 = static_cast<float>(b1) / 255.f;
+			fa1 = static_cast<float>(a1) / 65536.f;
 		}
 
 		DoActualFadeRange(who->player, ftime, fadingFrom, fr1, fg1, fb1, fa1, fr2, fg2, fb2, fa2);
 	}
 
-	if (serverside)
-	{
-		int argv[] = {r1, g1, b1, a1, r2, g2, b2, a2, time};
-		std::vector<int> args(argv, argv + ARRAY_LENGTH(argv));
-		SERVER_ONLY(SV_ACSExecuteSpecial(PCD_FADERANGE, who, NULL, true, args));
-	}
+	SERVER_ONLY(
+		const std::array args = {r1, g1, b1, a1, r2, g2, b2, a2, time};
+		SV_ACSExecuteSpecial(PCD_FADERANGE, who, NULL, true, args);
+	)
 }
 
 inline int getbyte (int *&pc)
 {
-	int res = *(BYTE *)pc;
-	pc = (int *)((BYTE *)pc+1);
+	int res = *reinterpret_cast<byte*>(pc);
+	pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc)+1);
 	return res;
+}
+
+inline int getshort (int *&pc)
+{
+	int res = LESHORT(*reinterpret_cast<uint16_t*>(pc));
+	pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc)+2);
+	return res;
+}
+
+template <int N>
+inline std::array<byte, N> getbytes (int *&pc)
+{
+	auto* p = reinterpret_cast<byte*>(pc);
+
+    std::array<byte, N> out;
+    memcpy(out.data(), p, N);
+
+    pc = reinterpret_cast<int*>(p + N);
+	return out;
 }
 
 void DLevelScript::RunScript ()
@@ -2175,7 +2213,7 @@ void DLevelScript::RunScript ()
 	const ACSFormat fmt = level.behavior->GetFormat();
 	int runaway = 0;	// used to prevent infinite loops
 	int pcd;
-	char work[4096], *workwhere = work;
+	std::string work;
 	const char *lookup;
 //	int optstart = -1;
 	int temp;
@@ -2205,9 +2243,12 @@ void DLevelScript::RunScript ()
 		switch (pcd)
 		{
 		default:
+			// TODO: validate bytecode upon loading and transform unknown into PCD_TERMINATE
+			// and replace the default case with a call to OUtil::unreachable()
+			// this should give a decent improvement to performance
 			DPrintFmt("Unknown P-Code {} in script {}\n", pcd, script);
-			continue;
-			// fall through
+			PrintFmt(PRINT_WARNING, "Encountered a problem while executing ACS script #{}. Terminating script...", script);
+			[[fallthrough]];
 		case PCD_TERMINATE:
 			state = SCRIPT_PleaseRemove;
 			break;
@@ -2224,50 +2265,50 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_PUSHBYTE:
-			PushToStack(*(BYTE*)pc);
-			pc = (int*)((BYTE*)pc + 1);
+			PushToStack(*reinterpret_cast<byte*>(pc));
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 1);
 			break;
 
 		case PCD_PUSH2BYTES:
-			Stack[sp] = ((BYTE*)pc)[0];
-			Stack[sp + 1] = ((BYTE*)pc)[1];
+			Stack[sp] = (reinterpret_cast<byte*>(pc))[0];
+			Stack[sp + 1] = (reinterpret_cast<byte*>(pc))[1];
 			sp += 2;
-			pc = (int*)((BYTE*)pc + 2);
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 2);
 			break;
 
 		case PCD_PUSH3BYTES:
-			Stack[sp] = ((BYTE*)pc)[0];
-			Stack[sp + 1] = ((BYTE*)pc)[1];
-			Stack[sp + 2] = ((BYTE*)pc)[2];
+			Stack[sp] = (reinterpret_cast<byte*>(pc))[0];
+			Stack[sp + 1] = (reinterpret_cast<byte*>(pc))[1];
+			Stack[sp + 2] = (reinterpret_cast<byte*>(pc))[2];
 			sp += 3;
-			pc = (int*)((BYTE*)pc + 3);
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 3);
 			break;
 
 		case PCD_PUSH4BYTES:
-			Stack[sp] = ((BYTE*)pc)[0];
-			Stack[sp + 1] = ((BYTE*)pc)[1];
-			Stack[sp + 2] = ((BYTE*)pc)[2];
-			Stack[sp + 3] = ((BYTE*)pc)[3];
+			Stack[sp] = (reinterpret_cast<byte*>(pc))[0];
+			Stack[sp + 1] = (reinterpret_cast<byte*>(pc))[1];
+			Stack[sp + 2] = (reinterpret_cast<byte*>(pc))[2];
+			Stack[sp + 3] = (reinterpret_cast<byte*>(pc))[3];
 			sp += 4;
-			pc = (int*)((BYTE*)pc + 4);
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 4);
 			break;
 
 		case PCD_PUSH5BYTES:
-			Stack[sp] = ((BYTE*)pc)[0];
-			Stack[sp + 1] = ((BYTE*)pc)[1];
-			Stack[sp + 2] = ((BYTE*)pc)[2];
-			Stack[sp + 3] = ((BYTE*)pc)[3];
-			Stack[sp + 4] = ((BYTE*)pc)[4];
+			Stack[sp] = (reinterpret_cast<byte*>(pc))[0];
+			Stack[sp + 1] = (reinterpret_cast<byte*>(pc))[1];
+			Stack[sp + 2] = (reinterpret_cast<byte*>(pc))[2];
+			Stack[sp + 3] = (reinterpret_cast<byte*>(pc))[3];
+			Stack[sp + 4] = (reinterpret_cast<byte*>(pc))[4];
 			sp += 5;
-			pc = (int*)((BYTE*)pc + 5);
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 5);
 			break;
 
 		case PCD_PUSHBYTES:
-			temp = *(BYTE*)pc;
-			pc = (int*)((BYTE*)pc + temp + 1);
+			temp = *reinterpret_cast<byte*>(pc);
+			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + temp + 1);
 			for (temp = -temp; temp; temp++)
 			{
-				PushToStack(*((BYTE*)pc + temp));
+				PushToStack(*(reinterpret_cast<byte*>(pc) + temp));
 			}
 			break;
 
@@ -2347,109 +2388,109 @@ void DLevelScript::RunScript ()
 			pc += 5;
 			break;
 
-		case PCD_LSPEC1DIRECTB:
-			ActivateLineSpecial(((BYTE *)pc)[0], activationline, activator,
-				((BYTE *)pc)[1], 0, 0, 0, 0);
-			pc = (int *)((BYTE *)pc + 2);
+		case PCD_LSPEC1DIRECTB: {
+			const auto [special, arg0] = getbytes<2>(pc);
+			ActivateLineSpecial(special, activationline, activator, arg0, 0, 0, 0, 0);
 			break;
+		}
 
-		case PCD_LSPEC2DIRECTB:
-			ActivateLineSpecial(((BYTE *)pc)[0], activationline, activator,
-				((BYTE *)pc)[1], ((BYTE *)pc)[2], 0, 0, 0);
-			pc = (int *)((BYTE *)pc + 3);
+		case PCD_LSPEC2DIRECTB: {
+			const auto [special, arg0, arg1] = getbytes<3>(pc);
+			ActivateLineSpecial(special, activationline, activator, arg0, arg1, 0, 0, 0);
 			break;
+		}
 
-		case PCD_LSPEC3DIRECTB:
-			ActivateLineSpecial(((BYTE *)pc)[0], activationline, activator,
-				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3], 0, 0);
-			pc = (int *)((BYTE *)pc + 4);
+		case PCD_LSPEC3DIRECTB: {
+			const auto [special, arg0, arg1, arg2] = getbytes<4>(pc);
+			ActivateLineSpecial(special, activationline, activator, arg0, arg1, arg2, 0, 0);
 			break;
+		}
 
-		case PCD_LSPEC4DIRECTB:
-			ActivateLineSpecial(((BYTE *)pc)[0], activationline, activator,
-				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3],
-				((BYTE *)pc)[4], 0);
-			pc = (int *)((BYTE *)pc + 5);
+		case PCD_LSPEC4DIRECTB: {
+			const auto [special, arg0, arg1, arg2, arg3] = getbytes<5>(pc);
+			ActivateLineSpecial(special, activationline, activator, arg0, arg1, arg2, arg3, 0);
 			break;
+		}
 
-		case PCD_LSPEC5DIRECTB:
-			ActivateLineSpecial(((BYTE *)pc)[0], activationline, activator,
-				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3],
-				((BYTE *)pc)[4], ((BYTE *)pc)[5]);
-			pc = (int *)((BYTE *)pc + 6);
+		case PCD_LSPEC5DIRECTB: {
+			const auto [special, arg0, arg1, arg2, arg3, arg4] = getbytes<6>(pc);
+			ActivateLineSpecial(special, activationline, activator, arg0, arg1, arg2, arg3, arg4);
 			break;
+		}
 
 		case PCD_CALL:
-		case PCD_CALLDISCARD: {
-			int funcnum;
-			int i;
-			ScriptFunction* func;
+		case PCD_CALLDISCARD:
+			{
+				int funcnum;
+				int i;
+				ScriptFunction* func;
 
-			funcnum = NEXTBYTE;
-			func = level.behavior->GetFunction(funcnum);
-			if (func == NULL)
-			{
-				Printf(PRINT_HIGH, "Function %d in script %d out of range\n", funcnum,
-				       script);
-				state = SCRIPT_PleaseRemove;
-				break;
+				funcnum = NEXTBYTE;
+				func = level.behavior->GetFunction(funcnum);
+				if (func == NULL)
+				{
+					PrintFmt(PRINT_HIGH, "Function {} in script {} out of range\n", funcnum,
+					       script);
+					state = SCRIPT_PleaseRemove;
+					break;
+				}
+				if (sp + func->LocalCount + 32 > STACK_SIZE)
+				{ // 32 is the margin for the function's working space
+					PrintFmt(PRINT_HIGH, "Out of stack space in script {}\n", script);
+					state = SCRIPT_PleaseRemove;
+					break;
+				}
+				// The function's first argument is also its first local variable.
+				locals = &Stack[sp - func->ArgCount];
+				// Make space on the stack for any other variables the function uses.
+				for (i = 0; i < func->LocalCount; ++i)
+				{
+					Stack[sp + i] = 0;
+				}
+				sp += i;
+				(reinterpret_cast<CallReturn*>(&Stack[sp]))->ReturnAddress = level.behavior->PC2Ofs(pc);
+				(reinterpret_cast<CallReturn*>(&Stack[sp]))->ReturnFunction = activeFunction;
+				(reinterpret_cast<CallReturn*>(&Stack[sp]))->bDiscardResult = (pcd == PCD_CALLDISCARD);
+				sp += sizeof(CallReturn) / sizeof(int);
+				pc = level.behavior->Ofs2PC(func->Address);
+				activeFunction = func;
 			}
-			if (sp + func->LocalCount + 32 > STACK_SIZE)
-			{ // 32 is the margin for the function's working space
-				Printf(PRINT_HIGH, "Out of stack space in script %d\n", script);
-				state = SCRIPT_PleaseRemove;
-				break;
-			}
-			// The function's first argument is also its first local variable.
-			locals = &Stack[sp - func->ArgCount];
-			// Make space on the stack for any other variables the function uses.
-			for (i = 0; i < func->LocalCount; ++i)
-			{
-				Stack[sp + i] = 0;
-			}
-			sp += i;
-			((CallReturn*)&Stack[sp])->ReturnAddress = level.behavior->PC2Ofs(pc);
-			((CallReturn*)&Stack[sp])->ReturnFunction = activeFunction;
-			((CallReturn*)&Stack[sp])->bDiscardResult = (pcd == PCD_CALLDISCARD);
-			sp += sizeof(CallReturn) / sizeof(int);
-			pc = level.behavior->Ofs2PC(func->Address);
-			activeFunction = func;
-		}
-		break;
+			break;
 
 		case PCD_RETURNVOID:
-		case PCD_RETURNVAL: {
-			int value;
-			CallReturn* retState;
+		case PCD_RETURNVAL:
+			{
+				int value;
+				CallReturn* retState;
 
-			if (pcd == PCD_RETURNVAL)
-			{
-				value = Stack[--sp];
+				if (pcd == PCD_RETURNVAL)
+				{
+					value = Stack[--sp];
+				}
+				else
+				{
+					value = 0;
+				}
+				sp -= sizeof(CallReturn) / sizeof(int);
+				retState = reinterpret_cast<CallReturn*>(&Stack[sp]);
+				pc = level.behavior->Ofs2PC(retState->ReturnAddress);
+				sp -= activeFunction->ArgCount + activeFunction->LocalCount;
+				activeFunction = retState->ReturnFunction;
+				if (activeFunction == NULL)
+				{
+					locals = localvars;
+				}
+				else
+				{
+					locals =
+					    &Stack[sp - activeFunction->ArgCount - activeFunction->LocalCount];
+				}
+				if (!retState->bDiscardResult)
+				{
+					Stack[sp++] = value;
+				}
 			}
-			else
-			{
-				value = 0;
-			}
-			sp -= sizeof(CallReturn) / sizeof(int);
-			retState = (CallReturn*)&Stack[sp];
-			pc = level.behavior->Ofs2PC(retState->ReturnAddress);
-			sp -= activeFunction->ArgCount + activeFunction->LocalCount;
-			activeFunction = retState->ReturnFunction;
-			if (activeFunction == NULL)
-			{
-				locals = localvars;
-			}
-			else
-			{
-				locals =
-				    &Stack[sp - activeFunction->ArgCount - activeFunction->LocalCount];
-			}
-			if (!retState->bDiscardResult)
-			{
-				Stack[sp++] = value;
-			}
-		}
-		break;
+			break;
 
 		case PCD_ADD:
 			STACK(2) = STACK(2) + STACK(1);
@@ -2603,14 +2644,15 @@ void DLevelScript::RunScript ()
 			sp--;
 			break;
 
-		case PCD_ADDMAPARRAY: {
-			int a = level.vars[NEXTBYTE];
-			int i = STACK(2);
-			level.behavior->SetArrayVal(a, i,
-			                            level.behavior->GetArrayVal(a, i) + STACK(1));
-			sp -= 2;
-		}
-		break;
+		case PCD_ADDMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) + STACK(1));
+				sp -= 2;
+			}
+			break;
 
 		case PCD_ADDWORLDARRAY:
 			{
@@ -2648,14 +2690,15 @@ void DLevelScript::RunScript ()
 			sp--;
 			break;
 
-		case PCD_SUBMAPARRAY: {
-			int a = level.vars[NEXTBYTE];
-			int i = STACK(2);
-			level.behavior->SetArrayVal(a, i,
-			                            level.behavior->GetArrayVal(a, i) - STACK(1));
-			sp -= 2;
-		}
-		break;
+		case PCD_SUBMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) - STACK(1));
+				sp -= 2;
+			}
+			break;
 
 		case PCD_SUBWORLDARRAY:
 			{
@@ -2693,14 +2736,15 @@ void DLevelScript::RunScript ()
 			sp--;
 			break;
 
-		case PCD_MULMAPARRAY: {
-			int a = level.vars[NEXTBYTE];
-			int i = STACK(2);
-			level.behavior->SetArrayVal(a, i,
-			                            level.behavior->GetArrayVal(a, i) * STACK(1));
-			sp -= 2;
-		}
-		break;
+		case PCD_MULMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) * STACK(1));
+				sp -= 2;
+			}
+			break;
 
 		case PCD_MULWORLDARRAY:
 			{
@@ -2772,14 +2816,14 @@ void DLevelScript::RunScript ()
 				{
 					state = SCRIPT_DivideBy0;
 				}
-			    else
-			    {
-				    int a = level.vars[NEXTBYTE];
-				    int i = STACK(2);
-				    level.behavior->SetArrayVal(
-				        a, i, level.behavior->GetArrayVal(a, i) / STACK(1));
-				    sp -= 2;
-			    }
+				else
+				{
+					int a = level.vars[NEXTBYTE];
+					int i = STACK(2);
+					level.behavior->SetArrayVal(
+						a, i, level.behavior->GetArrayVal(a, i) / STACK(1));
+					sp -= 2;
+				}
 			}
 			break;
 
@@ -3011,8 +3055,7 @@ void DLevelScript::RunScript ()
 
 		case PCD_DELAYDIRECTB:
 			state = SCRIPT_Delayed;
-			statedata = *(BYTE *)pc;
-			pc = (int *)((BYTE *)pc + 1);
+			statedata = getbyte(pc);
 			break;
 
 		case PCD_RANDOM:
@@ -3025,10 +3068,11 @@ void DLevelScript::RunScript ()
 			pc += 2;
 			break;
 
-		case PCD_RANDOMDIRECTB:
-			PushToStack (Random (((BYTE *)pc)[0], ((BYTE *)pc)[1]));
-			pc = (int *)((BYTE *)pc + 2);
+		case PCD_RANDOMDIRECTB: {
+			const auto [b1, b2] = getbytes<2>(pc);
+			PushToStack(Random (b1, b2));
 			break;
+		}
 
 		case PCD_THINGCOUNT:
 			STACK(2) = ThingCount (STACK(2), STACK(1));
@@ -3063,22 +3107,22 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_CHANGEFLOOR:
-			ChangeFlat (STACK(2), STACK(1), 0);
+			ChangeFlat (STACK(2), STACK(1), false);
 			sp -= 2;
 			break;
 
 		case PCD_CHANGEFLOORDIRECT:
-			ChangeFlat (pc[0], pc[1], 0);
+			ChangeFlat (pc[0], pc[1], false);
 			pc += 2;
 			break;
 
 		case PCD_CHANGECEILING:
-			ChangeFlat (STACK(2), STACK(1), 1);
+			ChangeFlat (STACK(2), STACK(1), true);
 			sp -= 2;
 			break;
 
 		case PCD_CHANGECEILINGDIRECT:
-			ChangeFlat (pc[0], pc[1], 1);
+			ChangeFlat (pc[0], pc[1], true);
 			pc += 2;
 			break;
 
@@ -3175,8 +3219,7 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_BEGINPRINT:
-			workwhere = work;
-			work[0] = 0;
+			work.clear();
 			break;
 
 		case PCD_PRINTSTRING:
@@ -3184,27 +3227,35 @@ void DLevelScript::RunScript ()
 			lookup = (pcd == PCD_PRINTSTRING ?
 				level.behavior->LookupString (STACK(1)) :
 				level.behavior->LocalizeString (STACK(1)));
-			if (lookup != NULL)
+			if (lookup != nullptr)
 			{
-				workwhere += snprintf(workwhere, 4096, "%s", lookup);
+				work += lookup;
 			}
 			--sp;
 			break;
 
 		case PCD_PRINTNUMBER:
-			workwhere += snprintf(workwhere, 4096, "%d", STACK(1));
+			work += fmt::format("{:d}", STACK(1));
 			--sp;
 			break;
 
 		case PCD_PRINTCHARACTER:
-			workwhere[0] = STACK(1);
-			workwhere[1] = 0;
-			workwhere++;
+			work += static_cast<char>(STACK(1));
 			--sp;
 			break;
 
 		case PCD_PRINTFIXED:
-			workwhere += snprintf(workwhere, 4096, "%g", FIXED2FLOAT(STACK(1)));
+			work += fmt::format("{:g}", FIXED2FLOAT(STACK(1)));
+			--sp;
+			break;
+
+		case PCD_PRINTBINARY:
+			work += fmt::format("{:B}", STACK(1));
+			--sp;
+			break;
+
+		case PCD_PRINTHEX:
+			work += fmt::format("{:X}", STACK(1));
 			--sp;
 			break;
 
@@ -3212,39 +3263,59 @@ void DLevelScript::RunScript ()
 		// [RH] Fancied up a bit
 		case PCD_PRINTNAME:
 			{
-				player_t *player = NULL;
+				player_t* player = nullptr;
 
-				if (STACK(1) == 0 || (unsigned)STACK(1) > MAXPLAYERS)
+				if (STACK(1) < 0)
+				{
+						switch (STACK(1))
+						{
+						case PRINTNAME_LEVELNAME:
+								work += level.level_name;
+								break;
+						case PRINTNAME_LEVEL:
+								work += level.mapname;
+								break;
+						case PRINTNAME_NEXTLEVEL:
+								work += level.nextmap;
+								break;
+						case PRINTNAME_NEXTSECRET:
+								work += level.secretmap;
+								break;
+						case PRINTNAME_SKILL:
+								work += G_GetCurrentSkill().name;
+								break;
+						default:
+								work += ' ';
+						}
+				}
+				else if (STACK(1) == 0 || static_cast<unsigned>(STACK(1)) > MAXPLAYERS)
 				{
 					if (activator)
 					{
 						player = activator->player;
 					}
 				}
-				else if (idplayer(STACK(1)).ingame())
+				else if (idplayer(STACK(1) - 1).ingame())
 				{
-					player = &idplayer(STACK(1));
+					player = &idplayer(STACK(1) - 1);
 				}
 				else
 				{
-				    workwhere += snprintf(workwhere, 4096, "Player %d\n",
-						STACK(1));
+					work += fmt::format("Player {:d}\n", STACK(1));
 					sp--;
 					break;
 				}
 				if (player)
 				{
-				    workwhere += snprintf(workwhere, 4096, "%s",
-						activator->player->userinfo.netname.c_str());
+					work += activator->player->userinfo.netname;
 				}
 				else if (activator)
 				{
-				    workwhere += snprintf(workwhere, 4096, "%s",
-						RUNTIME_TYPE(activator)->Name+1);
+					work += activator->info->getDisplayName();
 				}
 				else
 				{
-				    workwhere += snprintf(workwhere, 4096, " ");
+					work += ' ';
 				}
 				sp--;
 			}
@@ -3253,10 +3324,10 @@ void DLevelScript::RunScript ()
 		case PCD_ENDPRINT:
 		case PCD_ENDPRINTBOLD:
 		//case PCD_MOREHUDMESSAGE:
-			strbin (work);
+			strbin (work.data());
 			if (pcd != PCD_MOREHUDMESSAGE)
 			{
-				ACS_Print(pcd, activator, work);
+				ACS_Print(pcd, activator, work.c_str());
 			}
 			else
 			{
@@ -3327,10 +3398,10 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_GAMETYPE:
-		    if (sv_gametype == 3)
-                PushToStack (GAME_NET_CTF);
-            else if (sv_gametype == 2)
-                PushToStack (GAME_NET_TEAMDEATHMATCH);
+			if (sv_gametype == 3)
+				PushToStack (GAME_NET_CTF);
+			else if (sv_gametype == 2)
+				PushToStack (GAME_NET_TEAMDEATHMATCH);
 			else if (sv_gametype == 1)
 				PushToStack (GAME_NET_DEATHMATCH);
 			else if (multiplayer)
@@ -3340,7 +3411,7 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_GAMESKILL:
-			PushToStack (sv_skill);
+			PushToStack (G_GetCurrentSkill().ACS_return);
 			break;
 
 // [BC] Start ST PCD's
@@ -3459,12 +3530,12 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_SETGRAVITY:
-			level.gravity = (float)STACK(1) / 65536.f;
+			level.gravity = static_cast<float>(STACK(1)) / 65536.f;
 			sp--;
 			break;
 
 		case PCD_SETGRAVITYDIRECT:
-			level.gravity = (float)pc[0] / 65536.f;
+			level.gravity = static_cast<float>(pc[0]) / 65536.f;
 			pc++;
 			break;
 
@@ -3481,23 +3552,38 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_SPAWN:
-			STACK(6) = DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), STACK(1));
+			STACK(6) = DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), BYTEANGLE(STACK(1)), false);
 			sp -= 5;
 			break;
 
 		case PCD_SPAWNDIRECT:
-			PushToStack (DoSpawn (pc[0], pc[1], pc[2], pc[3], pc[4], pc[5]));
+			PushToStack (DoSpawn (pc[0], pc[1], pc[2], pc[3], pc[4], BYTEANGLE(pc[5]), false));
 			pc += 6;
 			break;
 
 		case PCD_SPAWNSPOT:
-			STACK(4) = DoSpawnSpot (STACK(4), STACK(3), STACK(2), STACK(1));
+			STACK(4) = DoSpawnSpot (STACK(4), STACK(3), STACK(2), BYTEANGLE(STACK(1)), false);
 			sp -= 3;
 			break;
 
 		case PCD_SPAWNSPOTDIRECT:
-			PushToStack (DoSpawnSpot (pc[0], pc[1], pc[2], pc[3]));
+			PushToStack (DoSpawnSpot (pc[0], pc[1], pc[2], BYTEANGLE(pc[3]), false));
 			pc += 4;
+			break;
+
+		case PCD_SPAWNSPOTFACING:
+			STACK(3) = DoSpawnSpot(STACK(3), STACK(2), STACK(1), std::nullopt, false);
+			sp -= 2;
+			break;
+
+		case PCD_SPAWNPROJECTILE:
+			DoSpawnProjectile(STACK(7), STACK(6), BYTEANGLE(STACK(5)), SPEED(STACK(4)), SPEED(STACK(3)), STACK(2), STACK(1));
+			sp -= 7;
+			break;
+
+		case PCD_THING_PROJECTILE2:
+			P_Thing_Projectile(STACK(7), STACK(6), BYTEANGLE(STACK(5)), SPEED(STACK(4)), SPEED(STACK(3)), STACK(2), STACK(1));
+			sp -= 7;
 			break;
 
 		case PCD_CLEARINVENTORY:
@@ -3601,6 +3687,28 @@ void DLevelScript::RunScript ()
 				{
 					STACK(1) = actor->angle >> FRACBITS;
 				}
+			}
+			break;
+
+		case PCD_SETACTORANGLE:
+			{
+				const int tid = STACK(2);
+				const angle_t angle = STACK(1) << FRACBITS;
+
+				if (tid == 0)
+				{
+					if (activator != NULL)
+						activator->angle = angle;
+				}
+				else
+				{
+					FActorIterator iterator(tid);
+					AActor* actor;
+					while ((actor = iterator.Next()) != NULL)
+						actor->angle = angle;
+				}
+
+				sp -= 2;
 			}
 			break;
 
@@ -3755,19 +3863,13 @@ void DLevelScript::RunScript ()
 				PushToStack(activator->tid);
 			break;
 
-		case PCD_GETCVAR: {
-			cvar_t *var, *prev;
-			var = cvar_t::FindCVar(level.behavior->LookupString(STACK(1)), &prev);
-			if (var == NULL)
+		case PCD_GETCVAR:
 			{
-				STACK(1) = 0;
+				cvar_t *prev;
+				const auto var = cvar_t::FindCVar(level.behavior->LookupString(STACK(1)), &prev);
+				STACK(1) = var == nullptr ? 0 : var->asInt();
 			}
-			else
-			{
-				STACK(1) = var->asInt();
-			}
-		}
-		break;
+			break;
 
 		case PCD_GETLEVELINFO:
 			switch (STACK(1))
@@ -3851,7 +3953,259 @@ void DLevelScript::RunScript ()
 				}
 			}
 			break;
-        */
+		*/
+		case PCD_ANDSCRIPTVAR:
+			locals[NEXTBYTE] &= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ANDMAPVAR:
+			level.vars[NEXTBYTE] &= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ANDWORLDVAR:
+			ACS_WorldVars[NEXTBYTE] &= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ANDGLOBALVAR:
+			ACS_GlobalVars[NEXTBYTE] &= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ANDMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) & STACK(1));
+				sp -= 2;
+			}
+			break;
+
+		case PCD_ANDWORLDARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_WorldArrays[a][STACK(2)] &= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_ANDGLOBALARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_GlobalArrays[a][STACK(2)] &= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_EORSCRIPTVAR:
+			locals[NEXTBYTE] ^= STACK(1);
+			sp--;
+			break;
+
+		case PCD_EORMAPVAR:
+			level.vars[NEXTBYTE] ^= STACK(1);
+			sp--;
+			break;
+
+		case PCD_EORWORLDVAR:
+			ACS_WorldVars[NEXTBYTE] ^= STACK(1);
+			sp--;
+			break;
+
+		case PCD_EORGLOBALVAR:
+			ACS_GlobalVars[NEXTBYTE] ^= STACK(1);
+			sp--;
+			break;
+
+		case PCD_EORMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) ^ STACK(1));
+				sp -= 2;
+			}
+			break;
+
+		case PCD_EORWORLDARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_WorldArrays[a][STACK(2)] ^= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_EORGLOBALARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_GlobalArrays[a][STACK(2)] ^= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_ORSCRIPTVAR:
+			locals[NEXTBYTE] |= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ORMAPVAR:
+			level.vars[NEXTBYTE] |= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ORWORLDVAR:
+			ACS_WorldVars[NEXTBYTE] |= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ORGLOBALVAR:
+			ACS_GlobalVars[NEXTBYTE] |= STACK(1);
+			sp--;
+			break;
+
+		case PCD_ORMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) | STACK(1));
+				sp -= 2;
+			}
+			break;
+
+		case PCD_ORWORLDARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_WorldArrays[a][STACK(2)] |= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_ORGLOBALARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_GlobalArrays[a][STACK(2)] |= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_LSSCRIPTVAR:
+			locals[NEXTBYTE] <<= STACK(1);
+			sp--;
+			break;
+
+		case PCD_LSMAPVAR:
+			level.vars[NEXTBYTE] <<= STACK(1);
+			sp--;
+			break;
+
+		case PCD_LSWORLDVAR:
+			ACS_WorldVars[NEXTBYTE] <<= STACK(1);
+			sp--;
+			break;
+
+		case PCD_LSGLOBALVAR:
+			ACS_GlobalVars[NEXTBYTE] <<= STACK(1);
+			sp--;
+			break;
+
+		case PCD_LSMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) << STACK(1));
+				sp -= 2;
+			}
+			break;
+
+		case PCD_LSWORLDARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_WorldArrays[a][STACK(2)] <<= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_LSGLOBALARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_GlobalArrays[a][STACK(2)] <<= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_RSSCRIPTVAR:
+			locals[NEXTBYTE] >>= STACK(1);
+			sp--;
+			break;
+
+		case PCD_RSMAPVAR:
+			level.vars[NEXTBYTE] >>= STACK(1);
+			sp--;
+			break;
+
+		case PCD_RSWORLDVAR:
+			ACS_WorldVars[NEXTBYTE] >>= STACK(1);
+			sp--;
+			break;
+
+		case PCD_RSGLOBALVAR:
+			ACS_GlobalVars[NEXTBYTE] >>= STACK(1);
+			sp--;
+			break;
+
+		case PCD_RSMAPARRAY:
+			{
+				int a = level.vars[NEXTBYTE];
+				int i = STACK(2);
+				level.behavior->SetArrayVal(a, i,
+				                            level.behavior->GetArrayVal(a, i) >> STACK(1));
+				sp -= 2;
+			}
+			break;
+
+		case PCD_RSWORLDARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_WorldArrays[a][STACK(2)] >>= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_RSGLOBALARRAY:
+			{
+				int a = NEXTBYTE;
+				ACS_GlobalArrays[a][STACK(2)] >>= STACK(1);
+				sp -= 2;
+			}
+			break;
+
+		case PCD_STRLEN:
+			{
+				const char* str = level.behavior->LookupString(STACK(1));
+				STACK(1) = str ? static_cast<int32_t>(strlen(str)) : 0;
+			}
+			break;
+
+		case PCD_CALLFUNC:
+			{
+				const int nargs = NEXTBYTE;
+				const int function = NEXTSHORT;
+				const std::span<const int> args(&STACK(nargs), nargs);
+				const auto result = CallFunction(script, function, args);
+				sp -= (nargs - 1);
+				STACK(1) = result.value_or(0);
+				if (!result)
+					PrintFmt(
+						"Call ACS internal function {} with {} args. At least {} args required\n",
+						function, nargs, result.error().num_required_args
+					);
+			}
+			break;
 		}
 	}
 
@@ -3881,7 +4235,139 @@ void DLevelScript::RunScript ()
 	}
 }
 
-static bool P_GetScriptGoing (AActor *who, line_t *where, int num, int *code,
+fixed_t P_BulletSlope(AActor* mo);
+
+auto DLevelScript::CallFunction(const int scriptnum, const int func, const std::span<const int> args)
+	-> nonstd::expected<int, callfunc_args_error_t>
+{
+	#define CHECK_MIN_ARGS(minArgs) \
+		do { \
+			if (args.size() < (minArgs)) { \
+				return nonstd::make_unexpected<callfunc_args_error_t>({(minArgs)}); \
+			} \
+		} while(0)
+
+	switch (func) {
+		case CF_SETACTIVATOR:
+			CHECK_MIN_ARGS(1);
+			activator = AActor::FindByTID(nullptr, args[0]);
+			return activator != nullptr;
+
+		case CF_SETACTIVATORTOTARGET:
+			CHECK_MIN_ARGS(1);
+			{
+				auto actor = SingleActorFromTID(STACK(1), activator);
+				if (actor == nullptr)
+					return 0;
+
+				auto player = actor->player;
+				if (player != nullptr && player->mo != nullptr && player->playerstate == PST_LIVE)
+				{
+					P_BulletSlope(actor->player->mo);
+					actor = linetarget;
+				}
+				else
+				{
+					actor = actor->target;
+				}
+
+				if (actor != nullptr)
+				{
+					activator = actor;
+					return 1;
+				}
+
+				return 0;
+			}
+
+		case CF_SETSKYSCROLLSPEED:
+			CHECK_MIN_ARGS(2);
+			CLIENT_ONLY(R_SetSkyScrollSpeed(args[0], args[1]));
+			return 1;
+
+		case CF_SPAWNSPOTFORCED:
+			CHECK_MIN_ARGS(4);
+			return DoSpawnSpot(args[0], args[1], args[2], BYTEANGLE(args[3]), true);
+
+		case CF_SPAWNSPOTFACINGFORCED:
+			CHECK_MIN_ARGS(3);
+			return DoSpawnSpot(args[0], args[1], args[2], std::nullopt, true);
+
+		case CF_SPAWNFORCED:
+			CHECK_MIN_ARGS(4);
+			return DoSpawn(args[0], args[1], args[2], args[3], args.size() > 4 ? args[4] : 0, args.size() > 5 ? BYTEANGLE(args[5]) : 0, true);
+
+		case CF_SQRT:
+			CHECK_MIN_ARGS(1);
+			return static_cast<int>(std::floor(std::sqrt(static_cast<double>(args[0]))));
+
+		case CF_FIXEDSQRT:
+			CHECK_MIN_ARGS(1);
+			return DOUBLE2FIXED(std::sqrt(FIXED2DOUBLE(args[0])));
+
+		case CF_VECTORLENGTH:
+			CHECK_MIN_ARGS(2);
+			return M_LengthVec2Fixed(v2fixed_t(args[0], args[1]));
+
+		case CF_STRCMP:
+		case CF_STRICMP:
+			CHECK_MIN_ARGS(2);
+			{
+				// same string
+				if (args[0] == args[1])
+					return 0;
+
+				const char* str1 = level.behavior->LookupString(args[0]);
+				const char* str2 = level.behavior->LookupString(args[1]);
+
+				if (args.size() > 2)
+					return (func == CF_STRCMP) ? strncmp(str1, str2, args[2]) : strnicmp(str1, str2, args[2]);
+
+				return (func == CF_STRCMP) ? strcmp(str1, str2) : stricmp(str1, str2);
+			}
+
+		case CF_SETSECTORDAMAGE:
+			CHECK_MIN_ARGS(2);
+			{
+				int secnum = -1;
+				while ((secnum = P_FindSectorFromTag (args[0], secnum)) >= 0)
+				{
+					auto& sec = sectors[secnum];
+					sec.damageamount = args[1];
+					sec.mod = args.size() > 2 ? StrToMOD(level.behavior->LookupString(args[2])) : MOD_UNKNOWN;
+					sec.damageinterval = args.size() > 3 ? std::clamp(args[3], 1, limits::MAXINT) : 32;
+					sec.leakrate = args.size() > 4 ? args[4] : 0;
+				}
+				return 0;
+			}
+
+		// TODO: maybe make functions in m_fixed.h?
+		case CF_FLOOR:
+			CHECK_MIN_ARGS(1);
+			return args[0] & ~0xffff;
+
+		case CF_CEIL:
+			CHECK_MIN_ARGS(1);
+			return (args[0] & ~0xffff) + INT2FIXED(1);
+
+		case CF_ROUND:
+			CHECK_MIN_ARGS(1);
+			return (args[0] + DOUBLE2FIXED(0.5)) & ~0xFFFF;
+
+		default:
+			// TODO: similar to the first big switch in RunScript, validate these ahead of time
+			// and replace this case with OUtil::unreachable()
+			// map unrecognized funcs to
+			DPrintFmt("Tried to call unsupported ACS internal function {} in script {}\n", func, scriptnum);
+			return 0;
+	}
+
+	#undef CHECK_MIN_ARGS
+}
+
+namespace {
+
+bool P_GetScriptGoing (AActor *who, line_t *where, int num, int *code,
 	int lineSide, int arg0, int arg1, int arg2, int always, bool delay)
 {
 	DACSThinker *controller = DACSThinker::ActiveThinker;
@@ -3901,6 +4387,8 @@ static bool P_GetScriptGoing (AActor *who, line_t *where, int num, int *code,
 	return true;
 }
 
+} // namespace
+
 DLevelScript::DLevelScript (AActor *who, line_t *where, int num, int *code, int lineside,
 							int arg0, int arg1, int arg2, int always, bool delay)
 {
@@ -3917,12 +4405,13 @@ DLevelScript::DLevelScript (AActor *who, line_t *where, int num, int *code, int 
 	activator = who;
 	activationline = where;
 	lineSide = lineside;
-	if (delay) {
+	// [EB] 29 June 2026 - Silence duplicated branch warning by re-adding the original branch
+	// but adding demoplayback condition, in case we add hexen demo support
+	if (delay && demoplayback) {
 		// From Hexen: Give the world some time to set itself up before
 		// running open scripts.
-		//script->state = SCRIPT_Delayed;
-		//script->statedata = TICRATE;
-		state = SCRIPT_Running;
+		state = SCRIPT_Delayed;
+		statedata = TICRATE;
 	} else {
 		state = SCRIPT_Running;
 	}
@@ -3945,7 +4434,7 @@ static void SetScriptState (int script, DLevelScript::EScriptState state)
 		controller->RunningScripts[script]->SetState (state);
 }
 
-void P_DoDeferedScripts (void)
+void P_DoDeferedScripts()
 {
 	acsdefered_t *def;
 	int *scriptdata;
@@ -3963,13 +4452,13 @@ void P_DoDeferedScripts (void)
 			scriptdata = level.behavior->FindScript (def->script);
 			if (scriptdata)
 			{
-				if ((unsigned)def->playernum < MAXPLAYERS && idplayer(def->playernum).ingame())
+				if (static_cast<unsigned>(def->playernum) < MAXPLAYERS && idplayer(def->playernum).ingame())
 					gomo = idplayer(def->playernum).mo;
 
 				P_GetScriptGoing (gomo, NULL, def->script, scriptdata, 0, def->arg0, def->arg1, def->arg2, def->type == acsdefered_t::defexealways, true);
 
 			} else
-				Printf (PRINT_HIGH,"P_DoDeferredScripts: Unknown script %d\n", def->script);
+				PrintFmt(PRINT_HIGH,"P_DoDeferredScripts: Unknown script {}\n", def->script);
 			break;
 
 		case acsdefered_t::defsuspend:
@@ -3992,7 +4481,7 @@ static void addDefered (level_pwad_info_t& i, acsdefered_t::EType type, int scri
 {
 	if (i.levelnum != 0)
 	{
-		acsdefered_t *def = new acsdefered_s;
+		acsdefered_t *def = new acsdefered_t;
 
 		def->next = i.defered;
 		def->type = type;
@@ -4029,7 +4518,7 @@ bool P_StartScript (AActor *who, line_t *where, int script, const char *map, int
 		}
 		else
 		{
-			Printf (PRINT_HIGH,"P_StartScript: Unknown script %d\n", script);
+			PrintFmt(PRINT_HIGH,"P_StartScript: Unknown script {}\n", script);
 		}
 	}
 	else
@@ -4078,7 +4567,7 @@ void strbin (char *str)
 	while ( (c = *p++) ) {
 		if (c != '\\') {
 			*str++ = c;
-		} else {
+		} else if (*p) {
 			switch (*p) {
 				case 'c':
 					*str++ = '\034';	// TEXTCOLOR_ESCAPE
@@ -4137,34 +4626,38 @@ void strbin (char *str)
 			}
 			p++;
 		}
+		else
+		{
+			// Trailing backlash
+		}
 	}
 	*str = 0;
 }
 
-FArchive &operator<< (FArchive &arc, acsdefered_s *defer)
+FArchive &operator<< (FArchive &arc, acsdefered_t *defer)
 {
 	while (defer)
 	{
-		arc << (BYTE)1;
-		arc << (BYTE)defer->type << defer->script
+		arc << 1_u8;
+		arc << static_cast<byte>(defer->type) << defer->script
 			<< defer->arg0 << defer->arg1 << defer->arg2;
 		defer = defer->next;
 	}
-	arc << (BYTE)0;
+	arc << 0_u8;
 	return arc;
 }
 
-FArchive &operator>> (FArchive &arc, acsdefered_s* &defertop)
+FArchive &operator>> (FArchive &arc, acsdefered_t* &defertop)
 {
-	acsdefered_s **defer = &defertop;
-	BYTE inbyte;
+	acsdefered_t **defer = &defertop;
+	byte inbyte;
 
 	arc >> inbyte;
 	while (inbyte)
 	{
-		*defer = new acsdefered_s;
+		*defer = new acsdefered_t;
 		arc >> inbyte;
-		(*defer)->type = (acsdefered_s::EType)inbyte;
+		(*defer)->type = static_cast<acsdefered_t::EType>(inbyte);
 		arc >> (*defer)->script
 			>> (*defer)->arg0 >> (*defer)->arg1 >> (*defer)->arg2;
 		defer = &((*defer)->next);
@@ -4179,7 +4672,7 @@ BEGIN_COMMAND (scriptstat)
 {
 	if (DACSThinker::ActiveThinker == NULL)
 	{
-		Printf (PRINT_HIGH,"No scripts are running.\n");
+		PrintFmt(PRINT_HIGH,"No scripts are running.\n");
 	}
 	else
 	{
@@ -4205,10 +4698,7 @@ void DACSThinker::DumpScriptStatus ()
 
 	while (script != NULL)
 	{
-		Printf (PRINT_HIGH,"%d: %s\n", script->script, stateNames[script->state]);
+		PrintFmt(PRINT_HIGH,"{}: {}\n", script->script, stateNames[script->state]);
 		script = script->next;
 	}
 }
-
-
-VERSION_CONTROL (p_acs_cpp, "$Id$")

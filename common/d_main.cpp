@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -26,6 +24,7 @@
 #include "odamex.h"
 
 
+#include <array>
 #include <sstream>
 #include <algorithm>
 
@@ -48,24 +47,26 @@
 #include "m_argv.h"
 #include "m_fileio.h"
 #include "c_console.h"
+#include "c_dispatch.h"
+#include "c_doc.h"
 #include "i_system.h"
+#include "i_time.h"
 #include "g_game.h"
 #include "g_spawninv.h"
 #include "r_main.h"
+#include "r_data.h"
+#include "r_sprites.h"
 #include "d_main.h"
+#include "g_level.h"
 #include "d_dehacked.h"
 #include "s_sound.h"
 #include "gi.h"
 #include "w_ident.h"
 #include "m_resfile.h"
+#include "odainfo.h"
+#include "infomap.h"
 
-#ifdef GEKKO
-#include "i_wii.h"
-#endif
-
-#ifdef _XBOX
-#include "i_xbox.h"
-#endif
+#include "freecam.h"
 
 OResFiles wadfiles;
 OResFiles patchfiles;
@@ -78,8 +79,7 @@ extern bool step_mode;
 bool capfps = true;
 float maxfps = 35.0f;
 
-
-#if defined(_WIN32) && !defined(_XBOX)
+#if defined(_WIN32)
 
 typedef struct
 {
@@ -209,7 +209,7 @@ static registry_value_t gog_final_doom =
 	"path",
 };
 
-static char *GetRegistryString(registry_value_t *reg_val)
+static char *GetRegistryString(const registry_value_t *reg_val)
 {
 	HKEY key = 0;
 	DWORD len = 0;
@@ -250,44 +250,121 @@ static char *GetRegistryString(registry_value_t *reg_val)
 
 #endif
 
+//
+// D_InitializeDoomObjectTables()
+// [CMB] Initialize all the doom objects: MobjInfo, SprNames, SoundMap, etc.
+//
+void D_InitializeDoomObjectTables()
+{
+	// [RH] Initialize items. Still only used for the give command. :-(
+	InitItems();
+	// Initialize states
+	states.clear();
+	states.insert({boomstates, ::NUMSTATES}, S_NULL);
+	states.insert(getOdaStates(), S_GIB0);
+	// Initialize mobjinfo
+	mobjinfo.clear();
+	mobjinfo.insert({doom_mobjinfo, ::NUMMOBJTYPES}, MT_PLAYER);
+	mobjinfo.insert(getOdaMobjinfo(), MT_GIB0);
+	// Initialize sprnames
+	sprnames.clear();
+	sprnames.insert({doom_sprnames, ::NUMSPRITES}, SPR_TROO);
+	sprnames.insert(getOdaSprNames(), SPR_GIB0);
+	// Initialize soundmap
+	SoundMap.clear();
+	SoundMap.insert({doom_SoundMap, ARRAY_LENGTH(doom_SoundMap)}, 0);
+	SoundMap.insert({odamex_SoundMap, ARRAY_LENGTH(odamex_SoundMap)}, 0x80000000);
+	// Initialize spawn map
+	D_BuildSpawnMap();
+
+	states.rebuildMap(
+		[](const state_t& lhs, const state_t& rhs){ return lhs.statenum < rhs.statenum; },
+		[](const state_t& s){ return s.statenum; }
+	);
+	mobjinfo.rebuildMap(
+		[](const mobjinfo_t& lhs, const mobjinfo_t& rhs){
+			return lhs.type < rhs.type || (lhs.type == rhs.type && lhs.doomednum < rhs.doomednum);
+		},
+		[](const mobjinfo_t& m){ return m.type; }
+	);
+}
+
+void D_AddSearchDir(std::vector<std::string>& dirs, const char* newdir, missing_dir_policy_t policy)
+{
+	if (!newdir)
+		return;
+
+	D_AddSearchDir(dirs, std::string{newdir}, policy);
+}
+
+void D_AddSearchDir(std::vector<std::string>& dirs, std::string newdir, missing_dir_policy_t policy)
+{
+	if (newdir.empty())
+		return;
+
+	M_ExpandHomeDir(newdir);
+	newdir = M_CleanPath(newdir);
+	if (M_DirectoryExists(newdir))
+	{
+		dirs.push_back(newdir);
+	}
+	else if (policy == missing_dir_policy_t::WARN ||
+		(policy == missing_dir_policy_t::DEV_WARN && (::developer || ::devparm)))
+	{
+		PrintFmt(PRINT_WARNING, "{}: search directory \"{}\" not found\n", __FUNCTION__, newdir);
+	}
+}
 
 //
-// D_AddSearchDir
-// denis - Split a new directory string using the separator and append results to the output
+// D_AddSearchDirList
+// denis - Split a new directory string using the path list separator and append results to the output
 //
-void D_AddSearchDir(std::vector<std::string> &dirs, const char *dir, const char separator)
+void D_AddSearchDirList(std::vector<std::string> &dirs, const char *newdirs, missing_dir_policy_t policy)
 {
-	if(!dir)
+	if (!newdirs)
+		return;
+
+	D_AddSearchDirList(dirs, std::string{newdirs}, policy);
+}
+
+void D_AddSearchDirList(std::vector<std::string> &dirs, std::string newdirs, missing_dir_policy_t policy)
+{
+	if(newdirs.empty())
 		return;
 
 	// search through dwd
-	std::stringstream ss(dir);
+	std::stringstream ss{newdirs};
 	std::string segment;
 
 	while(!ss.eof())
 	{
-		std::getline(ss, segment, separator);
+		std::getline(ss, segment, PATHLISTSEPCHAR);
 
 		if(!segment.length())
 			continue;
 
 		M_ExpandHomeDir(segment);
 		segment = M_CleanPath(segment);
-
-		dirs.push_back(segment);
+		if (M_DirectoryExists(segment))
+		{
+			dirs.push_back(segment);
+		}
+		else if (policy == missing_dir_policy_t::WARN ||
+			(policy == missing_dir_policy_t::DEV_WARN && (::developer || ::devparm)))
+		{
+			PrintFmt(PRINT_WARNING, "{}: search directory \"{}\" not found\n", __FUNCTION__, segment);
+		}
 	}
 }
 
 // [AM] Add platform-sepcific search directories
 void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 {
-	#if defined(_WIN32) && !defined(_XBOX)
-
-	const char separator = ';';
+	#if defined(_WIN32)
 
 	// Doom 95
 	{
-		for (auto& uninstallval : uninstall_values)
+		for (const auto& uninstallval : uninstall_values)
 		{
 			char* val;
 			char* path;
@@ -309,7 +386,7 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 				path = unstr + strlen(uninstaller_string);
 
 				const char* cpath = path;
-				D_AddSearchDir(dirs, cpath, separator);
+				D_AddSearchDir(dirs, cpath);
 			}
 		}
 	}
@@ -324,7 +401,7 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 			{
 				const std::string subpath = fmt::format("{}\\{}", install_path, dir);
 
-				D_AddSearchDir(dirs, subpath.c_str(), separator);
+				D_AddSearchDir(dirs, subpath);
 			}
 
 			M_Free(install_path);
@@ -341,7 +418,7 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 			{
 				const std::string subpath = fmt::format("{}\\{}", install_path, dir);
 
-				D_AddSearchDir(dirs, subpath.c_str(), separator);
+				D_AddSearchDir(dirs, subpath);
 			}
 
 			M_Free(install_path);
@@ -354,7 +431,7 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 
 		if (doom_plus_doom2_path != nullptr)
 		{
-			D_AddSearchDir(dirs, doom_plus_doom2_path, separator);
+			D_AddSearchDir(dirs, doom_plus_doom2_path);
 			M_Free(doom_plus_doom2_path);
 		}
 
@@ -362,7 +439,7 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 
 		if (doom_path != nullptr)
 		{
-			D_AddSearchDir(dirs, doom_path, separator);
+			D_AddSearchDir(dirs, doom_path);
 			M_Free(doom_path);
 		}
 
@@ -372,8 +449,8 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 		{
 			const std::string full_doom2_path = fmt::format("{}\\{}", doom2_path, "doom2");
 			const std::string master_levels_path = fmt::format("{}\\{}", doom2_path, "master\\wads");
-			D_AddSearchDir(dirs, full_doom2_path.c_str(), separator);
-			D_AddSearchDir(dirs, master_levels_path.c_str(), separator);
+			D_AddSearchDir(dirs, full_doom2_path);
+			D_AddSearchDir(dirs, master_levels_path);
 			M_Free(doom2_path);
 		}
 
@@ -383,44 +460,42 @@ void D_AddPlatformSearchDirs(std::vector<std::string> &dirs)
 		{
 			const std::string plutonia_path = fmt::format("{}\\{}", final_doom_path, "Plutonia");
 			const std::string tnt_path = fmt::format("{}\\{}", final_doom_path, "TNT");
-			D_AddSearchDir(dirs, plutonia_path.c_str(), separator);
-			D_AddSearchDir(dirs, tnt_path.c_str(), separator);
+			D_AddSearchDir(dirs, plutonia_path);
+			D_AddSearchDir(dirs, tnt_path);
 			M_Free(final_doom_path);
 		}
 	}
 
 	// DOS Doom via DEICE
-	D_AddSearchDir(dirs, "\\doom2", separator);    // Doom II
-	D_AddSearchDir(dirs, "\\plutonia", separator); // Final Doom
-	D_AddSearchDir(dirs, "\\tnt", separator);
-	D_AddSearchDir(dirs, "\\doom_se", separator);  // Ultimate Doom
-	D_AddSearchDir(dirs, "\\doom", separator);     // Shareware / Registered Doom
-	D_AddSearchDir(dirs, "\\dooms", separator);    // Shareware versions
-	D_AddSearchDir(dirs, "\\doomsw", separator);
+	D_AddSearchDir(dirs, "\\doom2");    // Doom II
+	D_AddSearchDir(dirs, "\\plutonia"); // Final Doom
+	D_AddSearchDir(dirs, "\\tnt");
+	D_AddSearchDir(dirs, "\\doom_se");  // Ultimate Doom
+	D_AddSearchDir(dirs, "\\doom");     // Shareware / Registered Doom
+	D_AddSearchDir(dirs, "\\dooms");    // Shareware versions
+	D_AddSearchDir(dirs, "\\doomsw");
 
 	#elif defined(UNIX)
 
-	const char separator = ':';
-
 	#if defined(INSTALL_PREFIX) && defined(INSTALL_DATADIR)
-	D_AddSearchDir(dirs, INSTALL_PREFIX "/" INSTALL_DATADIR "/odamex", separator);
-	D_AddSearchDir(dirs, INSTALL_PREFIX "/" INSTALL_DATADIR "/games/odamex", separator);
+	D_AddSearchDir(dirs, INSTALL_PREFIX "/" INSTALL_DATADIR "/odamex", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, INSTALL_PREFIX "/" INSTALL_DATADIR "/games/odamex", missing_dir_policy_t::DEV_WARN);
 	#endif
 	// Search the maintainer-directed data directory for WADs
 	#if defined(ODAMEX_INSTALL_DATADIR)
-	D_AddSearchDir(dirs, ODAMEX_INSTALL_DATADIR, separator);
+	D_AddSearchDir(dirs, ODAMEX_INSTALL_DATADIR, missing_dir_policy_t::DEV_WARN);
 	#endif
 
-	D_AddSearchDir(dirs, "/usr/share/doom", separator);
-	D_AddSearchDir(dirs, "/usr/share/games/doom", separator);
-	D_AddSearchDir(dirs, "/usr/local/share/games/doom", separator);
-	D_AddSearchDir(dirs, "/usr/local/share/doom", separator);
+	D_AddSearchDir(dirs, "/usr/share/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/usr/share/games/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/usr/local/share/games/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/usr/local/share/doom", missing_dir_policy_t::DEV_WARN);
 	// Flatpak sandbox default directories
 	// (Since you need to pass envvars to a Flatpak)
-	D_AddSearchDir(dirs, "/run/host/usr/share/doom", separator);
-	D_AddSearchDir(dirs, "/run/host/usr/share/games/doom", separator);
-	D_AddSearchDir(dirs, "/run/host/usr/local/share/games/doom", separator);
-	D_AddSearchDir(dirs, "/run/host/usr/local/share/doom", separator);
+	D_AddSearchDir(dirs, "/run/host/usr/share/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/run/host/usr/share/games/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/run/host/usr/local/share/games/doom", missing_dir_policy_t::DEV_WARN);
+	D_AddSearchDir(dirs, "/run/host/usr/local/share/doom", missing_dir_policy_t::DEV_WARN);
 
 	#endif
 }
@@ -444,8 +519,8 @@ static void D_PrintIWADIdentity()
 {
 	if (clientside)
 	{
-		Printf(PRINT_HIGH, "\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36"
-    	                   "\36\36\36\36\36\36\36\36\36\36\36\36\37\n");
+		PrintFmt(PRINT_HIGH, "\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36"
+    	                     "\36\36\36\36\36\36\36\36\36\36\36\36\37\n");
 
 		if (gamemode == undetermined)
 			PrintFmt_Bold("Game mode indeterminate, no standard wad found.\n\n");
@@ -455,9 +530,9 @@ static void D_PrintIWADIdentity()
 	else
 	{
 		if (gamemode == undetermined)
-			Printf(PRINT_HIGH, "Game mode indeterminate, no standard wad found.\n");
+			PrintFmt(PRINT_HIGH, "Game mode indeterminate, no standard wad found.\n");
 		else
-			Printf(PRINT_HIGH, "%s\n", D_GetTitleString());
+			PrintFmt(PRINT_HIGH, "{}\n", D_GetTitleString());
 	}
 }
 
@@ -465,31 +540,25 @@ static void D_PrintIWADIdentity()
 /**
  * @brief Load all found DEH patches, as well as all found DEHACKED lumps.
  */
-void D_LoadResolvedPatches()
+void D_LoadResolvedPatches(bool reloadStrings)
 {
+	// Load internal chex.deh if necessary
+	if (::gamemode == retail_chex)
+	{
+		D_DoDehPatch(nullptr, W_GetNumForName("_CHXHACK"), reloadStrings);
+	}
+
 	// Load external patch files first.
-	bool chexLoaded = false;
 	for (const auto& file : ::patchfiles)
 	{
-		if (StdStringToUpper(file.getBasename()) == "CHEX.DEH")
-		{
-			chexLoaded = true;
-		}
-		D_DoDehPatch(&file, -1);
+		D_DoDehPatch(&file, -1, reloadStrings);
 	}
 
 	// Check WAD files for lumps.
 	int lump = -1;
 	while ((lump = W_FindLump("DEHACKED", lump)) != -1)
 	{
-		D_DoDehPatch(NULL, lump);
-	}
-
-	if (::gamemode == retail_chex && !::multiplayer && !chexLoaded)
-	{
-		Printf(
-		    PRINT_WARNING,
-		    "Warning: chex.deh not loaded, experience may differ from the original!\n");
+		D_DoDehPatch(NULL, lump, reloadStrings);
 	}
 
 	// Re-apply spawninv settings with our new DEH settings.
@@ -552,6 +621,48 @@ static bool FindIWAD(OResFile& out)
 }
 
 /**
+ * @brief Find an already loaded resource file that satisfies a wanted file.
+ *
+ * Files passed by full path stay loaded from directories that are not part
+ * of the search path, so a later reload that only knows the basename cannot
+ * resolve them again.  Match on hash instead.
+ *
+ * @param out Output OResFile. On error, this object is not touched.
+ * @param wanted Wanted file to satisfy.
+ * @param loaded Currently loaded files to search.
+ * @return True if a loaded file matched, otherwise false.
+ */
+bool FindLoadedFile(OResFile& out, const OWantFile& wanted,
+                           const OResFiles& loaded)
+{
+	const OMD5Hash& hash = wanted.getWantedMD5();
+	if (hash.empty())
+	{
+		// Without a hash we have no way to know the file is the right one.
+		return false;
+	}
+
+	for (const auto& file : loaded)
+	{
+		if (file.getMD5() != hash)
+		{
+			continue;
+		}
+
+		if (!M_FileExists(file.getFullpath()))
+		{
+			// Where'd it go?
+			continue;
+		}
+
+		out = file;
+		return true;
+	}
+
+	return false;
+}
+
+/**
  * @brief Load files that are assumed to be resolved, in the correct order,
  *        and complete.
  *
@@ -569,14 +680,23 @@ static void LoadResolvedFiles(const OResFiles& newwadfiles,
 	::wadfiles = newwadfiles;
 	::patchfiles = newpatchfiles;
 
+	SERVER_ONLY(
+		EXTERN_CVAR(sv_curpwad)
+		if (::wadfiles.size() < 3) // odamex.wad, iwad, pwad(s)
+		{
+			sv_curpwad.ForceSet("");
+		}
+		else
+		{
+			sv_curpwad.ForceSet(::wadfiles[2].getBasename());
+		}
+	)
+
 	// Now scan the contents of the IWAD to determine which one it is
 	W_ConfigureGameInfo(::wadfiles.at(1));
 
 	// print info about the IWAD to the console
 	D_PrintIWADIdentity();
-
-	// set the window title based on which IWAD we're using
-	I_SetTitleString(D_GetTitleString().c_str());
 
 	::modifiedgame = (::wadfiles.size() > 2) ||
 	                 !::patchfiles.empty(); // more than odamex.wad and IWAD?
@@ -593,6 +713,8 @@ static void LoadResolvedFiles(const OResFiles& newwadfiles,
 	// [SL] It is necessary to load the strings here since a dehacked patch
 	// might change the strings
 	::GStrings.loadStrings(false);
+
+	P_InitMobjNameMap();
 
 	// Apply DEH patches.
 	D_LoadResolvedPatches();
@@ -628,7 +750,7 @@ static bool CommercialIWADWarning(const OWantFile& wanted)
 		return false;
 	}
 
-	Printf("Odamex attempted to load\n> %s.\n\n", info->mIdName);
+	PrintFmt("Odamex attempted to load\n> {}.\n\n", info->mIdName);
 
 	// Try to find an IWAD file with a matching name in the user's directories.
 	OWantFile sameNameWant;
@@ -637,9 +759,9 @@ static bool CommercialIWADWarning(const OWantFile& wanted)
 	const bool resolved = M_ResolveWantedFile(sameNameRes, sameNameWant);
 	if (!resolved)
 	{
-		Printf(
+		PrintFmt(
 		    "Odamex could not find the data file for this game in any of the locations "
-		    "it searches for WAD files.  If you know you have %s on your hard drive, you "
+		    "it searches for WAD files.  If you know you have {} on your hard drive, you "
 		    "can add that path to the 'waddirs' cvar so Odamex can find it.\n\n",
 		    wanted.getBasename());
 	}
@@ -649,31 +771,31 @@ static bool CommercialIWADWarning(const OWantFile& wanted)
 		if (curInfo)
 		{
 			// Found a file, but it's the wrong version.
-			Printf("Odamex found a possible data file, but it's the wrong version.\n> "
-			       "%s\n> %s\n\n",
-			       curInfo->mIdName, sameNameRes.getFullpath());
+			PrintFmt("Odamex found a possible data file, but it's the wrong version.\n> "
+			         "{}\n> {}\n\n",
+			         curInfo->mIdName, sameNameRes.getFullpath());
 		}
 		else
 		{
 			// Found a file, but it's not recognized at all.
-			Printf("Odamex found a possible data file, but Odamex does not recognize "
-			       "it.\n> %s\n\n",
-			       sameNameRes.getFullpath());
+			PrintFmt("Odamex found a possible data file, but Odamex does not recognize "
+			         "it.\n> {}\n\n",
+			         sameNameRes.getFullpath());
 		}
 
 #ifdef _WIN32
-		Printf("You can use a tool such as Omniscient "
-		       "<https://drinkybird.net/doom/omniscient> to patch your way to the "
-		       "correct version of the data file.\n");
+		PrintFmt(PRINT_ERROR, "You can use a tool such as Omniscient "
+		         "<https://drinkybird.net/doom/omniscient> to patch your wad to the "
+		         "correct version of the data file.\n");
 #else
-		Printf("You can use a tool such as xdelta3 <http://xdelta.org/> paried with IWAD "
-		       "patches located on Github <https://github.com/Doom-Utils/iwad-patches> "
-		       "to patch your way to the correct version of the data file.\n");
+		PrintFmt(PRINT_ERROR, "You can use a tool such as xdelta3 <http://xdelta.org/> paried with IWAD "
+		         "patches located on Github <https://github.com/Doom-Utils/iwad-patches> "
+		         "to patch your wad to the correct version of the data file.\n");
 #endif
 	}
 
-	Printf("If you do not own this game, consider purchasing it on Steam, GOG, or other "
-	       "digital storefront.\n\n");
+	PrintFmt("If you do not own this game, consider purchasing it on Steam, GOG, or other "
+	         "digital storefront.\n\n");
 	return true;
 }
 
@@ -699,7 +821,8 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 	for (const auto& wantfile : newwadfiles)
 	{
 		OResFile file;
-		if (!M_ResolveWantedFile(file, wantfile))
+		if (!M_ResolveWantedFile(file, wantfile) &&
+		    !FindLoadedFile(file, wantfile, ::wadfiles))
 		{
 			// Give more useful information when trying to load an IWAD.
 			const bool isCommercial = CommercialIWADWarning(wantfile);
@@ -709,8 +832,8 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 			}
 
 			::missingfiles.push_back(wantfile);
-			Printf(PRINT_WARNING, "Could not resolve resource file \"%s\".",
-			       wantfile.getWantedPath());
+			PrintFmt(PRINT_WARNING, "Could not resolve resource file \"{}\".",
+			         wantfile.getWantedPath());
 			continue;
 		}
 		resolved_wads.push_back(file);
@@ -722,11 +845,12 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 	for (const auto& wantfile : newpatchfiles)
 	{
 		OResFile file;
-		if (!M_ResolveWantedFile(file, wantfile))
+		if (!M_ResolveWantedFile(file, wantfile) &&
+		    !FindLoadedFile(file, wantfile, ::patchfiles))
 		{
 			::missingfiles.push_back(wantfile);
-			Printf(PRINT_WARNING, "Could not resolve patch file \"%s\".",
-			       wantfile.getWantedPath());
+			PrintFmt(PRINT_WARNING, "Could not resolve patch file \"{}\".",
+			         wantfile.getWantedPath());
 			continue;
 		}
 		resolved_patches.push_back(file);
@@ -755,6 +879,7 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 	// IWAD //
 
 	bool got_next_iwad = false;
+	bool guessed_iwad = false;
 	if (resolved_wads.size() >= 1)
 	{
 		// See if the first WAD we passed was an IWAD.
@@ -763,6 +888,7 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 		{
 			next_iwad = possible_iwad;
 			got_next_iwad = true;
+			guessed_iwad = W_IsUnofficialIWAD(possible_iwad);
 			resolved_wads.erase(resolved_wads.begin());
 			if (W_IsIWADDeprecated(next_iwad))
 			{
@@ -770,6 +896,21 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 				              "latest version.\n",
 				              next_iwad.getBasename());
 			}
+		}
+	}
+
+	OResFile fallback_iwad;
+	bool got_fallback_iwad = false;
+	if (guessed_iwad)
+	{
+		if (::wadfiles.size() >= 2 && ::wadfiles.at(1).getMD5() != next_iwad.getMD5())
+		{
+			fallback_iwad = ::wadfiles.at(1);
+			got_fallback_iwad = true;
+		}
+		else
+		{
+			got_fallback_iwad = FindIWAD(fallback_iwad);
 		}
 	}
 
@@ -797,6 +938,59 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
 	resolved_wads.insert(resolved_wads.begin(), odamex_wad);
 	resolved_wads.insert(resolved_wads.begin() + 1, next_iwad);
 	LoadResolvedFiles(resolved_wads, resolved_patches);
+
+	if (guessed_iwad)
+	{
+		// Have the suspected standalone IWAD undergo checks to determine if
+		// it can stand up on its own or it needs to run under an IWAD.
+		const std::string badsprite = R_FindIncompleteSprite();
+		const std::string badtexture =
+		    badsprite.empty() ? R_FindTextureMissingPatch() : "";
+
+		if (!badsprite.empty() || !badtexture.empty())
+		{
+			const std::string reason =
+			    !badsprite.empty()
+			        ? badsprite
+			        : fmt::format("texture {} is missing a patch", badtexture);
+
+			if (got_fallback_iwad)
+			{
+				PrintFmt_Bold("{} was loaded as an IWAD, but {}.\n"
+				              "Reloading it as a regular PWAD on top of {}.\n",
+				              next_iwad.getBasename(), reason,
+				              fallback_iwad.getBasename());
+
+				D_UndoDehPatch();
+				W_Close();
+
+				// Put the mod back where it belongs, in front of a real IWAD.
+				OResFiles retry_wads = resolved_wads;
+				retry_wads.at(1) = fallback_iwad;
+				retry_wads.insert(retry_wads.begin() + 2, next_iwad);
+				LoadResolvedFiles(retry_wads, resolved_patches);
+			}
+			else if (!badsprite.empty())
+			{
+				// Missing sprites kill the renderer as soon as one is drawn.
+				I_FatalError(
+				    "{} was loaded as an IWAD, but {}.\n"
+				    "It looks like a PWAD rather than a standalone IWAD, and no "
+				    "IWAD could be found to load it on top of. Put an IWAD "
+				    "somewhere Odamex can find it, then load this file with "
+				    "-file instead.\n",
+				    next_iwad.getBasename(), reason);
+			}
+			else
+			{
+				// Missing patches only draw as blanks, so warn and carry on.
+				PrintFmt(PRINT_WARNING,
+				    "{} was loaded as an IWAD, but {}. It may be a PWAD that "
+				    "needs to be loaded with -file on top of a real IWAD.\n",
+				    next_iwad.getBasename(), reason);
+			}
+		}
+	}
 }
 
 /**
@@ -866,7 +1060,7 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	if (::lastWadRebootSuccess && CheckWantedMatchesLoaded(newwadfiles, newpatchfiles))
 	{
 		// fast track if files have not been changed
-		Printf("Currently loaded resources match server checksums.\n\n");
+		PrintFmt("Currently loaded resources match server checksums.\n\n");
 		return true;
 	}
 
@@ -881,6 +1075,12 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	OResFiles oldwadfiles = ::wadfiles;
 	OResFiles oldpatchfiles = ::patchfiles;
 	std::string failmsg;
+
+	for (auto& freecam : freecams)
+	{
+		freecam.reset();
+	}
+
 	try
 	{
 		D_LoadResourceFiles(newwadfiles, newpatchfiles);
@@ -890,7 +1090,7 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 
 		D_Init();
 	}
-	catch (CRecoverableError& error)
+	catch (const CRecoverableError& error)
 	{
 		failmsg = error.GetMsg();
 	}
@@ -898,10 +1098,10 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	if (!failmsg.empty())
 	{
 		// Uh oh, loading the new resource set failed for some reason.
-		Printf(PRINT_WARNING,
-		       "Could not load new resource files.\n%s\nReloading previous resource "
-		       "set...\n",
-		       failmsg);
+		PrintFmt(PRINT_WARNING,
+		         "Could not load new resource files.\n{}\nReloading previous resource "
+		         "set...\n",
+		         failmsg);
 
 		D_Shutdown();
 
@@ -915,7 +1115,7 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 
 			D_Init();
 		}
-		catch (CRecoverableError& error)
+		catch (const CRecoverableError& error)
 		{
 			// Something is seriously wrong.
 			fatalmsg = error.GetMsg();
@@ -932,6 +1132,9 @@ bool D_DoomWadReboot(const OWantFiles& newwadfiles, const OWantFiles& newpatchfi
 	::lastWadRebootSuccess = ::missingfiles.empty();
 
 	::gamestate = oldgamestate; // GS_STARTUP would prevent netcode connecting properly
+
+	// Don't make up for the time the reload took by running tics faster.
+	D_DiscardElapsedTime();
 
 	return ::missingfiles.empty() && failmsg.empty();
 }
@@ -951,34 +1154,225 @@ static void AddCommandLineOptionFiles(OWantFiles& out, const std::string& option
 	for (size_t i = 0; i < files.NumArgs(); i++)
 	{
 		OWantFile file;
-		OWantFile::make(file, files.GetArg(i), type);
-		out.push_back(file);
+		if (OWantFile::make(file, files.GetArg(i), type))
+			out.push_back(file);
 	}
 
 	files.FlushArgs();
 }
 
 //
+// AddBareCommandLineFiles
+//
+// Adds files passed without a parameter, as happens when they are dropped onto
+// the executable.
+//
+// Sorted by extension so a dropped patch is not also loaded as a WAD.
+//
+// No extension is assumed to be a WAD.
+//
+namespace
+{
+
+void AddBareCommandLineFiles(OWantFiles& out, ofile_t type)
+{
+	const std::vector<std::string>& exts = M_FileTypeExts(type);
+
+	const DArgs files = Args.GatherBareFiles();
+	for (size_t i = 0; i < files.NumArgs(); i++)
+	{
+		const std::string arg = files.GetArg(i);
+
+		std::string ext;
+		if (!M_ExtractFileExtension(arg, ext))
+		{
+			if (type != OFILE_WAD)
+				continue;
+		}
+		else
+		{
+			if (std::ranges::none_of(exts,
+					[&](const auto& fileext){return iequals(ext, fileext); }))
+				continue;
+		}
+
+		OWantFile file;
+		if (OWantFile::make(file, arg, type))
+			out.push_back(file);
+	}
+}
+
+} // namespace
+
+//
 // D_AddWadCommandLineFiles
 //
-// Add the WAD files specified with -file.
+// Add the WAD files specified with -file, plus any dropped on the executable.
 // Call this from D_DoomMain
 //
 void D_AddWadCommandLineFiles(OWantFiles& out)
 {
 	AddCommandLineOptionFiles(out, "-file", OFILE_WAD);
+	AddBareCommandLineFiles(out, OFILE_WAD);
 }
 
 //
 // D_AddDehCommandLineFiles
 //
-// Adds the DEH/BEX files specified with -bex or -deh.
+// Adds the DEH/BEX files specified with -bex or -deh, plus any dropped on the
+// executable.
 // Call this from D_DoomMain
 //
 void D_AddDehCommandLineFiles(OWantFiles& out)
 {
 	AddCommandLineOptionFiles(out, "-bex", OFILE_DEH);
 	AddCommandLineOptionFiles(out, "-deh", OFILE_DEH);
+	AddBareCommandLineFiles(out, OFILE_DEH);
+}
+
+//
+// AppendUniqueFiles
+//
+// Appends in to out, skipping files whose wanted path is already queued.
+//
+namespace
+{
+
+void AppendUniqueFiles(OWantFiles& out, const OWantFiles& in)
+{
+	for (const auto& file : in)
+	{
+		bool queued = false;
+		for (const auto& have : out)
+		{
+			if (have.getWantedPath() == file.getWantedPath())
+			{
+				queued = true;
+				break;
+			}
+		}
+
+		if (!queued)
+			out.push_back(file);
+	}
+}
+
+} // namespace
+
+//
+// D_AddStartupWadFiles
+//
+// Adds the files a 'wad' command in the config file queued.
+// Command line files are already in the lists and keep their
+// place at the front.
+// Call this from D_DoomMain
+//
+void D_AddStartupWadFiles(OWantFiles& outwadfiles, OWantFiles& outpatchfiles)
+{
+	const DArgs wadparams = Args.GatherFiles("+wad");
+	if (wadparams.NumArgs())
+	{
+		std::vector<std::string> tokens;
+		tokens.reserve(wadparams.NumArgs());
+		for (size_t i = 0; i < wadparams.NumArgs(); i++)
+			tokens.emplace_back(wadparams.GetArg(i));
+
+		OWantFiles wadfiles;
+		OWantFiles patchfiles;
+		G_ParseWadString(C_EscapeWadList(tokens), wadfiles, patchfiles);
+
+		AppendUniqueFiles(outwadfiles, wadfiles);
+		AppendUniqueFiles(outpatchfiles, patchfiles);
+	}
+
+	for (size_t p = Args.CheckParm("+wad"); p; p = Args.CheckParm("+wad"))
+		Args.SetArg(p, "-wad");
+
+	if (::startupwadstring.empty())
+		return;
+
+	OWantFiles wadfiles;
+	OWantFiles patchfiles;
+	G_ParseWadString(::startupwadstring, wadfiles, patchfiles);
+	::startupwadstring.clear();
+
+	AppendUniqueFiles(outwadfiles, wadfiles);
+	AppendUniqueFiles(outpatchfiles, patchfiles);
+}
+
+// ============================================================================
+//
+// Command line information dumps
+//
+// These are informational command line switches that simply dump
+// information and exit before initializing any subsystems.
+// These are allowed to run as root since they exit right after.
+//
+// ============================================================================
+
+// Name the version document after the app, so a client and a server writing
+// into the same directory do not clobber each other.
+#ifdef CLIENT_APP
+constexpr const char* VERSION_BASENAME = "odamex-version";
+#elif defined(SERVER_APP)
+constexpr const char* VERSION_BASENAME = "odasrv-version";
+#elif defined(TEST_APP)
+constexpr const char* VERSION_BASENAME = "odagtest-version";
+#endif
+
+bool C_WriteVersion(infodumpdest_t dest)
+{
+	return EmitInfoDump(fmt::format("Odamex {}\n", NiceVersion()), VERSION_BASENAME,
+	                    ".txt", dest);
+}
+
+namespace
+{
+
+constexpr infodumpdest_t D_InfoDumpDest([[maybe_unused]] infodumpdest_t dest)
+{
+#if defined(_WIN32) && defined(CLIENT_APP)
+	return infodumpdest_t::FILE;
+#else
+	return dest;
+#endif
+}
+
+struct infodump_t
+{
+	const char* param;  // the switch, including its leading dashes
+	bool (*handler)(infodumpdest_t);  // writes the information out, false if it could not
+	infodumpdest_t dest; // whether to write to stdout or a file
+};
+
+const std::array InfoDumps = {
+    infodump_t{"--version", C_WriteVersion, infodumpdest_t::STDOUT},
+    infodump_t{"--cvardoc", C_WriteCvarDoc, infodumpdest_t::FILE},
+    infodump_t{"--cvardocjson", C_WriteCvarDocJSON, infodumpdest_t::STDOUT},
+};
+
+} // namespace
+
+//
+// D_CheckInfoDumps
+//
+// Checks for every information dump named on the command line, then quits if any of
+// them ran.
+//
+void D_CheckInfoDumps()
+{
+	bool ok = true;
+
+	for (const infodump_t& dump : InfoDumps)
+	{
+		if (Args.CheckParm(dump.param))
+		{
+			if (!dump.handler(D_InfoDumpDest(dump.dest)))
+				ok = false;
+
+			exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+		}
+	}
 }
 
 
@@ -1001,6 +1395,7 @@ public:
 	virtual void run() = 0;
 	virtual dtime_t getNextTime() const = 0;
 	virtual float getRemainder() const = 0;
+	virtual void discardElapsedTime() = 0;
 };
 
 class UncappedTaskScheduler : public TaskScheduler
@@ -1027,6 +1422,10 @@ public:
 		return 0.0f;
 	}
 
+	void discardElapsedTime() override
+	{
+	}
+
 private:
 	void				(*mTask)();
 };
@@ -1047,7 +1446,18 @@ public:
 	void run() override
 	{
 		mFrameStartTime = I_GetTime();
-		mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
+
+		// Any discarded time while this scheduler wasn't running is dropped
+		// here, leaving the next task ready to run straight away.
+		if (mDiscardPending)
+		{
+			mDiscardPending = false;
+			mAccumulator = mFrameDuration;
+		}
+		else
+		{
+			mAccumulator += mFrameStartTime - mPreviousFrameStartTime;
+		}
 		mPreviousFrameStartTime = mFrameStartTime;
 
 		int count = mMaxCount;
@@ -1056,6 +1466,19 @@ public:
 		{
 			mTask();
 			mAccumulator -= mFrameDuration;
+
+			// The task asked for the time it took to complete to be dropped,
+			// such as a level load or WAD reboot.
+			// Start counting fresh from when it returned rather than
+			// running extra tasks to catch up.
+			if (mDiscardPending)
+			{
+				mDiscardPending = false;
+				mFrameStartTime = I_GetTime();
+				mPreviousFrameStartTime = mFrameStartTime;
+				mAccumulator = 0;
+				break;
+			}
 		}
 	}
 
@@ -1069,7 +1492,14 @@ public:
 		// mAccumulator can be greater than mFrameDuration so only get the
 		// time remaining until the next frame
 		dtime_t remaining_time = mAccumulator % mFrameDuration;
-		return (float)(double(remaining_time) / mFrameDuration);
+		return static_cast<float>(static_cast<double>(remaining_time) / mFrameDuration);
+	}
+
+	// The time is dropped once the running task returns, or at the start
+	// of the next run if no task is running.
+	void discardElapsedTime() override
+	{
+		mDiscardPending = true;
 	}
 
 private:
@@ -1079,10 +1509,11 @@ private:
 	dtime_t				mAccumulator;
 	dtime_t				mFrameStartTime;
 	dtime_t				mPreviousFrameStartTime;
+	bool				mDiscardPending = false;
 };
 
-static TaskScheduler* simulation_scheduler;
-static TaskScheduler* display_scheduler;
+static std::unique_ptr<TaskScheduler> simulation_scheduler;
+static std::unique_ptr<TaskScheduler> display_scheduler;
 
 //
 // D_InitTaskSchedulers
@@ -1103,12 +1534,10 @@ static void D_InitTaskSchedulers(void (*sim_func)(), void(*display_func)())
 	{
 		previous_capped_simulation = capped_simulation;
 
-		delete simulation_scheduler;
-
 		if (capped_simulation)
-			simulation_scheduler = new CappedTaskScheduler(sim_func, TICRATE, 4);
+			simulation_scheduler = std::make_unique<CappedTaskScheduler>(sim_func, TICRATE, 4);
 		else
-			simulation_scheduler = new UncappedTaskScheduler(sim_func);
+			simulation_scheduler = std::make_unique<UncappedTaskScheduler>(sim_func);
 	}
 
 	if (capped_display != previous_capped_display || maxfps != previous_maxfps)
@@ -1116,21 +1545,33 @@ static void D_InitTaskSchedulers(void (*sim_func)(), void(*display_func)())
 		previous_capped_display = capped_display;
 		previous_maxfps = maxfps;
 
-		delete display_scheduler;
-
 		if (capped_display)
-			display_scheduler = new CappedTaskScheduler(display_func, maxfps, 1);
+			display_scheduler = std::make_unique<CappedTaskScheduler>(display_func, maxfps, 1);
 		else
-			display_scheduler = new UncappedTaskScheduler(display_func);
+			display_scheduler = std::make_unique<UncappedTaskScheduler>(display_func);
 	}
 }
 
-void STACK_ARGS D_ClearTaskSchedulers()
+void D_ClearTaskSchedulers()
 {
-	delete simulation_scheduler;
-	delete display_scheduler;
-	simulation_scheduler = NULL;
-	display_scheduler = NULL;
+	simulation_scheduler.reset();
+	display_scheduler.reset();
+}
+
+//
+// D_DiscardElapsedTime
+//
+// Drops the time spent in a long blocking operation, such as loading a
+// level or WAD, so the game doesn't run tics back-to-back afterwards to catch up.
+// Without this, a level that takes a second to load plays its first second
+// at four times speed, and the screen wipe skips along with it.
+//
+void D_DiscardElapsedTime()
+{
+	if (simulation_scheduler)
+		simulation_scheduler->discardElapsedTime();
+	if (display_scheduler)
+		display_scheduler->discardElapsedTime();
 }
 
 //
@@ -1182,5 +1623,3 @@ void D_RunTics(void (*sim_func)(), void(*display_func)())
 		I_Sleep(sleep_amount);
 	}
 }
-
-VERSION_CONTROL (d_main_cpp, "$Id$")

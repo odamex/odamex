@@ -4,8 +4,19 @@ on:
   push:
     branches-ignore:
     - 'release/[0-9]+.[0-9]+.[0-9]+'
+    - 'gh-readonly-queue/**'
+    paths-ignore:
+    - "**/*.md"
+    - README
+    - LICENSE
+    - MAINTAINERS
+    - CHANGELOG
+    - 3RD-PARTY-LICENSES
+    - config-samples/*
+    - documentation/**
+    - tools/**
   pull_request:
-
+  merge_group:
 
 jobs:
   pre_job:
@@ -15,7 +26,7 @@ jobs:
       should_skip: ${{ steps.check_skip.outputs.should_skip }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Check for build skip
         id: check_skip
         run: bash ci/check-skip.sh
@@ -26,9 +37,9 @@ jobs:
     runs-on: windows-latest
     steps:
     - name: Checkout source
-      uses: actions/checkout@v4
-    - name: Checkout submodules
-      run: git submodule update --init --recursive
+      uses: actions/checkout@v7
+      with:
+        submodules: recursive
     - name: Install Python packages
       uses: insightsengineering/pip-action@v2
       with:
@@ -41,42 +52,70 @@ jobs:
       uses: ammaraskar/msvc-problem-matcher@master
     - name: Run build
       run: cmake --build .\build\ --config RelWithDebInfo --parallel
+    - name: Run unit tests
+      run: .\build\tests\unit-tests\RelWithDebInfo\odagtest
+    - name: Check cvar documentation is up to date
+      run: cmake --build .\build\ --target cvardocs-check --config RelWithDebInfo
     - name: Prepare artifact
       run: .\ci\win-artifact.ps1
     - name: Stage artifacts for testing
       run: .\ci\win-prepare-demotest.ps1
     - name: Download OdaTests and Testing Resources
+      if: github.actor != 'dependabot[bot]'
+      id: get-odatests
       run: .\ci\win-get-demotester.ps1
       env:
         DEMOTESTER_URL: ${{ vars.DEMOTESTER_DOWNLOAD_URL }}
         DEMORESOURCES_URL: ${{ vars.DEMORESOURCES_DOWNLOAD_URL }}
       continue-on-error: true
     - name: Decrypt IWADs
+      if: steps.get-odatests.outcome == 'success'
       run: |
         python .\secret.py decrypt plutonia
         python .\secret.py decrypt tnt
         python .\secret.py decrypt doom
         python .\secret.py decrypt doom1
         python .\secret.py decrypt doom2
-        python .\secret.py decrypt hacx
       env:
         SECRET_KEY: ${{ secrets.DEMOTESTER_IWAD_KEY }}
       working-directory: .\build\demotester
-      continue-on-error: true
     - name: Run OdaTests
-      run: python .\odatestcases.py
+      id: odatests
+      if: steps.get-odatests.outcome == 'success'
+      shell: pwsh
+      run: |
+        python .\odatestcases.py
       env:
         ODAMEX_BIN: ..\demotest\odamex.exe
       working-directory: .\build\demotester
       continue-on-error: true
+    - name: Read OdaTests results
+      if: steps.odatests.conclusion == 'success'
+      id: odatests-results
+      shell: pwsh
+      run: |
+        $csvData = Import-Csv -Path .\odatests_results_summary.csv
+        echo "tests_total=$($csvData[0].total)" >> $env:GITHUB_OUTPUT
+        echo "tests_passed=$($csvData[0].passed)" >> $env:GITHUB_OUTPUT
+      working-directory: .\build\demotester
+    - name: Notify Discord
+      if: env.DISCORD_URL != '' && steps.odatests.conclusion == 'success' && github.event_name != 'merge_group'
+      uses: ./.github/actions/odatests-notify
+      with:
+        demos-run: ${{ steps.odatests-results.outputs.tests_total }}
+        demos-passed: ${{ steps.odatests-results.outputs.tests_passed }}
+        discord-url: ${{ env.DISCORD_URL }}
+      env:
+        DISCORD_URL: ${{ secrets.ODATESTS_WEBHOOK_URL }}
     - name: Upload artifact to B2
+      if: github.actor != 'dependabot[bot]'
       run: python .\ci\upload-b2.py .\build\archive Win-x64
       env:
         B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
         B2_BUCKET_ID: ${{ secrets.B2_BUCKET_ID }}
         B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
     - name: Upload artifact to Github
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: Odamex-Win-x64
         path: 'build/artifact/*'
@@ -87,9 +126,9 @@ jobs:
     runs-on: windows-latest
     steps:
     - name: Checkout source
-      uses: actions/checkout@v4
-    - name: Checkout submodules
-      run: git submodule update --init --recursive
+      uses: actions/checkout@v7
+      with:
+        submodules: recursive
     - name: Install Python packages
       uses: insightsengineering/pip-action@v2
       with:
@@ -99,16 +138,19 @@ jobs:
       run: .\ci\win-x32-buildgen.ps1
     - name: Run build
       run: cmake --build .\build-x32\ --config RelWithDebInfo --parallel
+    - name: Check cvar documentation is up to date
+      run: cmake --build .\build-x32\ --target cvardocs-check --config RelWithDebInfo
     - name: Prepare artifact
       run: .\ci\win-x32-artifact.ps1
     - name: Upload artifact to B2
+      if: github.actor != 'dependabot[bot]'
       run: python .\ci\upload-b2.py .\build-x32\archive Win-x32
       env:
         B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
         B2_BUCKET_ID: ${{ secrets.B2_BUCKET_ID }}
         B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
     - name: Upload artifact to Github
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: Odamex-Win-x32
         path: 'build-x32/artifact/*'
@@ -117,7 +159,7 @@ jobs:
   #   runs-on: windows-latest
   #   steps:
   #   - name: Checkout source
-  #     uses: actions/checkout@v4
+  #     uses: actions/checkout@v6
   #   - name: Checkout submodules
   #     run: git submodule update --init --recursive
   #   - name: Install packages

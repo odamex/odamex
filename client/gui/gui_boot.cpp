@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -279,7 +277,8 @@ class BootWindow : public Fl_Window
 		Fl_Group* clicked = static_cast<Fl_Group*>(tabs->value());
 
 		// Have waddirs changed?
-		bool waddirsChanged = boot->m_genWADDirs != ::waddirs;
+		// needs .str() otherwise it tries to use operator!= for OString
+		bool waddirsChanged = boot->m_genWADDirs != ::waddirs.str();
 
 		// User clicked on the first tab, regenerate the
 		// list of IWADs if waddirs changed.
@@ -466,7 +465,7 @@ class BootWindow : public Fl_Window
 		m_IWADs = M_ScanIWADs();
 		for (const auto& iwad : m_IWADs)
 		{
-			m_IWADBrowser->add(iwad.id->mNiceName.c_str(), (void*)iwad.id);
+			m_IWADBrowser->add(iwad.id->mNiceName.c_str(), const_cast<fileIdentifier_t*>(iwad.id));
 		}
 		m_genWADDirs = ::waddirs.str();
 	}
@@ -569,12 +568,6 @@ class BootWindow : public Fl_Window
 		scannedIWAD_t iwad = m_IWADs[value - 1];
 		g_SelectedWADs.iwad = iwad.path;
 
-		if (iwad.id != NULL && iwad.id->mIdName == "CHEX QUEST")
-		{
-			g_SelectedWADs.options.push_back("-deh");
-			g_SelectedWADs.options.push_back("chex.deh");
-		}
-
 		// PWADs
 		for (const auto& pwad : m_selectedPWADs)
 		{
@@ -633,11 +626,16 @@ static BootWindow* MakeBootWindow()
 scannedWADs_t GUI_BootWindow()
 {
 	// Scale according to 1600x900.
-	Fl::screen_scale(0, MAX(Fl::h() / 900.0f, Fl::screen_scale(0)));
+	// NOLINTNEXTLINE(readability-magic-numbers)
+	Fl::screen_scale(0, std::max(static_cast<float>(Fl::h()) / 900.0f, Fl::screen_scale(0)));
 
 	// This feature is too clever by half, and in my experience just
 	// deforms the window.
 	Fl::keyboard_screen_scaling(0);
+
+	#if !defined(__APPLE__) && !defined(_WIN32)
+	Fl_Window::default_xclass("net.odamex.Odamex.Client");
+	#endif
 
 	// find arguments for fltk
 	DArgs fltkargs = DArgs();
@@ -652,10 +650,12 @@ scannedWADs_t GUI_BootWindow()
 	win->updateWADDirBrowser();
 	win->rescanIWADs();
 	win->position((Fl::w() - win->w()) / 2, (Fl::h() - win->h()) / 2);
-	win->show(fltkargs.NumArgs(), (char**)fltkargs.GetArgv().data());
+	win->show(static_cast<int>(fltkargs.NumArgs()), const_cast<char**>(fltkargs.GetArgv().data()));
+
 
 	// Blocks until the boot window has been closed.
 	Fl::run();
+	Fl::check();
 
 	// Return the full IWAD path.
 	return g_SelectedWADs;

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,8 +22,9 @@
 
 #include "odamex.h"
 
-#include <map>
+#include <unordered_map>
 #include <stdlib.h>
+#include <string.h>
 
 #include "z_zone.h"
 #include "i_system.h"
@@ -33,6 +32,12 @@
 #include "hashtable.h"
 #include "cmdlib.h"
 #include "m_stacktrace.h"
+
+auto constexpr operator <=> (zoneTag_e a, zoneTag_e b)
+{
+	using T = std::underlying_type_t<zoneTag_e>;
+	return static_cast<T>(a) <=> static_cast<T>(b);
+}
 
 struct OFileLine
 {
@@ -58,8 +63,6 @@ struct OFileLine
 		return ret;
 	}
 };
-
-#define FILELINE OFileLine::create(__FILE__, __LINE__)
 
 #define CASE_STR(x) \
 	case x:         \
@@ -107,7 +110,7 @@ class OZone
 		OFileLine fileLine; // __FILE__, __LINE__
 	};
 
-	typedef std::map<void*, MemoryBlockInfo> MemoryBlockTable;
+	typedef std::unordered_map<void*, MemoryBlockInfo> MemoryBlockTable;
 	MemoryBlockTable m_heap;
 
 	MemoryBlockTable::iterator dealloc(MemoryBlockTable::iterator& block)
@@ -146,6 +149,7 @@ class OZone
 		}
 	}
 
+	template <bool ZERO_INIT = false>
 	void* alloc(size_t size, zoneTag_e tag, void* user, const OFileLine& info)
 	{
 		// This is implementation-defined behavior with malloc.  Since we
@@ -156,7 +160,12 @@ class OZone
 		}
 
 		// Our interface is malloc-like, so we use malloc and not new.
-		void* ptr = malloc(size);
+		void* ptr;
+		if constexpr (ZERO_INIT)
+			ptr = ::calloc(1, size);
+		else
+			ptr = ::malloc(size);
+
 		if (ptr == NULL)
 		{
 			// Don't format these bytes, the byte formatter allocates.
@@ -168,7 +177,7 @@ class OZone
 		MemoryBlockInfo block;
 		block.tag = tag;
 		block.user = static_cast<void**>(user);
-		block.size = size > MAXUINT ? MAXUINT : static_cast<uint32_t>(size);
+		block.size = size > limits::MAXUINT ? limits::MAXUINT : static_cast<uint32_t>(size);
 
 		// Store the allocating function.  12 byte overhead per allocation,
 		// but the information we get while debugging is priceless.
@@ -176,13 +185,45 @@ class OZone
 		block.fileLine.file = fileline.file;
 		block.fileLine.line = fileline.line;
 
-		m_heap.insert(std::make_pair(ptr, block));
+		m_heap.emplace(ptr, block);
 		if (block.user != NULL)
 		{
 			*block.user = ptr;
 		}
 
 		return ptr;
+	}
+
+	void* calloc(size_t size, zoneTag_e tag, void* user, const OFileLine& info)
+	{
+		return alloc<true>(size, tag, user, info);
+	}
+
+	void* realloc(void* ptr, size_t size, zoneTag_e tag, void* user, const OFileLine& info)
+	{
+		if (!ptr)
+			return alloc(size, tag, user, info);
+
+		if (size == 0)
+		{
+			deallocPtr(ptr, info);
+			return nullptr;
+		}
+
+		MemoryBlockTable::iterator it = m_heap.find(ptr);
+		if (it == m_heap.end())
+		{
+			I_Error("{}: Address 0x{:p} is not tracked by zone at {}:{}.\n{}", __FUNCTION__,
+			        ptr, info.shortFile(), info.line, M_GetStacktrace());
+		}
+
+		const size_t copySize = std::min(size, static_cast<size_t>(it->second.size));
+		void* newPtr = alloc(size, tag, user, info);
+
+		memcpy(newPtr, ptr, copySize);
+		deallocPtr(ptr, info);
+
+		return newPtr;
 	}
 
 	void changeTag(void* ptr, zoneTag_e tag, const OFileLine& info)
@@ -197,12 +238,12 @@ class OZone
 		if (it == m_heap.end())
 		{
 			I_Error("{}: Address 0x{:p} is not tracked by zone at {}:{}.\n{}", __FUNCTION__,
-			        it->first, info.shortFile(), info.line, M_GetStacktrace());
+			        ptr, info.shortFile(), info.line, M_GetStacktrace());
 		}
 
 		if (tag >= PU_PURGELEVEL && it->second.user == NULL)
 		{
-			I_Error("{}: Found purgable block without an owner at {}:{}, "
+			I_Error("{}: Found purgeable block without an owner at {}:{}, "
 			        "allocated at {}:{}.\n{}",
 			        __FUNCTION__, info.shortFile(), info.line,
 			        it->second.fileLine.shortFile(), it->second.fileLine.line, M_GetStacktrace());
@@ -226,7 +267,7 @@ class OZone
 		if (it == m_heap.end())
 		{
 			I_Error("{}: Address 0x{:p} is not tracked by zone at {}:{}.\n{}", __FUNCTION__,
-			        it->first, info.shortFile(), info.line, M_GetStacktrace());
+			        ptr, info.shortFile(), info.line, M_GetStacktrace());
 		}
 
 		dealloc(it);
@@ -235,7 +276,7 @@ class OZone
 	/**
 	 * Dealloc all members
 	 */
-	void deallocTags(const int lowtag, const int hightag)
+	void deallocTags(const zoneTag_e lowtag, const zoneTag_e hightag)
 	{
 		for (MemoryBlockTable::iterator it = m_heap.begin();it != m_heap.end();)
 		{
@@ -255,19 +296,19 @@ class OZone
 		for (const auto& [ptr, block] : m_heap)
 		{
 			total += block.size;
-			Printf("0x%p | size:%" "zu" " tag:%s user:0x%p %s:%d\n", (void*)ptr,
-			       block.size, TagStr(block.tag), (void*)block.user,
-			       block.fileLine.shortFile(), block.fileLine.line);
+			PrintFmt("0x{:p} | size:{} tag:{} user:0x{:p} {}:{}\n", ptr,
+			         block.size, TagStr(block.tag), static_cast<void*>(block.user),
+			         block.fileLine.shortFile(), block.fileLine.line);
 		}
 
 		std::string buf;
-		Printf("  allocation count: %" "zu" "\n", m_heap.size());
+		PrintFmt("  allocation count: {}\n", m_heap.size());
 
 		StrFormatBytes(buf, total);
-		Printf("  allocs size: %s\n", buf);
+		PrintFmt("  allocs size: {}\n", buf);
 
 		StrFormatBytes(buf, m_heap.size() * sizeof(MemoryBlockInfo));
-		Printf("  blocks size: %s\n", buf);
+		PrintFmt("  blocks size: {}\n", buf);
 	}
 } g_zone;
 
@@ -275,7 +316,7 @@ class OZone
 //
 // Z_Close
 //
-void STACK_ARGS Z_Close()
+void Z_Close()
 {
 	g_zone.clear();
 }
@@ -292,9 +333,9 @@ void Z_Init()
 //
 // Z_Free2
 //
-void Z_Free2(void* ptr, const char* file, int line)
+void Z_Free(void* ptr, const std::source_location location)
 {
-	g_zone.deallocPtr(ptr, OFileLine::create(file, line));
+	g_zone.deallocPtr(ptr, OFileLine::create(location.file_name(), location.line()));
 }
 
 
@@ -302,15 +343,20 @@ void Z_Free2(void* ptr, const char* file, int line)
 // Z_Malloc
 // You can pass a NULL user if the tag is < PU_PURGELEVEL.
 //
-#define MINFRAGMENT	64
-#define ALIGN		8
-
-void* Z_Malloc2(size_t size, const zoneTag_e tag, void* user, const char* file,
-                const int line)
+void* z_detail::Z_Malloc2(size_t size, const zoneTag_e tag, void* user, const std::source_location location)
 {
-	return g_zone.alloc(size, tag, user, OFileLine::create(file, line));
+	return g_zone.alloc(size, tag, user, OFileLine::create(location.file_name(), location.line()));
 }
 
+void* z_detail::Z_Calloc2(size_t size, const zoneTag_e tag, void* user, const std::source_location location)
+{
+	return g_zone.calloc(size, tag, user, OFileLine::create(location.file_name(), location.line()));
+}
+
+void* z_detail::Z_Realloc2(void* ptr, size_t size, const zoneTag_e tag, void* user, const std::source_location location)
+{
+	return g_zone.realloc(ptr, size, tag, user, OFileLine::create(location.file_name(), location.line()));
+}
 
 //
 // Z_FreeTags
@@ -323,15 +369,29 @@ void Z_FreeTags(const zoneTag_e lowtag, const zoneTag_e hightag)
 //
 // Z_ChangeTag
 //
-void Z_ChangeTag2(void* ptr, const zoneTag_e tag, const char* file, int line)
+void Z_ChangeTag(void* ptr, const zoneTag_e tag, const std::source_location location)
 {
-	return ::g_zone.changeTag(ptr, tag, OFileLine::create(file, line));
+	return ::g_zone.changeTag(ptr, tag, OFileLine::create(location.file_name(), location.line()));
 }
 
-
-void Z_ChangeOwner2(void* ptr, void* user, const char* file, int line)
+//
+// Z_ChangeOwner
+//
+void Z_ChangeOwner(void* ptr, void* user, const std::source_location location)
 {
-	return ::g_zone.changeOwner(ptr, user, OFileLine::create(file, line));
+	return ::g_zone.changeOwner(ptr, user, OFileLine::create(location.file_name(), location.line()));
+}
+
+//
+// Z_StrDup
+//
+char* Z_StrDup(const char* s, const zoneTag_e tag, const std::source_location location)
+{
+	size_t len = strlen(s);
+	char* output = Z_Malloc<char>(len + 1, tag, nullptr, location);
+	strncpy(output, s, len);
+	output[len] = '\0';
+	return output;
 }
 
 //
@@ -345,7 +405,7 @@ void Z_DumpHeap(const zoneTag_e lowtag, const zoneTag_e hightag)
 
 BEGIN_COMMAND(dumpheap)
 {
-	int lo = MININT, hi = MAXINT;
+	int lo = limits::MININT, hi = limits::MAXINT;
 
 	if (argc >= 2)
 	{
@@ -357,5 +417,3 @@ BEGIN_COMMAND(dumpheap)
 	Z_DumpHeap(static_cast<zoneTag_e>(lo), static_cast<zoneTag_e>(hi));
 }
 END_COMMAND(dumpheap)
-
-VERSION_CONTROL (z_zone_cpp, "$Id$")

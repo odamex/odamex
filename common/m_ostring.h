@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -42,31 +40,11 @@ class OString;
 [[nodiscard]] bool operator== (const std::string& lhs, const OString& rhs);
 [[nodiscard]] bool operator== (const OString& lhs, const char* rhs);
 [[nodiscard]] bool operator== (const char* lhs, const OString& rhs);
-bool operator!= (const OString& lhs, const OString& rhs);
-bool operator!= (const OString& lhs, const std::string& rhs);
-bool operator!= (const std::string& lhs, const OString& rhs);
-bool operator!= (const OString& lhs, const char* rhs);
-bool operator!= (const char* lhs, const OString& rhs);
-bool operator< (const OString& lhs, const OString& rhs);
-bool operator< (const OString& lhs, const std::string& rhs);
-bool operator< (const std::string& lhs, const OString& rhs);
-bool operator< (const OString& lhs, const char* rhs);
-bool operator< (const char* lhs, const OString& rhs);
-bool operator<= (const OString& lhs, const OString& rhs);
-bool operator<= (const OString& lhs, const std::string& rhs);
-bool operator<= (const std::string& lhs, const OString& rhs);
-bool operator<= (const OString& lhs, const char* rhs);
-bool operator<= (const char* lhs, const OString& rhs);
-bool operator> (const OString& lhs, const OString& rhs);
-bool operator> (const OString& lhs, const std::string& rhs);
-bool operator> (const std::string& lhs, const OString& rhs);
-bool operator> (const OString& lhs, const char* rhs);
-bool operator> (const char* lhs, const OString& rhs);
-bool operator>= (const OString& lhs, const OString& rhs);
-bool operator>= (const OString& lhs, const std::string& rhs);
-bool operator>= (const std::string& lhs, const OString& rhs);
-bool operator>= (const OString& lhs, const char* rhs);
-bool operator>= (const char* lhs, const OString& rhs);
+[[nodiscard]] std::strong_ordering operator<=> (const OString& lhs, const OString& rhs);
+[[nodiscard]] std::strong_ordering operator<=> (const OString& lhs, const std::string& rhs);
+[[nodiscard]] std::strong_ordering operator<=> (const std::string& lhs, const OString& rhs);
+[[nodiscard]] std::strong_ordering operator<=> (const OString& lhs, const char* rhs);
+[[nodiscard]] std::strong_ordering operator<=> (const char* lhs, const OString& rhs);
 
 namespace std {
 	void swap(::OString& x, ::OString& y);
@@ -110,10 +88,12 @@ public:
 
 	OString();
 	OString(const OString& other);
-	OString(const std::string& str);
+	explicit OString(const std::string& str);
+	explicit OString(std::string_view str);
 	OString(const OString& other, size_t pos, size_t len = npos);
 	OString(const std::string& str, size_t pos, size_t len = npos);
-	OString(const char* s, size_t n = npos);
+	OString(std::string_view str, size_t pos, size_t len = npos);
+	explicit OString(const char* s, size_t n = npos);
 	OString(size_t n, char c);
 
 	template <class InputIterator>
@@ -236,21 +216,24 @@ public:
 
 	OString& assign(const OString& other)
 	{
+		if (&other == this)
+			return *this;
+
 		const StringIdType old_id = mId;
 		mId = mEmptyStringId;
 
 		if (other.mId != mEmptyStringId)
 		{
-			StringRecord* inc_rec = &mStrings->get(other.mId);
+			StringRecord& inc_rec = mStrings->get(other.mId);
 			increaseRefCount(inc_rec);
 			mId = other.mId;
 		}
 
 		if (old_id != mEmptyStringId)
 		{
-			StringRecord* dec_rec = &mStrings->get(old_id);
+			StringRecord& dec_rec = mStrings->get(old_id);
 			decreaseRefCount(dec_rec);
-			if (dec_rec->mRefCount == 0)
+			if (dec_rec.mRefCount == 0)
 				removeString(dec_rec);
 		}
 		return *this;
@@ -268,16 +251,16 @@ public:
 
 		if (s[0] != 0)		// not empty string
 		{
-			StringRecord* inc_rec = insertString(s, n);
+			StringRecord& inc_rec = insertString(s, n);
 			increaseRefCount(inc_rec);
-			mId = mStrings->getId(*inc_rec);
+			mId = mStrings->getId(inc_rec);
 		}
 
 		if (old_id != mEmptyStringId)
 		{
-			StringRecord* dec_rec = &mStrings->get(old_id);
+			StringRecord& dec_rec = mStrings->get(old_id);
 			decreaseRefCount(dec_rec);
-			if (dec_rec->mRefCount == 0)
+			if (dec_rec.mRefCount == 0)
 				removeString(dec_rec);
 		}
 		return *this;
@@ -488,7 +471,7 @@ private:
 	// internal typedefs
 	// ------------------------------------------------------------------------
 
-	typedef unsigned int StringIdType;
+	typedef SArrayId StringIdType;
 	typedef unsigned int HashedStringType;
 
 	typedef SArray<StringRecord> StringTable;
@@ -501,10 +484,10 @@ private:
 
 	StringIdType				mId;
 
-	static bool					mInitialized;
-	static StringTable*			mStrings;
-	static StringLookupTable*	mStringLookup;
-	static std::string*			mEmptyString;
+	static inline bool                               mInitialized = false;
+	static inline std::unique_ptr<StringTable>       mStrings;
+	static inline std::unique_ptr<StringLookupTable> mStringLookup;
+	static inline const std::string mEmptyString   = "";
 	static constexpr StringIdType	mEmptyStringId = 0;
 
 
@@ -547,7 +530,7 @@ private:
 			if (it != mStrings->end())
 				return &(*it);
 		}
-		return NULL;	// not_found
+		return nullptr;	// not_found
 	}
 
 
@@ -557,12 +540,10 @@ private:
 	// Increments the reference counter for the given string record;
 	// ------------------------------------------------------------------------
 
-	inline void increaseRefCount(StringRecord* rec)
+	inline void increaseRefCount(StringRecord& rec)
 	{
-		assert(rec != NULL);
-		assert(rec->mRefCount >= 0);
-		rec->mRefCount++;
-		assert(rec->mRefCount >= 1);
+		rec.mRefCount++;
+		assert(rec.mRefCount >= 1);
 	}
 
 
@@ -572,12 +553,10 @@ private:
 	// Decrements the reference counter for the given string record;
 	// ------------------------------------------------------------------------
 
-	inline void decreaseRefCount(StringRecord* rec)
+	inline void decreaseRefCount(StringRecord& rec)
 	{
-		assert(rec != NULL);
-		assert(rec->mRefCount >= 1);
-		rec->mRefCount--;
-		assert(rec->mRefCount >= 0);
+		assert(rec.mRefCount >= 1);
+		rec.mRefCount--;
 	}
 
 
@@ -588,7 +567,7 @@ private:
 	// If the string already exists in the string table, nothing is added.
 	// ------------------------------------------------------------------------
 
-	inline StringRecord* insertString(const char* str, size_t length = npos)
+	inline StringRecord& insertString(const char* str, size_t length = npos)
 	{
 		assert(str != NULL);
 
@@ -603,7 +582,7 @@ private:
 			rec = &mStrings->get(id);
 			mStringLookup->emplace(hash_value, id);
 		}
-		return rec;
+		return *rec;
 	}
 
 
@@ -613,15 +592,14 @@ private:
 	// Removes a string entry from the string table.
 	// ------------------------------------------------------------------------
 
-	inline void removeString(StringRecord* rec)
+	inline void removeString(StringRecord& rec)
 	{
-		assert(rec != NULL);
-		assert(rec->mRefCount == 0);
+		assert(rec.mRefCount == 0);
 
-		const StringIdType old_id = mStrings->getId(*rec);
-		const HashedStringType hash_value = hash(rec->mString.c_str());
+		const StringIdType old_id = mStrings->getId(rec);
+		const HashedStringType hash_value = hash(rec.mString.c_str());
 		mStringLookup->erase(hash_value);
-		rec->mString.clear();	// allow std::string to free unused strings
+		rec.mString.clear();	// allow std::string to free unused strings
 		mStrings->erase(old_id);
 	}
 
@@ -636,7 +614,7 @@ private:
 	{
 		assert(mInitialized);
 		if (mId == mEmptyStringId)
-			return *mEmptyString;
+			return mEmptyString;
 
 		assert(mStrings->find(mId) != mStrings->end());
 		return mStrings->get(mId).mString;
@@ -647,7 +625,7 @@ private:
 	// non-member friend functions
 	// ------------------------------------------------------------------------
 
-	friend struct hashfunc<OString>;
+	friend struct std::hash<OString>;
 };
 
 
@@ -655,8 +633,8 @@ private:
 // hash function for OHashTable class
 // ----------------------------------------------------------------------------
 
-template <> struct hashfunc<OString>
-{   size_t operator()(const OString& str) const { return str.mId; } };
+template <> struct std::hash<OString>
+{ constexpr size_t operator()(const OString& str) const { return str.mId; } };
 
 
 
@@ -664,8 +642,13 @@ template <> struct hashfunc<OString>
 // utility functions
 // ----------------------------------------------------------------------------
 
-OString OStringToUpper(const char* s, size_t n = OString::npos);
+OString OStringToUpper(std::string_view s);
 OString OStringToUpper(const OString& str);
-OString OStringToLower(const char* s, size_t n = OString::npos);
+OString OStringToLower(std::string_view s);
 OString OStringToLower(const OString& str);
 auto inline format_as(const OString& str) { return str.data(); }
+
+inline OString operator""_os (const char* s, size_t l)
+{
+	return OString(s, l);
+}

@@ -1,10 +1,8 @@
-// Emacs style mode select   -*- C++ -*- 
+// Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -50,33 +48,33 @@
 // drawn directly on the view screen,
 // coordinates are given for a 320*200 view screen.
 //
-typedef enum
+enum psprnum_t : uint8_t
 {
 	ps_weapon,
 	ps_flash,
 	NUMPSPRITES
 
-} psprnum_t;
+};
 
 void A_ForceWeaponFire(AActor *mo, weapontype_t weapon, int tic);
 
-inline FArchive &operator<< (FArchive &arc, psprnum_t i)
+struct pspdef_t
 {
-	return arc << (BYTE)i;
-}
-inline FArchive &operator>> (FArchive &arc, psprnum_t &out)
-{
-	BYTE in; arc >> in; out = (psprnum_t)in; return arc;
-}
-
-typedef struct pspdef_s
-{
-	state_t*	state;	// a NULL state means not active
+	statenum_t	statenum;	// S_NULL means not active
 	int 		tics;
 
 	fixed_t 	sx;
 	fixed_t 	sy;
-} pspdef_t;
+
+	[[nodiscard]] const state_t* state() const
+	{
+		if (statenum == S_NULL)
+			return nullptr;
+
+		const auto it = states.find(statenum);
+		return it != states.end() ? &it->second : nullptr;
+	}
+};
 
 FArchive &operator<< (FArchive &, pspdef_t &);
 FArchive &operator>> (FArchive &, pspdef_t &);

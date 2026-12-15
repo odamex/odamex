@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,6 +28,7 @@
 
 #include "g_gametype.h"
 #include "i_system.h"
+#include "i_time.h"
 #include "m_random.h"
 #include "m_wdlstats.h"
 #include "p_inter.h"
@@ -38,7 +37,7 @@
 #include "svc_message.h"
 #include "v_textcolors.h"
 
-bool G_CheckSpot (player_t &player, mapthing2_t *mthing);
+bool G_CheckSpot (player_t &player, const mapthing2_t& mthing);
 std::string V_GetTeamColor(UserInfo userinfo);
 
 EXTERN_CVAR (sv_teamsinplay)
@@ -95,10 +94,10 @@ void SV_CTFEvent(team_t f, flag_score_t event, player_t& who)
 	{
 		client_t* cl = &(player.client);
 
-		MSG_WriteSVC(&cl->reliablebuf, SVC_CTFEvent(event, f, who));
+		cl->messenger->Reliable().Write (SVC_CTFEvent(event, f, who));
 		if (event == SCORE_CAPTURE)
 		{
-			MSG_WriteSVC(&cl->reliablebuf, SVC_CTFRefresh(tv, false));
+			cl->messenger->Reliable().Write (SVC_CTFRefresh(tv, false));
 		}
 	}
 }
@@ -111,7 +110,7 @@ void CTF_Connect(player_t &player)
 {
 	client_t *cl = &player.client;
 
-	MSG_WriteSVC(&cl->reliablebuf, SVC_CTFRefresh(TeamQuery().execute(), true));
+	cl->messenger->Reliable().Write (SVC_CTFRefresh(TeamQuery().execute(), true));
 }
 
 //
@@ -126,7 +125,7 @@ ItemEquipVal SV_FlagGrab (player_t &player, team_t f, bool firstgrab)
 		for (int i = 0; i < NUMTEAMS; i++)
 		{
 			// Already carrying an enemy flag, can't pick up more than one
-			if ((team_t)i != player.userinfo.team && player.flags[i])
+			if (static_cast<team_t>(i) != player.userinfo.team && player.flags[i])
 				return IEV_NotEquipped;
 		}
 	}
@@ -190,7 +189,7 @@ static const char *CTF_TimeMSG(unsigned int milliseconds)
 	milliseconds /= 60;
 	int mi = milliseconds;
 
-	snprintf((char *)&msg, 64, "%d:%.2d.%.2d", mi, se, ms);
+	snprintf(msg, 64, "%d:%.2d.%.2d", mi, se, ms);
 
 	return msg;
 }
@@ -201,7 +200,7 @@ static const char *CTF_TimeMSG(unsigned int milliseconds)
 //
 void SV_FlagScore (player_t &player, team_t f)
 {
-	P_GiveTeamPoints(&player, 1);
+	P_GiveTeamPoints(player, 1);
 
 	SV_CTFEvent (f, SCORE_CAPTURE, player);
 
@@ -293,10 +292,10 @@ void SV_SocketTouch (player_t &player, team_t f)
 	// Scoring with enemy flag.
 	for (size_t i = 0; i < NUMTEAMS; i++)
 	{
-		if (player.userinfo.team == f && player.userinfo.team != (team_t)i &&
+		if (player.userinfo.team == f && player.userinfo.team != static_cast<team_t>(i) &&
 			player.flags[i] && (!ctf_flagathometoscore || teamInfo->FlagData.state == flag_home))
 		{
-			SV_FlagScore(player, (team_t)i);
+			SV_FlagScore(player, static_cast<team_t>(i));
 		}
 	}
 }
@@ -337,7 +336,7 @@ void CTF_RunTics (void)
 
 	for(size_t i = 0; i < NUMTEAMS; i++)
 	{
-		TeamInfo* teamInfo = GetTeamInfo((team_t)i);
+		TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
 
 		if(teamInfo->FlagData.state != flag_dropped)
 			continue;
@@ -393,7 +392,7 @@ void CTF_SpawnDroppedFlag (team_t f, int x, int y, int z)
 
 	teamInfo->FlagData.actor = flag->ptr();
 	teamInfo->FlagData.state = flag_dropped;
-	teamInfo->FlagData.timeout = (size_t)(ctf_flagtimeout * TICRATE);
+	teamInfo->FlagData.timeout = static_cast<size_t>(ctf_flagtimeout * TICRATE);
 	teamInfo->FlagData.flagger = 0;
 	teamInfo->FlagData.firstgrab = false;
 }
@@ -407,7 +406,7 @@ void CTF_CheckFlags (player_t &player)
 	for (size_t i = 0; i < NUMTEAMS; i++)
 	{
 		if (player.flags[i])
-			SV_FlagDrop(player, (team_t)i);
+			SV_FlagDrop(player, static_cast<team_t>(i));
 	}
 }
 
@@ -415,16 +414,16 @@ void CTF_CheckFlags (player_t &player)
 //	[Toke - CTF] CTF_RememberFlagPos
 //	Remembers the position of flag sockets
 //
-void CTF_RememberFlagPos (mapthing2_t *mthing)
+void CTF_RememberFlagPos(const mapthing2_t& mthing)
 {
 	for (int iTeam = 0; iTeam < NUMTEAMS; iTeam++)
 	{
-		TeamInfo* teamInfo = GetTeamInfo((team_t)iTeam);
-		if (mthing->type == teamInfo->FlagThingNum)
+		TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(iTeam));
+		if (mthing.type == teamInfo->FlagThingNum)
 		{
-			teamInfo->FlagData.x = mthing->x << FRACBITS;
-			teamInfo->FlagData.y = mthing->y << FRACBITS;
-			teamInfo->FlagData.z = mthing->z << FRACBITS;
+			teamInfo->FlagData.x = mthing.x << FRACBITS;
+			teamInfo->FlagData.y = mthing.y << FRACBITS;
+			teamInfo->FlagData.z = mthing.z << FRACBITS;
 
 			teamInfo->FlagData.flaglocated = true;
 			break;
@@ -497,5 +496,3 @@ FArchive &operator>> (FArchive &arc, flagdata &flag)
 {
 	return arc;
 }
-
-VERSION_CONTROL (sv_ctf_cpp, "$Id$")

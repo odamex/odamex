@@ -1,11 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1997-2000 by id Software Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,8 +28,8 @@
 #include <stdlib.h>
 
 #include <ctime>
+#include <cctype>
 #include <functional>
-#include <map>
 #include <sstream>
 
 #include "win32inc.h"
@@ -41,17 +39,9 @@
 
 #include "fmt/ranges.h"
 
-#ifdef GEKKO
-#include "i_wii.h"
-#endif
-
 #ifdef __SWITCH__
 #include "nx_system.h"
 #endif
-
-
-char		com_token[8192];
-bool		com_eof;
 
 // Safe string copy function that works like OpenBSD's strlcpy().
 // Returns true if the string was not truncated.
@@ -92,172 +82,52 @@ char *copystring (const char *s)
 	return b;
 }
 
+// [RH] Returns true if the specified string is a valid decimal integer
 
-//
-// COM_Parse
-//
-// Parse a token out of a string
-//
-char *COM_Parse (char *data) // denis - todo - security com_token overrun needs expert check, i have just put simple bounds on len
+bool IsNum(std::string_view str)
 {
-	int			c;
-	size_t		len;
+	if (str.empty())
+		return false;
 
-	len = 0;
-	com_token[0] = 0;
+	if (str.starts_with('-'))
+		str.remove_prefix(1);
 
-	if (!data)
-		return NULL;
-
-// skip whitespace
-skipwhite:
-	while ( (c = *data) <= ' ')
+	return std::ranges::all_of(str, [](char c)
 	{
-		if (c == 0)
+		if (((c < '0') or (c > '9')))
 		{
-			com_eof = true;
-			return NULL;			// end of file;
+			return false;
 		}
-		data++;
-	}
-
-// skip // comments
-	if (c=='/' && data[1] == '/')
-	{
-		while (*data && *data != '\n')
-			data++;
-		goto skipwhite;
-	}
-
-
-// handle quoted strings specially
-	if (c == '\"')
-	{
-		data++;
-		do
-		{
-			c = *data++;
-			if (c=='\"')
-			{
-				com_token[len] = 0;
-				return data;
-			}
-			com_token[len] = c;
-			len++;
-		} while (len < sizeof(com_token) + 2);
-	}
-
-// parse single characters
-	if (c=='{' || c=='}'|| c==')'|| c=='(' || c=='\'' || c==':' || /*[RH]*/c=='=')
-	{
-		com_token[len] = c;
-		len++;
-		com_token[len] = 0;
-		return data+1;
-	}
-
-// parse a regular word
-	do
-	{
-		com_token[len] = c;
-		data++;
-		len++;
-		c = *data;
-	if (c=='{' || c=='}'|| c==')'|| c=='(' || c=='\'' || c==':' || c=='=')
-			break;
-	} while (c>32 && len < sizeof(com_token) + 2);
-
-	com_token[len] = 0;
-	return data;
+		return true;
+	});
 }
-
-//
-// ParseNum / ParseHex
-//
-int ParseHex(const char* hex)
-{
-	int num = 0;
-	const char* str = hex;
-
-	while (*str)
-	{
-		num <<= 4;
-		if (*str >= '0' && *str <= '9')
-			num += *str-'0';
-		else if (*str >= 'a' && *str <= 'f')
-			num += 10 + *str-'a';
-		else if (*str >= 'A' && *str <= 'F')
-			num += 10 + *str-'A';
-		else {
-			DPrintFmt("Bad hex number: {}\n",hex);
-			return 0;
-		}
-		str++;
-	}
-
-	return num;
-}
-
-//
-// ParseNum
-//
-int ParseNum(const char* str)
-{
-	if (str[0] == '$')
-		return ParseHex(str+1);
-	if (str[0] == '0' && str[1] == 'x')
-		return ParseHex(str+2);
-	return atol(str);
-}
-
-
-// [RH] Returns true if the specified string is a valid decimal number
-
-bool IsNum(const char* str)
-{
-	bool result = true;
-
-	while (*str)
-	{
-		if (((*str < '0') || (*str > '9')) && (*str != '-'))
-		{
-			result = false;
-			break;
-		}
-		str++;
-	}
-	return result;
-}
-
 
 //
 // IsRealNum
 //
 // [SL] Returns true if the specified string is a valid real number
 //
-bool IsRealNum(const char* str)
+bool IsRealNum(std::string_view str)
 {
 	bool seen_decimal = false;
 
-	if (str == NULL || *str == 0)
+	if (str.empty())
 		return false;
 
-	if (str[0] == '+' || str[0] == '-')
-		str++;
+	if (str.starts_with('+') || str.starts_with('-'))
+		str.remove_prefix(1);
 
-	while (*str)
+	for (char c : str)
 	{
-		if (*str == '.')
+		if (c == '.')
 		{
 			if (seen_decimal)
 				return false;		// second decimal point
 			else
 				seen_decimal = true;
 		}
-		else if (*str < '0' || *str > '9')
+		else if (c < '0' || c > '9')
 			return false;
-
-		str++;
 	}
 
 	return true;
@@ -265,9 +135,19 @@ bool IsRealNum(const char* str)
 
 // [Russell] Returns 0 if strings are the same, optional parameter for case
 // sensitivity
-bool iequals(const std::string& s1, const std::string& s2)
+bool iequals(std::string_view s1, std::string_view s2)
 {
-	return stricmp(s1.c_str(), s2.c_str()) == 0;
+	return IStringView{s1.data(), s1.length()} == IStringView{s2.data(), s2.length()};
+}
+
+bool iequals(const char* s1, const char* s2)
+{
+	return IStringView(s1) == s2;
+}
+
+bool iequals(IStringView s1, IStringView s2)
+{
+	return s1 == s2;
 }
 
 size_t StdStringFind(const std::string& haystack, const std::string& needle,
@@ -403,6 +283,7 @@ void StrFormatBytes(std::string& out, size_t bytes)
 		out = fmt::sprintf("%.0f %s", checkbytes, BYTE_MAGS[magnitude]);
 }
 
+// TODO: update these to use c++20 std::chrono types and drop strptime
 // [AM] Format a tm struct as an ISO8601-compliant extended format string.
 //      Assume that the input time is in UTC.
 bool StrFormatISOTime(std::string& s, const tm* utc_tm) {
@@ -574,23 +455,17 @@ void TicsToTime(OTimespan& span, int time, bool ceilsec)
 	span.csecs = (span.tics * 100) / TICRATE;
 }
 
-// [SL] Reimplement std::isspace
-static int _isspace(int c)
-{
-	return (c == ' ' || c == '\n' || c == '\t' || c == '\v' || c == '\f' || c == '\r');
-}
-
 // Trim whitespace from the start of a string
 std::string &TrimStringStart(std::string &s)
 {
-	s.erase(s.begin(), std::find_if(s.begin(), s.end(), std::not_fn([](int c){ return _isspace(c); })));
+	s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char c) { return !std::isspace(c); }));
 	return s;
 }
 
 // Trim whitespace from the end of a string
 std::string &TrimStringEnd(std::string &s)
 {
-	s.erase(std::find_if(s.rbegin(), s.rend(), std::not_fn([](int c){ return _isspace(c); })).base(), s.end());
+	s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char c) { return !std::isspace(c); }).base(), s.end());
 	return s;
 }
 
@@ -598,6 +473,34 @@ std::string &TrimStringEnd(std::string &s)
 std::string &TrimString(std::string &s)
 {
 	return TrimStringStart(TrimStringEnd(s));
+}
+
+// Trim whitespace from the start of a string_view
+std::string_view TrimStringViewStart(std::string_view str)
+{
+	const auto it = std::find_if(str.begin(), str.end(), [](unsigned char c){
+		return !std::isspace(c);
+	});
+
+    str.remove_prefix(std::distance(str.begin(), it));
+    return str;
+}
+
+// Trim whitespace from the end of a string_view
+std::string_view TrimStringViewEnd(std::string_view str)
+{
+	const auto it = std::find_if(str.rbegin(), str.rend(), [](unsigned char c){
+		return !std::isspace(c);
+	});
+
+    str.remove_suffix(std::distance(str.rbegin(), it));
+    return str;
+}
+
+// Trim whitespace from the start and end of a string
+std::string_view TrimStringView(std::string_view str)
+{
+	return TrimStringViewStart(TrimStringViewEnd(str));
 }
 
 // Ensure that a string only has valid viewable ASCII in it.
@@ -773,40 +676,3 @@ uint32_t Log2(uint32_t n)
 	else
 		return (t = (n >> 8)) ? 8 + LogTable256[t] : LogTable256[n];
 }
-
-/**
- * This file has no copyright assigned and is placed in the Public Domain.
- * This file is part of the mingw-w64 runtime package.
- * No warranty is given; refer to the file DISCLAIMER.PD within this package.
- */
-
-/**
- * @brief Returns the next representable value of from in the direction of to.
- */
-float NextAfter(const float from, const float to)
-{
-	const float x = from;
-	const float y = to;
-	union {
-		float f;
-		unsigned int i;
-	} u;
-	if (isnan(y) || isnan(x))
-		return x + y;
-	if (x == y)
-		/* nextafter (0.0, -O.0) should return -0.0.  */
-		return y;
-	u.f = x;
-	if (x == 0.0F)
-	{
-		u.i = 1;
-		return y > 0.0F ? u.f : -u.f;
-	}
-	if (((x > 0.0F) ^ (y > x)) == 0)
-		u.i++;
-	else
-		u.i--;
-	return u.f;
-}
-
-VERSION_CONTROL (cmdlib_cpp, "$Id$")

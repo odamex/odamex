@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -57,11 +55,12 @@ void G_CleanupDemo();
 void G_WorldDone(void);
 
 void G_Ticker(void);
-bool G_Responder(event_t*	ev);
+bool G_Responder(const event_t&	ev);
 
 void G_ScreenShot(const char* filename);
 
 void G_PlayerFinishLevel(player_t &player);
+void G_PlayerReborn(player_t& p);
 
 void G_AddViewAngle(int yaw);
 void G_AddViewPitch(int pitch);
@@ -71,7 +70,9 @@ std::string G_GetWadMapSummary();
 std::string G_GetWadSummary();
 int G_GetCurrentPlayerCount();
 int G_GetMaxServerPlayerCount();
+inline bool isFast = false;
+void G_SetFast(const bool wantFast);
 
 extern int mapchange;
 
-extern bool timingdemo;
+inline bool timingdemo; // if true, exit with report on completion

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,6 +22,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <utility>
 
 #include "odamex.h"
 
@@ -32,6 +31,7 @@
 #include "m_random.h"
 #include "st_lib.h"
 #include "am_map.h"
+#include "cl_cheat.h"
 #include "m_cheat.h"
 #include "s_sound.h"
 #include "gstrings.h"
@@ -69,8 +69,6 @@ IWindowSurface* stnum_surface;
 // functions in st_new.c
 void ST_initNew();
 void ST_unloadNew();
-
-extern bool simulated_connection;
 
 //
 // STATUS BAR DATA
@@ -351,7 +349,7 @@ static int st_fragscount;
 static int st_oldhealth = -1;
 
 // used for evil grin
-static bool oldweaponsowned[NUMWEAPONS + 1];
+static bool oldweaponsowned[NUMWEAPONS];
 
 // count until face changes
 static int st_facecount = 0;
@@ -405,23 +403,24 @@ static byte CheatPowerup[7][10] = {{'i', 'd', 'b', 'e', 'h', 'o', 'l', 'd', 'v',
                                    {'i', 'd', 'b', 'e', 'h', 'o', 'l', 'd', 255}};
 
 cheatseq_t DoomCheats[] = {
-    {CheatMus, 0, 1, 0, {0, 0}, CHEAT_ChangeMusic},
-    {CheatPowerup[6], 0, 1, 0, {0, 0}, CHEAT_BeholdMenu},
-    {CheatMypos, 0, 1, 0, {0, 0}, CHEAT_IdMyPos},
-    {CheatAmap, 0, 0, 0, {0, 0}, CHEAT_AutoMap},
-    {CheatGod, 0, 0, 0, {CHT_IDDQD, 0}, CHEAT_SetGeneric},
-    {CheatAmmo, 0, 0, 0, {CHT_IDKFA, 0}, CHEAT_SetGeneric},
-    {CheatAmmoNoKey, 0, 0, 0, {CHT_IDFA, 0}, CHEAT_SetGeneric},
-    {CheatNoclip, 0, 0, 0, {CHT_NOCLIP, 0}, CHEAT_SetGeneric},  // Special check given !
-    {CheatNoclip2, 0, 0, 0, {CHT_NOCLIP, 1}, CHEAT_SetGeneric}, // Special Check given !
-    {CheatPowerup[0], 0, 0, 0, {CHT_BEHOLDV, 0}, CHEAT_SetGeneric},
-    {CheatPowerup[1], 0, 0, 0, {CHT_BEHOLDS, 0}, CHEAT_SetGeneric},
-    {CheatPowerup[2], 0, 0, 0, {CHT_BEHOLDI, 0}, CHEAT_SetGeneric},
-    {CheatPowerup[3], 0, 0, 0, {CHT_BEHOLDR, 0}, CHEAT_SetGeneric},
-    {CheatPowerup[4], 0, 0, 0, {CHT_BEHOLDA, 0}, CHEAT_SetGeneric},
-    {CheatPowerup[5], 0, 0, 0, {CHT_BEHOLDL, 0}, CHEAT_SetGeneric},
-    {CheatChoppers, 0, 0, 0, {CHT_CHAINSAW, 0}, CHEAT_SetGeneric},
-    {CheatClev, 0, 0, 0, {0, 0}, CHEAT_ChangeLevel}};
+//   Sequence           Pos       DontCheck   Netdemo CurrentArg  Args                Handler
+    {CheatMus,          nullptr,  true,       true,   0,          {0,            0},  cheat::ChangeMusic},
+    {CheatPowerup[6],   nullptr,  true,       false,  0,          {0,            0},  cheat::BeholdMenu},
+    {CheatMypos,        nullptr,  true,       true,   0,          {0,            0},  cheat::IdMyPos},
+    {CheatAmap,         nullptr,  false,      true,   0,          {0,            0},  cheat::AutoMap},
+    {CheatGod,          nullptr,  false,      false,  0,          {CHT_IDDQD,    0},  cheat::SetGeneric},
+    {CheatAmmo,         nullptr,  false,      false,  0,          {CHT_IDKFA,    0},  cheat::SetGeneric},
+    {CheatAmmoNoKey,    nullptr,  false,      false,  0,          {CHT_IDFA,     0},  cheat::SetGeneric},
+    {CheatNoclip,       nullptr,  false,      false,  0,          {CHT_NOCLIP,   0},  cheat::SetGeneric}, // Special check given !
+    {CheatNoclip2,      nullptr,  false,      false,  0,          {CHT_NOCLIP,   1},  cheat::SetGeneric}, // Special Check given !
+    {CheatPowerup[0],   nullptr,  false,      false,  0,          {CHT_BEHOLDV,  0},  cheat::SetGeneric},
+    {CheatPowerup[1],   nullptr,  false,      false,  0,          {CHT_BEHOLDS,  0},  cheat::SetGeneric},
+    {CheatPowerup[2],   nullptr,  false,      false,  0,          {CHT_BEHOLDI,  0},  cheat::SetGeneric},
+    {CheatPowerup[3],   nullptr,  false,      false,  0,          {CHT_BEHOLDR,  0},  cheat::SetGeneric},
+    {CheatPowerup[4],   nullptr,  false,      false,  0,          {CHT_BEHOLDA,  0},  cheat::SetGeneric},
+    {CheatPowerup[5],   nullptr,  false,      false,  0,          {CHT_BEHOLDL,  0},  cheat::SetGeneric},
+    {CheatChoppers,     nullptr,  false,      false,  0,          {CHT_CHAINSAW, 0},  cheat::SetGeneric},
+    {CheatClev,         nullptr,  false,      false,  0,          {0,            0},  cheat::ChangeLevel}};
 
 //
 // STATUS BAR CODE
@@ -482,9 +481,6 @@ int ST_StatusBarX(int surface_width, int surface_height)
 {
 	if (!R_StatusBarVisible())
 		return 0;
-
-	if (consoleplayer().spectator && displayplayer_id == consoleplayer_id)
-		return 0;
 	else
 		return (surface_width - ST_StatusBarWidth(surface_width, surface_height)) / 2;
 }
@@ -492,9 +488,6 @@ int ST_StatusBarX(int surface_width, int surface_height)
 int ST_StatusBarY(int surface_width, int surface_height)
 {
 	if (!R_StatusBarVisible())
-		return surface_height;
-
-	if (consoleplayer().spectator && displayplayer_id == consoleplayer_id)
 		return surface_height;
 	else
 		return surface_height - ST_StatusBarHeight(surface_width, surface_height);
@@ -513,7 +506,7 @@ void ST_ForceRefresh()
 
 CVAR_FUNC_IMPL (st_scale)
 {
-	R_SetViewSize((int)screenblocks);
+	R_SetViewSize(screenblocks.asInt());
 	ST_ForceRefresh();
 }
 
@@ -522,14 +515,14 @@ EXTERN_CVAR (sv_allowcheats)
 
 // Respond to keyboard input events, intercept cheats.
 // [RH] Cheats eatkey the last keypress used to trigger them
-bool ST_Responder (event_t *ev)
+bool ST_Responder(const event_t& ev)
 {
 	bool eat = false;
 
 	// Filter automap on/off.
-	if (ev->type == ev_keyup && ((ev->data1 & 0xffff0000) == AM_MSGHEADER))
+	if (ev.type == ev_keyup && ((ev.data1 & 0xffff0000) == AM_MSGHEADER))
 	{
-		switch (ev->data1)
+		switch (ev.data1)
 		{
 		case AM_MSGENTERED:
 			st_gamestate = AutomapState;
@@ -543,50 +536,52 @@ bool ST_Responder (event_t *ev)
 	}
 
 	// if a user keypress...
-	else if (ev->type == ev_keydown && ev->data3)
+	else if (ev.type == ev_keydown && ev.data3)
 	{
 		for (auto& cheat : DoomCheats)
 		{
-			if (CHEAT_AddKey(&cheat, (byte)ev->data1, &eat))
+			if (cheat::AddKey(&cheat, static_cast<byte>(ev.data1), &eat))
 			{
-				if (cheat.DontCheck || CHEAT_AreCheatsEnabled())
+				if (   cheat::AreCheatsEnabled()
+				    or cheat.DontCheck
+				    or (cheat.AllowInNetdemoPlayback and netdemo.isInPlayback()))
 				{
 					eat |= cheat.Handler(&cheat);
 				}
 			}
 		}
-    }
+	}
 
-    return eat;
+	return eat;
 }
 
 // Console cheats
 BEGIN_COMMAND (god)
 {
-	if (!CHEAT_AreCheatsEnabled())
+	if (!cheat::AreCheatsEnabled())
 		return;
 
-	CHEAT_DoCheat(&consoleplayer(), CHT_GOD);
+	cheat::DoCheat(consoleplayer(), CHT_GOD);
 	CL_SendCheat(CHT_GOD);
 }
 END_COMMAND (god)
 
 BEGIN_COMMAND (notarget)
 {
-	if (!CHEAT_AreCheatsEnabled())
+	if (!cheat::AreCheatsEnabled())
 		return;
 
-	CHEAT_DoCheat(&consoleplayer(), CHT_NOTARGET);
+	cheat::DoCheat(consoleplayer(), CHT_NOTARGET);
 	CL_SendCheat(CHT_NOTARGET);
 }
 END_COMMAND (notarget)
 
 BEGIN_COMMAND (fly)
 {
-	if (!consoleplayer().spectator && !CHEAT_AreCheatsEnabled())
+	if (!consoleplayer().spectator && !cheat::AreCheatsEnabled())
 		return;
 
-	CHEAT_DoCheat(&consoleplayer(), CHT_FLY);
+	cheat::DoCheat(consoleplayer(), CHT_FLY);
 
 	if (!consoleplayer().spectator)
 	{
@@ -597,10 +592,10 @@ END_COMMAND (fly)
 
 BEGIN_COMMAND (noclip)
 {
-	if (!CHEAT_AreCheatsEnabled())
+	if (!cheat::AreCheatsEnabled())
 		return;
 
-	CHEAT_DoCheat(&consoleplayer(), CHT_NOCLIP);
+	cheat::DoCheat(consoleplayer(), CHT_NOCLIP);
 	CL_SendCheat(CHT_NOCLIP);
 }
 END_COMMAND (noclip)
@@ -626,10 +621,10 @@ BEGIN_COMMAND (chase)
 	}
 	else
 	{
-		if (!CHEAT_AreCheatsEnabled())
+		if (!cheat::AreCheatsEnabled())
 			return;
 
-		CHEAT_DoCheat(&consoleplayer(), CHT_CHASECAM);
+		cheat::DoCheat(consoleplayer(), CHT_CHASECAM);
 
 	}
 }
@@ -647,7 +642,7 @@ BEGIN_COMMAND (idmus)
 				map = CalcMapName(0, l);
 			else
 			{
-				Printf(PRINT_HIGH, "%s\n", GStrings(STSTR_NOMUS));
+				PrintFmt(PRINT_HIGH, "{}\n", GStrings(STSTR_NOMUS));
 				return;
 			}
 		}
@@ -662,12 +657,12 @@ BEGIN_COMMAND (idmus)
 			if (info.music[0])
 			{
 				S_ChangeMusic(std::string(info.music.c_str(), 8), 1);
-				Printf(PRINT_HIGH, "%s\n", GStrings(STSTR_MUS));
+				PrintFmt(PRINT_HIGH, "{}\n", GStrings(STSTR_MUS));
 			}
 		}
 		else
 		{
-			Printf(PRINT_HIGH, "%s\n", GStrings(STSTR_NOMUS));
+			PrintFmt(PRINT_HIGH, "{}\n", GStrings(STSTR_NOMUS));
 		}
 	}
 }
@@ -675,16 +670,16 @@ END_COMMAND (idmus)
 
 BEGIN_COMMAND (give)
 {
-	if (!CHEAT_AreCheatsEnabled())
+	if (!cheat::AreCheatsEnabled())
 		return;
 
 	if (argc < 2)
 		return;
 
-	const std::string name = C_ArgCombine(argc - 1, (const char**)(argv + 1));
+	const std::string name = C_ArgCombine(argc - 1, const_cast<const char**>(argv + 1));
 	if (name.length())
 	{
-		CHEAT_GiveTo(&consoleplayer(), name.c_str());
+		cheat::GiveTo(consoleplayer(), name.c_str());
 		CL_SendGiveCheat(name.c_str());
 	}
 }
@@ -692,14 +687,14 @@ END_COMMAND (give)
 
 BEGIN_COMMAND (fov)
 {
-	if (multiplayer && !sv_allowfov && (!CHEAT_AreCheatsEnabled() || !m_Instigator))
+	if (multiplayer && !sv_allowfov && (!cheat::AreCheatsEnabled() || !m_Instigator))
 		return;
 
 	if (argc != 2)
-		Printf(PRINT_HIGH, "FOV is %g\n", m_Instigator->player->fov);
+		PrintFmt(PRINT_HIGH, "FOV is {:g}\n", m_Instigator->player->fov);
 	else
 	{
-		m_Instigator->player->fov = clamp((float)atof(argv[1]), 45.0f, 135.0f);
+		m_Instigator->player->fov = std::clamp(static_cast<float>(atof(argv[1])), 45.0f, 135.0f);
 		R_ForceViewWindowResize();
 	}
 }
@@ -707,10 +702,10 @@ END_COMMAND (fov)
 
 BEGIN_COMMAND(buddha)
 {
-	if (!CHEAT_AreCheatsEnabled())
+	if (!cheat::AreCheatsEnabled())
 		return;
 
-	CHEAT_DoCheat(&consoleplayer(), CHT_BUDDHA);
+	cheat::DoCheat(consoleplayer(), CHT_BUDDHA);
 	CL_SendCheat(CHT_BUDDHA);
 }
 END_COMMAND(buddha)
@@ -720,7 +715,7 @@ int ST_calcPainOffset()
 	static int lastcalc;
 	static int oldhealth = -1;
 
-	const int health = clamp(displayplayer().health, -1, 100);
+	const int health = std::clamp(displayplayer().health, -1, 100);
 
 	if (health != oldhealth)
 	{
@@ -919,7 +914,7 @@ void ST_updateWidgets()
 	for (int i = 0; i < 6; i++)
 	{
 		// denis - longwinded so compiler optimization doesn't skip it (fault in my gcc?)
-		if (plyr->weaponowned[i+1])
+		if (plyr->weaponowned[i+1])     // plus 1 because we skip the fist as a statusbar indicator.
 			st_weaponowned[i] = 1;
 		else
 			st_weaponowned[i] = 0;
@@ -956,28 +951,41 @@ void ST_updateWidgets()
 
 void ST_UpdateSurfaceBpp()
 {
-	int currentbpp = screen->getSurface()->getBitsPerPixel();
-	int stnumbpp = stnum_surface->getBitsPerPixel();
-	int stbarbpp = stbar_surface->getBitsPerPixel();
+	const IWindowSurface* surface = R_GetRenderingSurface();
+	if (surface == nullptr)
+		return;
 
-	if (stbar_surface && stbarbpp != currentbpp)
+	const int currentbpp = surface->getBitsPerPixel();
+	bool reallocated = false;
+
+	if (stbar_surface && std::cmp_not_equal(stbar_surface->getBitsPerPixel(), currentbpp))
 	{
-		delete stbar_surface;
+		I_FreeSurface(stbar_surface);
 		stbar_surface = I_AllocateSurface(sbar_width, 32, currentbpp);
+		stbar_surface->clear();
+		reallocated = true;
 	}
 
-	if (stnum_surface && stnumbpp != currentbpp)
+	if (stnum_surface && std::cmp_not_equal(stnum_surface->getBitsPerPixel(), currentbpp))
 	{
-		delete stnum_surface;
+		I_FreeSurface(stnum_surface);
 		stnum_surface = I_AllocateSurface(sbar_width, 32, currentbpp);
+		stnum_surface->clear();
+		reallocated = true;
 	}
+
+	if (reallocated)
+		ST_ForceRefresh();
 }
 
 void ST_Ticker()
 {
-	ST_UpdateSurfaceBpp();
 	if (!multiplayer && !demoplayback && (ConsoleState == c_down || ConsoleState == c_falling))
 		return;
+
+	if (cmdstate.IsFreecam())
+		return;
+
 	st_randomnumber = M_Random();
 	ST_updateWidgets();
 	st_oldhealth = displayplayer().health;
@@ -1053,18 +1061,20 @@ static void ST_refreshBackground()
 
 	if (multiplayer)
 	{
+		const byte display_id = cmdstate.GetDisplayPlayerId();
+
 		if (!demoplayback)
 		{
 			// [RH] Always draw faceback with the player's color
 			//		using a translation rather than a different patch.
-			V_ColorMap = translationref_t(translationtables + displayplayer_id * 256, displayplayer_id);
+			V_ColorMap = translationref_t(translationtables + static_cast<ptrdiff_t>(display_id * 256), display_id);
 			stbar_canvas->DrawTranslatedPatch(W_ResolvePatchHandle(faceback), ST_FX + scaled_x,
 			                                  ST_FY);
 		}
 		else
 		{
 			stbar_canvas->DrawPatch(
-			    W_ResolvePatchHandle(faceclassic[displayplayer_id - 1]), ST_FX + scaled_x, ST_FY);
+			    W_ResolvePatchHandle(faceclassic[display_id - 1]), ST_FX + scaled_x, ST_FY);
 		}
 	}
 
@@ -1090,6 +1100,8 @@ static void ST_refreshBackground()
 //
 void ST_Drawer()
 {
+	ST_UpdateSurfaceBpp();
+
 	if (st_needrefresh)
 		st_statusbaron = R_StatusBarVisible();
 
@@ -1199,7 +1211,7 @@ static void ST_loadGraphics()
 	}
 
 	// status bar background bits
-	sbar = W_CachePatchHandle("STBAR", PU_STATIC);
+	sbar = W_CachePatchHandle(W_CheckWidescreenPatch("STBAR"), PU_STATIC);
 	// in tyool 2024, we have widescreen status bars
 	// and they're not always 320x32
 	sbar_width = W_ResolvePatchHandle(sbar)->width();
@@ -1383,7 +1395,7 @@ void ST_Init()
 	}
 }
 
-void STACK_ARGS ST_Shutdown()
+void ST_Shutdown()
 {
 	ST_unloadData();
 
@@ -1393,5 +1405,3 @@ void STACK_ARGS ST_Shutdown()
 	sbar_width = 0;
 }
 
-
-VERSION_CONTROL (st_stuff_cpp, "$Id$")

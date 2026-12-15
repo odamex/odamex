@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,6 +28,8 @@
 #include "c_console.h"
 #include "p_unlag.h"
 #include "p_horde.h"
+#include "g_spree.h"
+#include "freecam.h"
 
 //
 // P_AtInterval
@@ -47,9 +47,14 @@ void P_AnimationTick(AActor *mo);
 //
 // P_Ticker
 //
-void P_Ticker (void)
+void P_Ticker (bool runAllThinkers)
 {
 #ifdef CLIENT_APP
+	if (paused and cmdstate.IsFreecam())
+	{
+		freecam_t::getfreecam(cmdstate.GetFreecamId())->mo->RunThink();
+	}
+
 	// Game pauses when in the menu and not online/demo
 	if ((paused || (!multiplayer && !demoplayback &&
 		(menuactive || ConsoleState == c_down || ConsoleState == c_falling))) &&
@@ -60,7 +65,10 @@ void P_Ticker (void)
 #endif
 
 	if (serverside)
+	{
 		P_RunHordeTics();
+		P_RunHelperTics();
+	}
 
 	if (clientside)
 		P_ThinkParticles ();	// [RH] make the particles think
@@ -69,7 +77,7 @@ void P_Ticker (void)
 	{
 		for (auto& player : players)
 			if (player.ingame())
-				P_PlayerThink(&player);
+				P_PlayerThink(player);
 	}
 
 	// [SL] 2011-06-05 - Tick player actor animations here since P_Ticker is
@@ -81,16 +89,19 @@ void P_Ticker (void)
 		P_AnimationTick(player.mo);
 	}
 
-	DThinker::RunThinkers ();
+	if (runAllThinkers)
+	{
+		DThinker::RunThinkers ();
+	}
 
 	P_UpdateSpecials ();
 	P_RespawnSpecials ();
 
+	P_TicSprees();
+
 	if (clientside)
-		P_RunEffects ();	// [RH] Run particle effects
+		P_RunEffects(); // [RH] Run particle effects
 
 	// for par times
 	level.time++;
 }
-
-VERSION_CONTROL (p_tick_cpp, "$Id$")

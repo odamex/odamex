@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -29,8 +27,11 @@
 #include "m_resfile.h"
 #include "olumpname.h"
 #include "r_defs.h" // line_t
+#include "flags.h"
 
 #include <assert.h>
+#include <unordered_map>
+#include <array>
 
 #define NUM_MAPVARS				128
 #define NUM_WORLDVARS			256
@@ -39,60 +40,161 @@
 /**
  * @brief Level flag bitfield.
  */
-typedef uint32_t levelFlags_t;
 
-constexpr static levelFlags_t LEVEL_NOINTERMISSION = BIT(0);
-constexpr static levelFlags_t LEVEL_SECRET = BIT(1);
-constexpr static levelFlags_t LEVEL_DOUBLESKY = BIT(2);
-constexpr static levelFlags_t LEVEL_NOSOUNDCLIPPING = BIT(3);
+enum class levelflags_t : uint32_t
+{
+	LEVEL_NOINTERMISSION    = BIT(0),
+	LEVEL_SECRET            = BIT(1),
+	LEVEL_DOUBLESKY         = BIT(2),
+	LEVEL_NOSOUNDCLIPPING   = BIT(3),
 
-constexpr static levelFlags_t LEVEL_MAP07SPECIAL = BIT(4);
-constexpr static levelFlags_t LEVEL_BRUISERSPECIAL = BIT(5);
-constexpr static levelFlags_t LEVEL_CYBORGSPECIAL = BIT(6);
-constexpr static levelFlags_t LEVEL_SPIDERSPECIAL = BIT(7);
+	LEVEL_MAP07SPECIAL      = BIT(4),
+	LEVEL_BRUISERSPECIAL    = BIT(5),
+	LEVEL_CYBORGSPECIAL     = BIT(6),
+	LEVEL_SPIDERSPECIAL     = BIT(7),
 
-constexpr static levelFlags_t LEVEL_SPECLOWERFLOOR = BIT(8);
-constexpr static levelFlags_t LEVEL_SPECOPENDOOR = BIT(9);
-constexpr static levelFlags_t LEVEL_SPECACTIONSMASK = BIT_MASK(8, 9);
-constexpr static levelFlags_t LEVEL_MONSTERSTELEFRAG = BIT(10);
-constexpr static levelFlags_t LEVEL_EVENLIGHTING = BIT(11);
+	LEVEL_SPECLOWERFLOOR    = BIT(8),
+	LEVEL_SPECOPENDOOR      = BIT(9),
+	LEVEL_SPECACTIONSMASK   = BIT_MASK(8, 9),
 
-constexpr static levelFlags_t LEVEL_SNDSEQTOTALCTRL = BIT(12);
-constexpr static levelFlags_t LEVEL_FORCENOSKYSTRETCH = BIT(13);
-constexpr static levelFlags_t LEVEL_JUMP_NO = BIT(14);
-constexpr static levelFlags_t LEVEL_JUMP_YES = BIT(15);
+	LEVEL_MONSTERSTELEFRAG  = BIT(10),
+	LEVEL_EVENLIGHTING      = BIT(11),
 
-constexpr static levelFlags_t LEVEL_FREELOOK_NO = BIT(16);
-constexpr static levelFlags_t LEVEL_FREELOOK_YES = BIT(17);
-constexpr static levelFlags_t LEVEL_COMPAT_DROPOFF = BIT(18);
-constexpr static levelFlags_t LEVEL_COMPAT_NOPASSOVER = BIT(19);
-constexpr static levelFlags_t LEVEL_COMPAT_LIMITPAIN = BIT(20);
-constexpr static levelFlags_t LEVEL_COMPAT_SHORTTEX = BIT(21);
+	LEVEL_SNDSEQTOTALCTRL   = BIT(12),
+	LEVEL_FORCENOSKYSTRETCH = BIT(13),
 
- // Automatically start lightning
-constexpr static levelFlags_t LEVEL_STARTLIGHTNING = BIT(24);
-// Apply mapthing filtering to player starts
-constexpr static levelFlags_t LEVEL_FILTERSTARTS = BIT(25);
-// That level is a lobby, and has a few priorities
-constexpr static levelFlags_t LEVEL_LOBBYSPECIAL = BIT(26);
-// Player spawns will have z-height
-constexpr static levelFlags_t LEVEL_USEPLAYERSTARTZ = BIT(27);
+	LEVEL_JUMP_NO           = BIT(14),
+	LEVEL_JUMP_YES          = BIT(15),
+	LEVEL_FREELOOK_NO       = BIT(16),
+	LEVEL_FREELOOK_YES      = BIT(17),
 
- // Level was defined in a MAPINFO lump
-constexpr static levelFlags_t LEVEL_DEFINEDINMAPINFO = BIT(29);
-// Don't display cluster messages
-constexpr static levelFlags_t LEVEL_CHANGEMAPCHEAT = BIT(30);
-// Used for intermission map
-constexpr static levelFlags_t LEVEL_VISITED = BIT(31);
+	LEVEL_COMPAT_DROPOFF    = BIT(18),
+	LEVEL_COMPAT_NOPASSOVER = BIT(19),
+	LEVEL_COMPAT_LIMITPAIN  = BIT(20),
+	LEVEL_COMPAT_SHORTTEX   = BIT(21),
 
-constexpr static levelFlags_t LEVEL2_NORMALINFIGHTING = BIT(0);
-constexpr static levelFlags_t LEVEL2_NOINFIGHTING = BIT(1);
-constexpr static levelFlags_t LEVEL2_TOTALINFIGHTING = BIT(2);
-constexpr static levelFlags_t LEVEL2_INFIGHTINGMASK = BIT_MASK(0, 2);
+	// Automatically start lightning
+	LEVEL_STARTLIGHTNING    = BIT(24),
+	// Apply mapthing filtering to player starts
+	LEVEL_FILTERSTARTS      = BIT(25),
+	// That level is a lobby, and has a few priorities
+	LEVEL_LOBBYSPECIAL      = BIT(26),
+	// Player spawns will have z-height
+	LEVEL_USEPLAYERSTARTZ   = BIT(27),
 
-struct acsdefered_s;
+	// Level was defined in a MAPINFO lump
+	LEVEL_DEFINEDINMAPINFO  = BIT(29),
+	// Don't display cluster messages
+	LEVEL_CHANGEMAPCHEAT    = BIT(30),
+	// Used for intermission map
+	LEVEL_VISITED           = BIT(31),
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
+};
+
+using enum levelflags_t;
+constexpr levelflags_t enable_bitflag_operators(levelflags_t) { return LEVEL_VISITED; };
+using LevelFlags1 = OFlags<levelflags_t>;
+
+enum class levelflags2_t : uint32_t
+{
+	LEVEL2_NORMALINFIGHTING    = BIT(0),
+	LEVEL2_NOINFIGHTING        = BIT(1),
+	LEVEL2_TOTALINFIGHTING     = BIT(2),
+	LEVEL2_INFIGHTINGMASK      = BIT_MASK(0, 2),
+	LEVEL2_COMPAT_CROSSDROPOFF = BIT(3),
+	LEVEL2_HIDEAUTHORNAME      = BIT(4),
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
+};
+
+using enum levelflags2_t;
+constexpr levelflags2_t enable_bitflag_operators(levelflags2_t) { return LEVEL2_HIDEAUTHORNAME; };
+using LevelFlags2 = OFlags<levelflags2_t>;
+
+// Map metadata to determine downstream behavior
+enum class metadataflags_t : uint32_t
+{
+	AUTHORFROMPWAD     = BIT(0),
+	AUTHORFROMUMAPINFO = BIT(1),
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
+};
+
+constexpr metadataflags_t enable_bitflag_operators(metadataflags_t)
+{
+	return metadataflags_t::AUTHORFROMUMAPINFO;
+};
+using MetaDataFlags = OFlags<metadataflags_t>;
+
+struct acsdefered_t;
 class FBehavior;
-struct bossaction_t;
+
+// Sector tags the boss actions operate on.
+inline constexpr int16_t BOSSACTION_TAG = 666;
+inline constexpr int16_t BOSSACTION_TAG_ALT = 667;
+
+// UMAPINFO magic number to indicate that a
+// boss action should kill all monsters.
+inline constexpr int16_t BOSSACTION_MASSACRE = 280;
+
+struct bossaction_t
+{
+	int32_t type    = MT_NULL;
+	ActorFlags3 flags;
+	int16_t special = 0;
+	int16_t tag     = 0;
+};
+
+// struct that contains a FarmHash 128-bit fingerprint.
+struct fhfprint_t
+{
+	std::array<byte, 16> fingerprint{};
+
+	[[nodiscard]]
+	bool operator==(const fhfprint_t& other) const
+	{
+		return fingerprint == other.fingerprint;
+	}
+
+	[[nodiscard]]
+	bool operator==(std::string_view other) const
+	{
+		return other == std::string_view(this->toString());
+	}
+
+	void clear()
+	{
+		fingerprint.fill(0);
+	}
+
+	[[nodiscard]]
+	std::string toString() const
+	{
+		// [Blair] Serialize the hashes before reading.
+		const auto [reconsthash1, reconsthash2] = std::bit_cast<std::array<uint64_t, 2>>(fingerprint);
+		return fmt::format("{:016x}{:016x}", LELONGLONG(reconsthash1), LELONGLONG(reconsthash2));
+	}
+
+	[[nodiscard]]
+	static fhfprint_t fromString(std::string_view hashstr)
+	{
+		const uint64_t hash1 = ParseNum<uint64_t>(hashstr.substr(0, 16), 16).value_or(0);
+		const uint64_t hash2 = ParseNum<uint64_t>(hashstr.substr(16), 16).value_or(0);
+
+		fhfprint_t fp{};
+
+		const auto unpack = [&fp](uint64_t hash, size_t index = 0){
+			for (int i = 0; i < 8; i++)
+				fp.fingerprint[i + index] = static_cast<byte>((hash >> (i * 8)) & 0xFF);
+		};
+
+		unpack(hash1);
+		unpack(hash2, 8);
+
+		return fp;
+	}
+};
 
 struct level_info_t
 {
@@ -101,61 +203,48 @@ struct level_info_t
 	int           mapnum     = 0;
 	int           episodenum = 0;
 	std::string   level_name = "";
-	byte          level_fingerprint[16] = { 0 };
+	fhfprint_t    level_fingerprint{};
 	OLumpName     pname      = "";
 	OLumpName     nextmap    = "";
 	OLumpName     secretmap  = "";
 	int           partime    = 0;
 	OLumpName     skypic     = "";
 	OLumpName     music      = "";
-	levelFlags_t  flags      = 0;
-	levelFlags_t  flags2     = 0;
+	LevelFlags1   flags      = LevelFlags1::none_set();
+	LevelFlags2   flags2     = LevelFlags2::none_set();
+	MetaDataFlags metadataflags = MetaDataFlags::none_set();
 	int           cluster    = 0;
 	FLZOMemFile*  snapshot   = nullptr;
-	acsdefered_s* defered    = nullptr;
+	acsdefered_t* defered    = nullptr;
 
+	[[nodiscard]]
 	bool exists() const
 	{
 		return !this->mapname.empty();
 	}
 };
 
-// struct that contains a FarmHash 128-bit fingerprint.
-struct fhfprint_s
-{
-	byte fingerprint[16];
-
-	fhfprint_s() : fingerprint()
-	{
-		ArrayInit(fingerprint, 0);
-	}
-	[[nodiscard]]
-	bool operator==(const fhfprint_s& other)
-	{
-		return fingerprint == other.fingerprint;
-	}
-};
-
 struct level_pwad_info_t
 {
-	// level_info_t
-	OLumpName		mapname;
-	int				levelnum;
-	int				mapnum;
-	int				episodenum;
-	std::string		level_name;
-	byte			level_fingerprint[16] = { 0 };
-	OLumpName		pname;
-	OLumpName		nextmap;
-	OLumpName		secretmap;
-	int				partime;
-	OLumpName		skypic;
-	OLumpName		music;
-	levelFlags_t	flags;
-	levelFlags_t	flags2;
-	int				cluster;
-	FLZOMemFile*	snapshot;
-	acsdefered_s*	defered;
+	// level_info_t // TODO: should this be made into a single member??
+	OLumpName		mapname    = "";
+	int				levelnum   = 0;
+	int				mapnum     = 0;
+	int				episodenum = 0;
+	std::string		level_name = "";
+	fhfprint_t		level_fingerprint{};
+	OLumpName		pname      = "";
+	OLumpName		nextmap    = "";
+	OLumpName		secretmap  = "";
+	int				partime    = 0;
+	OLumpName		skypic     = "";
+	OLumpName		music      = "";
+	LevelFlags1     flags      = LevelFlags1::none_set();
+	LevelFlags2     flags2     = LevelFlags2::none_set();
+	MetaDataFlags metadataflags = MetaDataFlags::none_set();
+	int				cluster    = 0;
+	FLZOMemFile*	snapshot   = nullptr;
+	acsdefered_t*	defered    = nullptr;
 
 	// level_pwad_info_t
 
@@ -164,123 +253,57 @@ struct level_pwad_info_t
 	// the channel layout be platform neutral in case the pixel format changes
 	// after the level has been loaded (eg, toggling full-screen on certain OSX version).
 	// The color channels are ordered: A, R, G, B
-	byte			fadeto_color[4];
-	byte			outsidefog_color[4];
+	std::array<byte, 4>	fadeto_color = { 0, 0, 0, 0 };
+	std::array<byte, 4>	outsidefog_color = { 0xFF /* special token signaling to not handle it specially */, 0, 0, 0 };
 
-	OLumpName		fadetable;
-	OLumpName		skypic2;
-	float			gravity;
-	float			aircontrol;
-	int				airsupply;
+	OLumpName		fadetable  = "COLORMAP";
+	OLumpName		skypic2    = "";
+	float			gravity    = 0.0f;
+	float			aircontrol = 0.0f;
+	int				airsupply  = 10;
+
+	// MUSINFO
+	std::unordered_map<int, std::string> musinfo_map;
 
 	// The following are necessary for UMAPINFO compatibility
-	OLumpName		exitpic;
-	OLumpName		enterpic;
-	OLumpName		exitscript;
-	OLumpName		enterscript;
-	OLumpName		exitanim;
-	OLumpName		enteranim;
-	OLumpName		endpic;
+	OLumpName		exitpic     = "";
+	OLumpName		enterpic    = "";
+	OLumpName		exitscript  = "";
+	OLumpName		enterscript = "";
+	OLumpName		exitanim    = "";
+	OLumpName		enteranim   = "";
+	OLumpName		endpic      = "";
 
-	std::string		intertext;
-	std::string		intertextsecret;
-	OLumpName		interbackdrop;
-	OLumpName		intermusic;
-	OLumpName		zintermusic;
+	std::string		intertext       = "";
+	std::string		intertextsecret = "";
+	OLumpName		interbackdrop   = "";
+	OLumpName		intermusic      = "";
+	OLumpName		zintermusic     = "";
 
-	fixed_t			sky1ScrollDelta;
-	fixed_t			sky2ScrollDelta;
+	fixed_t			sky1ScrollDelta = 0;
+	fixed_t			sky2ScrollDelta = 0;
 
-	std::vector<bossaction_t> bossactions;
+	std::vector<bossaction_t> bossactions{};
 
-	std::string		label;
-	bool			clearlabel;
-	std::string		author;
+	std::string		label      = "";
+	bool			clearlabel = false;
+	std::string		author     = "";
 
-	level_pwad_info_t()
-	    : mapname(""), levelnum(0), mapnum(0), episodenum(0), level_name(""), pname(""), nextmap(""), secretmap(""),
-	      partime(0), skypic(""), music(""), flags(0), flags2(0), cluster(0), snapshot(NULL),
-	      defered(NULL), fadetable("COLORMAP"), skypic2(""), gravity(0.0f),
-	      aircontrol(0.0f), airsupply(10),
-	      exitpic(""), enterpic(""), exitscript(""), enterscript(""), exitanim(""), enteranim(""), endpic(""), intertext(""),
-	      intertextsecret(""), interbackdrop(""), intermusic(""), zintermusic(""),
-	      sky1ScrollDelta(0), sky2ScrollDelta(0), bossactions(), label(""),
-	      clearlabel(false), author()
-	{
-		ArrayInit(fadeto_color, 0);
-		ArrayInit(level_fingerprint, 0);
-		ArrayInit(outsidefog_color, 0);
-		outsidefog_color[0] = 0xFF; // special token signaling to not handle it specially
-	}
+	level_pwad_info_t() = default;
 
 	level_pwad_info_t(const level_info_t& other)
 	    : mapname(other.mapname), levelnum(other.levelnum), mapnum(other.mapnum), episodenum(other.episodenum),
-	      level_name(other.level_name), pname(other.pname), nextmap(other.nextmap),
+	      level_name(other.level_name), level_fingerprint(other.level_fingerprint), pname(other.pname), nextmap(other.nextmap),
 	      secretmap(other.secretmap), partime(other.partime), skypic(other.skypic),
-	      music(other.music), flags(other.flags), flags2(other.flags2), cluster(other.cluster),
-	      snapshot(other.snapshot), defered(other.defered), fadetable("COLORMAP"),
-	      skypic2(""), gravity(0.0f), aircontrol(0.0f), airsupply(10),
-	      exitpic(""), enterpic(""), exitscript(""), enterscript(""), exitanim(""), enteranim(""),
-	      endpic(""), intertext(""), intertextsecret(""), interbackdrop(""), intermusic(""), zintermusic(""),
-	      sky1ScrollDelta(0), sky2ScrollDelta(0), bossactions(), label(""),
-	      clearlabel(false), author()
+	      music(other.music), flags(other.flags), flags2(other.flags2),
+	      metadataflags(other.metadataflags), cluster(other.cluster),
+	      snapshot(other.snapshot), defered(other.defered)
 	{
-		ArrayInit(fadeto_color, 0);
-		ArrayInit(outsidefog_color, 0);
-		ArrayInit(level_fingerprint, 0);
-		outsidefog_color[0] = 0xFF; // special token signaling to not handle it specially
 	}
 
-	level_pwad_info_t& operator=(const level_pwad_info_t& other)
-	{
-		if (this == &other)
-			return *this;
+	level_pwad_info_t& operator=(const level_pwad_info_t& other) = default;
 
-		mapname = other.mapname;
-		levelnum = other.levelnum;
-		level_name = other.level_name;
-		pname = other.pname;
-		nextmap = other.nextmap;
-		secretmap = other.secretmap;
-		partime = other.partime;
-		skypic = other.skypic;
-		music = other.music;
-		flags = other.flags;
-		flags2 = other.flags2;
-		cluster = other.cluster;
-		snapshot = other.snapshot;
-		defered = other.defered;
-		ArrayCopy(fadeto_color, other.fadeto_color);
-		ArrayCopy(outsidefog_color, other.outsidefog_color);
-		ArrayCopy(level_fingerprint, other.level_fingerprint);
-		fadetable = other.fadetable;
-		skypic2 = other.skypic2;
-		gravity = other.gravity;
-		aircontrol = other.aircontrol;
-		airsupply = other.airsupply;
-		exitpic = other.exitpic;
-		exitscript = other.exitscript;
-		exitanim = other.exitanim;
-		enterpic = other.enterpic;
-		enterscript = other.enterscript;
-		enteranim = other.enteranim;
-		endpic = other.endpic;
-		intertext = other.intertext;
-		intertextsecret = other.intertextsecret;
-		interbackdrop = other.interbackdrop;
-		intermusic = other.intermusic;
-		zintermusic = other.zintermusic;
-		sky1ScrollDelta = other.sky1ScrollDelta;
-		sky2ScrollDelta = other.sky2ScrollDelta;
-		bossactions.clear();
-		std::copy(other.bossactions.begin(), other.bossactions.end(),
-		          bossactions.begin());
-		label = other.label;
-		clearlabel = other.clearlabel;
-		author = other.author;
-
-		return *this;
-	}
+	level_pwad_info_t(const level_pwad_info_t& other) = default;
 
 	bool exists() const
 	{
@@ -300,22 +323,23 @@ struct level_locals_t
 	int				cluster;
 	int				levelnum;
 	char			level_name[64];			// the descriptive name (Outer Base, etc)
-	byte			level_fingerprint[16];	// [Blair] 128-bit FarmHash fingerprint generated for the level to describe it uniquely
+	fhfprint_t		level_fingerprint;	    // [Blair] 128-bit FarmHash fingerprint generated for the level to describe it uniquely
 											// so it can besingled out if it's out of its host wad, like in a compilation wad. Contains a 16-byte array.
 	OLumpName		mapname;                // the server name (base1, etc)
 	OLumpName		nextmap;				// go here when sv_fraglimit is hit
 	OLumpName		secretmap;				// map to go to when used secret exit
 
-	levelFlags_t	flags;
-	levelFlags_t	flags2;
+	LevelFlags1     flags;
+	LevelFlags2     flags2;
+	MetaDataFlags   metadataflags;
 
 	// [SL] use 4 bytes for color types instead of argb_t so that the struct
 	// can consist of only plain-old-data types. It is also important to have
 	// the channel layout be platform neutral in case the pixel format changes
 	// after the level has been loaded (eg, toggling full-screen on certain OSX version).
 	// The color channels are ordered: A, R, G, B
-	byte			fadeto_color[4];		// The color the palette fades to (usually black)
-	byte			outsidefog_color[4];	// The fog for sectors with sky ceilings
+	std::array<byte, 4>	fadeto_color;		// The color the palette fades to (usually black)
+	std::array<byte, 4>	outsidefog_color;	// The fog for sectors with sky ceilings
 
 	OLumpName		music;
 	OLumpName		skypic;
@@ -339,9 +363,12 @@ struct level_locals_t
 	fixed_t			airfriction;
 	int 			airsupply;
 
+	// MUSINFO
+	std::unordered_map<int, std::string> musinfo_map;
+
 	// The following are all used for ACS scripting
-	FBehavior*		behavior;
-	SDWORD			vars[NUM_MAPVARS];
+	std::unique_ptr<FBehavior> behavior;
+	std::array<int32_t, NUM_MAPVARS> vars;
 
 	// The following are used for UMAPINFO
 	OLumpName		exitpic;
@@ -370,35 +397,29 @@ struct level_locals_t
 	float			detected_gametype;
 };
 
-typedef uint32_t clusterFlags_t;
-
-const static clusterFlags_t CLUSTER_HUB = BIT(0);
-const static clusterFlags_t CLUSTER_EXITTEXTISLUMP = BIT(1);
-
-struct bossaction_t
+enum class clusterflags_t : uint32_t
 {
-	int type;
-	short special;
-	short tag;
-
-	bossaction_t() : type(MT_NULL), special(), tag() {}
+	CLUSTER_HUB            = BIT(0),
+	CLUSTER_EXITTEXTISLUMP = BIT(1),
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
 };
+
+using enum clusterflags_t;
+constexpr clusterflags_t enable_bitflag_operators(clusterflags_t) { return CLUSTER_EXITTEXTISLUMP; };
+using ClusterFlags = OFlags<clusterflags_t>;
 
 struct cluster_info_t
 {
-	int				cluster;
+	int				cluster = 0;
 	OLumpName		messagemusic;
 	OLumpName		finaleflat;
 	std::string		exittext;
 	std::string		entertext;
-	int				flags;
+	ClusterFlags	flags;
 	OLumpName		finalepic;
 
-	cluster_info_t()
-	    : cluster(0), messagemusic(""), finaleflat(""), exittext(""), entertext(""),
-	      flags(0)
-	{
-	}
+	cluster_info_t() = default;
 
 	bool exists() const
 	{
@@ -455,7 +476,7 @@ inline std::array<ACSWorldGlobalArray, NUM_WORLDVARS> ACS_WorldArrays;
 inline std::array<int, NUM_GLOBALVARS> ACS_GlobalVars;
 inline std::array<ACSWorldGlobalArray, NUM_GLOBALVARS> ACS_GlobalArrays;
 
-extern bool savegamerestore;
+inline bool savegamerestore;
 
 void G_InitNew(const char *mapname);
 inline void G_InitNew(const OLumpName& mapname) { G_InitNew(mapname.c_str()); }
@@ -484,8 +505,6 @@ void G_AirControlChanged();
 
 OLumpName CalcMapName(int episode, int level);
 
-void G_ParseMusInfo();
-
 void G_ClearSnapshots();
 void G_SnapshotLevel();
 void G_UnSnapshotLevel(bool keepPlayers);
@@ -500,6 +519,10 @@ void P_RemoveDefereds();
 bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
                const std::string& mapname = "");
 bool G_LoadWadString(const std::string& str, const std::string& mapname = "", const maplist_lastmaps_t& lastmaps = {});
+void G_ParseWadString(const std::string& str, OWantFiles& newwadfiles,
+                      OWantFiles& newpatchfiles);
+
+extern std::string startupwadstring;
 
 LevelInfos& getLevelInfos();
 ClusterInfos& getClusterInfos();

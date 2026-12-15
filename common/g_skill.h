@@ -4,7 +4,7 @@
 // $Id:
 //
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,15 +23,35 @@
 
 #pragma once
 
+#include "c_cvars.h"
+#include "doomdata.h"
+#include "doomtype.h"
+#include "flags.h"
+#include "olumpname.h"
+
+#include <array>
+#include <string>
+
+EXTERN_CVAR(sv_skill)
+
 #define MAX_SKILLS 7
 
-static constexpr uint32_t SKILL_NOINFIGHTING = BIT(0);
-static constexpr uint32_t SKILL_TOTALINFIGHTING = BIT(1);
+enum class skillflags_t : uint32_t
+{
+	SKILL_NOINFIGHTING    = BIT(0),
+	SKILL_TOTALINFIGHTING = BIT(1),
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
+};
+
+using enum skillflags_t;
+constexpr skillflags_t enable_bitflag_operators(skillflags_t) { return SKILL_TOTALINFIGHTING; };
+using SkillFlags = OFlags<skillflags_t>;
 
 struct SkillInfo
 {
 	std::string name;
-	uint32_t flags                = 0;
+	SkillFlags flags;
 
 	float ammo_factor             = 1.0f;
 	float double_ammo_factor      = 2.0f;
@@ -47,37 +67,38 @@ struct SkillInfo
 	bool auto_use_health          = false;	// not implemented
 
 	bool easy_boss_brain          = false;
-	bool easy_key                 = false;	// not implemented
+	bool easy_key                 = false;
 	bool no_menu                  = 0;		// not implemented
 	int respawn_counter           = 0;
 	int respawn_limit             = 0;		// not implemented
 	float aggressiveness          = 1.0f;	// not implemented
-	int spawn_filter              = 0;
+	MapThingFlags spawn_filter    = MapThingFlags::none_set();
 	bool spawn_multi              = false;
 	bool instant_reaction         = false;
-	int ACS_return                = 0;		// not implemented
+	int ACS_return                = limits::MAXINT;
 	std::string menu_name;
 	OLumpName pic_name;
 	//SkillMenuNames menu_names_for_player_class;	// not implemented
 	bool must_confirm             = false;
 	std::string must_confirm_text = "$NIGHTMARE";
 	char shortcut                 = 0;
-	byte text_color[4]            = { 0 };	// not implemented
+	std::array<byte, 4> text_color = { 0 };	// not implemented
 	//SkillActorReplacement replace;	// not implemented
 	//SkillActorReplacement replaced;	// not implemented
 	float monster_health          = 1.0f;	// not implemented
 	float friendly_health         = 1.0f;	// not implemented
 	bool no_pain                  = false;	// not implemented
 	bool player_respawn           = false;	// not implemented
-
-	SkillInfo()	{}
 };
 
-inline SkillInfo SkillInfos[MAX_SKILLS];
+inline std::array<SkillInfo, MAX_SKILLS + 1> SkillInfos;
 inline byte skillnum;
 inline byte defaultskillmenu;
 
 inline const SkillInfo& G_GetCurrentSkill()
 {
-	return SkillInfos[sv_skill.asInt() - 1];
+	if (sv_skill == 0)
+		return SkillInfos[MAX_SKILLS];
+	else
+		return SkillInfos[sv_skill.asInt() - 1];
 }

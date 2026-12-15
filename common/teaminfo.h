@@ -1,30 +1,30 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 1993-1996 by id Software, Inc.
+// Copyright (C) 2006-2026 by The Odamex Team.
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// DESCRIPTION:
+// CTF and team actor definitions
+//
+//-----------------------------------------------------------------------------
+
 #pragma once
 
 #include "doomdata.h"
 #include "info.h"
 #include "actor.h"
 
-
-enum team_t
-{
-	TEAM_BLUE,
-	TEAM_RED,
-	TEAM_GREEN,
-
-	NUMTEAMS,
-
-	TEAM_NONE
-};
-
-// flags can only be in one of these states
-enum flag_state_t
-{
-	flag_home,
-	flag_dropped,
-	flag_carried,
-
-	NUMFLAGSTATES
-};
 
 // data associated with a flag
 struct flagdata
@@ -81,8 +81,8 @@ struct TeamInfo
 	int RoundWins;
 	flagdata FlagData;
 
-	const std::string ColorizedTeamName();
-	int LivesPool();
+	const std::string ColorizedTeamName() const;
+	int LivesPool() const;
 };
 
 /**
@@ -180,3 +180,4 @@ void TeamInfo_ResetScores(bool fullreset = true);
 TeamInfo* GetTeamInfo(team_t team);
 std::string V_GetTeamColor(TeamInfo* team);
 std::string V_GetTeamColor(team_t ateam);
+bool P_IsTeamStart(int16_t type);

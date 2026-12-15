@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -26,19 +26,21 @@
 
 #include <iostream>
 
-#ifdef _XBOX
-#include "xbox_main.h"
-#elif defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <WinSock2.h>
-#include <Windows.h>
+#ifdef _WIN32
+#   ifndef WIN32_LEAN_AND_MEAN
+#       define WIN32_LEAN_AND_MEAN
+#   endif
+#   ifndef NOMINMAX
+#       define NOMINMAX
+#   endif
+#   include <WinSock2.h>
+#   include <Windows.h>
 #else
-#include <sys/time.h>
+#   include <sys/time.h>
 #endif
 
 #ifdef max
-	#undef max
+#   undef max
 #endif
 
 #include <limits>
@@ -104,14 +106,14 @@ uint64_t GetMillisNow()
 	return _UnwrapTime(_Millis());
 }
 
-int32_t OdaAddrToComponents(const std::string& HostPort, std::string &AddrOut, 
+int32_t OdaAddrToComponents(const std::string& HostPort, std::string &AddrOut,
                             uint16_t &PortOut)
 {
 	size_t colon;
 
 	if (HostPort.empty())
         return 1;
-	
+
 	colon = HostPort.find(':');
 
 	if(colon != std::string::npos)
@@ -120,7 +122,7 @@ int32_t OdaAddrToComponents(const std::string& HostPort, std::string &AddrOut,
 
         if(colon + 1 >= HostPort.length())
             return 2;
-        
+
         try
         {
             std::istringstream(HostPort.substr(colon + 1)) >> tmp_port;
@@ -134,10 +136,10 @@ int32_t OdaAddrToComponents(const std::string& HostPort, std::string &AddrOut,
     else
     {
         AddrOut = HostPort;
-        
+
         return 0;
     }
-    
+
 	AddrOut = HostPort.substr(0, colon);
 
 	return 0;

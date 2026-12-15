@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,7 +22,8 @@
 #pragma once
 
 #include <stdlib.h>
-#include "tarray.h"
+#include <vector>
+#include <stdint.h>
 
 class FArchive;
 
@@ -62,8 +61,7 @@ class					DPillar;
 
 struct TypeInfo
 {
-	TypeInfo ()
-	{}
+	TypeInfo () = default;
 
 	TypeInfo (const char *inName, const TypeInfo *inParentType, unsigned int inSize)
 		: Name (inName),
@@ -98,7 +96,7 @@ struct TypeInfo
 		}
 		return false;
 	}
-	[[nodiscard]] inline bool IsDescendantOf (const TypeInfo *ti) const
+	[[nodiscard]] bool IsDescendantOf (const TypeInfo *ti) const
 	{
 		return ti->IsAncestorOf (this);
 	}
@@ -136,7 +134,7 @@ public: \
 	void Serialize(FArchive &) override; \
 	inline friend FArchive &operator>> (FArchive &arc, cls* &object) \
 	{ \
-		return arc.ReadObject ((DObject* &)object, RUNTIME_CLASS(cls)); \
+		return arc.ReadObject (reinterpret_cast<DObject*&>(object), RUNTIME_CLASS(cls)); \
 	}
 
 #define DECLARE_SERIAL(cls,parent) \
@@ -159,8 +157,8 @@ public: \
 
 enum EObjectFlags
 {
-	OF_MassDestruction	= 0x00000001,	// Object is queued for deletion
-	OF_Cleanup			= 0x00000002	// Object is being deconstructed as a result of a queued deletion
+	OF_Destroyed = 0x00000001, // Object has been destroyed but not yet deleted
+	OF_Cleanup   = 0x00000002  // Object is being deconstructed as a result of a queued deletion
 };
 
 class DObject
@@ -172,15 +170,15 @@ private: \
 	typedef DObject ThisClass;
 
 public:
-	DObject ();
-	virtual ~DObject ();
+	DObject() = default;
+	virtual ~DObject() = 0;
 
-	[[nodiscard]] inline bool IsKindOf (const TypeInfo *base) const
+	[[nodiscard]] bool IsKindOf (const TypeInfo *base) const
 	{
 		return base->IsAncestorOf (StaticType ());
 	}
 
-	[[nodiscard]] inline bool IsA (const TypeInfo *type) const
+	[[nodiscard]] bool IsA (const TypeInfo *type) const
 	{
 		return (type == StaticType());
 	}
@@ -191,19 +189,14 @@ public:
 	static void BeginFrame ();
 	static void EndFrame ();
 
-	DWORD ObjectFlags;
+	uint32_t ObjectFlags = 0;
 
-	static void STACK_ARGS StaticShutdown ();
+	static void StaticShutdown ();
 
 private:
-	static TArray<DObject *> Objects;
-	static TArray<size_t> FreeIndices;
-	static TArray<DObject *> ToDestroy;
+	static inline std::vector<DObject *> ToDestroy{};
 
-	void RemoveFromArray ();
-
-	static bool Inactive;
-	size_t Index;
+	static inline bool Inactive;
 };
 
 #include "farchive.h"

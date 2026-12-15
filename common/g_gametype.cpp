@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,6 +22,8 @@
 #include "odamex.h"
 
 #include "g_gametype.h"
+#include "g_spree.h"
+#include "g_multikill.h"
 
 #include "c_dispatch.h"
 #include "cmdlib.h"
@@ -579,7 +579,7 @@ static void GiveWins(player_t& player, int wins)
 	{
 		if (!it->ingame())
 			continue;
-		MSG_WriteSVC(&it->client.netbuf, SVC_PlayerMembers(player, SVC_PM_SCORE));
+		it->client.messenger->Reliable().Write( SVC_PlayerMembers(player, SVC_PM_SCORE));
 	}
 }
 
@@ -599,8 +599,14 @@ static void GiveTeamWins(team_t team, int wins)
 	{
 		if (!player.ingame())
 			continue;
-		MSG_WriteSVC(&player.client.netbuf, SVC_TeamMembers(team));
+		player.client.messenger->BestEffort().Write( SVC_TeamMembers(team));
 	}
+}
+
+void G_ClearRoundKillStats()
+{
+	SpreeManager::getInstance().clearSprees();
+	MultiKillManager::getInstance().clearMultiTics();
 }
 
 /**

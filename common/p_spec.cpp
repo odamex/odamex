@@ -2,10 +2,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -33,6 +31,8 @@
 
 
 #include "odamex.h"
+
+#include <nonstd/scope.hpp>
 
 #include "m_alloc.h"
 #include "gstrings.h"
@@ -68,6 +68,7 @@
 
 #include "p_boomfspec.h"
 #include "p_zdoomhexspec.h"
+#include "p_mobj.h"
 
 EXTERN_CVAR(sv_allowexit)
 EXTERN_CVAR(sv_fragexitswitch)
@@ -78,7 +79,7 @@ std::list<sector_t*> specialdoors;
 bool s_SpecialFromServer;
 
 int P_FindSectorFromLineTag(int tag, int start);
-bool EV_DoDoor(DDoor::EVlDoor type, line_t* line, AActor* thing, int tag, int speed,
+bool EV_DoDoor(DDoor::EVlDoor type, line_t* line, const AActor* thing, int tag, int speed,
                int delay, card_t lock);
 bool P_ShootCompatibleSpecialLine(AActor* thing, line_t* line);
 bool P_ActivateZDoomLine(line_t* line, AActor* mo, int side,
@@ -99,7 +100,7 @@ fixed_t P_ArgsToFixed(fixed_t arg_i, fixed_t arg_f)
 	return (arg_i << FRACBITS) + (arg_f << FRACBITS) / 100;
 }
 
-int P_ArgToCrushMode(byte arg, bool slowdown)
+crushmode_e P_ArgToCrushMode(byte arg, bool slowdown)
 {
 	static constexpr crushmode_e map[] = {crushDoom, crushHexen, crushSlowdown};
 
@@ -112,7 +113,7 @@ int P_ArgToCrushMode(byte arg, bool slowdown)
 int P_FindSectorFromLineTag(const line_t* line, int start)
 {
 	start = start >= 0 ? sectors[start].nexttag
-	                   : sectors[(unsigned)line->id % (unsigned)numsectors].firsttag;
+	                   : sectors[static_cast<unsigned>(line->id) % static_cast<unsigned>(numsectors)].firsttag;
 	while (start >= 0 && sectors[start].tag != line->id)
 		start = sectors[start].nexttag;
 	return start;
@@ -122,7 +123,7 @@ int P_FindSectorFromLineTag(const line_t* line, int start)
 int P_FindLineFromLineTag(const line_t* line, int start)
 {
 	start = start >= 0 ? lines[start].nextid
-	                   : lines[(unsigned)line->id % (unsigned)numlines].firstid;
+	                   : lines[static_cast<unsigned>(line->id) % static_cast<unsigned>(numlines)].firstid;
 	while (start >= 0 && lines[start].id != line->id)
 		start = lines[start].nextid;
 	return start;
@@ -131,7 +132,7 @@ int P_FindLineFromLineTag(const line_t* line, int start)
 int P_FindLineFromTag(int tag, int start)
 {
 	start = start >= 0 ? lines[start].nextid
-	                   : lines[(unsigned)tag % (unsigned)numlines].firstid;
+	                   : lines[static_cast<unsigned>(tag) % static_cast<unsigned>(numlines)].firstid;
 	while (start >= 0 && lines[start].id != tag)
 		start = lines[start].nextid;
 	return start;
@@ -195,16 +196,29 @@ int P_ArgToCrush(byte arg)
  * Returns nonzero if the object is under damage based on
  * their current position.
  */
-int P_IsUnderDamage(AActor* actor)
+int P_IsUnderDamage(const AActor* actor)
 {
-	const struct msecnode_s* seclist;
-	const DCeiling* cr; // Crushing ceiling
 	int dir = 0;
-	for (seclist = actor->touching_sectorlist; seclist; seclist = seclist->m_tnext)
+	for (const msecnode_t* seclist = actor->touching_sectorlist; seclist; seclist = seclist->m_tnext)
 	{
-		if ((cr = (DCeiling*)seclist->m_sector->ceilingdata) && cr->m_Status == 2) // Down
+		const DSectorEffect* ceilingdata = seclist->m_sector->ceilingdata; // Crushing ceiling
+		if (ceilingdata && ceilingdata->IsKindOf(RUNTIME_CLASS(DCeiling)))
 		{
-			cr->m_Crush > NO_CRUSH ? dir = 1 : dir = 0;
+			const auto* cl = static_cast<const DCeiling*>(ceilingdata);
+			if (cl->m_Crush > NO_CRUSH)
+			{
+				dir |= cl->m_Direction; // 1 = up, 0 = waiting, -1 = down
+			}
+		}
+
+		const DSectorEffect* floordata = seclist->m_sector->floordata; // Crushing floor
+		if (floordata && floordata->IsKindOf(RUNTIME_CLASS(DFloor)))
+		{
+			const auto* fl = static_cast<const DFloor*>(floordata);
+			if (fl->m_Crush > NO_CRUSH)
+			{
+				dir |= -fl->m_Direction; // need to negate since up is when damage happens for floors
+			}
 		}
 	}
 	return dir;
@@ -215,31 +229,77 @@ int P_IsUnderDamage(AActor* actor)
 * P_IsFriendlyThing
 * @brief Helper function to determine if a particular thing is of friendly origin.
 *
-* @param actor Source actor
-* @param friendshiptest Thing to test friendliness
+* @param actor - Source actor
+* @param friendshiptest - Thing to test friendliness
 */
-bool P_IsFriendlyThing(AActor* actor, AActor* friendshiptest)
+bool P_IsFriendlyThing(const AActor* actor, const AActor* friendshiptest)
 {
-	if (friendshiptest->flags & MF_FRIEND)
+	if (!actor || !friendshiptest)
 	{
-		if (G_IsCoopGame())
-		{
-			return true;
-		}
-		else if (actor->player && friendshiptest->target && friendshiptest->target->player &&
-		    actor->player->userinfo.team == friendshiptest->target->player->userinfo.team)
-		{
-			return true;
-		}
-		else
-		{
-			return false;
-		}
+		return true;
 	}
-	else
+
+	// Swap order if the friendshiptest actor isn't a MF_FRIEND
+	// (but the other one is)
+	if ((friendshiptest->player && !actor->player) ||
+	    (!(friendshiptest->flags & MF_FRIEND) && actor->flags & MF_FRIEND))
 	{
+		const AActor* swap = actor;
+		actor = friendshiptest;
+		friendshiptest = swap;
+	}
+
+	if (!(friendshiptest->flags & MF_FRIEND))
+	{
+		return !actor->player && !friendshiptest->player;
+	}
+
+	if (actor->player)
+	{
+		// Everyone shares the friendlies in a coop game.
+		if (G_IsCoopGame())
+			return true;
+
+		if (actor->player->id == friendshiptest->friend_playerid)
+		{
+			// Don't attack me, I love you!
+			return true;
+		}
+
+		if (G_IsTeamGame() && actor->player->userinfo.team == friendshiptest->friend_teamid)
+		{
+			// Friendly belongs to a player on this player's team.
+			return true;
+		}
+
 		return false;
 	}
+
+	if (!(actor->flags & MF_FRIEND))
+	{
+		// Monsters that aren't friendly have no love for friendlies.
+		return false;
+	}
+
+	if (G_IsCoopGame())
+		return true;
+
+	if (actor->friend_playerid == 0 || friendshiptest->friend_playerid == 0 ||
+	    actor->friend_playerid == friendshiptest->friend_playerid)
+	{
+		// Fellow friend (or general friend)
+		// Do not attack.
+		return true;
+	}
+
+	if (G_IsTeamGame() && actor->friend_teamid == friendshiptest->friend_teamid)
+	{
+		// Friendly is of the same team as this friendly.
+		// Don't attack
+		return true;
+	}
+
+	return false;
 }
 
 //
@@ -264,8 +324,7 @@ void P_AddMovingCeiling(sector_t *sector)
 	}
 	else
 	{
-		movingsectors.emplace_back();
-		movesec = &(movingsectors.back());
+		movesec = &(movingsectors.emplace_back());
 	}
 
 	movesec->sector = sector;
@@ -299,8 +358,7 @@ void P_AddMovingFloor(sector_t *sector)
 	}
 	else
 	{
-		movingsectors.emplace_back();
-		movesec = &(movingsectors.back());
+		movesec = &(movingsectors.emplace_back());
 	}
 
 	movesec->sector = sector;
@@ -416,8 +474,16 @@ EXTERN_CVAR (sv_allowexit)
 IMPLEMENT_SERIAL (DScroller, DThinker)
 IMPLEMENT_SERIAL (DPusher, DThinker)
 
+std::vector<DScroller*> DScroller::s_scrollers;
+
 DScroller::DScroller ()
 {
+	s_scrollers.push_back(this);
+}
+
+DScroller::~DScroller ()
+{
+	std::erase(s_scrollers, this);
 }
 
 void DScroller::Serialize (FArchive &arc)
@@ -445,11 +511,6 @@ void DScroller::Serialize (FArchive &arc)
 	}
 }
 
-DPusher::DPusher () : m_Type(p_push), m_Xmag(0), m_Ymag(0), m_Magnitude(0),
-    m_Radius(0), m_X(0), m_Y(0), m_Affectee(0)
-{
-}
-
 void DPusher::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -461,6 +522,7 @@ void DPusher::Serialize (FArchive &arc)
 	else
 	{
 		arc >> m_Type;
+		// [CMB] copy ctr and assignment operator to m_Source was previously causing an unlinking issue resulting in a nullptr
 		DObject* temp = nullptr;
 		arc.ReadObject(temp, DPusher::StaticType());
 		m_Source = temp ? static_cast<AActor*>(temp)->ptr() : AActor::AActorPtr();
@@ -475,26 +537,27 @@ void DPusher::Serialize (FArchive &arc)
 //
 #define MAX_ANIM_FRAMES	32
 
-typedef struct
+struct anim_t
 {
 	short 	basepic;
 	short	numframes;
 	byte 	istexture;
-	byte	uniqueframes;
+	bool	uniqueframes;
 	byte	countdown;
 	byte	curframe;
 	byte 	speedmin[MAX_ANIM_FRAMES];
 	byte	speedmax[MAX_ANIM_FRAMES];
 	short	framepic[MAX_ANIM_FRAMES];
-} anim_t;
+};
 
 
 
 #define MAXANIMS	32		// Really just a starting point
 
-static anim_t*  lastanim;
-static anim_t*  anims;
-static size_t	maxanims;
+namespace
+{
+std::vector<anim_t> anims;
+} // namespace
 
 // killough 3/7/98: Initialize generalized scrolling
 static void P_SpawnScrollers();
@@ -529,12 +592,12 @@ static void P_InitAnimDefs ()
 
 		while ((lump = W_FindLump("ANIMDEFS", lump)) != -1)
 		{
-			const char* buffer = static_cast<char*>(W_CacheLumpNum(lump, PU_STATIC));
+			const char* buffer = W_CacheLumpNum<char>(lump, PU_STATIC);
 
 			OScannerConfig config = {
-			    "ANIMDEFS", // lumpName
-			    false,      // semiComments
-			    true,       // cComments
+			    .lumpName     = "ANIMDEFS",
+			    .semiComments = false,
+			    .cComments    = true,
 			};
 			OScanner os = OScanner::openBuffer(config, buffer, buffer + W_LumpLength(lump));
 
@@ -560,13 +623,13 @@ static void P_InitAnimDefs ()
 					if (os.compareTokenNoCase("flat"))
 					{
 						os.mustScan();
-						flatwarp[R_FlatNumForName(os.getToken().c_str())] = true;
+						flatwarp[R_FlatNumForName(os.getToken())] = true;
 					}
 					else if (os.compareTokenNoCase("texture"))
 					{
 						// TODO: Make texture warping work with wall textures
 						os.mustScan();
-						R_TextureNumForName(os.getToken().c_str());
+						R_TextureNumForName(os.getToken());
 					}
 					else
 					{
@@ -576,9 +639,10 @@ static void P_InitAnimDefs ()
 			}
 		}
 	}
-    catch (CRecoverableError &)
+    catch (const CRecoverableError& e)
     {
-
+		// for now let's at least log it so it obvious to modders when a feature is unsupported
+		PrintFmt(PRINT_WARNING, "{}", e.what());
     }
 }
 
@@ -598,25 +662,15 @@ static void ParseAnim(OScanner &os, byte istex)
 	}
 	else
 	{
-		for (place = anims; place < lastanim; place++)
-		{
-			if (place->basepic == picnum && place->istexture == istex)
-			{
-				break;
-			}
-		}
-		if (place == lastanim)
-		{
-			lastanim++;
-			if (lastanim > anims + maxanims)
-			{
-				const size_t newmax = maxanims ? maxanims * 2 : MAXANIMS;
-				anims = static_cast<anim_t*>(Realloc(anims, newmax * sizeof(*anims)));
-				place = anims + maxanims;
-				lastanim = place + 1;
-				maxanims = newmax;
-			}
-		}
+		auto it = std::ranges::find_if(anims, [&](const anim_t& anim){
+			return anim.basepic == picnum and anim.istexture == istex;
+		});
+
+		if (it == anims.end())
+			place = &anims.emplace_back();
+		else
+			place = &*it;
+
 		// no decals on animating textures by default
 		//if (istex)
 		//{
@@ -662,7 +716,7 @@ static void ParseAnim(OScanner &os, byte istex)
 		if (os.compareToken("tics"))
 		{
 			os.mustScanInt();
-			min = max = clamp(os.getTokenInt(), 0, 255);
+			min = max = std::clamp(os.getTokenInt(), 0, 255);
 		}
 		else if (os.compareToken("rand"))
 		{
@@ -813,88 +867,78 @@ bool P_CheckTag(line_t* line)
  *no assumptions about how the compiler packs the animdefs array.
  *
  */
-void P_InitPicAnims (void)
+void P_InitPicAnims()
 {
-	byte *animdefs, *anim_p;
-
 	// denis - allow reinitialisation
-	if(anims)
-	{
-		M_Free(anims);
-		lastanim = nullptr;
-		maxanims = 0;
-	}
+	anims.clear();
 
 	// [RH] Load an ANIMDEFS lump first
-	P_InitAnimDefs ();
+	P_InitAnimDefs();
 
-	if (W_CheckNumForName ("ANIMATED") == -1)
+	const int lumpnum = W_CheckNumForName("ANIMATED");
+
+	if (lumpnum == -1)
 		return;
 
-	animdefs = (byte *)W_CacheLumpName ("ANIMATED", PU_STATIC);
+	byte* animdefs = W_CacheLumpNum<byte>(lumpnum, PU_STATIC);
+	const auto guard = nonstd::make_scope_exit([&]{ Z_Free(animdefs); });
+	const auto length = W_LumpLength(lumpnum);
 
 	// Init animation
+	static constexpr auto anim_size = 23;
+	for (byte* anim_p = animdefs; *anim_p != 255; anim_p += anim_size)
+	{
+		if (anim_p + anim_size - 1 >= animdefs + length)
+			I_Error("Tried to read past end of ANIMATED lump in {}", W_LumpFileName(lumpnum));
 
-		for (anim_p = animdefs; *anim_p != 255; anim_p += 23)
+		anim_t* lastanim = &anims.emplace_back();
+
+		if (*anim_p /* .istexture */ & 1)
 		{
-			// 1/11/98 killough -- removed limit by array-doubling
-			if (lastanim >= anims + maxanims)
-			{
-				size_t newmax = maxanims ? maxanims*2 : MAXANIMS;
-				anims = (anim_t*) M_Realloc(anims, newmax*sizeof(*anims));   // killough
-				lastanim = anims + maxanims;
-				maxanims = newmax;
-			}
+			const int starttex = R_CheckTextureNumForName(anim_p + 10 /* .startname */);
+			const int endtex = R_CheckTextureNumForName(anim_p + 1 /* .endname */);
+			// different episode ?
+			if (starttex == -1 or endtex == -1)
+				continue;
 
-			if (*anim_p /* .istexture */ & 1)
-			{
-				// different episode ?
-				if (R_CheckTextureNumForName (anim_p + 10 /* .startname */) == -1 ||
-					R_CheckTextureNumForName (anim_p + 1 /* .endname */) == -1)
-					continue;
-
-				lastanim->basepic = R_TextureNumForName (anim_p + 10 /* .startname */);
-				lastanim->numframes = R_TextureNumForName (anim_p + 1 /* .endname */)
-									  - lastanim->basepic + 1;
-				/*if (*anim_p & 2)
-				{ // [RH] Bit 1 set means allow decals on walls with this texture
-					texturenodecals[lastanim->basepic] = 0;
-				}
-				else
-				{
-					texturenodecals[lastanim->basepic] = 1;
-				}*/
+			lastanim->basepic = static_cast<int16_t>(starttex);
+			lastanim->numframes = static_cast<int16_t>(endtex - lastanim->basepic + 1);
+			/*if (*anim_p & 2)
+			{ // [RH] Bit 1 set means allow decals on walls with this texture
+				texturenodecals[lastanim->basepic] = 0;
 			}
 			else
 			{
-				if (W_CheckNumForName ((char *)anim_p + 10 /* .startname */, ns_flats) == -1 ||
-					W_CheckNumForName ((char *)anim_p + 1 /* .startname */, ns_flats) == -1)
-					continue;
-
-				lastanim->basepic = R_FlatNumForName (anim_p + 10 /* .startname */);
-				lastanim->numframes = R_FlatNumForName (anim_p + 1 /* .endname */)
-									  - lastanim->basepic + 1;
-			}
-
-			lastanim->istexture = *anim_p /* .istexture */;
-			lastanim->uniqueframes = false;
-			lastanim->curframe = 0;
-
-			if (lastanim->numframes < 2)
-				Printf (PRINT_WARNING, "P_InitPicAnims: bad cycle from %s to %s",
-						 fmt::ptr(anim_p + 10) /* .startname */,
-						 fmt::ptr(anim_p + 1) /* .endname */);
-
-			lastanim->speedmin[0] = lastanim->speedmax[0] = lastanim->countdown =
-						/* .speed */
-						(anim_p[19] << 0) |
-						(anim_p[20] << 8) |
-						(anim_p[21] << 16) |
-						(anim_p[22] << 24);
-
-			lastanim++;
+				texturenodecals[lastanim->basepic] = 1;
+			}*/
 		}
-	Z_Free (animdefs);
+		else
+		{
+			if (W_CheckNumForName (reinterpret_cast<char*>(anim_p) + 10 /* .startname */, ns_flats) == -1 or
+				W_CheckNumForName (reinterpret_cast<char*>(anim_p) + 1 /* .startname */, ns_flats) == -1)
+				continue;
+
+			lastanim->basepic = R_FlatNumForName (anim_p + 10 /* .startname */);
+			lastanim->numframes = R_FlatNumForName (anim_p + 1 /* .endname */)
+								  - lastanim->basepic + 1;
+		}
+
+		lastanim->istexture = *anim_p /* .istexture */;
+		lastanim->uniqueframes = false;
+		lastanim->curframe = 0;
+
+		if (lastanim->numframes < 2)
+			PrintFmt(PRINT_WARNING, "P_InitPicAnims: bad cycle from {} to {}",
+					 reinterpret_cast<char*>(anim_p + 10) /* .startname */,
+					 reinterpret_cast<char*>(anim_p + 1) /* .endname */);
+
+		lastanim->speedmin[0] = lastanim->speedmax[0] = lastanim->countdown =
+					/* .speed */
+					(anim_p[19] << 0) |
+					(anim_p[20] << 8) |
+					(anim_p[21] << 16) |
+					(anim_p[22] << 24);
+	}
 }
 
 
@@ -959,15 +1003,10 @@ fixed_t P_FindLowestFloorSurrounding (sector_t* sec)
 		if (!other)
 			continue;
 
-		fixed_t v1height =
-			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
-		fixed_t v2height =
-			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v1height = P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v2height = P_FloorHeight(sec->lines[i]->v2->x, sec->lines[i]->v2->y, other);
 
-		if (v1height < height)
-			height = v1height;
-		if (v2height < height)
-			height = v2height;
+		height = std::min({ height, v1height, v2height });
 	}
 	return height;
 }
@@ -983,7 +1022,7 @@ fixed_t P_FindHighestFloorSurrounding (sector_t *sec)
 	int i;
 	line_t *check;
 	sector_t *other;
-	fixed_t height = MININT;
+	fixed_t height = limits::MINFIXED;
 
 	for (i = 0; i < sec->linecount; i++)
 	{
@@ -993,15 +1032,10 @@ fixed_t P_FindHighestFloorSurrounding (sector_t *sec)
 		if (!other)
 			continue;
 
-		fixed_t v1height =
-			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
-		fixed_t v2height =
-			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v1height = P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v2height = P_FloorHeight(sec->lines[i]->v2->x, sec->lines[i]->v2->y, other);
 
-		if (v1height > height)
-			height = v1height;
-		if (v2height > height)
-			height = v2height;
+		height = std::max({ height, v1height, v2height });
 	}
 	return height;
 }
@@ -1021,7 +1055,7 @@ fixed_t P_FindNextHighestFloor (sector_t *sec)
 {
 	sector_t *other;
 	fixed_t ogheight = P_FloorHeight(sec);
-	fixed_t height = MAXINT;
+	fixed_t height = limits::MAXFIXED;
 
     for (int i = 0; i < sec->linecount; i++)
     {
@@ -1041,7 +1075,7 @@ fixed_t P_FindNextHighestFloor (sector_t *sec)
         }
     }
 
-    if (height == MAXINT)
+    if (height == limits::MAXFIXED)
     	height = ogheight;
 
     return height;
@@ -1064,7 +1098,7 @@ fixed_t P_FindNextLowestFloor(sector_t *sec)
 {
 	sector_t *other;
 	fixed_t ogheight = P_FloorHeight(sec);
-	fixed_t height = MININT;
+	fixed_t height = limits::MINFIXED;
 
     for (int i = 0; i < sec->linecount; i++)
     {
@@ -1084,7 +1118,7 @@ fixed_t P_FindNextLowestFloor(sector_t *sec)
         }
     }
 
-    if (height == MININT)
+    if (height == limits::MINFIXED)
     	height = ogheight;
 
     return height;
@@ -1106,7 +1140,7 @@ fixed_t P_FindNextLowestCeiling (sector_t *sec)
 {
 	sector_t *other;
 	fixed_t ogheight = P_CeilingHeight(sec);
-	fixed_t height = MININT;
+	fixed_t height = limits::MINFIXED;
 
     for (int i = 0; i < sec->linecount; i++)
     {
@@ -1126,7 +1160,7 @@ fixed_t P_FindNextLowestCeiling (sector_t *sec)
         }
     }
 
-    if (height == MININT)
+    if (height == limits::MINFIXED)
     	height = ogheight;
 
     return height;
@@ -1149,7 +1183,7 @@ fixed_t P_FindNextHighestCeiling (sector_t *sec)
 {
 	sector_t *other;
 	fixed_t ogheight = P_CeilingHeight(sec);
-	fixed_t height = MAXINT;
+	fixed_t height = limits::MAXFIXED;
 
     for (int i = 0; i < sec->linecount; i++)
     {
@@ -1169,7 +1203,7 @@ fixed_t P_FindNextHighestCeiling (sector_t *sec)
         }
     }
 
-    if (height == MAXINT)
+    if (height == limits::MAXFIXED)
     	height = ogheight;
 
     return height;
@@ -1183,7 +1217,7 @@ fixed_t P_FindLowestCeilingSurrounding (sector_t *sec)
 	int i;
 	line_t *check;
 	sector_t *other;
-	fixed_t height = MAXINT;
+	fixed_t height = limits::MAXFIXED;
 
 	for (i = 0; i < sec->linecount; i++)
 	{
@@ -1193,15 +1227,10 @@ fixed_t P_FindLowestCeilingSurrounding (sector_t *sec)
 		if (!other)
 			continue;
 
-		fixed_t v1height =
-			P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
-		fixed_t v2height =
-			P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v1height = P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v2height = P_CeilingHeight(sec->lines[i]->v2->x, sec->lines[i]->v2->y, other);
 
-		if (v1height < height)
-			height = v1height;
-		if (v2height < height)
-			height = v2height;
+		height = std::min({ height, v1height, v2height });
 	}
 	return height;
 }
@@ -1215,7 +1244,7 @@ fixed_t P_FindHighestCeilingSurrounding (sector_t *sec)
 	int i;
 	line_t *check;
 	sector_t *other;
-	fixed_t height = MININT;
+	fixed_t height = limits::MINFIXED;
 
 	for (i = 0; i < sec->linecount; i++)
 	{
@@ -1225,15 +1254,10 @@ fixed_t P_FindHighestCeilingSurrounding (sector_t *sec)
 		if (!other)
 			continue;
 
-		fixed_t v1height =
-			P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
-		fixed_t v2height =
-			P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v1height = P_CeilingHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
+		const fixed_t v2height = P_CeilingHeight(sec->lines[i]->v2->x, sec->lines[i]->v2->y, other);
 
-		if (v1height > height)
-			height = v1height;
-		if (v2height > height)
-			height = v2height;
+		height = std::max({ height, v1height, v2height });
 	}
 	return height;
 }
@@ -1249,7 +1273,7 @@ fixed_t P_FindHighestCeilingSurrounding (sector_t *sec)
 //
 fixed_t P_FindShortestTextureAround (sector_t *sec)
 {
-	int minsize = MAXINT;
+	int minsize = limits::MAXINT;
 	side_t *side;
 	int i;
 	int mintex = (co_boomphys && !(level.flags & LEVEL_COMPAT_SHORTTEX)) ? 1 : 0;
@@ -1284,7 +1308,7 @@ fixed_t P_FindShortestTextureAround (sector_t *sec)
 //
 fixed_t P_FindShortestUpperAround (sector_t *sec)
 {
-	int minsize = MAXINT;
+	int minsize = limits::MAXINT;
 	side_t *side;
 	int i;
 	int mintex = (co_boomphys && !(level.flags & LEVEL_COMPAT_SHORTTEX)) ? 1 : 0;
@@ -1389,7 +1413,7 @@ sector_t *P_FindModelCeilingSector (fixed_t ceildestheight, sector_t *sec)
 int P_FindSectorFromTag (int tag, int start)
 {
 	start = start >= 0 ? sectors[start].nexttag :
-		sectors[(unsigned) tag % (unsigned) numsectors].firsttag;
+		sectors[static_cast<unsigned>(tag) % static_cast<unsigned>(numsectors)].firsttag;
 	while (start >= 0 && sectors[start].tag != tag)
 		start = sectors[start].nexttag;
 	return start;
@@ -1400,7 +1424,7 @@ int P_FindSectorFromTag (int tag, int start)
 int P_FindLineFromID (int id, int start)
 {
 	start = start >= 0 ? lines[start].nextid :
-		lines[(unsigned) id % (unsigned) numlines].firstid;
+		lines[static_cast<unsigned>(id) % static_cast<unsigned>(numlines)].firstid;
 	while (start >= 0 && lines[start].id != id)
 		start = lines[start].nextid;
 	return start;
@@ -1811,7 +1835,7 @@ bool P_CheckKeys (player_t *p, card_t lock, bool remote)
 	bool bc, rc, yc, bs, rs, ys;
 	bool equiv = lock & 0x80;
 
-        lock = (card_t)(lock & 0x7f);
+        lock = static_cast<card_t>(lock & 0x7f);
 
 	bc = p->cards[it_bluecard];
 	rc = p->cards[it_redcard];
@@ -1899,6 +1923,8 @@ bool P_CheckKeys (player_t *p, card_t lock, bool remote)
 void OnChangedSwitchTexture (line_t *line, int useAgain);
 void SV_OnActivatedLine(line_t* line, AActor* mo, const int side,
                         const LineActivationType activationType, const bool bossaction);
+void SV_ArmMobj(AActor* mo);
+void SV_ArmMobjForTeleport(AActor* mo);
 
 //
 // EVENTS
@@ -1929,7 +1955,7 @@ bool P_HandleSpecialRepeat(line_t* line)
 // Called every time a thing origin is about
 //  to cross a line with a non 0 special.
 //
-void P_CrossSpecialLine(line_t*	line, int side, AActor* thing, bool bossaction)
+void P_CrossSpecialLine(line_t* line, int side, AActor* thing, bool bossaction)
 {
 	TeleportSide = side;
 
@@ -1947,12 +1973,33 @@ void P_CrossSpecialLine(line_t*	line, int side, AActor* thing, bool bossaction)
 
 	if (thing)
 	{
+		P_ClearJustTeleported();
 		result = map_format.cross_special_line(line, side, thing, bossaction);
 	}
 
 	if (result)
 	{
 		SV_OnActivatedLine(line, thing, side, LineCross, bossaction);
+
+		// Arm the mobj so that its final state goes out to the clients at the end of this
+		// tic.  We do this because of the possibility that an attempt was made to teleport
+		// the mobj.  Regardless of whether or not the teleport was successful, the client
+		// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+		// the server, but not the client.  Also possible that the server failed the teleport
+		// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+		// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+		//
+		// We mitigate this risk by always arming the mobj for update.
+
+		if (P_JustTeleported(thing))
+		{
+			SV_ArmMobjForTeleport(thing);
+			P_ClearJustTeleported();
+		}
+		else
+		{
+			SV_ArmMobj(thing);
+		}
 
 		bool repeat;
 
@@ -1992,7 +2039,7 @@ void P_ShootSpecialLine(AActor*	thing, line_t* line)
 		if (thing->flags & MF_MISSILE)
 			return;
 
-		if (map_format.getZDoom() && !thing->player && thing->type != MT_AVATAR &&
+		if (map_format.getZDoom() && !P_IsPlayerOrAvatar(*thing) &&
 		    !(line->flags & ML_MONSTERSCANACTIVATE))
 			return;
 	}
@@ -2000,6 +2047,8 @@ void P_ShootSpecialLine(AActor*	thing, line_t* line)
 	//TeleportSide = side;
 
 	bool lineresult;
+
+	P_ClearJustTeleported();
 
 	if (map_format.getZDoom()) // All zdoom specials can be impact activated
 	{
@@ -2014,6 +2063,26 @@ void P_ShootSpecialLine(AActor*	thing, line_t* line)
 	if(serverside && lineresult)
 	{
 		SV_OnActivatedLine(line, thing, 0, LineShoot, false);
+
+		// Arm the mobj so that its final state goes out to the clients at the end of this
+		// tic.  We do this because of the possibility that an attempt was made to teleport
+		// the mobj.  Regardless of whether or not the teleport was successful, the client
+		// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+		// the server, but not the client.  Also possible that the server failed the teleport
+		// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+		// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+		//
+		// We mitigate this risk by always arming the mobj for update.
+
+		if (P_JustTeleported(thing))
+		{
+			SV_ArmMobjForTeleport(thing);
+			P_ClearJustTeleported();
+		}
+		else
+		{
+			SV_ArmMobj(thing);
+		}
 
 		if (lineresult)
 		{
@@ -2045,7 +2114,7 @@ bool P_UseSpecialLine(AActor* thing, line_t* line, int side, bool bossaction)
 	if(!bossaction && thing)
 	{
 		// Switches that other things can activate.
-		if (!thing->player && thing->type != MT_AVATAR)
+		if (!P_IsPlayerOrAvatar(*thing))
 		{
 			// not for monsters?
 			if (map_format.getZDoom() && !(line->flags & ML_MONSTERSCANACTIVATE))
@@ -2068,15 +2137,37 @@ bool P_UseSpecialLine(AActor* thing, line_t* line, int side, bool bossaction)
 
 	TeleportSide = side;
 
+	P_ClearJustTeleported();
+
 	if (map_format.getZDoom())
 		result = P_ActivateZDoomLine(line, thing, side, ML_SPAC_USE);
 	else
 		result = P_UseCompatibleSpecialLine(thing, line, side, bossaction);
 
- 	if (result)
+	if (result)
 	{
 		// May need to move this higher as the special is gone in Boom by this point.
 		SV_OnActivatedLine(line, thing, side, LineUse, bossaction);
+
+		// Arm the mobj so that its final state goes out to the clients at the end of this
+		// tic.  We do this because of the possibility that an attempt was made to teleport
+		// the mobj.  Regardless of whether or not the teleport was successful, the client
+		// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+		// the server, but not the client.  Also possible that the server failed the teleport
+		// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+		// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+		//
+		// We mitigate this risk by always arming the mobj for update.
+
+		if (P_JustTeleported(thing))
+		{
+			SV_ArmMobjForTeleport(thing);
+			P_ClearJustTeleported();
+		}
+		else
+		{
+			SV_ArmMobj(thing);
+		}
 
 		if (map_format.getZDoom() && !bossaction)
 		{
@@ -2118,7 +2209,7 @@ bool P_PushSpecialLine(AActor* thing, line_t* line, int side)
 			return false;
 
 		// Switches that other things can activate.
-		if (!thing->player && thing->type != MT_AVATAR)
+		if (!P_IsPlayerOrAvatar(*thing))
 		{
 			// not for monsters?
 			if (!(line->flags & ML_MONSTERSCANACTIVATE))
@@ -2139,16 +2230,40 @@ bool P_PushSpecialLine(AActor* thing, line_t* line, int side)
 		}
 	}
 
-    TeleportSide = side;
+	P_ClearJustTeleported();
+	TeleportSide = side;
 
-	if(LineSpecials[line->special] (line, thing, line->args[0],
-					line->args[1], line->args[2],
-					line->args[3], line->args[4]))
+	if (LineSpecials[line->special] (line, thing,
+	                line->args[0],
+	                line->args[1],
+	                line->args[2],
+	                line->args[3],
+	                line->args[4]))
 	{
 		SV_OnActivatedLine(line, thing, side, LinePush, false);
 
-		if (serverside && !(thing->player && (thing->player->spectator ||
-		                                      thing->player->playerstate != PST_LIVE)))
+		// Arm the mobj so that its final state goes out to the clients at the end of this
+		// tic.  We do this because of the possibility that an attempt was made to teleport
+		// the mobj.  Regardless of whether or not the teleport was successful, the client
+		// may have predicted the opposite outcome (i.e. the mobj teleported successfully on
+		// the server, but not the client.  Also possible that the server failed the teleport
+		// due to other mobjs/monsters overlapping the current mobj's endpoint, but the client
+		// has a slight misprediction on that other mobj, allowing the teleport to succeed.)
+		//
+		// We mitigate this risk by always arming the mobj for update.
+
+		if (P_JustTeleported(thing))
+		{
+			SV_ArmMobjForTeleport(thing);
+			P_ClearJustTeleported();
+		}
+		else
+		{
+			SV_ArmMobj(thing);
+		}
+
+		if (serverside and not (thing and thing->player and (thing->player->spectator or
+		                                                     thing->player->playerstate != PST_LIVE)))
 		{
 			bool repeat;
 
@@ -2165,34 +2280,34 @@ bool P_PushSpecialLine(AActor* thing, line_t* line, int side)
     return true;
 }
 
-void P_ApplySectorDamageNoWait(player_t* player, int damage, int mod)
+void P_ApplySectorDamageNoWait(player_t& player, int damage, int mod)
 {
-	P_DamageMobj(player->mo, NULL, NULL, damage, mod);
+	P_DamageMobj(player.mo, NULL, NULL, damage, mod);
 }
 
-void P_ApplySectorDamageNoRandom(player_t* player, int damage, int mod)
+void P_ApplySectorDamageNoRandom(player_t& player, int damage, int mod)
 {
-	if (!player->powers[pw_ironfeet])
+	if (!player.powers[pw_ironfeet])
 		if (!(level.time & 0x1f))
-			P_DamageMobj(player->mo, NULL, NULL, damage, mod);
+			P_DamageMobj(player.mo, NULL, NULL, damage, mod);
 }
 
-void P_ApplySectorDamage(player_t* player, int damage, int leak, int mod)
+void P_ApplySectorDamage(player_t& player, int damage, int leak, int mod)
 {
-	if (!player->powers[pw_ironfeet] || (leak && P_Random(player->mo)<leak))
+	if (!player.powers[pw_ironfeet] || (leak && P_Random(player.mo)<leak))
 		if (!(level.time & 0x1f))
-			P_DamageMobj(player->mo, NULL, NULL, damage, mod);
+			P_DamageMobj(player.mo, NULL, NULL, damage, mod);
 }
 
-void P_ApplySectorDamageEndLevel(player_t* player)
+void P_ApplySectorDamageEndLevel(player_t& player)
 {
 	//if (comp[comp_god])
-	player->cheats &= ~CF_GODMODE;
+	player.cheats &= ~CF_GODMODE;
 
 	if (!(level.time & 0x1f))
-		P_DamageMobj(player->mo, NULL, NULL, 20);
+		P_DamageMobj(player.mo, NULL, NULL, 20);
 
-	if (player->health <= 10)
+	if (player.health <= 10)
 		if (sv_allowexit)
 			G_ExitLevel(0, 1);
 }
@@ -2201,24 +2316,24 @@ void P_ApplySectorDamageEndLevel(player_t* player)
 void SV_UpdateSecret(sector_t& sector, player_t &player);
 #endif
 
-void P_CollectSecretCommon(sector_t* sector, player_t* player)
+void P_CollectSecretCommon(sector_t& sector, player_t& player)
 {
-	player->secretcount++;
+	player.secretcount++;
 	level.found_secrets++;
-	sector->flags &= ~SECF_SECRET;
+	sector.flags &= ~SECF_SECRET;
 
 #ifdef SERVER_APP
-	SV_UpdateSecret(*sector, *player); // Update the sector to all clients so that they
-	                                   // don't discover an already found secret.
-#else
-	if (player->mo == consoleplayer().camera)
+	SV_UpdateSecret(sector, player); // Update the sector to all clients so that they
+	                                 // don't discover an already found secret.
+#elif defined(CLIENT_APP)
+	if (player.mo == consoleplayer().camera)
 		C_RevealSecret(); // Display the secret revealed message
 #endif
 }
 
-void P_CollectSecretVanilla(sector_t* sector, player_t* player)
+void P_CollectSecretVanilla(sector_t& sector, player_t& player)
 {
-	sector->special = 0;
+	sector.special = 0;
 	P_CollectSecretCommon(sector, player);
 }
 
@@ -2227,50 +2342,47 @@ void P_CollectSecretVanilla(sector_t* sector, player_t* player)
 // Animate planes, scroll walls, etc.
 //
 
-void P_UpdateSpecials (void)
+void P_UpdateSpecials()
 {
-	anim_t *anim;
-	int i;
-
 	// ANIMATE FLATS AND TEXTURES GLOBALLY
 	// [RH] Changed significantly to work with ANIMDEFS lumps
-	for (anim = anims; anim < lastanim; anim++)
+	for (auto& anim : anims)
 	{
-		if (--anim->countdown == 0)
+		if (--anim.countdown == 0)
 		{
 			int speedframe;
 
-			anim->curframe = (anim->numframes) ?
-					(anim->curframe + 1) % anim->numframes : 0;
+			anim.curframe = (anim.numframes) ?
+					(anim.curframe + 1) % anim.numframes : 0;
 
-			speedframe = (anim->uniqueframes) ? anim->curframe : 0;
+			speedframe = (anim.uniqueframes) ? anim.curframe : 0;
 
-			if (anim->speedmin[speedframe] == anim->speedmax[speedframe])
-				anim->countdown = anim->speedmin[speedframe];
+			if (anim.speedmin[speedframe] == anim.speedmax[speedframe])
+				anim.countdown = anim.speedmin[speedframe];
 			else
-				anim->countdown = M_Random() %
-					(anim->speedmax[speedframe] - anim->speedmin[speedframe]) +
-					anim->speedmin[speedframe];
+				anim.countdown = (M_Random() %
+					(anim.speedmax[speedframe] - anim.speedmin[speedframe])) +
+					anim.speedmin[speedframe];
 		}
 
-		if (anim->uniqueframes)
+		if (anim.uniqueframes)
 		{
-			int pic = anim->framepic[anim->curframe];
+			const int pic = anim.framepic[anim.curframe];
 
-			if (anim->istexture)
-				for (i = 0; i < anim->numframes; i++)
-					texturetranslation[anim->framepic[i]] = pic;
+			if (anim.istexture)
+				for (int i = 0; i < anim.numframes; i++)
+					texturetranslation[anim.framepic[i]] = pic;
 			else
-				for (i = 0; i < anim->numframes; i++)
-					flattranslation[anim->framepic[i]] = pic;
+				for (int i = 0; i < anim.numframes; i++)
+					flattranslation[anim.framepic[i]] = pic;
 		}
 		else
 		{
-			for (i = anim->basepic; i < anim->basepic + anim->numframes; i++)
+			for (int i = anim.basepic; i < anim.basepic + anim.numframes; i++)
 			{
-				int pic = anim->basepic + (anim->curframe + i) % anim->numframes;
+				const int pic = anim.basepic + ((anim.curframe + i) % anim.numframes);
 
-				if (anim->istexture)
+				if (anim.istexture)
 					texturetranslation[i] = pic;
 				else
 					flattranslation[i] = pic;
@@ -2295,16 +2407,15 @@ CVAR_FUNC_IMPL (sv_forcewater)
 {
 	if (gamestate == GS_LEVEL)
 	{
-		int i;
 		byte set = var ? 2 : 0;
 
-		for (i = 0; i < numsectors; i++)
+		for (sector_t& sector : R_GetSectors())
 		{
-			if (sectors[i].heightsec &&
-				!(sectors[i].heightsec->MoreFlags & SECF_IGNOREHEIGHTSEC) &&
-				sectors[i].heightsec->waterzone != 1)
+			if (sector.heightsec &&
+				!(sector.heightsec->MoreFlags & SECF_IGNOREHEIGHTSEC) &&
+				sector.heightsec->waterzone != 1)
 
-				sectors[i].heightsec->waterzone = set;
+				sector.heightsec->waterzone = set;
 		}
 	}
 }
@@ -2316,14 +2427,10 @@ CVAR_FUNC_IMPL (sv_forcewater)
 */
 void P_SetupWorldState(void)
 {
-	sector_t* sector;
-	int i;
-
 	//	Init special SECTORs.
-	sector = sectors;
-	for (i = 0; i < numsectors; i++, sector++)
+	for (sector_t& sector : R_GetSectors())
 	{
-		map_format.init_sector_special(sector);
+		map_format.init_sector_special(&sector);
 	}
 
 	// Init other misc stuff
@@ -2340,6 +2447,8 @@ void P_SetupWorldState(void)
 	{
 		level.behavior->StartTypedScripts(SCRIPT_Open, NULL, 0, 0, 0, false);
 	}
+
+	P_FriendlyEffects(); // Mark any new friendly monsters with an effect
 }
 
 void P_AddSectorSecret(sector_t* sector)
@@ -2519,7 +2628,7 @@ void DScroller::RunThink ()
 	if (m_Control != -1)
 	{	// compute scroll amounts based on a sector's height changes
 		sector_t *sector = &sectors[m_Control];
-		fixed_t height = sector->ceilingheight + sector->floorheight;
+		const fixed_t height = P_CeilingHeight(sector) + P_FloorHeight(sector);
 
 		fixed_t delta = height - m_LastHeight;
 		m_LastHeight = height;
@@ -2569,18 +2678,19 @@ void DScroller::RunThink ()
 			height = P_HighestHeightOfFloor(sec);
 			waterheight = sec->heightsec &&
 				P_HighestHeightOfFloor(sec->heightsec) > height ?
-				P_HighestHeightOfFloor(sec->heightsec) : MININT;
+				P_HighestHeightOfFloor(sec->heightsec) : limits::MINFIXED;
 
 			for (node = sec->touching_thinglist; node; node = node->m_snext)
 				if (!((thing = node->m_thing)->flags & MF_NOCLIP) &&
 					(!(thing->flags & MF_NOGRAVITY || thing->z > height) ||
 					 thing->z < waterheight))
-				  {
+					{
 					// Move objects only if on floor or underwater,
 					// non-floating, and clipped.
-					thing->momx += dx;
-					thing->momy += dy;
-				  }
+					thing->momx   += dx;
+					thing->momy   += dy;
+					thing->oflags |= MFO_ISONCONVEYOR;
+					}
 			break;
 		}
 
@@ -2607,19 +2717,15 @@ void DScroller::RunThink ()
 // accel: non-zero if this is an accelerative effect
 //
 
-DScroller::DScroller (EScrollType type, fixed_t dx, fixed_t dy,
-					  int control, int affectee, int accel)
+DScroller::DScroller(EScrollType type, fixed_t dx, fixed_t dy,
+                     int control, int affectee, int accel)
+	: m_Type{type}, m_dx{dx}, m_dy{dy}, m_Control{control}, m_Accel{accel}
 {
-	m_Type = type;
-	m_dx = dx;
-	m_dy = dy;
-        m_vdx = 0;
-        m_vdy = 0;
-        m_Accel = accel;
-	if ((m_Control = control) != -1)
+	s_scrollers.push_back(this); // FIXME: incomplete object escapes constructor
+	if (control != -1)
 	{
 		sector_t *sector = &sectors[control];
-		fixed_t height = sector->ceilingheight + sector->floorheight;
+		const fixed_t height = P_CeilingHeight(sector) + P_FloorHeight(sector);
 
 		m_LastHeight = height;
 	}
@@ -2634,27 +2740,29 @@ DScroller::DScroller (EScrollType type, fixed_t dx, fixed_t dy,
 //
 // killough 5/25/98: cleaned up arithmetic to avoid drift due to roundoff
 
-DScroller::DScroller (fixed_t dx, fixed_t dy, const line_t *l,
-					 int control, int accel)
+DScroller::DScroller(fixed_t dx, fixed_t dy, const line_t *l,
+                     int control, int accel)
+	: m_Control{control}, m_Accel{accel}
 {
-	fixed_t x = abs(l->dx), y = abs(l->dy), d;
+	s_scrollers.push_back(this); // FIXME: incomplete object escapes contructors
+	fixed_t x = abs(l->dx);
+	fixed_t y = abs(l->dy);
 	if (y > x)
-		d = x, x = y, y = d;
-	d = FixedDiv (x, finesine[(tantoangle[FixedDiv(y,x) >> DBITS] + ANG90)
-						  >> ANGLETOFINESHIFT]);
+	{
+		std::swap(x, y);
+	}
+	const fixed_t d = FixedDiv (x, finesine[(tantoangle[FixedDiv(y,x) >> DBITS] + ANG90)
+	                                    >> ANGLETOFINESHIFT]);
 	x = -FixedDiv (FixedMul(dy, l->dy) + FixedMul(dx, l->dx), d);
 	y = -FixedDiv (FixedMul(dx, l->dy) - FixedMul(dy, l->dx), d);
 
-	m_Type = sc_side;
 	m_dx = x;
 	m_dy = y;
-	m_vdx = m_vdy = 0;
-	m_Accel = accel;
 
-	if ((m_Control = control) != -1)
+	if (control != -1)
 	{
 		sector_t *sector = &sectors[control];
-		fixed_t height = sector->ceilingheight + sector->floorheight;
+		const fixed_t height = P_CeilingHeight(sector) + P_FloorHeight(sector);
 
 		m_LastHeight = height;
 	}
@@ -2664,10 +2772,9 @@ DScroller::DScroller (fixed_t dx, fixed_t dy, const line_t *l,
 // Initialize the scrollers
 static void P_SpawnScrollers(void)
 {
-	int i;
 	line_t *l = lines;
 
-	for (i = 0; i < numlines; i++, l++)
+	for (int i = 0; i < numlines; i++, l++)
 	{
 		map_format.spawn_scroller(l, i);
 	}
@@ -2675,7 +2782,7 @@ static void P_SpawnScrollers(void)
 
 fixed_t P_ArgToSpeed(byte arg)
 {
-	return (fixed_t)arg * FRACUNIT / 8;
+	return static_cast<fixed_t>(arg) * FRACUNIT / 8;
 }
 
 bool P_ArgToCrushType(byte arg)
@@ -2738,12 +2845,9 @@ bool P_ArgToCrushType(byte arg)
 
 static void P_SpawnFriction(void)
 {
-	int i;
-	line_t *l = lines;
-
-	for (i = 0 ; i < numlines ; i++,l++)
+	for (line_t& l : R_GetLines())
 	{
-		map_format.spawn_friction(l);
+		map_format.spawn_friction(&l);
 	}
 }
 
@@ -2880,30 +2984,45 @@ DPusher::DPusher (DPusher::EPusher type, line_t *l, int magnitude, int angle,
 // tmpusher belongs to the point source (MT_PUSH/MT_PULL).
 //
 
-DPusher *tmpusher; // pusher structure for blockmap searches
-
-bool PIT_PushThing (AActor *thing)
+bool PIT_PushThing (AActor& thing, DPusher* tmpusher)
 {
-	if (thing->player &&
-		!(thing->flags & (MF_NOGRAVITY | MF_NOCLIP)))
+	if (!P_IsMBFCompatMode() ?
+			thing.player && !(thing.flags & (MF_NOGRAVITY | MF_NOCLIP)) :
+			(sentient(&thing) || thing.flags & MF_SHOOTABLE) &&
+			!(thing.flags & MF_NOCLIP))
 	{
 		int sx = tmpusher->m_X;
 		int sy = tmpusher->m_Y;
-		int dist = P_AproxDistance (thing->x - sx,thing->y - sy);
+		const int dist = P_AproxDistance (thing.x - sx,thing.y - sy);
 		int speed = (tmpusher->m_Magnitude -
 					((dist>>FRACBITS)>>1))<<(FRACBITS-PUSH_FACTOR-1);
+
+		// killough 10/98: make magnitude decrease with square
+		// of distance, making it more in line with real nature,
+		// so long as it's still in range with original formula.
+		//
+		// Removes angular distortion, and makes effort required
+		// to stay close to source, grow increasingly hard as you
+		// get closer, as expected. Still, it doesn't consider z :(
+
+		if (speed > 0 && P_IsMBFCompatMode())
+		{
+			const int x = (thing.x - sx) >> FRACBITS;
+			const int y = (thing.y - sy) >> FRACBITS;
+			speed = static_cast<int>((static_cast<uint64_t>(tmpusher->m_Magnitude) << 23) / ((x * x) + (y * y) + 1));
+		}
 
 		// If speed <= 0, you're outside the effective radius. You also have
 		// to be able to see the push/pull source point.
 
-		if (speed > 0 && P_CheckSight(thing, tmpusher->m_Source))
+		if (speed > 0 && P_CheckSight(&thing, tmpusher->m_Source))
 		{
-			angle_t pushangle = P_PointToAngle (thing->x, thing->y, sx, sy);
+			angle_t pushangle = P_PointToAngle (thing.x, thing.y, sx, sy);
 			if (tmpusher->m_Source->type == MT_PUSH)
 				pushangle += ANG180;    // away
 			pushangle >>= ANGLETOFINESHIFT;
-			thing->momx += FixedMul (speed, finecosine[pushangle]);
-			thing->momy += FixedMul (speed, finesine[pushangle]);
+			thing.momx += FixedMul (speed, finecosine[pushangle]);
+			thing.momy += FixedMul (speed, finesine[pushangle]);
 		}
 	}
 	return true;
@@ -2914,19 +3033,14 @@ bool PIT_PushThing (AActor *thing)
 // T_Pusher looks for all objects that are inside the radius of
 // the effect.
 //
-extern fixed_t tmbbox[4];
+extern std::array<fixed_t, 4> tmbbox;
 
 void DPusher::RunThink ()
 {
-	sector_t *sec;
-	AActor *thing;
-	msecnode_t *node;
 	int xspeed,yspeed;
-	int xl,xh,yl,yh,bx,by;
-	int radius;
 	int ht = 0;
 
-	sec = sectors + m_Affectee;
+	const sector_t* sec = sectors + m_Affectee;
 
 	// Be sure the special sector type is still turned on. If so, proceed.
 	// Else, bail out; the sector type has been changed on us.
@@ -2957,20 +3071,19 @@ void DPusher::RunThink ()
 		// Seek out all pushable things within the force radius of this
 		// point pusher. Crosses sectors, so use blockmap.
 
-		tmpusher = this; // MT_PUSH/MT_PULL point source
-		radius = m_Radius; // where force goes to zero
+		const int radius = m_Radius; // where force goes to zero
 		tmbbox[BOXTOP]    = m_Y + radius;
 		tmbbox[BOXBOTTOM] = m_Y - radius;
 		tmbbox[BOXRIGHT]  = m_X + radius;
 		tmbbox[BOXLEFT]   = m_X - radius;
 
-		xl = (tmbbox[BOXLEFT] - bmaporgx - MAXRADIUS)>>MAPBLOCKSHIFT;
-		xh = (tmbbox[BOXRIGHT] - bmaporgx + MAXRADIUS)>>MAPBLOCKSHIFT;
-		yl = (tmbbox[BOXBOTTOM] - bmaporgy - MAXRADIUS)>>MAPBLOCKSHIFT;
-		yh = (tmbbox[BOXTOP] - bmaporgy + MAXRADIUS)>>MAPBLOCKSHIFT;
-		for (bx=xl ; bx<=xh ; bx++)
-			for (by=yl ; by<=yh ; by++)
-				P_BlockThingsIterator (bx, by, PIT_PushThing);
+		const int xl = (tmbbox[BOXLEFT] - blockmap.originx() - MAXRADIUS) >> MAPBLOCKSHIFT;
+		const int xh = (tmbbox[BOXRIGHT] - blockmap.originx() + MAXRADIUS) >> MAPBLOCKSHIFT;
+		const int yl = (tmbbox[BOXBOTTOM] - blockmap.originy() - MAXRADIUS) >> MAPBLOCKSHIFT;
+		const int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS) >> MAPBLOCKSHIFT;
+		for (int bx = xl; bx <= xh; bx++)
+			for (int by = yl; by <= yh; by++)
+				P_BlockThingsIterator(bx, by, PIT_PushThing, nullptr, this /*MT_PUSH/MT_PULL point source*/);
 		return;
 	}
 
@@ -2978,11 +3091,11 @@ void DPusher::RunThink ()
 
 	if (sec->heightsec) // special water sector?
 		ht = P_FloorHeight(sec->heightsec);
-	node = sec->touching_thinglist; // things touching this sector
+	const msecnode_t* node = sec->touching_thinglist; // things touching this sector
 	for ( ; node ; node = node->m_snext)
 	{
-		thing = node->m_thing;
-		if (!thing->player || (thing->flags & (MF_NOGRAVITY | MF_NOCLIP)))
+		AActor* thing = node->m_thing;
+		if (!P_IsPlayerOrAvatar(*thing) || (thing->flags & (MF_NOGRAVITY | MF_NOCLIP)))
 			continue;
 		if (m_Type == p_wind)
 		{
@@ -3079,12 +3192,9 @@ AActor *P_GetPushThing (int s)
 
 static void P_SpawnPushers(void)
 {
-	int i;
-	line_t *l = lines;
-
-	for (i = 0; i < numlines; i++, l++)
+	for (line_t& l : R_GetLines())
 	{
-		map_format.spawn_pusher(l);
+		map_format.spawn_pusher(&l);
 	}
 }
 
@@ -3164,5 +3274,3 @@ bool A_TriggerAction(AActor *mo, AActor *triggerer, int activationType) {
 
 	return trigger_action;
 }
-
-VERSION_CONTROL (p_spec_cpp, "$Id$")

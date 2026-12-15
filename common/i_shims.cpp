@@ -45,6 +45,7 @@
 
 #include <sstream>
 #include <locale>
+#include <ctime>
 
 #include "i_shims.h"
 
@@ -106,8 +107,8 @@ void OShim::Shim_tick(void)
 		// We can assume the shim is no longer active.
 		// Relaunch it, the shim this interacts with
 		// SHOULD self terminate
-		Printf(PRINT_WARNING, "I_Shim: Communication with shim last happened %d seconds ago.\n", timediff);
-		Printf(PRINT_HIGH, "I_Shim: Attempting to clean up and restart shim.\n", timediff);
+		PrintFmt(PRINT_WARNING, "I_Shim: Communication with shim last happened {} seconds ago.\n", static_cast<int64_t>(timediff));
+		PrintFmt(PRINT_HIGH, "I_Shim: Attempting to clean up and restart shim.\n");
 		writeBye(PParentWrite);
 		Shim_deinitialize();
 		Shim_initialize();
@@ -178,10 +179,10 @@ int OShim::isDead(PipeType fd)
 
 void OShim::fail(const char* err)
 {
-	Printf(PRINT_WARNING,
-	       "I_Shim: Cannot run shim -- attempt to run exited with error: %s\n", err);
-	Printf(PRINT_WARNING,
-	       "This generally happens because odashim isn't in the same directory as Odamex!\n");
+	PrintFmt(PRINT_WARNING,
+	         "I_Shim: Cannot run shim -- attempt to run exited with error: {}\n", err);
+	PrintFmt(PRINT_WARNING,
+	         "This generally happens because odashim isn't in the same directory as Odamex!\n");
 }
 
 int OShim::initBootstrapperPipes(void)
@@ -236,7 +237,6 @@ void OShim::sendStatusUpdate(const StatusUpdate& update)
 
 #ifdef _WIN32
 
-#include <codecvt>
 
 static LPWSTR LpCmdLine = NULL;
 
@@ -302,8 +302,14 @@ bool OShim::launchChildShim(ProcessType* pid)
 	si.dwFlags = STARTF_USESHOWWINDOW;
 	si.wShowWindow = SW_HIDE;
 #endif
-	std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
-	std::wstring exe = converter.from_bytes(M_GetBinaryDir() + "\\odashim.exe");
+	const std::string exeUtf8 = M_GetBinaryDir() + "\\odashim.exe";
+	std::wstring exe;
+	const int wlen = MultiByteToWideChar(CP_UTF8, 0, exeUtf8.c_str(), -1, NULL, 0);
+	if (wlen > 0)
+	{
+		exe.resize(wlen - 1);
+		MultiByteToWideChar(CP_UTF8, 0, exeUtf8.c_str(), -1, &exe[0], wlen);
+	}
 
 	std::wstring args =
 	    L"\"" + exe + L"\" " +
@@ -481,7 +487,7 @@ const ShimEvent* OShim::processEvent(const uint8_t* buf, size_t buflen)
 	switch (type)
 	{
 	case SHIMEVENT_BYE:
-		Printf(PRINT_WARNING, "I_Shim: Shim sent BYE event, this may indicate it has exited.\n");
+		PrintFmt(PRINT_WARNING, "I_Shim: Shim sent BYE event, this may indicate it has exited.\n");
 		break;
 	case SHIMEVENT_HELLO:
 			// Do nothing but record the time
@@ -519,7 +525,7 @@ const ShimEvent* OShim::Shim_pump(void)
 				br += morebr;
 			else /* uh oh */
 			{
-				Printf("I_Shim: Client readPipe failed! Shutting down.\n");
+				PrintFmt("I_Shim: Client readPipe failed! Shutting down.\n");
 				I_ShutdownShim();
 			}
 		}
@@ -614,11 +620,11 @@ void OShim::Shim_deinitialize(void)
 //
 void I_InitShim(void)
 {
-	Printf("I_InitShim: Initialize Commercial Shims.\n");
+	PrintFmt("I_InitShim: Initialize Commercial Shims.\n");
 
 	OShim::getInstance().Shim_initialize();
 
-	Printf("I_InitShim: Shim spawning successful!\n");
+	PrintFmt("I_InitShim: Shim spawning successful!\n");
 }
 
 //
@@ -651,7 +657,7 @@ void I_GameStatusTicker(const StatusUpdate& update)
 //
 void I_ShutdownShim()
 {
-	Printf("I_ShutdownShim: shutting down.\n");
+	PrintFmt("I_ShutdownShim: shutting down.\n");
 
 	OShim::getInstance().Shim_deinitialize();
 }

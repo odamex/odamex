@@ -1,5 +1,5 @@
 include(OdamexCopyLibs)
-include(OdamexCopyWad)
+include(OdamexCvarDoc)
 include(OdamexTargetSettings)
 
 # use unquoted #defines
@@ -7,16 +7,18 @@ if(COMMAND cmake_policy)
   cmake_policy(SET CMP0005 NEW)
 endif(COMMAND cmake_policy)
 
+if(APPLE)
+  set(CMAKE_FIND_FRAMEWORK LAST)
+  set(CMAKE_FIND_APPBUNDLE LAST)
+endif()
+
 # Enable default SIMD settings for standard builds.
 option(USE_DEFAULT_SIMD "Use default SIMD optimization settings" ON)
 
-# #define CLIENT_APP for use in the source code
-add_definitions(-DCLIENT_APP)
-
 # Client
 set(CLIENT_DIR sdl src)
-file(GLOB CLIENT_SOURCES src/*.cpp src/*.h)
-file(GLOB CLIENT_SDL_SOURCES sdl/*.cpp sdl/*.h)
+file(GLOB CLIENT_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
+file(GLOB CLIENT_SDL_SOURCES CONFIGURE_DEPENDS sdl/*.cpp sdl/*.h)
 if(WIN32)
   configure_file(sdl/client.rc.in "${CMAKE_CURRENT_BINARY_DIR}/client.rc" @ONLY)
   list(APPEND CLIENT_SDL_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/client.rc")
@@ -26,44 +28,30 @@ endif()
 if (GCONSOLE)
   if (NSWITCH)
     set(CLIENT_DIR ${CLIENT_DIR} switch)  # Nintendo Switch
-    file(GLOB CLIENT_HEADERS ${CLIENT_HEADERS} switch/*.h)
-    file(GLOB CLIENT_SOURCES ${CLIENT_SOURCES} switch/*.cpp)
+    file(GLOB CLIENT_HEADERS CONFIGURE_DEPENDS ${CLIENT_HEADERS} switch/*.h)
+    file(GLOB CLIENT_SOURCES CONFIGURE_DEPENDS ${CLIENT_SOURCES} switch/*.cpp)
     odamex_target_settings_nx(CLIENT_DIR GLOB)
-  elseif (VWII)
-    set(CLIENT_DIR ${CLIENT_DIR} vwii)  # Nintendo Wii/vWII
-    file(GLOB CLIENT_HEADERS ${CLIENT_HEADERS} vwii/*.h)
-    file(GLOB CLIENT_SOURCES ${CLIENT_SOURCES} vwii/*.cpp)
   endif()
 endif()
 
 if(NOT GCONSOLE)
   # Only non-consoles can use the client GUI.
-  file(GLOB CLIENT_GUI_SOURCES gui/*.cpp gui/*.h)
+  file(GLOB CLIENT_GUI_SOURCES CONFIGURE_DEPENDS gui/*.cpp gui/*.h)
 endif()
 
 # Tag source files with correct directories
-get_target_property(COMMON_SOURCES odamex-common INTERFACE_SOURCES)
 source_group("Client" FILES ${CLIENT_SOURCES})
-source_group("Common" FILES ${COMMON_SOURCES})
 source_group("SDL" FILES ${CLIENT_SDL_SOURCES})
 source_group("GUI" FILES ${CLIENT_GUI_SOURCES})
 
-# Client definitions
-include_directories(${COMMON_DIR} ${CLIENT_DIR})
+get_target_property(COMMON_DIRS     odacommon INTERFACE_INCLUDE_DIRECTORIES)
+get_target_property(COMMON_SOURCES  odacommon INTERFACE_SOURCES)
+
+source_group("Common" FILES ${COMMON_SOURCES})
 
 # Make sure we don't find libraries that are in Program Files/Odamex
 if(WIN32)
   list(REMOVE_ITEM CMAKE_SYSTEM_PREFIX_PATH ${CMAKE_INSTALL_PREFIX})
-endif()
-
-# X11 configuration
-if(UNIX AND NOT APPLE)
-  find_package(X11)
-  if(X11_FOUND)
-    add_definitions(-DX11)
-    include_directories(${X11_INCLUDE_DIR})
-    link_libraries(${X11_LIBRARIES})
-  endif()
 endif()
 
 # PortMidi configuration
@@ -111,7 +99,7 @@ if(ENABLE_PORTMIDI)
 
     add_library(${PORTMIDI_LIBRARY} STATIC ${PORTMIDI_SOURCES} ${PORTMIDI_HEADERS})
     target_link_libraries(${PORTMIDI_LIBRARY} ${PM_NEEDED_LIBS})
-    message(STATUS "portmidi will be built and staticaly linked when compiling the client application.")
+    message(STATUS "portmidi will be built and statically linked when compiling the client application.")
   endif()
 
   add_definitions(-DPORTMIDI)
@@ -138,8 +126,13 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     set(TEXTSCREEN_HEADERS ${TEXTSCREEN_DIR}/txt_sdl.h ${TEXTSCREEN_DIR}/txt_main.h)
     set(TEXTSCREEN_SOURCES ${TEXTSCREEN_DIR}/txt_sdl.cpp)
 
-    include_directories(${TEXTSCREEN_DIR})
     add_library(${TEXTSCREEN_LIBRARY} STATIC ${TEXTSCREEN_SOURCES} ${TEXTSCREEN_HEADERS})
+    target_include_directories(${TEXTSCREEN_LIBRARY}
+        PUBLIC
+            ${TEXTSCREEN_DIR}
+        PRIVATE
+            ${COMMON_DIRS}
+        )
   endif()
 
   if(TARGET SDL::SDL)
@@ -148,15 +141,14 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     target_link_libraries(${TEXTSCREEN_LIBRARY} SDL2::SDL2)
   endif()
 
-  if (NOT GCONSOLE)
-    target_include_directories(${TEXTSCREEN_LIBRARY} PRIVATE ../common)
-  else()
-    include_directories(../common)
-  endif()
-
   add_executable(odamex MACOSX_BUNDLE WIN32
-    ${CLIENT_SOURCES} ${CLIENT_SDL_SOURCES} ${COMMON_SOURCES} ${CLIENT_GUI_SOURCES})
-  odamex_target_settings(odamex)
+    ${CLIENT_SOURCES} ${CLIENT_SDL_SOURCES} ${CLIENT_GUI_SOURCES})
+  odamex_target_settings(TARGET odamex)
+  odamex_target_errors(odamex)
+
+  target_link_libraries(odamex odacommon)
+  target_include_directories(odamex PRIVATE src sdl)
+  target_compile_definitions(odamex PRIVATE CLIENT_APP)
 
   if(USE_DEFAULT_SIMD)
     if(ODAMEX_TARGET_ARCH STREQUAL "amd64")
@@ -190,8 +182,6 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     set_target_properties(odamex PROPERTIES LINK_FLAGS "/MANIFEST:NO")
   endif()
 
-  target_link_libraries(odamex ${TEXTSCREEN_LIBRARY})
-  target_link_libraries(odamex odamex-common odaproto tinylibs)
   if(TARGET SDL::SDL)
     target_link_libraries(odamex SDL::SDL)
     if(TARGET SDL::SDLmain)
@@ -205,7 +195,7 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     endif()
     target_link_libraries(odamex SDL2::mixer)
   endif()
-  target_link_libraries(odamex ${PNG_LIBRARY} ${ZLIB_LIBRARY} CURL::libcurl)
+
   if(NOT GCONSOLE)
     target_include_directories(odamex PRIVATE gui)
     if(USE_INTERNAL_FLTK)
@@ -216,54 +206,33 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     endif()
   endif()
 
-  if(USE_INTERNAL_JSONCPP)
-    target_link_libraries(odamex jsoncpp_static)
-  else()
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(JSONCPP jsoncpp REQUIRED IMPORTED_TARGET)
-    target_link_libraries(odamex PkgConfig::JSONCPP)
-  endif()
-
-  target_link_libraries(odamex libADLMIDI::ADLMIDI_static)
-
   if(ENABLE_PORTMIDI)
     target_link_libraries(odamex ${PORTMIDI_LIBRARY})
   endif()
 
-  target_link_libraries(odamex ZLIB::ZLIB PNG::PNG fmt::fmt minilzo cpptrace::cpptrace)
+  target_link_libraries(odamex ${TEXTSCREEN_LIBRARY} PNG::PNG libADLMIDI::ADLMIDI_static curl_interface)
 
-  if(WIN32)
-    target_link_libraries(odamex winmm wsock32 shlwapi)
-  elseif(APPLE)
-    target_link_libraries(odamex ${APPLE_FRAMEWORKS})
-  elseif(NSWITCH)
+  if(NSWITCH)
     target_link_libraries(odamex SDL2 mpg123 modplug vorbisfile vorbis opusfile opus ogg EGL glapi drm_nouveau nx m)
-  elseif(VWII)
-    # Ch0wW : this is UGLY, please fix it ASAP !!
-    target_link_libraries(odamex -L$ENV{DEVKITPRO}/libogc/lib/wii -L$ENV{DEVKITPRO}/portlibs/ppc/lib -L$ENV{DEVKITPRO}/portlibs/wii/lib)
-    target_link_libraries(odamex SDL_mixer SDL smpeg png png16 vorbisidec z fat wiiuse bte ogc ogg m wiikeyboard)
-  elseif(SOLARIS)
-    target_link_libraries(odamex socket nsl)
   endif()
 
-  if(UNIX AND NOT APPLE)
-    target_link_libraries(odamex rt)
-    if(X11_FOUND)
-      target_link_libraries(odamex X11)
-    endif()
+  if (TARGET odawad)
+      add_dependencies(odamex odawad)
   endif()
 
   odamex_copy_libs(odamex)
-  odamex_copy_wad(odamex)
 
   set(MACOSX_BUNDLE_BUNDLE_NAME ${CMAKE_PROJECT_NAME})
-  set(MACOSX_BUNDLE_INFO_STRING "ODAMEX and its likeness © ${PROJECT_COPYRIGHT} Odamex team.")
+  set(MACOSX_BUNDLE_COPYRIGHT "ODAMEX and its likeness © ${PROJECT_COPYRIGHT} Odamex team.")
   set(MACOSX_BUNDLE_LONG_VERSION_STRING "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_ICON_FILE odamex.icns)
+  set(MACOSX_BUNDLE_GUI_IDENTIFIER net.odamex.odamex)
 
   if(APPLE)
+    target_link_libraries(odamex ${APPLE_FRAMEWORKS})
+
     add_custom_command(
       TARGET odamex
       POST_BUILD
@@ -274,7 +243,7 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
       add_custom_command(
         TARGET odamex
         POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/wad/odamex.wad ${CMAKE_CURRENT_BINARY_DIR}/odamex.app/Contents/MacOS)
+        COMMAND ${CMAKE_COMMAND} -E copy "${ODAMEX_ARTIFACT_DIR}/odamex.wad" ${CMAKE_CURRENT_BINARY_DIR}/odamex.app/Contents/MacOS)
     endif()
 
     set_directory_properties(
@@ -324,10 +293,6 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     endif()
   elseif(NSWITCH)
     odamex_target_postcompile_nx(odamex)
-  elseif(VWII)
-    message(${CMAKE_BINARY_DIR})
-    add_custom_command( TARGET odamex POST_BUILD
-    COMMAND elf2dol ${CMAKE_BINARY_DIR}/client/odamex ${CMAKE_BINARY_DIR}/boot.dol )
   elseif(WIN32)
     install(TARGETS odamex
       RUNTIME DESTINATION .
@@ -336,7 +301,25 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     install(TARGETS odamex
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
       COMPONENT client)
+    install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/net.odamex.Odamex.Client.desktop
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+      COMPONENT client)
+    install(FILES ${CMAKE_SOURCE_DIR}/media/icon_odamex_512.png
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
+      RENAME net.odamex.Odamex.Client.png
+      COMPONENT client)
+    install(FILES ${CMAKE_SOURCE_DIR}/media/icon_odademo_512.png
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/mimetypes
+      RENAME net.odamex.Odamex-application-vnd-odamex-netdemo.png
+      COMPONENT client)
+    install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/net.odamex.Odamex-mime.xml
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages
+      COMPONENT client)
   endif()
+endif()
+
+if(TARGET odamex)
+  odamex_cvardoc_refresh(odamex)
 endif()
 
 if(BUILD_OR_FAIL AND NOT TARGET odamex)

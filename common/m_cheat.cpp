@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,205 +21,40 @@
 
 #include "odamex.h"
 
-#include <stdlib.h>
 #include <math.h>
 
 #include "g_gametype.h"
-#include "m_cheat.h"
 #include "d_player.h"
+#include "m_cheat.h"
 #include "gstrings.h"
 #include "p_inter.h"
 #include "d_items.h"
 #include "g_skill.h"
 #include "p_local.h"
 #include "infomap.h"
+#include "c_effect.h"
+#include "c_dispatch.h"
 
 extern bool simulated_connection;
 EXTERN_CVAR(sv_allowcheats)
 
-#ifdef CLIENT_APP
-#include "am_map.h"
-#include "cl_main.h"
-#include "c_dispatch.h"
-extern bool automapactive;
-#endif
 
-void C_DoCommand(const char* cmd, uint32_t key = 0);
-
-//
-// CHEAT SEQUENCE PACKAGE
-//
-
-#ifdef CLIENT_APP
-
-//-------------
-// THESE ARE MAINLY FOR THE CLIENT
-// Smashing Pumpkins Into Small Piles Of Putrid Debris.
-bool CHEAT_AutoMap(cheatseq_t* cheat)
-{
-	if (automapactive)
-	{
-		if (!multiplayer || G_IsCoopGame())
-			am_cheating = (am_cheating + 1) % 3;
-
-		return true;
-	}
-	return false;
-}
-
-bool CHEAT_ChangeLevel(cheatseq_t* cheat)
-{
-	std::string buf;
-
-	// What were you trying to achieve?
-	if (multiplayer)
-		return false;
-
-	// [ML] Chex mode: always set the episode number to 1.
-	// FIXME: This is probably a horrible hack, it sure looks like one at least
-	// And why is there only a newline for non-chex?
-	if (gamemode == retail_chex)
-		buf = fmt::format("map 1{:c}", cheat->Args[1]);
-	else
-		buf = fmt::format("map {:c}{:c}\n", cheat->Args[0], cheat->Args[1]);
-
-	AddCommandString(buf);
-	return true;
-}
-
-bool CHEAT_IdMyPos(cheatseq_t* cheat)
-{
-	C_DoCommand("toggle idmypos", 0);
-	return true;
-}
-
-bool CHEAT_BeholdMenu(cheatseq_t* cheat)
-{
-	Printf(PRINT_HIGH, "%s\n", GStrings(STSTR_BEHOLD));
-	return false;
-}
-
-bool CHEAT_ChangeMusic(cheatseq_t* cheat)
-{
-	char buf[9] = "idmus xx";
-
-	buf[6] = cheat->Args[0];
-	buf[7] = cheat->Args[1];
-	C_DoCommand(buf, 0);
-	return true;
-}
-
-//
-// Sets clientside the new cheat flag
-// and also requests its new status serverside
-//
-bool CHEAT_SetGeneric(cheatseq_t* cheat)
-{
-	if (!CHEAT_AreCheatsEnabled())
-		return true;
-
-	if (cheat->Args[0] == CHT_NOCLIP)
-	{
-		if (cheat->Args[1] == 0 && gamemode != shareware && gamemode != registered &&
-		    gamemode != retail && gamemode != retail_bfg)
-			return true;
-		else if (cheat->Args[1] == 1 && gamemode != commercial &&
-		         gamemode != commercial_bfg)
-			return true;
-	}
-
-	CHEAT_DoCheat(&consoleplayer(), (ECheatFlags)cheat->Args[0]);
-	CL_SendCheat((ECheatFlags)cheat->Args[0]);
-
-	return true;
-}
-
-// [RH] Actually handle the cheat. The cheat code in st_stuff.c now just
-// writes some bytes to the network data stream, and the network code
-// later calls us.
-
-bool CHEAT_AddKey(cheatseq_t* cheat, unsigned char key, bool* eat)
-{
-	if (cheat->Pos == NULL)
-	{
-		cheat->Pos = cheat->Sequence;
-		cheat->CurrentArg = 0;
-	}
-	if (*cheat->Pos == 0)
-	{
-		*eat = true;
-		cheat->Args[cheat->CurrentArg++] = key;
-		cheat->Pos++;
-	}
-	else if (key == *cheat->Pos)
-	{
-		cheat->Pos++;
-	}
-	else
-	{
-		cheat->Pos = cheat->Sequence;
-		cheat->CurrentArg = 0;
-	}
-	if (*cheat->Pos == 0xff)
-	{
-		cheat->Pos = cheat->Sequence;
-		cheat->CurrentArg = 0;
-		return true;
-	}
-	return false;
-}
-
+#ifdef SERVER_APP
 BEGIN_COMMAND(tntem)
 {
-	if (!CHEAT_AreCheatsEnabled())
-		return;
-
-	if (multiplayer && !G_IsCoopGame())
-		return;
-
-	CHEAT_DoCheat(&consoleplayer(), CHT_MASSACRE);
-	CL_SendCheat(CHT_MASSACRE);
+	const int kills = P_Massacre();
+	PrintFmt("Killed {} enemies.\n", kills);
 }
 END_COMMAND(tntem)
-
-BEGIN_COMMAND(summon)
-{
-	if (!CHEAT_AreCheatsEnabled())
-		return;
-
-	if (argc < 2)
-		return;
-
-	const std::string mobname = C_ArgCombine(argc - 1, (const char**)(argv + 1));
-
-	if (!CHEAT_ValidSummonActor(mobname))
-	{
-		Printf(PRINT_HIGH, "Invalid summon argument: %s. Please use `dumpactors` for a valid list of actor names.\n", mobname);
-		return;
-	}
-
-	CHEAT_Summon(&consoleplayer(), mobname, false);
-	CL_SendSummonCheat(mobname.c_str());
- }
-END_COMMAND(summon)
-
-BEGIN_COMMAND(mdk)
-{
-	if (!CHEAT_AreCheatsEnabled())
-		return;
-
-	if (multiplayer && !G_IsCoopGame())
-		return;
-
-	CHEAT_DoCheat(&consoleplayer(), CHT_MDK);
-	CL_SendCheat(CHT_MDK);
-}
-END_COMMAND(mdk)
-
 #endif
 
+void A_PainDie(AActor*);
+
+namespace cheat
+{
+
 // Checks if all the conditions to enable cheats are met.
-bool CHEAT_AreCheatsEnabled()
+bool AreCheatsEnabled()
 {
 	// [SL] 2012-04-04 - Don't allow cheat codes to be entered while playing
 	// back a netdemo
@@ -238,119 +71,117 @@ bool CHEAT_AreCheatsEnabled()
 	{
 		if (!sv_allowcheats)
 		{
-			Printf(PRINT_WARNING,
-			       "You must 'set sv_allowcheats 1' in the console to enable "
-			       "this command on this difficulty.\n");
+			PrintFmt(PRINT_WARNING,
+			         "You must 'set sv_allowcheats 1' in the console to enable "
+			         "this command on this difficulty.\n");
 			return false;
 		}
 	}
 
 	if ((multiplayer || !G_IsCoopGame()) && !sv_allowcheats)
 	{
-		Printf(PRINT_WARNING, "You must run the server with '+set sv_allowcheats 1' to "
-		                      "enable this command.\n");
+		PrintFmt(PRINT_WARNING, "You must run the server with '+set sv_allowcheats 1' to "
+		                        "enable this command.\n");
 		return false;
 	}
 
 	return true;
 }
 
-extern void A_PainDie(AActor*);
-
-void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
+void DoCheat(player_t& player, int cheat, bool silentmsg)
 {
 	std::string msg;
 
-	if (player->health <= 0 || !player)
+	if (player.health <= 0 or not serverside)
 		return;
 
 	switch (cheat)
 	{
 	case CHT_IDDQD:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		if (!(player->cheats & CF_GODMODE))
+		if (!(player.cheats & CF_GODMODE))
 		{
-			if (player->mo)
-				player->mo->health = deh.GodHealth;
+			if (player.mo)
+				player.mo->health = deh.GodHealth;
 
-			player->health = deh.GodHealth;
+			player.health = deh.GodHealth;
 		}
 		[[fallthrough]];
 	case CHT_GOD:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		player->cheats ^= CF_GODMODE;
-		msg = (player->cheats & CF_GODMODE) ? GStrings(STSTR_DQDON)
+		player.cheats ^= CF_GODMODE;
+		msg = (player.cheats & CF_GODMODE) ? GStrings(STSTR_DQDON)
 		                                    : GStrings(STSTR_DQDOFF);
 		break;
 
 	case CHT_NOCLIP:
-		if (player->spectator)
+		if (player.spectator)
 			silentmsg = true;
 
-		player->cheats ^= CF_NOCLIP;
-		msg = (player->cheats & CF_NOCLIP) ? GStrings(STSTR_NCON) : GStrings(STSTR_NCOFF);
+		player.cheats ^= CF_NOCLIP;
+		msg = (player.cheats & CF_NOCLIP) ? GStrings(STSTR_NCON) : GStrings(STSTR_NCOFF);
 		break;
 
 	case CHT_FLY:
-		player->cheats ^= CF_FLY;
-		msg = (player->cheats & CF_FLY) ? "You feel lighter" : "Gravity weighs you down";
+		player.cheats ^= CF_FLY;
+		msg = (player.cheats & CF_FLY) ? "You feel lighter" : "Gravity weighs you down";
 		break;
 
 	case CHT_NOTARGET:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		player->cheats ^= CF_NOTARGET;
-		msg = (player->cheats & CF_NOTARGET) ? "notarget ON" : "notarget OFF";
+		player.cheats ^= CF_NOTARGET;
+		msg = (player.cheats & CF_NOTARGET) ? "notarget ON" : "notarget OFF";
 		break;
 
 	case CHT_CHASECAM:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		player->cheats ^= CF_CHASECAM;
-		msg = (player->cheats & CF_CHASECAM) ? "chasecam ON" : "chasecam OFF";
+		player.cheats ^= CF_CHASECAM;
+		msg = (player.cheats & CF_CHASECAM) ? "chasecam ON" : "chasecam OFF";
 		break;
 
 	case CHT_CHAINSAW:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		player->weaponowned[wp_chainsaw] = true;
-		player->powers[pw_invulnerability] = true;
+		player.weaponowned[wp_chainsaw] = true;
+		player.powers[pw_invulnerability] = true;
 		msg = GStrings(STSTR_CHOPPERS);
 		break;
 
 	case CHT_IDKFA:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		CHEAT_GiveTo(player, "all");
-		player->armorpoints = deh.KFAArmor;
-		player->armortype = deh.KFAAC;
+		GiveTo(player, "all");
+		player.armorpoints = deh.KFAArmor;
+		player.armortype = deh.KFAAC;
 		msg = GStrings(STSTR_KFAADDED);
 		break;
 
 	case CHT_IDFA:
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
-		CHEAT_GiveTo(player, "backpack");
-		CHEAT_GiveTo(player, "weapons");
-		CHEAT_GiveTo(player, "ammo");
-		player->armorpoints = deh.FAArmor;
-		player->armortype = deh.FAAC;
+		GiveTo(player, "backpack");
+		GiveTo(player, "weapons");
+		GiveTo(player, "ammo");
+		player.armorpoints = deh.FAArmor;
+		player.armortype = deh.FAAC;
 		msg = GStrings(STSTR_FAADDED);
 		break;
 
@@ -360,17 +191,17 @@ void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
 	case CHT_BEHOLDR:
 	case CHT_BEHOLDA:
 	case CHT_BEHOLDL: {
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
 		int i = cheat - CHT_BEHOLDV;
 
-		if (!player->powers[i])
+		if (!player.powers[i])
 			P_GivePower(player, i);
 		else if (i != pw_strength)
-			player->powers[i] = 1;
+			player.powers[i] = 1;
 		else
-			player->powers[i] = 0;
+			player.powers[i] = 0;
 	}
 		msg = GStrings(STSTR_BEHOLDX);
 
@@ -387,7 +218,7 @@ void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
 		AActor* actor;
 		TThinkerIterator<AActor> iterator;
 
-		if (multiplayer && !player->client.allow_rcon)
+		if (multiplayer && !player.client.allow_rcon)
 			return;
 
 		while ((actor = iterator.Next()))
@@ -398,11 +229,11 @@ void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
 				if (actor->health > 0)
 				{
 					killcount++;
-					P_DamageMobj(actor, NULL, NULL, 10000, MOD_UNKNOWN);
+					P_DamageMobj(actor, nullptr, nullptr, 10000, MOD_UNKNOWN);
 				}
 				if (actor->type == MT_PAIN)
 				{
-					A_PainDie(actor); // killough 2/8/98
+					::A_PainDie(actor); // killough 2/8/98
 					P_SetMobjState(actor, S_PAIN_DIE6);
 				}
 			}
@@ -414,30 +245,27 @@ void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
 	break;
 
 	case CHT_MDK: {
-		if (multiplayer && !player->client.allow_rcon)
+		if (multiplayer && !player.client.allow_rcon)
 			return;
 
-		if (player->spectator)
+		if (player.spectator)
 			return;
 
 		// Never enable that in PvP, are you crazy?
 		if (!G_IsCoopGame())
 			return;
 
-		if (serverside)
-		{
-			P_LineAttack(player->mo, player->mo->angle, 8192 * FRACUNIT,
-			             P_AimLineAttack(player->mo, player->mo->angle, 8192 * FRACUNIT),
-			             10000);
+		P_LineAttack(player.mo, player.mo->angle, 8192 * FRACUNIT,
+		             P_AimLineAttack(player.mo, player.mo->angle, 8192 * FRACUNIT),
+		             10000);
 
-			if (multiplayer)
-				msg = "MDK";
-		}
+		if (multiplayer)
+			msg = "MDK";
 	}
 	break;
 	case CHT_BUDDHA: {
-		player->cheats ^= CF_BUDDHA;
-		msg = (player->cheats & CF_BUDDHA) ? GStrings(TXT_BUDDHAON)
+		player.cheats ^= CF_BUDDHA;
+		msg = (player.cheats & CF_BUDDHA) ? GStrings(TXT_BUDDHAON)
 		                                   : GStrings(TXT_BUDDHAOFF);
 	}
 	break;
@@ -445,19 +273,20 @@ void CHEAT_DoCheat(player_t* player, int cheat, bool silentmsg)
 
 	if (!silentmsg)
 	{
-		if (player == &consoleplayer())
+		if (&player == &consoleplayer())
 		{
 			PrintFmt("{}\n", msg);
 		}
 
 #ifdef SERVER_APP
-		SV_BroadcastPrintFmtButPlayer(PRINT_HIGH, player->id, "{} is a cheater: {}\n",
-		                            player->userinfo.netname, msg);
+		SV_ClientPrintFmt(&player.client, PRINT_HIGH, "{}\n", msg);
+		SV_BroadcastPrintFmtButPlayer(PRINT_HIGH, player.id, "{} is a cheater: {}\n",
+		                            player.userinfo.netname, msg);
 #endif
 	}
 }
 
-bool CHEAT_ValidSummonActor(const std::string& summon) {
+bool ValidSummonActor(const std::string& summon) {
 	std::string mobname = "";
 
 	mobjtype_t mobjtype = P_INameToMobj(summon);
@@ -470,12 +299,12 @@ bool CHEAT_ValidSummonActor(const std::string& summon) {
 	return true;
 }
 
-AActor* CHEAT_Summon(player_s* player, const std::string& sum, bool friendly)
+AActor* Summon(player_t& player, const std::string& sum, bool friendly)
 {
 	AActor* entity = AActor::AActorPtr();
-	AActor* source = player->mo;
+	AActor* source = player.mo;
 
-	if (player->spectator || source == NULL)
+	if (player.spectator or source == nullptr or not serverside)
 		return entity;
 
 	if (serverside)
@@ -486,7 +315,7 @@ AActor* CHEAT_Summon(player_s* player, const std::string& sum, bool friendly)
 		if (mobjtype == MT_NULL)
 		{
 			PrintFmt(PRINT_HIGH, "{} tried to cheat but can't even summon right\n",
-				       player->userinfo.netname);
+				       player.userinfo.netname);
 				return entity;
 		}
 
@@ -508,22 +337,33 @@ AActor* CHEAT_Summon(player_s* player, const std::string& sum, bool friendly)
 		}
 	}
 
+	std::string cheatname = "summon";
+
+	if (friendly)
+	{
+		entity->SetFriendly(true, player.mo);
+		entity->UpdateActorLists();
+		cheatname = "summonfriend";
+	}
+
 	if (multiplayer)
-		PrintFmt(PRINT_HIGH, "{} is a cheater: summon {}\n",
-		         player->userinfo.netname,
-		 sum);
+		PrintFmt(PRINT_HIGH, "{} is a cheater: {} {}\n",
+		         player.userinfo.netname,
+		         cheatname,
+		         sum);
 
 	return entity;
 }
 
-void CHEAT_GiveTo(player_t* player, const char* name)
+void GiveTo(player_t& player, const char* name)
 {
-	bool giveall;
-	int i;
-	gitem_t* it;
+	if (not serverside)
+		return;
 
-	if (player != &consoleplayer())
-		Printf(PRINT_HIGH, "%s is a cheater: give %s\n", player->userinfo.netname,
+	bool giveall;
+
+	if (&player != &consoleplayer())
+		PrintFmt(PRINT_HIGH, "{} is a cheater: give {}\n", player.userinfo.netname,
 		       name);
 
 	if (stricmp(name, "all") == 0)
@@ -531,28 +371,30 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 	else
 		giveall = false;
 
-	if (giveall || strnicmp(name, "health", 6) == 0)
-	{
-		int h;
+	const int health_len = 6;
 
-		if (0 < (h = atoi(name + 6)))
+	if (giveall or strnicmp(name, "health", health_len) == 0)
+	{
+		const int h = giveall ? 0 : ParseNum<int>(name + health_len).value_or(0);
+
+		if (h > 0)
 		{
-			if (player->mo)
+			if (player.mo)
 			{
-				player->mo->health += h;
-				player->health = player->mo->health;
+				player.mo->health += h;
+				player.health = player.mo->health;
 			}
 			else
 			{
-				player->health += h;
+				player.health += h;
 			}
 		}
 		else
 		{
-			if (player->mo)
-				player->mo->health = deh.GodHealth;
+			if (player.mo)
+				player.mo->health = deh.GodHealth;
 
-			player->health = deh.GodHealth;
+			player.health = deh.GodHealth;
 		}
 
 		if (!giveall)
@@ -561,14 +403,14 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 	if (giveall || stricmp(name, "backpack") == 0)
 	{
-		if (!player->backpack)
+		if (!player.backpack)
 		{
-			for (i = 0; i < NUMAMMO; i++)
-				player->maxammo[i] *= 2;
-			player->backpack = true;
+			for (int i = 0; i < NUMAMMO; i++)
+				player.maxammo[i] *= 2;
+			player.backpack = true;
 		}
-		for (i = 0; i < NUMAMMO; i++)
-			P_GiveAmmo(player, (ammotype_t)i, 1);
+		for (int i = 0; i < NUMAMMO; i++)
+			P_GiveAmmo(player, static_cast<ammotype_t>(i), 1);
 
 		if (!giveall)
 			return;
@@ -576,10 +418,10 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 	if (giveall || stricmp(name, "weapons") == 0)
 	{
-		weapontype_t pendweap = player->pendingweapon;
-		for (i = 0; i < NUMWEAPONS; i++)
-			P_GiveWeapon(player, (weapontype_t)i, false);
-		player->pendingweapon = pendweap;
+		weapontype_t pendweap = player.pendingweapon;
+		for (int i = 0; i < NUMWEAPONS; i++)
+			P_GiveWeapon(player, static_cast<weapontype_t>(i), false);
+		player.pendingweapon = pendweap;
 
 		if (!giveall)
 			return;
@@ -587,8 +429,8 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 	if (giveall || stricmp(name, "ammo") == 0)
 	{
-		for (i = 0; i < NUMAMMO; i++)
-			player->ammo[i] = player->maxammo[i];
+		for (int i = 0; i < NUMAMMO; i++)
+			player.ammo[i] = player.maxammo[i];
 
 		if (!giveall)
 			return;
@@ -596,8 +438,8 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 	if (giveall || stricmp(name, "armor") == 0)
 	{
-		player->armorpoints = 200;
-		player->armortype = 2;
+		player.armorpoints = 200;
+		player.armortype = 2;
 
 		if (!giveall)
 			return;
@@ -605,8 +447,8 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 	if (giveall || stricmp(name, "keys") == 0)
 	{
-		for (i = 0; i < NUMCARDS; i++)
-			player->cards[i] = true;
+		for (int i = 0; i < NUMCARDS; i++)
+			player.cards[i] = true;
 
 		if (!giveall)
 			return;
@@ -615,14 +457,14 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 	if (giveall)
 		return;
 
-	it = FindItem(name);
+	gitem_t* it = FindItem(name);
 	if (!it)
 	{
 		it = FindItemByClassname(name);
 		if (!it)
 		{
-			if (player == &consoleplayer())
-				Printf(PRINT_HIGH, "Unknown item\n");
+			if (&player == &consoleplayer())
+				PrintFmt(PRINT_HIGH, "Unknown item\n");
 			return;
 		}
 	}
@@ -636,15 +478,15 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 		    else */
 		howmuch = it->quantity;
 
-		P_GiveAmmo(player, (ammotype_t)it->offset, howmuch);
+		P_GiveAmmo(player, static_cast<ammotype_t>(it->offset), howmuch);
 	}
 	else if (it->flags & IT_WEAPON)
 	{
-		P_GiveWeapon(player, (weapontype_t)it->offset, 0);
+		P_GiveWeapon(player, static_cast<weapontype_t>(it->offset), false);
 	}
 	else if (it->flags & IT_KEY)
 	{
-		P_GiveCard(player, (card_t)it->offset);
+		P_GiveCard(player, static_cast<card_t>(it->offset));
 	}
 	else if (it->flags & IT_POWERUP)
 	{
@@ -658,7 +500,7 @@ void CHEAT_GiveTo(player_t* player, const char* name)
 
 // Heretic cheat code (unused!)
 #if 0
-void CHEAT_Suicide(player_t* plyr)
+void Suicide(player_t& plyr)
 {
 	plyr->mo->flags |= MF_SHOOTABLE;
 	while (plyr->health > 0)
@@ -667,4 +509,4 @@ void CHEAT_Suicide(player_t* plyr)
 }
 #endif
 
-VERSION_CONTROL(m_cheat_cpp, "$Id$")
+} // namespace cheat

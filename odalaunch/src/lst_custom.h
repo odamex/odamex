@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -21,9 +21,7 @@
 //
 //-----------------------------------------------------------------------------
 
-
-#ifndef LST_CUSTOM_H
-#define LST_CUSTOM_H
+#pragma once
 
 #include "odalaunch.h"
 
@@ -33,13 +31,20 @@
 #include <wx/image.h>
 #include <wx/imaglist.h>
 
+#include <map>
 #include <vector>
+
+#if wxCHECK_VERSION(3, 3, 0)
+	#define ODALAUNCH_USE_LEGACY_IMAGELIST 0
+#else
+	#define ODALAUNCH_USE_LEGACY_IMAGELIST 1
+#endif
 
 class wxAdvancedListCtrl : public wxListView
 {
 public:
 	wxAdvancedListCtrl();
-	virtual ~wxAdvancedListCtrl() { };
+	~wxAdvancedListCtrl() override;
 
 	void HeaderUsable(bool state)
 	{
@@ -70,9 +75,34 @@ public:
 		return m_SpecialColumn;
 	}
 
+	struct sortKey
+	{
+		wxString text;
+		int image;
+		bool bottom; // Always sort to the bottom of the list
+	};
+
+	// Rows for which this returns true are pinned to the bottom of the list no
+	// matter which column or order is active (like non-responding servers).
+	virtual bool IsSortedToBottom(long WXUNUSED(item))
+	{
+		return false;
+	}
+
 	void Sort();
 
+	// Inserts the unlabelled column holding status icons. It has a fixed width
+	// that centers the sort arrow in its header and no alternating row shading.
+	void InsertIconColumn(int Column);
+
+	bool SetColumnWidth(int col, int width) override;
+
 	int AddImageSmall(wxImage Image);
+
+	// Adds an image for use in the icon column, where it's drawn centered.
+	// Returns its index for SetItemColumnImage(), as with AddImageSmall().
+	int AddIconColumnImage(const wxImage& Image);
+
 	void ClearImageList();
 	long ALCInsertItem(const wxString& Text = "");
 
@@ -83,6 +113,7 @@ public:
 private:
 	void OnCreateControl(wxWindowCreateEvent& event);
 	void OnHeaderColumnButtonClick(wxListEvent& event);
+	void OnHeaderColumnBeginResize(wxListEvent& event);
 
 	void ColourList();
 	void ColourListItem(wxListItem& info);
@@ -90,6 +121,15 @@ private:
 
 	void ResetSortArrows(void);
 	void SetSortArrow(wxInt32 Column, wxInt32 ArrowState);
+
+	#ifndef __WXMSW__
+	// Draws an item's icon column image centered in its cell
+	void DrawIconColumnImage(wxDC& dc, int Item, const wxRect& Cell) const;
+
+	// Draws the visible rows' icon column images over the painted list
+	void PaintIconColumn() const;
+	friend class IconColumnPainter;
+	#endif
 
 	void FlipRow(long Row, long NextRow);
 	void Sort(wxInt32 Column, wxInt32 Order = 0, wxInt32 Lowest = 0, wxInt32 Highest = -1);
@@ -107,13 +147,37 @@ private:
 	wxColour BgColor;
 
 	wxInt32 m_SpecialColumn;
+	wxInt32 m_IconColumn = -1;
 
 	bool m_HeaderUsable;
 
+	std::vector<sortKey> m_sortData;
+
+	#if !ODALAUNCH_USE_LEGACY_IMAGELIST
+	wxVector<wxBitmapBundle> m_Images;
+	#endif
+
+	#ifndef __WXMSW__
+	// The icon column images, by the index of their blank stand-in in the list's
+	// image list
+	#if !ODALAUNCH_USE_LEGACY_IMAGELIST
+	std::map<int, wxBitmapBundle> m_IconColumnImages;
+	#else
+	std::map<int, wxBitmap> m_IconColumnImages;
+	#endif
+
+	wxEvtHandler* m_IconColumnPainter = nullptr;
+	#endif
+
 	std::vector<std::vector<wxListItem> > BackupItems;
+
+	friend int wxCALLBACK wxCompareFunction(wxIntPtr item1, wxIntPtr item2, wxIntPtr sortData);
+public:
+	#ifdef __WXMSW__
+	bool MSWOnNotify(int idCtrl, WXLPARAM lParam, WXLPARAM* result) override;
+	#endif
+
 protected:
 	DECLARE_DYNAMIC_CLASS(wxAdvancedListCtrl)
 	DECLARE_EVENT_TABLE()
 };
-
-#endif

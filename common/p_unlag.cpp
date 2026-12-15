@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -33,17 +31,19 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <algorithm>
 
 #include "odamex.h"
 
 #include "m_vectors.h"
 #include "p_unlag.h"
+
 #include "p_local.h"
 
 #ifdef _UNLAG_DEBUG_
 #include <list>
 void SV_SpawnMobj(AActor *mo);
-void SV_SendDestroyActor(AActor *mo);
+void SV_SendDestroyActor(const AActor *mo);
 #endif	// _UNLAG_DEBUG_
 
 EXTERN_CVAR(sv_maxunlagtime)
@@ -373,7 +373,7 @@ void Unlag::registerPlayer(byte player_id)
 	if (!validplayer(idplayer(player_id)))
 		return;
 
-	player_history.push_back(PlayerHistoryRecord());
+	player_history.emplace_back();
 	player_history.back().player_id = player_id;
 	player_history.back().history_size = 0;
 	player_history.back().changed_flags = false;
@@ -551,13 +551,12 @@ void Unlag::setRoundtripDelay(byte player_id, byte svgametic)
 		return;
 
 	size_t maxdelay = TICRATE * sv_maxunlagtime;
-	if (maxdelay > Unlag::MAX_HISTORY_TICS)
-		maxdelay = Unlag::MAX_HISTORY_TICS;
+	maxdelay = std::min(maxdelay, Unlag::MAX_HISTORY_TICS);
 
 	size_t delay = ((gametic & 0xFF) + 256 - svgametic) & 0xFF;
 
 	size_t player_index = player_id_map[player_id];
-	player_history[player_index].current_lag = MIN(delay, maxdelay);
+	player_history[player_index].current_lag = std::min(delay, maxdelay);
 
 	#ifdef _UNLAG_DEBUG_
 	DPrintFmt("Unlag ({:03d}): received gametic {} from player {}, lag = {}\n",

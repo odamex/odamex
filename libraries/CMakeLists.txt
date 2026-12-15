@@ -14,7 +14,11 @@ include(ProcessorCount)
 ProcessorCount(PARALLEL_PROC_COUNT)
 
 # Set our prefix path, so inter-dependencies are picked up on.
-set(CMAKE_PREFIX_PATH "${CMAKE_CURRENT_BINARY_DIR}/local")
+if(CMAKE_PREFIX_PATH)
+  list(PREPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_BINARY_DIR}/local")
+else()
+  set(CMAKE_PREFIX_PATH "${CMAKE_CURRENT_BINARY_DIR}/local")
+endif()
 
 # Shorthand, to reduce line-noise
 set(libprefix "${CMAKE_STATIC_LIBRARY_PREFIX}")
@@ -64,6 +68,13 @@ function(lib_buildgen)
 
   if(CMAKE_RC_COMPILER)
     list(APPEND _COMMAND "-DCMAKE_RC_COMPILER=${CMAKE_RC_COMPILER}")
+  endif()
+  if(CMAKE_OSX_ARCHITECTURES)
+    string(REPLACE ";" "\\;" _OSX_ARCHS "${CMAKE_OSX_ARCHITECTURES}")
+    list(APPEND _COMMAND "-DCMAKE_OSX_ARCHITECTURES=${_OSX_ARCHS}")
+  endif()
+  if(CMAKE_OSX_DEPLOYMENT_TARGET)
+    list(APPEND _COMMAND "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
   endif()
 
   get_property(_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
@@ -127,7 +138,7 @@ target_include_directories(tinylibs INTERFACE . "tinylibs/include")
 
 ### minilzo ###
 
-if(BUILD_CLIENT OR BUILD_SERVER)
+if(BUILD_CLIENT OR BUILD_SERVER OR BUILD_TESTS)
   message(STATUS "Compiling minilzo...")
   add_library(minilzo STATIC
       "minilzo/lzoconf.h" "minilzo/lzodefs.h" "minilzo/minilzo.c" "minilzo/minilzo.h")

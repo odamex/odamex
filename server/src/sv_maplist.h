@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2012 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -22,10 +20,8 @@
 
 #pragma once
 
-#include <c_maplist.h>
-#include <d_player.h>
-
-#include <map>
+#include "c_maplist.h"
+#include "d_player.h"
 
 // Serverside maplist structure
 class Maplist {
@@ -38,7 +34,7 @@ private:
 	bool shuffled;
 	size_t s_index;
 	std::vector<size_t> s_maplist;
-	std::map<int, QWORD> timeout;
+	std::map<int, uint64_t> timeout;
 	byte version;
 	void shuffle(void);
 	void update_shuffle_index(void);
@@ -81,7 +77,7 @@ public:
 	bool lobbyempty();
 };
 
-void SV_Maplist(player_t &player);
+void SV_Maplist(player_t &player, const odaproto::clc::Maplist& msg);
 void SV_MaplistUpdate(player_t &player);
 
 void Maplist_Disconnect(player_t &player);

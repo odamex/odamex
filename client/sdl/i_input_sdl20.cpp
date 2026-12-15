@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -234,7 +232,7 @@ int ISDL20KeyboardInputDevice::getTextEventValue()
 			char* dst = SDL_iconv_string(output_type, "UTF-8", src, SDL_strlen(src) + 1);
 			if (dst)
 			{
-				utf32 = *((uint32_t *)dst);
+				utf32 = *(reinterpret_cast<uint32_t*>(dst));
 				SDL_free(dst);
 			}
 			return utf32;
@@ -360,7 +358,7 @@ void ISDL20KeyboardInputDevice::getEvent(event_t* ev)
 // ISDL20MouseInputDevice::ISDL20MouseInputDevice
 //
 ISDL20MouseInputDevice::ISDL20MouseInputDevice(int id) :
-	mActive(false)
+	mActive(false), mUIMode(false)
 {
 	reset();
 }
@@ -414,10 +412,45 @@ void ISDL20MouseInputDevice::reset()
 void ISDL20MouseInputDevice::pause()
 {
 	mActive = false;
+	mUIMode = false;
 	SDL_EventState(SDL_MOUSEMOTION, SDL_IGNORE);
 	SDL_EventState(SDL_MOUSEBUTTONDOWN, SDL_IGNORE);
 	SDL_EventState(SDL_MOUSEBUTTONUP, SDL_IGNORE);
 	SDL_SetRelativeMouseMode(SDL_FALSE);
+}
+
+
+//
+// ISDL20MouseInputDevice::enableEvents
+//
+// Enables delivery of SDL mouse events, optionally capturing the pointer for
+// relative motion.
+//
+void ISDL20MouseInputDevice::enableEvents(bool relative)
+{
+	if (relative)
+	{
+		// [RV] Always use relative mouse mode and
+		// force unscaled relative motion across supported SDL versions
+		SDL_SetRelativeMouseMode(SDL_TRUE);
+
+		#if SDL_VERSION_ATLEAST(2, 0, 14)
+			SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_SCALING, "0", SDL_HINT_OVERRIDE);
+		#endif
+
+		#if SDL_VERSION_ATLEAST(2, 26, 0)
+			SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0", SDL_HINT_OVERRIDE);
+		#endif
+	}
+	else
+	{
+		// Let the cursor move freely so the OS cursor tracks the UI.
+		SDL_SetRelativeMouseMode(SDL_FALSE);
+	}
+
+	SDL_EventState(SDL_MOUSEMOTION, SDL_ENABLE);
+	SDL_EventState(SDL_MOUSEBUTTONDOWN, SDL_ENABLE);
+	SDL_EventState(SDL_MOUSEBUTTONUP, SDL_ENABLE);
 }
 
 
@@ -432,13 +465,27 @@ void ISDL20MouseInputDevice::pause()
 void ISDL20MouseInputDevice::resume()
 {
 	mActive = true;
+	mUIMode = false;
 	reset();
-	SDL_SetRelativeMouseMode(SDL_TRUE);
-	SDL_EventState(SDL_MOUSEMOTION, SDL_ENABLE);
-	SDL_EventState(SDL_MOUSEBUTTONDOWN, SDL_ENABLE);
-	SDL_EventState(SDL_MOUSEBUTTONUP, SDL_ENABLE);
+
+	enableEvents(true);
 }
 
+
+//
+// ISDL20MouseInputDevice::resumeUI
+//
+// Enables input for driving menus and the console. The pointer is left
+// uncaptured so the OS cursor remains visible and positioned by the user.
+//
+void ISDL20MouseInputDevice::resumeUI()
+{
+	mActive = true;
+	mUIMode = true;
+	reset();
+
+	enableEvents(false);
+}
 
 //
 // ISDL20MouseInputDevice::gatherEvents
@@ -474,7 +521,7 @@ void ISDL20MouseInputDevice::gatherEvents()
 		}
 	}
 
-	if (movement_event.data2 || movement_event.data3)
+	if (!mUIMode && (movement_event.data2 || movement_event.data3))
 		mEvents.push(movement_event);
 
 	// Retrieve mouse button and wheel events from SDL and post
@@ -491,8 +538,9 @@ void ISDL20MouseInputDevice::gatherEvents()
 			{
 				ev.type = ev_keydown;
 				int direction = 1;
-				#if (SDL_VERSION >= SDL_VERSIONNUM(2, 0, 4))
-				if (sdl_ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+				#if SDL_VERSION_ATLEAST(2, 0, 4)
+				// Only allow flipped mousewheel directions when in UI mode.
+				if (!mUIMode && sdl_ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
 					direction = -1;
 				#endif
 
@@ -500,6 +548,10 @@ void ISDL20MouseInputDevice::gatherEvents()
 					ev.data1 = OKEY_MWHEELUP;
 				else if (direction * sdl_ev.wheel.y < 0)
 					ev.data1 = OKEY_MWHEELDOWN;
+				else if (direction * sdl_ev.wheel.x > 0)
+					ev.data1 = OKEY_MWHEELRIGHT;
+				else if (direction * sdl_ev.wheel.x < 0)
+					ev.data1 = OKEY_MWHEELLEFT;
 			}
 			else if (sdl_ev.type == SDL_MOUSEBUTTONDOWN || sdl_ev.type == SDL_MOUSEBUTTONUP)
 			{
@@ -748,11 +800,11 @@ int ISDL20JoystickInputDevice::calcAxisValue(int raw_value)
 	// Normalize.
 	if (raw_value > 0)
 	{
-		value = (float)raw_value / (float)SDL_JOYSTICK_AXIS_MAX;
+		value = static_cast<float>(raw_value) / static_cast<float>(SDL_JOYSTICK_AXIS_MAX);
 	}
 	else if (raw_value < 0)
 	{
-		value = (float)raw_value / (float)abs(SDL_JOYSTICK_AXIS_MIN);
+		value = static_cast<float>(raw_value) / static_cast<float>(abs(SDL_JOYSTICK_AXIS_MIN));
 	}
 	else
 	{
@@ -880,7 +932,7 @@ void ISDL20InputSubsystem::initKeyboard(int id)
 			device_name = device.mDeviceName;
 	}
 
-	PrintFmt(PRINT_HIGH, "I_InitInput: intializing {:s}\n", device_name);
+	PrintFmt(PRINT_HIGH, "I_InitInput: initializing {:s}\n", device_name);
 
 	setKeyboardInputDevice(new ISDL20KeyboardInputDevice(id));
 	registerInputDevice(getKeyboardInputDevice());
@@ -912,8 +964,7 @@ void ISDL20InputSubsystem::shutdownKeyboard(int id)
 std::vector<IInputDeviceInfo> ISDL20InputSubsystem::getMouseDevices() const
 {
 	std::vector<IInputDeviceInfo> devices;
-	devices.push_back(IInputDeviceInfo());
-	IInputDeviceInfo& sdl_device_info = devices.back();
+	IInputDeviceInfo& sdl_device_info = devices.emplace_back();
 	sdl_device_info.mId = 0;
 	sdl_device_info.mDeviceName = "SDL 2.0 mouse";
 	return devices;
@@ -935,7 +986,7 @@ void ISDL20InputSubsystem::initMouse(int id)
 			device_name = device.mDeviceName;
 	}
 
-	PrintFmt(PRINT_HIGH, "I_InitInput: intializing {:s}\n", device_name);
+	PrintFmt(PRINT_HIGH, "I_InitInput: initializing {:s}\n", device_name);
 
 	setMouseInputDevice(new ISDL20MouseInputDevice(id));
 	assert(getMouseInputDevice() != NULL);
@@ -970,8 +1021,7 @@ std::vector<IInputDeviceInfo> ISDL20InputSubsystem::getJoystickDevices() const
 	std::vector<IInputDeviceInfo> devices;
 	for (int i = 0; i < SDL_NumJoysticks(); i++)
 	{
-		devices.push_back(IInputDeviceInfo());
-		IInputDeviceInfo& device_info = devices.back();
+		IInputDeviceInfo& device_info = devices.emplace_back();
 		device_info.mId = i;
 		const char* name = SDL_GameControllerNameForIndex(i);
 		device_info.mDeviceName = fmt::format("SDL 2.0 joystick ({})", name ? name : "unknown");
@@ -995,7 +1045,7 @@ void ISDL20InputSubsystem::initJoystick(int id)
 			device_name = device.mDeviceName;
 	}
 
-	PrintFmt(PRINT_HIGH, "I_InitInput: intializing {:s}\n", device_name);
+	PrintFmt(PRINT_HIGH, "I_InitInput: initializing {:s}\n", device_name);
 
 	setJoystickInputDevice(new ISDL20JoystickInputDevice(id));
 	registerInputDevice(getJoystickInputDevice());
@@ -1041,6 +1091,16 @@ void ISDL20InputSubsystem::releaseInput()
 		device->pause();
 }
 
-#endif	// SDL20
 
-VERSION_CONTROL(i_input_sdl20_cpp, "$Id$")
+//
+// ISDL20InputSubsystem::grabInputForUI
+//
+void ISDL20InputSubsystem::grabInputForUI()
+{
+	mInputGrabbed = false;
+	IInputDevice* device = getMouseInputDevice();
+	if (device)
+		device->resumeUI();
+}
+
+#endif	// SDL20

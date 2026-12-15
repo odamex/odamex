@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,24 +21,40 @@
 
 #pragma once
 
+#include "c_cvars.h"
 #include "dobject.h"
 
+#include <string>
+#include <string_view>
+#include <optional>
+#include <functional>
 
 void C_ExecCmdLineParams (bool onlyset, bool onlylogfile);
 
 // add commands to the console as if they were typed in
 // for map changing, etc
-void AddCommandString(const std::string &cmd, uint32_t key = 0);
+void AddCommandString(const std::string_view str, uint32_t key = 0);
+
+struct parse_string_result_t
+{
+	std::optional<std::string> token;
+	std::string_view rest;
+
+	explicit operator bool() const
+	{
+		return token.has_value();
+	}
+};
 
 // parse a command string
-const char *ParseString (const char *data);
+std::function<parse_string_result_t()> ParseString(std::string_view data, bool expandVars);
 
 // combine many arguments into one valid argument.
 std::string C_ArgCombine(size_t argc, const char **argv);
 std::string BuildString (size_t argc, std::vector<std::string> args);
 
 // quote a string
-std::string C_QuoteString(const std::string &argstr);
+std::string C_QuoteString(const std::string_view argstr);
 
 // escape a list of wads
 std::string C_EscapeWadList(const std::vector<std::string> wadlist);
@@ -53,7 +67,7 @@ public:
 	~DConsoleCommand () override;
 	virtual void Run (uint32_t key = 0) = 0;
 	virtual bool IsAlias () { return false; }
-	void PrintCommand () { Printf (PRINT_HIGH, "%s\n", m_Name); }
+	void PrintCommand () { PrintFmt(PRINT_HIGH, "{}\n", m_Name); }
 
 	std::string m_Name;
 
@@ -63,9 +77,9 @@ protected:
 	AActor *m_Instigator;
 	size_t argc;
 	char **argv;
-	char *args;
+	const char *args;
 
-	friend void C_DoCommand(const char *cmd, uint32_t key);
+	friend void C_DoCommand(std::string_view cmd, uint32_t key);
 };
 
 #define BEGIN_COMMAND(n) \
@@ -73,10 +87,10 @@ protected:
 		public: \
 			Cmd_##n () : DConsoleCommand (#n) {} \
 			Cmd_##n (const char *name) : DConsoleCommand (name) {} \
-			void Run (uint32_t key = 0)
+			void Run ([[maybe_unused]] uint32_t key) override
 
 #define END_COMMAND(n)		}; \
-	static Cmd_##n Cmd_instance##n;
+	namespace { Cmd_##n Cmd_instance##n; }
 
 class DConsoleAlias : public DConsoleCommand
 {
@@ -87,7 +101,7 @@ public:
 	~DConsoleAlias () override;
 	void Run (uint32_t key = 0) override;
 	bool IsAlias () override { return true; }
-	void PrintAlias () { Printf (PRINT_HIGH, "%s : %s\n", m_Name, m_Command); }
+	void PrintAlias () { PrintFmt(PRINT_HIGH, "{} : {}\n", m_Name, m_Command); }
 	void Archive (FILE *f);
 
 	// Write out alias commands to a file for all current aliases.
@@ -145,3 +159,9 @@ struct ActionBits
 };
 
 extern unsigned int MakeKey (const char *s);
+
+extern int GetActionBit(unsigned int key);
+
+// if non-empty, runs the contents of the cvar
+// with AddCommandString
+void C_RunCVarScriptHook(const cvar_t& var);

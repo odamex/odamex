@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -65,19 +63,19 @@ cvar_t* GetFirstCvar(void)
 int cvar_defflags;
 
 cvar_t::cvar_t(const char* var_name, const char* def, const char* help, cvartype_t type,
-		DWORD flags, float minval, float maxval)
+		uint32_t flags, float minval, float maxval)
 {
 	InitSelf(var_name, def, help, type, flags, NULL, minval, maxval);
 }
 
 cvar_t::cvar_t(const char* var_name, const char* def, const char* help, cvartype_t type,
-		DWORD flags, void (*callback)(cvar_t &), float minval, float maxval)
+		uint32_t flags, void (*callback)(cvar_t &), float minval, float maxval)
 {
 	InitSelf(var_name, def, help, type, flags, callback, minval, maxval);
 }
 
 void cvar_t::InitSelf(const char* var_name, const char* def, const char* help, cvartype_t type,
-		DWORD var_flags, void (*callback)(cvar_t &), float minval, float maxval)
+		uint32_t var_flags, void (*callback)(cvar_t &), float minval, float maxval)
 {
 	cvar_t* dummy;
 	cvar_t* var = FindCVar(var_name, &dummy);
@@ -148,7 +146,7 @@ cvar_t::~cvar_t ()
 	}
 }
 
-void cvar_t::ForceSet(const char* valstr)
+void cvar_t::ForceSet(std::string_view valstr)
 {
 	// [SL] 2013-04-16 - Latched CVARs do not change values until the next map.
 	// Servers and single-player games should abide by this behavior but
@@ -157,26 +155,24 @@ void cvar_t::ForceSet(const char* valstr)
 		(gamestate == GS_LEVEL || gamestate == GS_INTERMISSION))
 	{
 		m_Flags |= CVAR_MODIFIED;
-		if (valstr)
-			m_LatchedString = valstr;
-		else
+		if (valstr.empty())
 			m_LatchedString.clear();
+		else
+			m_LatchedString = valstr;
 	}
 	else
 	{
-		m_Flags |= CVAR_MODIFIED;
-
 		bool numerical_value = IsRealNum(valstr);
 		bool integral_type = m_Type == CVARTYPE_BOOL || m_Type == CVARTYPE_BYTE ||
 					m_Type == CVARTYPE_WORD || m_Type == CVARTYPE_INT;
 		bool floating_type = m_Type == CVARTYPE_FLOAT;
-		float valf = numerical_value ? atof(valstr) : 0.0f;
+		float valf = numerical_value ? ParseNum<float>(valstr).value_or(0.0f) : 0.0f;
 
 		// perform rounding to nearest integer for integral types
 		if (integral_type)
 			valf = std::round(valf);
 
-		valf = clamp(valf, m_MinValue, m_MaxValue);
+		valf = std::clamp(valf, m_MinValue, m_MaxValue);
 
 		if (numerical_value || integral_type || floating_type)
 		{
@@ -186,10 +182,10 @@ void cvar_t::ForceSet(const char* valstr)
 		else
 		{
 			// just set m_String to valstr
-			if (valstr)
-				m_String = valstr;
-			else
+			if (valstr.empty())
 				m_String.clear();
+			else
+				m_String = valstr;
 		}
 
 		m_Value = valf;
@@ -214,10 +210,10 @@ void cvar_t::ForceSet(float val)
 	ForceSet(string);
 }
 
-void cvar_t::Set (const char *val)
+void cvar_t::Set(std::string_view val)
 {
 	if (!(m_Flags & CVAR_NOSET) || !m_DoNoSet)
-		ForceSet (val);
+		ForceSet(val);
 }
 
 void cvar_t::Set (float val)
@@ -226,7 +222,7 @@ void cvar_t::Set (float val)
 		ForceSet (val);
 }
 
-void cvar_t::SetDefault (const char *val)
+void cvar_t::SetDefault(const char *val)
 {
 	if(val)
 		m_Default = val;
@@ -309,57 +305,48 @@ void cvar_t::EnableCallbacks ()
 	}
 }
 
-static int STACK_ARGS sortcvars (const void *a, const void *b)
-{
-	return strcmp (((*(cvar_t **)a))->name(), ((*(cvar_t **)b))->name());
-}
-
-void cvar_t::FilterCompactCVars (TArray<cvar_t *> &cvars, DWORD filter)
+void cvar_t::FilterCompactCVars (std::vector<cvar_t *> &cvars, uint32_t filter)
 {
 	cvar_t *cvar = ad.GetCVars();
 	while (cvar)
 	{
 		if (cvar->m_Flags & filter)
-			cvars.Push (cvar);
+			cvars.push_back(cvar);
 		cvar = cvar->m_Next;
 	}
-	if (cvars.Size () > 0)
-	{
-		qsort (&cvars[0], cvars.Size (), sizeof(cvar_t *), sortcvars);
-	}
+	std::sort(cvars.begin(), cvars.end(), [](const cvar_t* a, const cvar_t* b){ return a->name().compare(b->name()); });
 }
 
 // Uses snprintf's return value (number of chars written) to advance
 // a pointer of an array of chars to write out a packed byte array
 // of cvars, subtracting the base array size from the total after
 // each advancement.
-void cvar_t::C_WriteCVars (byte **demo_p, DWORD filter, size_t array_size, bool compact)
+void cvar_t::C_WriteCVars (byte **demo_p, uint32_t filter, size_t array_size, bool compact)
 {
 	if (array_size <= 0)
 		return;
 
-	cvar_t *cvar = ad.GetCVars();
 	byte *ptr = *demo_p;
 	int chars;
 
 	if (compact)
 	{
-		TArray<cvar_t *> cvars;
-		chars = snprintf((char*)ptr, array_size, "\\\\%ux", (unsigned int)filter);
+		std::vector<cvar_t *> cvars;
+		chars = snprintf(reinterpret_cast<char*>(ptr), array_size, "\\\\%ux", static_cast<unsigned int>(filter));
 
 		ptr += chars;
 		array_size -= chars;
 
-		FilterCompactCVars (cvars, filter);
-		while (cvars.Pop (cvar))
+		FilterCompactCVars(cvars, filter);
+		for (const cvar_t* cvar : cvars)
 		{
 			if (array_size <= 0)
 			{
-				Printf(PRINT_WARNING, "Warning: Saved Cvars exceed %lu bytes, no more cvars will be written.\n", array_size);
+				PrintFmt(PRINT_WARNING, "Warning: Saved Cvars exceed {} bytes, no more cvars will be written.\n", array_size);
 				return;
 			}
 
-			chars = snprintf ((char *)ptr, array_size, "\\%s", cvar->cstring());
+			chars = snprintf (reinterpret_cast<char *>(ptr), array_size, "\\%s", cvar->cstring());
 
 			ptr += chars;
 			array_size -= chars;
@@ -367,21 +354,21 @@ void cvar_t::C_WriteCVars (byte **demo_p, DWORD filter, size_t array_size, bool 
 	}
 	else
 	{
-		cvar = ad.GetCVars();
+		cvar_t *cvar = ad.GetCVars();
 		while (cvar)
 		{
 			if (cvar->m_Flags & filter)
 			{
 				if (array_size <= 0)
 				{
-					Printf(PRINT_WARNING, "Saved Cvars exceed %lu bytes, no more "
-					       "cvars will be written.\n",
-					       array_size);
+					PrintFmt(PRINT_WARNING, "Saved Cvars exceed {} bytes, no more "
+					         "cvars will be written.\n",
+					         array_size);
 					return;
 				}
 
-				chars = snprintf((char*)ptr, array_size, "\\%s\\%s",
-								cvar->name(), cvar->cstring());
+				chars = snprintf(reinterpret_cast<char*>(ptr), array_size, "\\%s\\%s",
+								cvar->name().c_str(), cvar->cstring());
 
 				ptr += chars;
 				array_size -= chars;
@@ -395,7 +382,7 @@ void cvar_t::C_WriteCVars (byte **demo_p, DWORD filter, size_t array_size, bool 
 
 void cvar_t::C_ReadCVars (byte **demo_p)
 {
-	char *ptr = *((char **)demo_p);
+	char *ptr = *(reinterpret_cast<char**>(demo_p));
 	char *breakpt;
 
 	if (*ptr++ != '\\')
@@ -403,9 +390,8 @@ void cvar_t::C_ReadCVars (byte **demo_p)
 
 	if (*ptr == '\\')
 	{	// compact mode
-		TArray<cvar_t *> cvars;
-		cvar_t *cvar;
-		DWORD filter;
+		std::vector<cvar_t *> cvars;
+		uint32_t filter;
 
 		ptr++;
 		breakpt = strchr (ptr, '\\');
@@ -416,7 +402,7 @@ void cvar_t::C_ReadCVars (byte **demo_p)
 
 		FilterCompactCVars (cvars, filter);
 
-		while (cvars.Pop (cvar))
+		for (cvar_t* cvar : cvars)
 		{
 			breakpt = strchr (ptr, '\\');
 			if (breakpt)
@@ -456,7 +442,7 @@ void cvar_t::C_ReadCVars (byte **demo_p)
 			}
 		}
 	}
-	*demo_p += strlen (*((char **)demo_p)) + 1;
+	*demo_p += strlen (*(reinterpret_cast<char**>(demo_p))) + 1;
 }
 
 static struct backup_s
@@ -510,15 +496,15 @@ void cvar_t::C_RestoreCVars (void)
 	UnlatchCVars();
 }
 
-cvar_t *cvar_t::FindCVar (const char *var_name, cvar_t **prev)
+cvar_t *cvar_t::FindCVar (std::string_view var_name, cvar_t **prev)
 {
 	cvar_t *var;
 
-	if (var_name == NULL)
-		return NULL;
+	if (var_name.empty())
+		return nullptr;
 
 	var = ad.GetCVars();
-	*prev = NULL;
+	*prev = nullptr;
 	while (var)
 	{
 		if (iequals(var->m_Name, var_name))
@@ -584,8 +570,8 @@ void cvar_t::C_ArchiveCVars (void *f)
 		if ((baseapp == client && (cvar->m_Flags & CVAR_CLIENTARCHIVE))
 			|| (baseapp == server && (cvar->m_Flags & CVAR_SERVERARCHIVE)))
 		{
-			fprintf ((FILE *)f, "// %s\n", cvar->helptext());
-			fprintf ((FILE *)f, "set %s %s\n\n", C_QuoteString(cvar->name()).c_str(), C_QuoteString(cvar->cstring()).c_str());
+			fmt::print(static_cast<FILE*>(f), "// {}\n", cvar->helptext());
+			fmt::print(static_cast<FILE*>(f), "set {} {}\n\n", C_QuoteString(cvar->name()), C_QuoteString(cvar->str()));
 		}
 		cvar = cvar->m_Next;
 	}
@@ -601,7 +587,7 @@ void cvar_t::cvarlist()
 		unsigned flags = var->m_Flags;
 
 		count++;
-		Printf (PRINT_HIGH, "%c%c%c%c %s \"%s\"\n",
+		PrintFmt(PRINT_HIGH, "{:c}{:c}{:c}{:c} {} \"{}\"\n",
 				flags & CVAR_ARCHIVE ? 'A' :
 					flags & CVAR_CLIENTARCHIVE ? 'C' :
 					flags & CVAR_SERVERARCHIVE ? 'S' : ' ',
@@ -611,10 +597,10 @@ void cvar_t::cvarlist()
 					flags & CVAR_LATCH ? 'L' :
 					flags & CVAR_UNSETTABLE ? '*' : ' ',
 				var->name(),
-				var->cstring());
+				var->str());
 		var = var->m_Next;
 	}
-	Printf (PRINT_HIGH, "%d cvars\n", count);
+	PrintFmt(PRINT_HIGH, "{} cvars\n", count);
 }
 
 
@@ -655,24 +641,49 @@ BEGIN_COMMAND (set)
 {
 	if (argc != 3)
 	{
-		Printf (PRINT_HIGH, "usage: set <variable> <value>\n");
+		PrintFmt(PRINT_HIGH, "usage: set <variable> <value>\n");
 	}
 	else
 	{
-		cvar_t *var, *prev;
+		cvar_t *prev;
 
-		var = cvar_t::FindCVar (argv[1], &prev);
+		// TODO: cvar-overhaul branch - decouple cvar type from nosend behavior
+		// and allow CVAR_AUTO cvars to be types other than CVARTYPE_NONE
+		// we can take advantage of `set` allowing explicitly setting cvars
+		// and implement a version of getopt so we can basically copy and extend
+		// bash's declare -i, giving us something like:
+		// set -i for integer cvar
+		// set -b for bool
+		// set -s for string
+		// set -f for float
+		// the default would probably be string, as that is closest to
+		// current behavior, so set -s would actually
+		// not do anything different from set, but it would
+		// feel weird to have one missing
+		// using any of these options with an existing, non AUTO cvar would
+		// just fail with a message
+		// for an existing auto cvar i think we could allow it to change the type
+		// it also means when writing out AUTO cvars to configs, we should include
+		// the correct option so that the type is set again when loading the config
+		cvar_t* var = cvar_t::FindCVar (argv[1], &prev);
 		if (!var)
-			var = new cvar_t(argv[1], NULL, "", CVARTYPE_NONE,  CVAR_AUTO | CVAR_UNSETTABLE | cvar_defflags);
+		{
+			const std::string description = "Unsupported in Odamex v" + std::string(NiceVersion());
+			var = new cvar_t(argv[1], argv[2], description.c_str(), CVARTYPE_NONE,
+			                 CVAR_NOENABLEDISABLE |         // If we got here due to LoadDefaults, make sure we save the value back out as-is.
+			                 CVAR_AUTO |
+			                 CVAR_UNSETTABLE |
+			                 cvar_defflags);
+		}
 
 		if (var->flags() & CVAR_NOSET)
 		{
-			Printf(PRINT_HIGH, "%s is write protected.\n", argv[1]);
+			PrintFmt(PRINT_HIGH, "{} is write protected.\n", argv[1]);
 			return;
 		}
 		else if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
 		{
-			Printf (PRINT_HIGH, "%s is under server control.\n", argv[1]);
+			PrintFmt(PRINT_HIGH, "{} is under server control.\n", argv[1]);
 			return;
 		}
 
@@ -684,12 +695,12 @@ BEGIN_COMMAND (set)
 			if (strcmp("enabled", argv[2]) == 0 ||
 			    strcmp("true", argv[2]) == 0)
 			{
-				argv[2] = (char *)"1";
+				argv[2] = const_cast<char*>("1");
 			}
 			else if (strcmp("disabled", argv[2]) == 0 ||
 			         strcmp("false", argv[2]) == 0)
 			{
-				argv[2] = (char *)"0";
+				argv[2] = const_cast<char*>("0");
 			}
 		}
 
@@ -697,13 +708,40 @@ BEGIN_COMMAND (set)
 		{
 			// if new value is different from current value and latched value
 			if (strcmp(var->cstring(), argv[2]) && strcmp(var->latched(), argv[2]) && gamestate == GS_LEVEL)
-				Printf(PRINT_HIGH, "%s will be changed for next game.\n", argv[1]);
+				PrintFmt(PRINT_HIGH, "{} will be changed for next game.\n", argv[1]);
 		}
 
 		var->Set(argv[2]);
 	}
 }
 END_COMMAND (set)
+
+BEGIN_COMMAND (unset)
+{
+	if (argc != 2)
+	{
+		PrintFmt(PRINT_HIGH, "usage: unset <variable>\n");
+	}
+	else
+	{
+		cvar_t *prev;
+		const cvar_t* var = cvar_t::FindCVar(argv[1], &prev);
+		if (not var)
+		{
+			PrintFmt(PRINT_HIGH, "{} is not a variable.\n", argv[1]);
+			return;
+		}
+
+		if (not (var->flags() & CVAR_UNSETTABLE))
+		{
+			PrintFmt(PRINT_HIGH, "{} cannot be unset.\n", argv[1]);
+			return;
+		}
+
+		delete var;
+	}
+}
+END_COMMAND (unset)
 
 BEGIN_COMMAND (get)
 {
@@ -712,7 +750,7 @@ BEGIN_COMMAND (get)
 
     if (argc < 2)
 	{
-		Printf (PRINT_HIGH, "usage: get <variable>\n");
+		PrintFmt(PRINT_HIGH, "usage: get <variable>\n");
         return;
 	}
 
@@ -727,16 +765,16 @@ BEGIN_COMMAND (get)
 
 		// [Russell] - Don't make the user feel inadequate, tell
 		// them its either enabled, disabled or its other value
-		Printf(PRINT_HIGH, "\"%s\" is %s%s.\n",
-				var->name(), C_GetValueString(var), control);
+		PrintFmt(PRINT_HIGH, "\"{}\" is {}{}.\n",
+		         var->name(), C_GetValueString(var), control);
 
 		if (var->flags() & CVAR_LATCH && var->flags() & CVAR_MODIFIED)
-			Printf(PRINT_HIGH, "\"%s\" will be changed to %s.\n",
-					var->name(), C_GetLatchedValueString(var));
+			PrintFmt(PRINT_HIGH, "\"{}\" will be changed to {}.\n",
+			         var->name(), C_GetLatchedValueString(var));
 	}
 	else
 	{
-		Printf(PRINT_HIGH, "\"%s\" is unset.\n", argv[1]);
+		PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
 	}
 }
 END_COMMAND (get)
@@ -748,7 +786,7 @@ BEGIN_COMMAND (toggle)
 
     if (argc < 2)
 	{
-		Printf (PRINT_HIGH, "usage: toggle <variable>\n");
+		PrintFmt(PRINT_HIGH, "usage: toggle <variable>\n");
         return;
 	}
 
@@ -756,11 +794,21 @@ BEGIN_COMMAND (toggle)
 
 	if (!var)
 	{
-		Printf(PRINT_HIGH, "\"%s\" is unset.\n", argv[1]);
+		PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
 	}
 	else if (var->flags() & CVAR_NOENABLEDISABLE)
 	{
-		Printf(PRINT_HIGH, "\"%s\" cannot be toggled.\n", argv[1]);
+		PrintFmt(PRINT_HIGH, "\"{}\" cannot be toggled.\n", argv[1]);
+	}
+	else if (var->flags() & CVAR_NOSET)
+	{
+		PrintFmt(PRINT_HIGH, "{} is write protected.\n", argv[1]);
+		return;
+	}
+	else if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
+	{
+		PrintFmt(PRINT_HIGH, "{} is under server control.\n", argv[1]);
+		return;
 	}
 	else
 	{
@@ -771,12 +819,12 @@ BEGIN_COMMAND (toggle)
 
 		// [Russell] - Don't make the user feel inadequate, tell
 		// them its either enabled, disabled or its other value
-		Printf(PRINT_HIGH, "\"%s\" is %s.\n",
-				var->name(), C_GetValueString(var));
+		PrintFmt(PRINT_HIGH, "\"{}\" is {}.\n",
+		         var->name(), C_GetValueString(var));
 
 		if (var->flags() & CVAR_LATCH && var->flags() & CVAR_MODIFIED)
-			Printf(PRINT_HIGH, "\"%s\" will be changed to %s.\n",
-					var->name(), C_GetLatchedValueString(var));
+			PrintFmt(PRINT_HIGH, "\"{}\" will be changed to {}.\n",
+			         var->name(), C_GetLatchedValueString(var));
 	}
 }
 END_COMMAND (toggle)
@@ -794,7 +842,7 @@ BEGIN_COMMAND (help)
 
     if (argc < 2)
     {
-		Printf (PRINT_HIGH, "usage: help <variable>\n");
+		PrintFmt(PRINT_HIGH, "usage: help <variable>\n");
         return;
     }
 
@@ -802,11 +850,11 @@ BEGIN_COMMAND (help)
 
     if (!var)
     {
-        Printf (PRINT_HIGH, "\"%s\" is unset.\n", argv[1]);
+        PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
         return;
     }
 
-    Printf(PRINT_HIGH, "Help: %s - %s\n", var->name(), var->helptext());
+    PrintFmt(PRINT_HIGH, "Help: {} - {}\n", var->name(), var->helptext());
 }
 END_COMMAND (help)
 
@@ -825,7 +873,7 @@ END_COMMAND(fatalout)
 BEGIN_COMMAND(exceptout)
 {
 	std::string crashma = "What's crashma?";
-	Printf("%crashma game, lmao.\n", crashma.at(std::string::npos));
+	fmt::sprintf("%crashma game, lmao.\n", crashma.at(std::string::npos));
 }
 END_COMMAND(exceptout)
 
@@ -849,5 +897,3 @@ BEGIN_COMMAND(crashout)
 END_COMMAND(crashout)
 
 #endif
-
-VERSION_CONTROL (c_cvars_cpp, "$Id$")

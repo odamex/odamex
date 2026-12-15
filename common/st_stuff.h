@@ -1,10 +1,8 @@
-// Emacs style mode select   -*- C++ -*- 
+// Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -54,7 +52,7 @@ extern lumpHandle_t negminus;
 //
 
 // Called by main loop.
-bool ST_Responder(event_t* ev);
+bool ST_Responder(const event_t& ev);
 
 // Called by main loop.
 void ST_Ticker();
@@ -68,9 +66,12 @@ void ST_Start();
 // Called by startup code.
 void ST_Init();
 
-void STACK_ARGS ST_Shutdown();
+void ST_Shutdown();
 
 namespace hud {
+
+// Clear the centered message column's claims for a new frame.
+void ResetMessageColumn();
 
 void drawNetdemo();
 
@@ -89,12 +90,18 @@ void PushToast(const toast_t& toast);
 // [AM] HUD for showing level state
 void LevelStateHUD();
 
+// HUD showing Multi Kill messages.
+void MultiKillHud();
+
+// HUD showing Spree messages.
+void SpreeHud();
+
 // [AM] Spectator HUD
 void SpectatorHUD();
 
 // [AM] HUD drawn with the Doom Status Bar.
 void DoomHUD();
 
+// HUD when spying the freecam
+void FreecamHUD();
 }
-
-bool ST_Responder(event_t* ev);

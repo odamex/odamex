@@ -4,7 +4,7 @@
 // $Id$
 //
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62)
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,6 +24,8 @@
 
 #ifndef __I_NET_H__
 #define __I_NET_H__
+
+#include <cstddef>
 
 // Max packet size to send and receive, in bytes
 #define	MAX_UDP_PACKET	1400
@@ -128,7 +130,7 @@ public:
 		return (unsigned char)data[readpos++];
 	}
 
-	int NextByte()
+	int PeekByte()
 	{
 		if(readpos+1 > cursize)
 		{
@@ -242,7 +244,7 @@ public:
 
 	byte *SZ_GetSpace(size_t length)
 	{
-		if (cursize + length >= allocsize)
+		if (cursize + length > allocsize)
 		{
 			clear();
 			overflowed = true;

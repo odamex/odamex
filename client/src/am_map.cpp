@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -34,6 +32,7 @@
 #include "c_dispatch.h"
 #include "cl_demo.h"
 #include "g_gametype.h"
+#include "g_mapinfo.h"
 #include "m_cheat.h"
 
 // Needs access to LFB.
@@ -56,11 +55,39 @@
 #include "g_skill.h"
 #include "p_mapformat.h"
 
-argb_t CL_GetPlayerColor(player_t*);
+AActor::AActorPtr& CL_GetDisplayCamera();
+argb_t CL_GetPlayerColor(const player_t&);
+bool CL_FreecamAllowSpy();
 
 EXTERN_CVAR(am_followplayer)
 
 static int lockglow = 0;
+static int bossglow = 0;
+
+// Tics the map name and the author each rest before handing the line over.
+static constexpr int AM_AUTHORHOLD = 4 * TICRATE;
+
+// Tics a crossfade takes.
+static constexpr int AM_AUTHORFADE = 1 * TICRATE;
+
+// Unscaled pixels the marquee travels per tic.
+static constexpr int AM_AUTHORSCROLLPX = 2;
+
+// Tics the teletype spends on each character it types or takes back.
+static constexpr int AM_AUTHORTYPETICS = 2;
+
+static constexpr int AM_LINE_MAPNAME = 1;
+static constexpr int AM_LINE_AUTHOR = 2;
+
+static constexpr int AM_LINE_TIME = 1;
+static constexpr int AM_LINE_SECRETS = 2;
+static constexpr int AM_LINE_MONSTERS = 2;
+static constexpr int AM_LINE_ITEMS = 3;
+
+static constexpr int AM_OVLINE_TIME = 2;
+static constexpr int AM_OVLINE_SECRETS = 3;
+static constexpr int AM_OVLINE_MONSTERS = 4;
+static constexpr int AM_OVLINE_ITEMS = 5;
 
 EXTERN_CVAR(am_rotate)
 EXTERN_CVAR(am_overlay)
@@ -70,6 +97,8 @@ EXTERN_CVAR(am_showmonsters)
 EXTERN_CVAR(am_showitems)
 EXTERN_CVAR(am_showtime)
 EXTERN_CVAR(am_classicmapstring)
+EXTERN_CVAR(am_showauthor)
+EXTERN_CVAR(hud_transparency)
 EXTERN_CVAR(am_usecustomcolors)
 EXTERN_CVAR(am_showlocked)
 EXTERN_CVAR(am_ovshare)
@@ -112,6 +141,13 @@ EXTERN_CVAR(am_ovnotseencolor)
 EXTERN_CVAR(am_ovlockedcolor)
 EXTERN_CVAR(am_ovexitcolor)
 EXTERN_CVAR(am_ovteleportcolor)
+EXTERN_CVAR(am_ovminimap)
+EXTERN_CVAR(am_ovbackcolor)
+EXTERN_CVAR(am_ovbackalpha)
+EXTERN_CVAR(am_ovscalesize)
+EXTERN_CVAR(am_ovlocation)
+
+EXTERN_CVAR(netdebug_automap)
 
 BEGIN_COMMAND(resetcustomcolors)
 {
@@ -170,10 +206,10 @@ EXTERN_CVAR(screenblocks)
 #define F_PANINC (140 / TICRATE)
 // how much zoom-in per tic
 // goes to 2x in 1 second
-#define M_ZOOMIN ((int)(1.02 * FRACUNIT64))
+#define M_ZOOMIN (static_cast<int>(1.02 * FRACUNIT64))
 // how much zoom-out per tic
 // pulls out to 0.5x in 1 second
-#define M_ZOOMOUT ((int)(FRACUNIT64 / 1.02))
+#define M_ZOOMOUT (static_cast<int>(FRACUNIT64 / 1.02))
 
 // translates between frame-buffer and map distances
 #define FTOM(x) FixedMul64((INT2FIXED64((x))), scale_ftom)
@@ -194,6 +230,7 @@ typedef struct
 // vector graphics for the automap for things.
 std::vector<mline_t> thintriangle_guy;
 std::vector<mline_t> thinrectangle_guy;
+std::vector<mline_t> hordeboss_guy;
 
 am_default_colors_t AutomapDefaultColors;
 am_colors_t AutomapDefaultCurrentColors;
@@ -270,21 +307,21 @@ void AM_minOutWindowScale();
 BEGIN_COMMAND(am_grid)
 {
 	grid = !grid;
-	Printf(PRINT_HIGH, "%s\n", grid ? GStrings(AMSTR_GRIDON) : GStrings(AMSTR_GRIDOFF));
+	PrintFmt(PRINT_HIGH, "{}\n", grid ? GStrings(AMSTR_GRIDON) : GStrings(AMSTR_GRIDOFF));
 }
 END_COMMAND(am_grid)
 
 BEGIN_COMMAND(am_setmark)
 {
 	AM_addMark();
-	Printf(PRINT_HIGH, "%s %d\n", GStrings(AMSTR_MARKEDSPOT), markpointnum);
+	PrintFmt(PRINT_HIGH, "{} {}\n", GStrings(AMSTR_MARKEDSPOT), markpointnum);
 }
 END_COMMAND(am_setmark)
 
 BEGIN_COMMAND(am_clearmarks)
 {
 	AM_clearMarks();
-	Printf(PRINT_HIGH, "%s\n", GStrings(AMSTR_MARKSCLEARED));
+	PrintFmt(PRINT_HIGH, "{}\n", GStrings(AMSTR_MARKSCLEARED));
 }
 END_COMMAND(am_clearmarks)
 
@@ -304,9 +341,9 @@ END_COMMAND(am_big)
 BEGIN_COMMAND(am_togglefollow)
 {
 	am_followplayer = !am_followplayer;
-	f_oldloc.x = MAXINT;
-	Printf(PRINT_HIGH, "%s\n",
-	       am_followplayer ? GStrings(AMSTR_FOLLOWON) : GStrings(AMSTR_FOLLOWOFF));
+	f_oldloc.x = limits::MAXINT;
+	PrintFmt(PRINT_HIGH, "{}\n",
+	         am_followplayer ? GStrings(AMSTR_FOLLOWON) : GStrings(AMSTR_FOLLOWOFF));
 }
 END_COMMAND(am_togglefollow)
 
@@ -350,6 +387,8 @@ void AM_saveScaleAndLoc()
 //
 void AM_restoreScaleAndLoc()
 {
+	const AActor* camera = CL_GetDisplayCamera();
+
 	m_wh = old_m_wh;
 	if (!am_followplayer)
 	{
@@ -357,8 +396,7 @@ void AM_restoreScaleAndLoc()
 	}
 	else
 	{
-		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(displayplayer().camera->x) - m_wh.x / 2,
-			                  FIXED2FIXED64(displayplayer().camera->y) - m_wh.y / 2);
+		M_SetVec2Fixed64(&m_ll, FIXED2FIXED64(camera->x) - (m_wh.x / 2), FIXED2FIXED64(camera->y) - (m_wh.y / 2));
 	}
 	M_AddVec2Fixed64(&m_ur, &m_ll, &m_wh);
 
@@ -383,18 +421,18 @@ void AM_addMark()
 //
 void AM_findMinMaxBoundaries()
 {
-	M_SetVec2Fixed64(&min, MAXLONG, MAXLONG);
-	M_SetVec2Fixed64(&max, -MAXLONG, -MAXLONG);
+	M_SetVec2Fixed64(&min, limits::MAXFIXED64, limits::MAXFIXED64);
+	M_SetVec2Fixed64(&max, limits::MINFIXED64, limits::MINFIXED64);
 
-	for (int i = 0; i < numvertexes; i++)
+	for (const auto [x, y]: R_GetVertices())
 	{
-		fixed64_t vx = FIXED2FIXED64(vertexes[i].x);
+		fixed64_t vx = FIXED2FIXED64(x);
 		if (vx < min.x)
 			min.x = vx;
 		else if (vx > max.x)
 			max.x = vx;
 
-		fixed64_t vy = FIXED2FIXED64(vertexes[i].y);
+		fixed64_t vy = FIXED2FIXED64(y);
 		if (vy < min.y)
 			min.y = vy;
 		else if (vy > max.y)
@@ -419,7 +457,7 @@ void AM_changeWindowLoc()
 	if (m_paninc.x || m_paninc.y)
 	{
 		am_followplayer.Set(0.0f);
-		f_oldloc.x = MAXINT;
+		f_oldloc.x = limits::MAXINT;
 	}
 
 	M_AddVec2Fixed64(&m_ll, &m_paninc, &m_ll);
@@ -446,6 +484,7 @@ void AM_initVariables()
 
 	thintriangle_guy.clear();
 	thinrectangle_guy.clear();
+	hordeboss_guy.clear();
 
 	mline_t ml;
 
@@ -466,12 +505,30 @@ void AM_initVariables()
 	ADD_TO_VEC(thinrectangle_guy, -1, -1, -1,  1)
 	ADD_TO_VEC(thinrectangle_guy, -1,  1,  1,  1)
 
+	static const OLumpName bossicon = "OBOSSMAP";
+	const auto hordeboss_lines = AM_ParseVectorLump(bossicon);
+	if (!hordeboss_lines)
+	{
+		switch (hordeboss_lines.error())
+		{
+			case am_lump_parse_error_t::LUMP_NOT_FOUND:
+				DPrintFmt("Horde boss automap icon lump \"{}\" could not be found", bossicon);
+				break;
+			default:
+				DPrintFmt("Error while parsing horde boss automap icon lump \"{}\"", bossicon);
+		}
+	}
+	else
+	{
+		hordeboss_guy = hordeboss_lines.value();
+	}
+
 #undef ADD_TO_VEC
 #undef L
 
 	automapactive = true;
 
-	f_oldloc.x = MAXINT;
+	f_oldloc.x = limits::MAXINT;
 	amclock = 0;
 
 	M_SetVec2Fixed64(&m_wh, FTOM(I_GetSurfaceWidth()), FTOM(I_GetSurfaceHeight()));
@@ -490,17 +547,20 @@ void AM_initVariables()
 		}
 	}
 
-	if (!pl->camera)
+	// prioritize active freecam
+	const AActor* camera = cmdstate.IsFreecam() ? CL_GetDisplayCamera() : pl->camera;
+
+	if (not camera)
 		return;
 
-	m_ll.x = FIXED2FIXED64(pl->camera->x) - m_wh.x / 2;
-	m_ll.y = FIXED2FIXED64(pl->camera->y) - m_wh.y / 2;
+	m_ll.x = FIXED2FIXED64(camera->x) - (m_wh.x / 2);
+	m_ll.y = FIXED2FIXED64(camera->y) - (m_wh.y / 2);
 	AM_changeWindowLoc();
 
 	AM_saveScaleAndLoc();
 
 	// inform the status bar of the change
-	ST_Responder(&st_notify);
+	ST_Responder(st_notify);
 }
 
 am_color_t AM_GetColorFromString(const argb_t* palette_colors, const std::string& colorstring)
@@ -596,52 +656,52 @@ void AM_initColors(const bool overlayed)
 
 	if (overlayed && !am_ovshare)
 	{
-		gameinfo.currentAutomapColors.YourColor = AM_GetColorFromString(palette_colors, am_ovyourcolor.cstring());
+		gameinfo.currentAutomapColors.YourColor = AM_GetColorFromString(palette_colors, am_ovyourcolor.str());
 		gameinfo.currentAutomapColors.SecretWallColor = gameinfo.currentAutomapColors.WallColor =
-		    AM_GetColorFromString(palette_colors, am_ovwallcolor.cstring());
-		gameinfo.currentAutomapColors.TSWallColor = AM_GetColorFromString(palette_colors, am_ovtswallcolor.cstring());
-		gameinfo.currentAutomapColors.FDWallColor = AM_GetColorFromString(palette_colors, am_ovfdwallcolor.cstring());
-		gameinfo.currentAutomapColors.CDWallColor = AM_GetColorFromString(palette_colors, am_ovcdwallcolor.cstring());
-		gameinfo.currentAutomapColors.ThingColor = AM_GetColorFromString(palette_colors, am_ovthingcolor.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Item = AM_GetColorFromString(palette_colors, am_ovthingcolor_item.cstring());
-		gameinfo.currentAutomapColors.ThingColor_CountItem = AM_GetColorFromString(palette_colors, am_ovthingcolor_countitem.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Monster = AM_GetColorFromString(palette_colors, am_ovthingcolor_monster.cstring());
-		gameinfo.currentAutomapColors.ThingColor_NoCountMonster = AM_GetColorFromString(palette_colors, am_ovthingcolor_nocountmonster.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Friend = AM_GetColorFromString(palette_colors, am_ovthingcolor_friend.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Projectile = AM_GetColorFromString(palette_colors, am_ovthingcolor_projectile.cstring());
-		gameinfo.currentAutomapColors.GridColor = AM_GetColorFromString(palette_colors, am_ovgridcolor.cstring());
-		gameinfo.currentAutomapColors.XHairColor = AM_GetColorFromString(palette_colors, am_ovxhaircolor.cstring());
-		gameinfo.currentAutomapColors.NotSeenColor = AM_GetColorFromString(palette_colors, am_ovnotseencolor.cstring());
-		gameinfo.currentAutomapColors.LockedColor = AM_GetColorFromString(palette_colors, am_ovlockedcolor.cstring());
-		gameinfo.currentAutomapColors.ExitColor = AM_GetColorFromString(palette_colors, am_ovexitcolor.cstring());
+		    AM_GetColorFromString(palette_colors, am_ovwallcolor.str());
+		gameinfo.currentAutomapColors.TSWallColor = AM_GetColorFromString(palette_colors, am_ovtswallcolor.str());
+		gameinfo.currentAutomapColors.FDWallColor = AM_GetColorFromString(palette_colors, am_ovfdwallcolor.str());
+		gameinfo.currentAutomapColors.CDWallColor = AM_GetColorFromString(palette_colors, am_ovcdwallcolor.str());
+		gameinfo.currentAutomapColors.ThingColor = AM_GetColorFromString(palette_colors, am_ovthingcolor.str());
+		gameinfo.currentAutomapColors.ThingColor_Item = AM_GetColorFromString(palette_colors, am_ovthingcolor_item.str());
+		gameinfo.currentAutomapColors.ThingColor_CountItem = AM_GetColorFromString(palette_colors, am_ovthingcolor_countitem.str());
+		gameinfo.currentAutomapColors.ThingColor_Monster = AM_GetColorFromString(palette_colors, am_ovthingcolor_monster.str());
+		gameinfo.currentAutomapColors.ThingColor_NoCountMonster = AM_GetColorFromString(palette_colors, am_ovthingcolor_nocountmonster.str());
+		gameinfo.currentAutomapColors.ThingColor_Friend = AM_GetColorFromString(palette_colors, am_ovthingcolor_friend.str());
+		gameinfo.currentAutomapColors.ThingColor_Projectile = AM_GetColorFromString(palette_colors, am_ovthingcolor_projectile.str());
+		gameinfo.currentAutomapColors.GridColor = AM_GetColorFromString(palette_colors, am_ovgridcolor.str());
+		gameinfo.currentAutomapColors.XHairColor = AM_GetColorFromString(palette_colors, am_ovxhaircolor.str());
+		gameinfo.currentAutomapColors.NotSeenColor = AM_GetColorFromString(palette_colors, am_ovnotseencolor.str());
+		gameinfo.currentAutomapColors.LockedColor = AM_GetColorFromString(palette_colors, am_ovlockedcolor.str());
+		gameinfo.currentAutomapColors.ExitColor = AM_GetColorFromString(palette_colors, am_ovexitcolor.str());
 		gameinfo.currentAutomapColors.TeleportColor =
-		    AM_GetColorFromString(palette_colors, am_ovteleportcolor.cstring());
+		    AM_GetColorFromString(palette_colors, am_ovteleportcolor.str());
 	}
 	else if (am_usecustomcolors || (overlayed && am_ovshare))
 	{
 		/* Use the custom colors in the am_* cvars */
-		gameinfo.currentAutomapColors.Background = AM_GetColorFromString(palette_colors, am_backcolor.cstring());
-		gameinfo.currentAutomapColors.YourColor = AM_GetColorFromString(palette_colors, am_yourcolor.cstring());
+		gameinfo.currentAutomapColors.Background = AM_GetColorFromString(palette_colors, am_backcolor.str());
+		gameinfo.currentAutomapColors.YourColor = AM_GetColorFromString(palette_colors, am_yourcolor.str());
 		gameinfo.currentAutomapColors.SecretWallColor = gameinfo.currentAutomapColors.WallColor =
-		    AM_GetColorFromString(palette_colors, am_wallcolor.cstring());
-		gameinfo.currentAutomapColors.TSWallColor = AM_GetColorFromString(palette_colors, am_tswallcolor.cstring());
-		gameinfo.currentAutomapColors.FDWallColor = AM_GetColorFromString(palette_colors, am_fdwallcolor.cstring());
-		gameinfo.currentAutomapColors.CDWallColor = AM_GetColorFromString(palette_colors, am_cdwallcolor.cstring());
-		gameinfo.currentAutomapColors.ThingColor = AM_GetColorFromString(palette_colors, am_thingcolor.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Item = AM_GetColorFromString(palette_colors, am_thingcolor_item.cstring());
-		gameinfo.currentAutomapColors.ThingColor_CountItem = AM_GetColorFromString(palette_colors, am_thingcolor_countitem.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Monster = AM_GetColorFromString(palette_colors, am_thingcolor_monster.cstring());
-		gameinfo.currentAutomapColors.ThingColor_NoCountMonster = AM_GetColorFromString(palette_colors, am_thingcolor_nocountmonster.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Friend = AM_GetColorFromString(palette_colors, am_thingcolor_friend.cstring());
-		gameinfo.currentAutomapColors.ThingColor_Projectile = AM_GetColorFromString(palette_colors, am_thingcolor_projectile.cstring());
-		gameinfo.currentAutomapColors.GridColor = AM_GetColorFromString(palette_colors, am_gridcolor.cstring());
-		gameinfo.currentAutomapColors.XHairColor = AM_GetColorFromString(palette_colors, am_xhaircolor.cstring());
-		gameinfo.currentAutomapColors.NotSeenColor = AM_GetColorFromString(palette_colors, am_notseencolor.cstring());
-		gameinfo.currentAutomapColors.LockedColor = AM_GetColorFromString(palette_colors, am_lockedcolor.cstring());
-		gameinfo.currentAutomapColors.ExitColor = AM_GetColorFromString(palette_colors, am_exitcolor.cstring());
-		gameinfo.currentAutomapColors.TeleportColor = AM_GetColorFromString(palette_colors, am_teleportcolor.cstring());
+		    AM_GetColorFromString(palette_colors, am_wallcolor.str());
+		gameinfo.currentAutomapColors.TSWallColor = AM_GetColorFromString(palette_colors, am_tswallcolor.str());
+		gameinfo.currentAutomapColors.FDWallColor = AM_GetColorFromString(palette_colors, am_fdwallcolor.str());
+		gameinfo.currentAutomapColors.CDWallColor = AM_GetColorFromString(palette_colors, am_cdwallcolor.str());
+		gameinfo.currentAutomapColors.ThingColor = AM_GetColorFromString(palette_colors, am_thingcolor.str());
+		gameinfo.currentAutomapColors.ThingColor_Item = AM_GetColorFromString(palette_colors, am_thingcolor_item.str());
+		gameinfo.currentAutomapColors.ThingColor_CountItem = AM_GetColorFromString(palette_colors, am_thingcolor_countitem.str());
+		gameinfo.currentAutomapColors.ThingColor_Monster = AM_GetColorFromString(palette_colors, am_thingcolor_monster.str());
+		gameinfo.currentAutomapColors.ThingColor_NoCountMonster = AM_GetColorFromString(palette_colors, am_thingcolor_nocountmonster.str());
+		gameinfo.currentAutomapColors.ThingColor_Friend = AM_GetColorFromString(palette_colors, am_thingcolor_friend.str());
+		gameinfo.currentAutomapColors.ThingColor_Projectile = AM_GetColorFromString(palette_colors, am_thingcolor_projectile.str());
+		gameinfo.currentAutomapColors.GridColor = AM_GetColorFromString(palette_colors, am_gridcolor.str());
+		gameinfo.currentAutomapColors.XHairColor = AM_GetColorFromString(palette_colors, am_xhaircolor.str());
+		gameinfo.currentAutomapColors.NotSeenColor = AM_GetColorFromString(palette_colors, am_notseencolor.str());
+		gameinfo.currentAutomapColors.LockedColor = AM_GetColorFromString(palette_colors, am_lockedcolor.str());
+		gameinfo.currentAutomapColors.ExitColor = AM_GetColorFromString(palette_colors, am_exitcolor.str());
+		gameinfo.currentAutomapColors.TeleportColor = AM_GetColorFromString(palette_colors, am_teleportcolor.str());
 		{
-			argb_t ba = AM_GetColorFromString(palette_colors, am_backcolor.cstring()).rgb;
+			argb_t ba = AM_GetColorFromString(palette_colors, am_backcolor.str()).rgb;
 
 			if (ba.getr() < 16)
 				ba.setr(ba.getr() + 32);
@@ -757,7 +817,7 @@ void AM_Stop()
 	automapactive = false;
 
 	static event_t st_notify(ev_keyup, AM_MSGEXITED, 0, 0);
-	ST_Responder(&st_notify);
+	ST_Responder(st_notify);
 
 	stopped = true;
 	viewactive = true;
@@ -833,32 +893,32 @@ END_COMMAND(togglemap)
 //
 // Handle events (user inputs) in automap mode
 //
-bool AM_Responder(event_t* ev)
+bool AM_Responder(const event_t& ev)
 {
-	if (automapactive && (ev->type == ev_keydown || ev->type == ev_keyup))
+	if (automapactive && (ev.type == ev_keydown || ev.type == ev_keyup))
 	{
 		if (am_followplayer)
 		{
 			// check for am_pan* and ignore in follow mode
-			const std::string defbind = AutomapBindings.Binds[ev->data1];
-			if (iequals(defbind, "+am_pan"))
+			const auto defbind = AutomapBindings.Binds[ev.data1];
+			if (defbind.starts_with("+am_pan"))
 				return false;
 		}
 
-		if (ev->type == ev_keydown)
+		if (ev.type == ev_keydown)
 		{
-			const std::string defbind = Bindings.Binds[ev->data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
 				return false;
 		}
 
 		const bool res = C_DoKey(ev, &AutomapBindings, NULL);
-		if (res && ev->type == ev_keyup)
+		if (res && ev.type == ev_keyup)
 		{
 			// If this is a release event we also need to check if it released a button in
 			// the main Bindings so that that button does not get stuck.
-			const std::string defbind = Bindings.Binds[ev->data1];
+			const auto defbind = Bindings.Binds[ev.data1];
 
 			// Check for automap, in order not to be stuck
 			if (iequals(defbind, "togglemap"))
@@ -919,6 +979,15 @@ void AM_doFollowPlayer()
 		m_ll.y + m_wh.y);
 }
 
+struct
+{
+	std::array<uint8_t, 3> reddoor;
+	std::array<uint8_t, 3> bluedoor;
+	std::array<uint8_t, 3> yellowdoor;
+	std::array<uint8_t, 3> multidoor;
+} doorColors;
+
+
 //
 // Updates on Game Tick
 //
@@ -934,6 +1003,77 @@ void AM_Ticker()
 		lockglow++;
 	else
 		lockglow = 0;
+
+	if (bossglow < 60)
+		bossglow++;
+	else
+		bossglow = 0;
+
+	const std::array<uint8_t,3> baseDoorColor = {
+		gameinfo.currentAutomapColors.LockedColor.rgb.getr(),
+		gameinfo.currentAutomapColors.LockedColor.rgb.getg(),
+		gameinfo.currentAutomapColors.LockedColor.rgb.getb()
+	};
+
+	if (am_usecustomcolors || am_showlocked)
+	{
+		const auto lerp = [](uint8_t a, uint8_t b, int t, int max) -> uint8_t
+		{
+			return static_cast<uint8_t>(a + (b - a) * t / max);
+		};
+
+		const auto lerp3 = [&lerp](const std::array<uint8_t,3>& a,
+		                           const std::array<uint8_t,3>& b,
+		                           int t, int max)
+		{
+			return std::array<uint8_t, 3>{
+				lerp(a[0], b[0], t, max),
+				lerp(a[1], b[1], t, max),
+				lerp(a[2], b[2], t, max)
+			};
+		};
+
+		const auto pulse = [&baseDoorColor, &lerp3](const std::array<uint8_t, 3>& color) -> std::array<uint8_t, 3>
+		{
+			if (lockglow < 30)
+			{
+				return lerp3(baseDoorColor, color, lockglow, 30);
+			}
+			else if (lockglow < 60)
+			{
+				return lerp3(baseDoorColor, color, 60 - lockglow, 30);
+			}
+			else
+			{
+				return baseDoorColor;
+			}
+		};
+
+		static constexpr std::array<uint8_t, 3> red = {255, 0, 0};
+		static constexpr std::array<uint8_t, 3> blue = {0, 0, 255};
+		static constexpr std::array<uint8_t, 3> yellow = {255, 255, 0};
+
+		doorColors.reddoor    = pulse(red);
+		doorColors.bluedoor   = pulse(blue);
+		doorColors.yellowdoor = pulse(yellow);
+
+		static constexpr std::array<std::array<uint8_t,3>, 3> seq = {
+			red, blue, yellow
+		};
+
+		const int segment = (lockglow / 30) % 3;
+		const int next    = (segment + 1) % 3;
+		const int t       = lockglow % 30;
+
+		doorColors.multidoor = lerp3(seq[segment], seq[next], t, 30);
+	}
+	else
+	{
+		doorColors.reddoor    = baseDoorColor;
+		doorColors.bluedoor   = baseDoorColor;
+		doorColors.yellowdoor = baseDoorColor;
+		doorColors.multidoor  = baseDoorColor;
+	}
 }
 
 //
@@ -1118,7 +1258,7 @@ static inline void PUTDOT_THICK(
 	const int thickness = (am_thickness == 0) ? (CleanXfac >> 2) : am_thickness.asInt() - 1;
 
 	// Clamp bbox once
-	const int fwm1 = f_w - 1, fhm1 = f_h - 1;
+	const int fwm1 = f.x + f_w - 1, fhm1 = f.y + f_h - 1;
 	int minx = x - thickness; if (minx < 0)   minx = 0;
 	int maxx = x + thickness; if (maxx > fwm1) maxx = fwm1;
 	int miny = y - thickness; if (miny < 0)   miny = 0;
@@ -1144,12 +1284,12 @@ static inline void PUTDOT_THICK(
 
 static inline void PUTDOT_THICK(int x, int y, argb_t color)
 {
-	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *((argb_t*)(fb + y * f_p + (x << 2))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2);
+	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *(reinterpret_cast<argb_t*>(fb + y * f_p + (x << 2))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2);
 }
 
 static inline void PUTDOT_THICK(int x, int y, byte color)
 {
-	PUTDOT_THICK<byte>(x, y, color, [](int x, int y, byte color){ fb[y * f_p + x] = color; }, fb, f_w);
+	PUTDOT_THICK<byte>(x, y, color, [](int x, int y, byte color){ fb[y * f_p + x] = color; }, fb, f_p);
 }
 
 //
@@ -1297,13 +1437,12 @@ void AM_drawWalls()
 {
 	int r, g, b;
 	static mline_t l;
-	float rdif, gdif, bdif;
 	const palette_t* pal = V_GetDefaultPalette();
 
-	for (int i = 0; i < numlines; i++)
+	for (const line_t& line : R_GetLines())
 	{
-		M_SetVec2Fixed64(&l.a, FIXED2FIXED64(lines[i].v1->x), FIXED2FIXED64(lines[i].v1->y));
-		M_SetVec2Fixed64(&l.b, FIXED2FIXED64(lines[i].v2->x), FIXED2FIXED64(lines[i].v2->y));
+		M_SetVec2Fixed64(&l.a, FIXED2FIXED64(line.v1->x), FIXED2FIXED64(line.v1->y));
+		M_SetVec2Fixed64(&l.b, FIXED2FIXED64(line.v2->x), FIXED2FIXED64(line.v2->y));
 
 		if (am_rotate)
 		{
@@ -1311,41 +1450,41 @@ void AM_drawWalls()
 			AM_rotatePoint(l.b);
 		}
 
-		if (am_cheating || (lines[i].flags & ML_MAPPED))
+		if (am_cheating || (line.flags & ML_MAPPED))
 		{
-			if ((lines[i].flags & ML_DONTDRAW) && !am_cheating)
+			if ((line.flags & ML_DONTDRAW) && !am_cheating)
 				continue;
-			if (!lines[i].backsector && ((am_usecustomcolors || viewactive) ||
-			                             (!am_usecustomcolors && !viewactive)))
+			if (!line.backsector && ((am_usecustomcolors || viewactive) ||
+			                         (!am_usecustomcolors && !viewactive)))
 			{
 				AM_drawMline(&l, gameinfo.currentAutomapColors.WallColor);
 			}
 			else
 			{
-				if ((P_IsTeleportLine(lines[i].special)) &&
+				if ((P_IsTeleportLine(line.special)) &&
 				    (am_usecustomcolors || viewactive))
 				{ // teleporters
 					AM_drawMline(&l, gameinfo.currentAutomapColors.TeleportColor);
 				}
-				else if ((P_IsExitLine(lines[i].special)) &&
+				else if ((P_IsExitLine(line.special)) &&
 				         (am_usecustomcolors || viewactive))
 				{ // exit
 					AM_drawMline(&l, gameinfo.currentAutomapColors.ExitColor);
 				}
-				else if (lines[i].flags & ML_SECRET)
+				else if (line.flags & ML_SECRET)
 				{ // secret door
 					if (am_cheating)
 						AM_drawMline(&l, gameinfo.currentAutomapColors.SecretWallColor);
 					else
 						AM_drawMline(&l, gameinfo.currentAutomapColors.WallColor);
 				}
-				else if (lines[i].backsector->floorheight !=
-				         lines[i].frontsector->floorheight)
+				else if (P_FloorHeight(line.backsector) !=
+				         P_FloorHeight(line.frontsector))
 				{
 					AM_drawMline(&l, gameinfo.currentAutomapColors.FDWallColor); // floor level change
 				}
-				else if (lines[i].backsector->ceilingheight !=
-				         lines[i].frontsector->ceilingheight)
+				else if (P_CeilingHeight(line.backsector) !=
+				         P_CeilingHeight(line.frontsector))
 				{
 					AM_drawMline(&l, gameinfo.currentAutomapColors.CDWallColor); // ceiling level change
 				}
@@ -1354,49 +1493,56 @@ void AM_drawWalls()
 					AM_drawMline(&l, gameinfo.currentAutomapColors.TSWallColor);
 				}
 
+				// NES - Locked doors glow from a predefined color to either blue,
+				// yellow, or red.
 				if (map_format.getZDoom())
 				{
-					if (lines[i].special == Door_LockedRaise)
+					if (line.special == Door_LockedRaise || line.special == Generic_Door)
 					{
-						// NES - Locked doors glow from a predefined color to either blue,
-						// yellow, or red.
-						r = gameinfo.currentAutomapColors.LockedColor.rgb.getr();
-						g = gameinfo.currentAutomapColors.LockedColor.rgb.getg();
-						b = gameinfo.currentAutomapColors.LockedColor.rgb.getb();
-
-						if (am_usecustomcolors || am_showlocked)
+						const short lock = line.special == Door_LockedRaise ? line.args[3] : line.args[4];
+						switch (lock)
 						{
-							if (lines[i].args[3] == (zk_blue_card | zk_blue))
-							{
-								rdif = (0 - r) / 30;
-								gdif = (0 - g) / 30;
-								bdif = (255 - b) / 30;
-							}
-							else if (lines[i].args[3] == (zk_yellow_card | zk_yellow))
-							{
-								rdif = (255 - r) / 30;
-								gdif = (255 - g) / 30;
-								bdif = (0 - b) / 30;
-							}
-							else
-							{
-								rdif = (255 - r) / 30;
-								gdif = (0 - g) / 30;
-								bdif = (0 - b) / 30;
-							}
-
-							if (lockglow < 30)
-							{
-								r += static_cast<int>(rdif) * lockglow;
-								g += static_cast<int>(gdif) * lockglow;
-								b += static_cast<int>(bdif) * lockglow;
-							}
-							else if (lockglow < 60)
-							{
-								r += static_cast<int>(rdif) * (60 - lockglow);
-								g += static_cast<int>(gdif) * (60 - lockglow);
-								b += static_cast<int>(bdif) * (60 - lockglow);
-							}
+							case zk_blue_card:
+							case zk_blue:
+							case zk_blue_skull:
+							case zk_bluex:
+								r = doorColors.bluedoor[0];
+								g = doorColors.bluedoor[1];
+								b = doorColors.bluedoor[2];
+								break;
+							case zk_yellow_card:
+							case zk_yellow:
+							case zk_yellow_skull:
+							case zk_yellowx:
+								r = doorColors.yellowdoor[0];
+								g = doorColors.yellowdoor[1];
+								b = doorColors.yellowdoor[2];
+								break;
+							case zk_red_card:
+							case zk_red:
+							case zk_red_skull:
+							case zk_redx:
+								r = doorColors.reddoor[0];
+								g = doorColors.reddoor[1];
+								b = doorColors.reddoor[2];
+								break;
+							case zk_all:
+							case zk_any:
+							case zk_each_color:
+								r = doorColors.multidoor[0];
+								g = doorColors.multidoor[1];
+								b = doorColors.multidoor[2];
+								break;
+							case zk_none:
+								r = gameinfo.currentAutomapColors.CDWallColor.rgb.getr();
+								g = gameinfo.currentAutomapColors.CDWallColor.rgb.getg();
+								b = gameinfo.currentAutomapColors.CDWallColor.rgb.getb();
+								break;
+							default:
+								r = gameinfo.currentAutomapColors.LockedColor.rgb.getr();
+								g = gameinfo.currentAutomapColors.LockedColor.rgb.getg();
+								b = gameinfo.currentAutomapColors.LockedColor.rgb.getb();
+								break;
 						}
 
 						AM_drawMline(&l, AM_BestColor(pal->basecolors, r, g, b));
@@ -1404,46 +1550,35 @@ void AM_drawWalls()
 				}
 				else
 				{
-					if (P_IsCompatibleLockedDoorLine(lines[i].special))
+					if (P_IsCompatibleLockedDoorLine(line.special))
 					{
 						// NES - Locked doors glow from a predefined color to either blue,
 						// yellow, or red.
-						r = gameinfo.currentAutomapColors.LockedColor.rgb.getr();
-						g = gameinfo.currentAutomapColors.LockedColor.rgb.getg();
-						b = gameinfo.currentAutomapColors.LockedColor.rgb.getb();
-
-						if (am_usecustomcolors || am_showlocked)
+						if (P_IsCompatibleMultiKeyDoorLine(line.special))
 						{
-							if (P_IsCompatibleBlueDoorLine(lines[i].special))
+							r = doorColors.multidoor[0];
+							g = doorColors.multidoor[1];
+							b = doorColors.multidoor[2];
+						}
+						else
+						{
+							if (P_IsCompatibleBlueDoorLine(line.special))
 							{
-								rdif = (0 - r) / 30;
-								gdif = (0 - g) / 30;
-								bdif = (255 - b) / 30;
+								r = doorColors.bluedoor[0];
+								g = doorColors.bluedoor[1];
+								b = doorColors.bluedoor[2];
 							}
-							else if (P_IsCompatibleYellowDoorLine(lines[i].special))
+							else if (P_IsCompatibleYellowDoorLine(line.special))
 							{
-								rdif = (255 - r) / 30;
-								gdif = (255 - g) / 30;
-								bdif = (0 - b) / 30;
+								r = doorColors.yellowdoor[0];
+								g = doorColors.yellowdoor[1];
+								b = doorColors.yellowdoor[2];
 							}
 							else
 							{
-								rdif = (255 - r) / 30;
-								gdif = (0 - g) / 30;
-								bdif = (0 - b) / 30;
-							}
-
-							if (lockglow < 30)
-							{
-								r += static_cast<int>(rdif) * lockglow;
-								g += static_cast<int>(gdif) * lockglow;
-								b += static_cast<int>(bdif) * lockglow;
-							}
-							else if (lockglow < 60)
-							{
-								r += static_cast<int>(rdif) * (60 - lockglow);
-								g += static_cast<int>(gdif) * (60 - lockglow);
-								b += static_cast<int>(bdif) * (60 - lockglow);
+								r = doorColors.reddoor[0];
+								g = doorColors.reddoor[1];
+								b = doorColors.reddoor[2];
 							}
 						}
 
@@ -1454,7 +1589,7 @@ void AM_drawWalls()
 		}
 		else if (consoleplayer().powers[pw_allmap])
 		{
-			if (!(lines[i].flags & ML_DONTDRAW))
+			if (!(line.flags & ML_DONTDRAW))
 				AM_drawMline(&l, gameinfo.currentAutomapColors.NotSeenColor);
 		}
 	}
@@ -1477,7 +1612,7 @@ void AM_rotate(mpoint_t& pt, angle_t a)
 
 void AM_rotatePoint(mpoint_t& pt)
 {
-	player_t* player = &displayplayer();
+	const AActor* camera = CL_GetDisplayCamera();
 
 	OInterpolation& oi = OInterpolation::getInstance();
 
@@ -1488,21 +1623,21 @@ void AM_rotatePoint(mpoint_t& pt)
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			player->camera->prevx +
-			FixedMul(player->camera->x - player->camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			player->camera->prevy +
-			FixedMul(player->camera->y - player->camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		pangle = player->camera->prevangle +
-			FixedMul(player->camera->angle - player->camera->prevangle, render_lerp_amount);
+		pangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(player->camera->x);
-		y = FIXED2FIXED64(player->camera->y);
-		pangle = player->camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		pangle = camera->angle;
 	}
 
 	pt.x -= x;
@@ -1512,7 +1647,7 @@ void AM_rotatePoint(mpoint_t& pt)
 	pt.y += y;
 }
 
-void AM_drawLineCharacter(const std::vector<mline_t>& lineguy, fixed64_t scale,
+void AM_drawLineCharacter(std::span<const mline_t> lineguy, fixed64_t scale,
                           angle_t angle, am_color_t color, fixed64_t x, fixed64_t y)
 {
 	for (const auto& mline : lineguy)
@@ -1546,11 +1681,10 @@ void AM_drawLineCharacter(const std::vector<mline_t>& lineguy, fixed64_t scale,
 
 void AM_drawPlayers()
 {
-	angle_t angle;
-	player_t& conplayer = displayplayer();
-
+	const AActor* camera = CL_GetDisplayCamera();
 	OInterpolation& oi = OInterpolation::getInstance();
 
+	angle_t angle;
 	fixed64_t x;
 	fixed64_t y;
 	fixed_t cangle;
@@ -1558,21 +1692,21 @@ void AM_drawPlayers()
 	if (oi.enabled())
 	{
 		x = FIXED2FIXED64(
-			conplayer.camera->prevx +
-			FixedMul(conplayer.camera->x - conplayer.camera->prevx, render_lerp_amount));
+			camera->prevx +
+			FixedMul(camera->x - camera->prevx, render_lerp_amount));
 
 		y = FIXED2FIXED64(
-			conplayer.camera->prevy +
-			FixedMul(conplayer.camera->y - conplayer.camera->prevy, render_lerp_amount));
+			camera->prevy +
+			FixedMul(camera->y - camera->prevy, render_lerp_amount));
 
-		cangle = conplayer.camera->prevangle +
-			FixedMul(conplayer.camera->angle - conplayer.camera->prevangle, render_lerp_amount);
+		cangle = camera->prevangle +
+			FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
 	}
 	else
 	{
-		x = FIXED2FIXED64(conplayer.camera->x);
-		y = FIXED2FIXED64(conplayer.camera->y);
-		cangle = conplayer.camera->angle;
+		x = FIXED2FIXED64(camera->x);
+		y = FIXED2FIXED64(camera->y);
+		cangle = camera->angle;
 	}
 
 	if (!multiplayer)
@@ -1595,12 +1729,19 @@ void AM_drawPlayers()
 	{
 		am_color_t color;
 
-		if (!(p.ingame()) || !p.mo ||
-		    (((G_IsFFAGame() && &p != &conplayer) ||
-		      (G_IsTeamGame() && p.userinfo.team != conplayer.userinfo.team)) &&
-		     !(netdemo.isPlaying() || netdemo.isPaused()) && !demoplayback &&
-		     !(conplayer.spectator)) ||
-		    p.spectator)
+		if (not p.ingame() or not p.mo or p.spectator)
+			continue;
+
+		if (camera->player
+			and not netdemo.isInPlayback()
+			and not demoplayback
+			and not camera->player->spectator
+			and
+			(
+				(G_IsFFAGame() and &p != camera->player) or
+				(G_IsTeamGame() and p.userinfo.team != camera->player->userinfo.team)
+			)
+		)
 		{
 			continue;
 		}
@@ -1633,7 +1774,7 @@ void AM_drawPlayers()
 		}
 		else
 		{
-			color.rgb = CL_GetPlayerColor(&p);
+			color.rgb = CL_GetPlayerColor(p);
 			color.index = V_BestColor(V_GetDefaultPalette()->basecolors, color.rgb);
 		}
 
@@ -1643,7 +1784,7 @@ void AM_drawPlayers()
 		fixed_t mox;
 		fixed_t moy;
 
-		if (oi.enabled())
+		if (oi.enabled() and not paused)
 		{
 			moangle = p.mo->prevangle + FixedMul(p.mo->angle - p.mo->prevangle, render_lerp_amount);
 			mox = p.mo->prevx + FixedMul(p.mo->x - p.mo->prevx, render_lerp_amount);
@@ -1670,7 +1811,57 @@ void AM_drawPlayers()
 	}
 }
 
-bool AM_actorIsKey(AActor* t)
+void AM_drawFreecams()
+{
+	if (not CL_FreecamAllowSpy())
+		return;
+
+	const AActor* camera = CL_GetDisplayCamera();
+	OInterpolation& oi = OInterpolation::getInstance();
+	const argb_t* palette = V_GetDefaultPalette()->colors;
+	const am_color_t fcam_color = AM_GetColorFromString(palette, "FF FF FF");
+
+	for (auto& f : freecams)
+	{
+		mpoint_t pt;
+
+		angle_t angle;
+		fixed_t cangle;
+		fixed_t moangle;
+		fixed_t mox;
+		fixed_t moy;
+
+		if (oi.enabled())
+		{
+			moangle = f.mo->prevangle + FixedMul(f.mo->angle - f.mo->prevangle, render_lerp_amount);
+			mox = f.mo->prevx + FixedMul(f.mo->x - f.mo->prevx, render_lerp_amount);
+			moy = f.mo->prevy + FixedMul(f.mo->y - f.mo->prevy, render_lerp_amount);
+			cangle = camera->prevangle +
+			         FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
+		}
+		else
+		{
+			moangle = f.mo->angle;
+			mox = f.mo->x;
+			moy = f.mo->y;
+			cangle = camera->angle;
+		}
+
+		M_SetVec2Fixed64(&pt, FIXED2FIXED64(mox), FIXED2FIXED64(moy));
+
+		angle = moangle;
+
+		if (am_rotate)
+		{
+			AM_rotatePoint(pt);
+			angle -= cangle - ANG90;
+		}
+
+		AM_drawLineCharacter(gameinfo.mapArrow, INT2FIXED64(8), angle, fcam_color, pt.x, pt.y);
+	}
+}
+
+bool AM_actorIsKey(const AActor* t)
 {
 	if (t->sprite == SPR_BKEY || t->sprite == SPR_YKEY || t->sprite == SPR_RKEY ||
 	    t->sprite == SPR_BSKU || t->sprite == SPR_YSKU || t->sprite == SPR_RSKU)
@@ -1681,7 +1872,7 @@ bool AM_actorIsKey(AActor* t)
 	return false;
 }
 
-am_color_t AM_getKeyColor(AActor *t)
+am_color_t AM_getKeyColor(const AActor *t)
 {
 	am_color_t color = gameinfo.currentAutomapColors.ThingColor;
 	const argb_t* palette = V_GetDefaultPalette()->colors;
@@ -1696,123 +1887,185 @@ am_color_t AM_getKeyColor(AActor *t)
 	return color;
 }
 
-void AM_drawEasyKeys()
+void AM_drawEasyKey(const AActor* t)
 {
-	for (int i = 0; i < numsectors; i++)
+	if (AM_actorIsKey(t))
 	{
-		AActor* t = sectors[i].thinglist;
-		while (t)
+		mpoint_t p;
+		M_SetVec2Fixed64(&p, FIXED2FIXED64(t->x), FIXED2FIXED64(t->y));
+
+		const am_color_t key_color = AM_getKeyColor(t);
+
+		AM_drawLineCharacter(gameinfo.easyKey, FIXED2FIXED64(t->radius), 0, key_color, p.x, p.y);
+	}
+}
+
+void AM_drawHordeBoss(const AActor* t)
+{
+	OInterpolation& oi = OInterpolation::getInstance();
+
+	if (t->oflags & MFO_ISHORDEBOSS && t->health > 0)
+	{
+		fixed_t thingx;
+		fixed_t thingy;
+
+		if (oi.enabled() and not paused)
 		{
-			if (AM_actorIsKey(t))
-			{
-				mpoint_t p;
-				M_SetVec2Fixed64(&p, FIXED2FIXED64(t->x), FIXED2FIXED64(t->y));
-
-				const am_color_t key_color = AM_getKeyColor(t);
-
-				AM_drawLineCharacter(gameinfo.easyKey, FIXED2FIXED64(t->radius), 0, key_color, p.x, p.y);
-			}
-			t = t->snext;
+			thingx = t->prevx + FixedMul(t->x - t->prevx, render_lerp_amount);
+			thingy = t->prevy + FixedMul(t->y - t->prevy, render_lerp_amount);
 		}
+		else
+		{
+			thingx = t->x;
+			thingy = t->y;
+		}
+
+		mpoint_t p;
+		M_SetVec2Fixed64(&p, FIXED2FIXED64(thingx), FIXED2FIXED64(thingy));
+		if (am_rotate)
+			AM_rotatePoint(p);
+
+		const palette_t* palette = V_GetDefaultPalette();
+		am_color_t gold = AM_GetColorFromString(palette->colors, "light goldenrod yellow");
+		auto r = gold.rgb.getr();
+		auto g = gold.rgb.getg();
+		auto b = gold.rgb.getb();
+		float rdif = (255 - r) / 30;
+		float gdif = (0 - g) / 30;
+		float bdif = (0 - b) / 30;
+
+		if (bossglow < 20)
+		{
+			r += static_cast<int>(rdif) * bossglow;
+			g += static_cast<int>(gdif) * bossglow;
+			b += static_cast<int>(bdif) * bossglow;
+		}
+		else if (bossglow < 40)
+		{
+			r += static_cast<int>(rdif) * (40 - bossglow);
+			g += static_cast<int>(gdif) * (40 - bossglow);
+			b += static_cast<int>(bdif) * (40 - bossglow);
+		}
+
+		AM_drawLineCharacter(hordeboss_guy, FIXED2FIXED64(t->radius), 0, AM_BestColor(palette->basecolors, r, g, b),
+		                     p.x, p.y);
+	}
+}
+
+void AM_drawCheatThing(const AActor* t)
+{
+	OInterpolation& oi = OInterpolation::getInstance();
+
+	mpoint_t p;
+
+	fixed_t thingx;
+	fixed_t thingy;
+
+	fixed_t tangle;
+
+	if (oi.enabled() and not paused)
+	{
+		thingx = t->prevx + FixedMul(t->x - t->prevx, render_lerp_amount);
+		thingy = t->prevy + FixedMul(t->y - t->prevy, render_lerp_amount);
+		tangle = t->prevangle + FixedMul(t->angle - t->prevangle, render_lerp_amount);
+	}
+	else
+	{
+		thingx = t->x;
+		thingy = t->y;
+		tangle = t->angle;
+	}
+
+	M_SetVec2Fixed64(&p, FIXED2FIXED64(thingx), FIXED2FIXED64(thingy));
+	angle_t rotate_angle = 0;
+	angle_t triangle_angle = tangle;
+
+	const fixed64_t radius = FIXED2FIXED64(t->radius);
+
+	if (am_rotate)
+	{
+		AM_rotatePoint(p);
+		const AActor* camera = CL_GetDisplayCamera();
+
+		fixed_t conangle;
+
+		if (oi.enabled())
+		{
+			conangle = camera->prevangle + FixedMul(camera->angle - camera->prevangle, render_lerp_amount);
+		}
+		else
+		{
+			conangle = camera->angle;
+		}
+
+		rotate_angle = ANG90 - conangle;
+		triangle_angle += rotate_angle;
+	}
+
+	if (AM_actorIsKey(t))
+	{
+		if (!G_GetCurrentSkill().easy_key)
+		{
+			const am_color_t key_color = AM_getKeyColor(t);
+
+			AM_drawLineCharacter(gameinfo.cheatKey, radius, 0, key_color, p.x, p.y);
+		}
+	}
+	else
+	{
+		am_color_t color = gameinfo.currentAutomapColors.ThingColor;
+
+		AM_drawLineCharacter(thintriangle_guy, radius, triangle_angle, color, p.x, p.y);
+
+		if (t->flags & MF_MISSILE)
+		{
+			color = gameinfo.currentAutomapColors.ThingColor_Projectile;
+		}
+		else if (t->flags & MF_SPECIAL)
+		{
+			if (t->flags & MF_COUNTITEM)
+				color = gameinfo.currentAutomapColors.ThingColor_CountItem;
+			else
+				color = gameinfo.currentAutomapColors.ThingColor_Item;
+		}
+		else if (t->flags & MF_SOLID && t->flags & MF_SHOOTABLE)
+		{
+			if (t->flags & MF_FRIEND)
+				color = gameinfo.currentAutomapColors.ThingColor_Friend;
+			else if (t->flags & MF_COUNTKILL)
+				color = gameinfo.currentAutomapColors.ThingColor_Monster;
+			else
+				color = gameinfo.currentAutomapColors.ThingColor_NoCountMonster;
+		}
+
+		AM_drawLineCharacter(thinrectangle_guy, radius, rotate_angle, color, p.x, p.y);
+	}
+
+	if (netdebug_automap)
+	{
+
+		const int mostRecentGametic =  gametic - 1; // Because gametic is incremented before the renderer runs.
+		screen->DrawTextStretched(CR_GREY,
+		                          CXMTOF(p.x - radius),
+		                          CYMTOF(p.y + radius) - V_LineHeight() * 2,
+		                          fmt::sprintf("%d%c", t->netid, t->updatedDuringLocalTic == mostRecentGametic ? '!' : '\0').c_str(),
+		                          2, 2);
 	}
 }
 
 void AM_drawThings()
 {
-	OInterpolation& oi = OInterpolation::getInstance();
-
-	for (int i = 0; i < numsectors; i++)
+	for (const sector_t& sector : R_GetSectors())
 	{
-		AActor* t = sectors[i].thinglist;
+		const AActor* t = sector.thinglist;
 		while (t)
 		{
-			mpoint_t p;
-
-			fixed_t thingx;
-			fixed_t thingy;
-
-			fixed_t tangle;
-
-			if (oi.enabled())
-			{
-				thingx = t->prevx + FixedMul(t->x - t->prevx, render_lerp_amount);
-				thingy = t->prevy + FixedMul(t->y - t->prevy, render_lerp_amount);
-				tangle = t->prevangle + FixedMul(t->angle - t->prevangle, render_lerp_amount);
-			}
-			else
-			{
-				thingx = t->x;
-				thingy = t->y;
-				tangle = t->angle;
-			}
-
-			M_SetVec2Fixed64(&p, FIXED2FIXED64(thingx), FIXED2FIXED64(thingy));
-			angle_t rotate_angle = 0;
-			angle_t triangle_angle = tangle;
-
-			if (am_rotate)
-			{
-				AM_rotatePoint(p);
-
-				fixed_t conangle;
-
-				if (oi.enabled())
-				{
-					conangle = displayplayer().camera->prevangle +
-						FixedMul(displayplayer().camera->angle -
-						displayplayer().camera->prevangle,
-						render_lerp_amount);
-				}
-				else
-				{
-					conangle = displayplayer().camera->angle;
-				}
-
-				rotate_angle = ANG90 - conangle;
-				triangle_angle += rotate_angle;
-			}
-
-			if (AM_actorIsKey(t))
-			{
-				if (!G_GetCurrentSkill().easy_key)
-				{
-					const am_color_t key_color = AM_getKeyColor(t);
-
-					AM_drawLineCharacter(gameinfo.cheatKey, FIXED2FIXED64(t->radius), 0, key_color, p.x,
-					                     p.y);
-				}
-			}
-			else
-			{
-				am_color_t color = gameinfo.currentAutomapColors.ThingColor;
-
-				AM_drawLineCharacter(thintriangle_guy, FIXED2FIXED64(t->radius), triangle_angle, color,
-				                     p.x, p.y);
-
-				if (t->flags & MF_MISSILE)
-				{
-					color = gameinfo.currentAutomapColors.ThingColor_Projectile;
-				}
-				else if (t->flags & MF_SPECIAL)
-				{
-					if (t->flags & MF_COUNTITEM)
-						color = gameinfo.currentAutomapColors.ThingColor_CountItem;
-					else
-						color = gameinfo.currentAutomapColors.ThingColor_Item;
-				}
-				else if (t->flags & MF_SOLID && t->flags & MF_SHOOTABLE)
-				{
-					if (t->flags & MF_FRIEND)
-						color = gameinfo.currentAutomapColors.ThingColor_Friend;
-					else if (t->flags & MF_COUNTKILL)
-						color = gameinfo.currentAutomapColors.ThingColor_Monster;
-					else
-						color = gameinfo.currentAutomapColors.ThingColor_NoCountMonster;
-				}
-
-				AM_drawLineCharacter(thinrectangle_guy, FIXED2FIXED64(t->radius), rotate_angle, color,
-				                     p.x, p.y);
-			}
+			if (G_IsHordeMode())
+				AM_drawHordeBoss(t);
+			if (G_GetCurrentSkill().easy_key)
+				AM_drawEasyKey(t);
+			if (am_cheating == 2)
+				AM_drawCheatThing(t);
 			t = t->snext;
 		}
 	}
@@ -1849,12 +2102,356 @@ void AM_drawMarks()
 
 void AM_drawCrosshair(am_color_t color)
 {
+	// Don't draw on top of the player arrow
+	if (am_followplayer || minimapactive)
+		return;
+
 	// single point for now
 	if (I_GetPrimarySurface()->getBitsPerPixel() == 8)
-		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, (byte)color.index);
+		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, color.index);
 	else
 		PUTDOT_THICK(f_w / 2, (f_h + 1) / 2, color.rgb);
 }
+
+namespace
+{
+
+//
+// AM_authorLine
+//
+// The author as it appears on the automap.
+// Strips any prefix before displaying.
+//
+std::string AM_authorLine()
+{
+	return TEXTCOLOR_RED "Author:" TEXTCOLOR_NORMAL " " +
+	       G_StripAuthorPrefix(level.author);
+}
+
+//
+// Resting position of a line of automap text, matching the map name's column.
+//
+int AM_textRestX(const std::string& line, int surface_width)
+{
+	if (!AM_OverlayAutomapVisible())
+		return 0;
+
+	return surface_width - (V_StringWidth(line.c_str()) * CleanXfac);
+}
+
+//
+// Draws a line of automap text at the given translucency.
+//
+// The translucent drawers read their blend straight off
+// hud_transparency, the same way the toasts fade themselves out.
+//
+void AM_drawTextLuc(int color, int x, int y, const std::string& line, float alpha)
+{
+	if (alpha <= 0.0f)
+		return;
+
+	const float oldtrans = ::hud_transparency;
+	::hud_transparency.ForceSet(alpha);
+
+	screen->DrawTextCleanLuc(color, x, y, line.c_str());
+
+	::hud_transparency.ForceSet(oldtrans);
+}
+
+struct amchar_t
+{
+	char c;
+	int color;
+};
+
+std::vector<amchar_t> AM_explodeLine(const std::string& line, int basecolor)
+{
+	std::vector<amchar_t> chars;
+	int color = basecolor;
+
+	for (size_t i = 0; i < line.length(); i++)
+	{
+		if (line[i] == TEXTCOLOR_ESCAPE && i + 1 < line.length())
+		{
+			const int newcolor = V_GetTextColor(line.substr(i, 2));
+			if (newcolor != -1)
+				color = newcolor;
+			i++;
+			continue;
+		}
+
+		chars.push_back({.c = line[i], .color = color});
+	}
+
+	return chars;
+}
+
+// Unscaled width of a character in the console font, matching what V_DrawText
+// advances by (including spaces).
+int AM_charWidth(char c)
+{
+	const int index = toupper(c) - HU_FONTSTART;
+
+	if (index < 0 || index >= HU_FONTSIZE)
+		return 4;
+
+	return W_ResolvePatchHandle(hu_font[index])->width();
+}
+
+int AM_lineWidth(const std::vector<amchar_t>& chars)
+{
+	int width = 0;
+	for (const amchar_t& ch : chars)
+		width += AM_charWidth(ch.c);
+
+	return width;
+}
+
+//
+// AM_assembleLine
+//
+// Puts the first so many characters of a line back together, with the color
+// escapes the teletype needs to have typed out along the way.
+//
+std::string AM_assembleLine(const std::vector<amchar_t>& chars, size_t count)
+{
+	std::string result;
+	int state = -1;
+
+	for (size_t i = 0; i < count && i < chars.size(); i++)
+	{
+		if (chars[i].color != state)
+		{
+			state = chars[i].color;
+			result += TextColorFromRange(static_cast<EColorRange>(state));
+		}
+
+		result += chars[i].c;
+	}
+
+	return result;
+}
+
+//
+// AM_drawClipped
+//
+// Draws as much of a line as fits between two edges, given where its first
+// character would sit.
+//
+// Characters falling outside are dropped whole rather than clipped.
+//
+void AM_drawClipped(const std::vector<amchar_t>& chars, int color, int x, int y,
+                           int clipleft, int clipright)
+{
+	std::string display;
+	int state = -1;
+	int drawx = 0;
+	int pos = x;
+
+	for (const amchar_t& ch : chars)
+	{
+		const int charwidth = AM_charWidth(ch.c) * CleanXfac;
+
+		if (pos >= clipleft && pos + charwidth <= clipright)
+		{
+			if (display.empty())
+				drawx = pos;
+
+			if (ch.color != state)
+			{
+				state = ch.color;
+				display += TextColorFromRange(static_cast<EColorRange>(ch.color));
+			}
+
+			display += ch.c;
+		}
+		else if (!display.empty())
+		{
+			// Past the far edge, so nothing after this fits either.
+			break;
+		}
+
+		pos += charwidth;
+	}
+
+	if (!display.empty())
+		screen->DrawTextClean(color, drawx, y, display.c_str());
+}
+
+//
+// AM_drawMapNameLine
+//
+// Draws the map name in the animation mode that was selected.
+//
+void AM_drawMapNameLine(const std::string& mapline, int mapcolor, int y,
+                               int surface_width)
+{
+	const bool animated =
+	    am_showauthor == AM_AUTHOR_FADE || am_showauthor == AM_AUTHOR_MARQUEE ||
+	    am_showauthor == AM_AUTHOR_TELETYPE;
+
+	if (!animated || level.author.empty())
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	const std::string authorline = AM_authorLine();
+	const bool marquee = am_showauthor == AM_AUTHOR_MARQUEE;
+	const bool teletype = am_showauthor == AM_AUTHOR_TELETYPE;
+
+	std::vector<amchar_t> mapchars;
+	std::vector<amchar_t> authorchars;
+	int region = 0;
+	int toauthor = AM_AUTHORFADE;
+	int tomap = AM_AUTHORFADE;
+
+	if (marquee || teletype)
+	{
+		mapchars = AM_explodeLine(mapline, mapcolor);
+		authorchars = AM_explodeLine(authorline, CR_GREY);
+	}
+
+	if (marquee)
+	{
+		// The marquee runs in the width of the longer line plus a blank, so that
+		// whichever line is showing, the next one starts arriving from the same
+		// place.
+		region =
+		    std::max(AM_lineWidth(mapchars), AM_lineWidth(authorchars)) + AM_charWidth(' ');
+
+		// Both directions carry a line the width of that same space.
+		toauthor = tomap = std::max(1, region / AM_AUTHORSCROLLPX);
+	}
+	else if (teletype)
+	{
+		// One line is taken back a character at a time and the other typed out,
+		// so either direction is the same amount of typing.
+		const int characters =
+		    static_cast<int>(mapchars.size() + authorchars.size()) * AM_AUTHORTYPETICS;
+
+		toauthor = tomap = std::max(1, characters);
+	}
+
+	const int cycle = (2 * AM_AUTHORHOLD) + toauthor + tomap;
+	if (cycle <= 0)
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	const int t = amclock % cycle;
+
+	// Which line is on its way out, and how far along the handover is.
+	const std::string* out = &mapline;
+	const std::string* in = &authorline;
+	const std::vector<amchar_t>* outchars = &mapchars;
+	const std::vector<amchar_t>* inchars = &authorchars;
+	int outcolor = mapcolor;
+	int incolor = CR_GREY;
+	double progress;
+
+	if (t < AM_AUTHORHOLD)
+	{
+		screen->DrawTextClean(mapcolor, AM_textRestX(mapline, surface_width), y,
+		                      mapline.c_str());
+		return;
+	}
+
+	if (t >= AM_AUTHORHOLD + toauthor && t < (2 * AM_AUTHORHOLD) + toauthor)
+	{
+		screen->DrawTextClean(CR_GREY, AM_textRestX(authorline, surface_width), y,
+		                      authorline.c_str());
+		return;
+	}
+
+	if (t < AM_AUTHORHOLD + toauthor)
+	{
+		progress = static_cast<double>(t - AM_AUTHORHOLD) / toauthor;
+	}
+	else
+	{
+		std::swap(out, in);
+		std::swap(outchars, inchars);
+		std::swap(outcolor, incolor);
+		progress = static_cast<double>(t - ((2 * AM_AUTHORHOLD) + toauthor)) / tomap;
+	}
+
+	if (teletype)
+	{
+		// The outgoing line is taken back a character at a time, and once it has
+		// gone the incoming one is typed out the same way.
+		const auto typed = static_cast<size_t>(
+		    progress * static_cast<double>(outchars->size() + inchars->size()));
+
+		const bool typing = typed >= outchars->size();
+		const std::vector<amchar_t>& line = typing ? *inchars : *outchars;
+		const size_t count = typing ? typed - outchars->size() : outchars->size() - typed;
+
+		const std::string display = AM_assembleLine(line, count);
+
+		// Where the typing happens is the same place the line comes to rest, so
+		// it works from the left edge normally and the right edge on the overlay.
+		screen->DrawTextClean(typing ? incolor : outcolor,
+		                      AM_textRestX(display, surface_width), y, display.c_str());
+		return;
+	}
+
+	if (!marquee)
+	{
+		// The outgoing line is gone before the incoming one starts to arrive,
+		// so the two are never on the line together.
+		if (progress < 0.5)
+		{
+			AM_drawTextLuc(outcolor, AM_textRestX(*out, surface_width), y, *out,
+			               static_cast<float>(1.0 - (progress / 0.5)));
+		}
+		else
+		{
+			AM_drawTextLuc(incolor, AM_textRestX(*in, surface_width), y, *in,
+			               static_cast<float>((progress - 0.5) / 0.5));
+		}
+		return;
+	}
+
+	// The pair is carried a steady number of pixels per tic, the incoming line
+	// trailing the outgoing one by the width of the space they run in.
+	const int scrolled = static_cast<int>(progress * region) * CleanXfac;
+	const int width = region * CleanXfac;
+
+	const int outwidth = AM_lineWidth(*outchars) * CleanXfac;
+	const int inwidth = AM_lineWidth(*inchars) * CleanXfac;
+
+	int clipleft = 0;
+	int clipright = 0;
+	int outx = 0;
+	int inx = 0;
+
+	if (AM_OverlayAutomapVisible())
+	{
+		// Right aligned text travels the other way.
+		clipright = surface_width;
+		clipleft = surface_width - width;
+
+		outx = clipright - outwidth + scrolled;
+		inx = clipleft - inwidth + scrolled;
+	}
+	else
+	{
+		clipleft = 0;
+		clipright = width;
+
+		outx = clipleft - scrolled;
+		inx = clipright - scrolled;
+	}
+
+	AM_drawClipped(*outchars, outcolor, outx, y, clipleft, clipright);
+	AM_drawClipped(*inchars, incolor, inx, y, clipleft, clipright);
+}
+
+} // namespace
 
 //
 // AM_Drawer
@@ -1869,6 +2466,8 @@ void AM_Drawer()
 
 	fb = surface->getBuffer();
 
+	minimapactive = false;
+
 	if (AM_ClassicAutomapVisible())
 	{
 		f.x = f.y = 0;
@@ -1878,7 +2477,7 @@ void AM_Drawer()
 
 		AM_clearFB(gameinfo.currentAutomapColors.Background);
 	}
-	else
+	else if (!am_ovminimap)
 	{
 		f.x = R_ViewWindowX(surface_width, surface_height);
 		f.y = R_ViewWindowY(surface_width, surface_height);
@@ -1886,8 +2485,46 @@ void AM_Drawer()
 		f_h = R_ViewHeight(surface_width, surface_height);
 		f_p = surface->getPitch();
 	}
+	else
+	{
+		minimapactive = true;
 
-	if (am_followplayer)
+		const int v_width = R_ViewWidth(surface_width, surface_height);
+		const int v_height = R_ViewHeight(surface_width, surface_height);
+		const int loc = am_ovlocation;
+
+		int x_offset = 0;
+		int y_offset = 0;
+
+		f_w = v_width * am_ovscalesize;
+		f_h = std::min(f_w, v_height);
+
+		switch (loc)
+		{
+		case 1:
+		case 4:
+			y_offset = (v_height - f_h) / 2;
+			break;
+		case 2:
+		case 5:
+			y_offset = v_height - f_h;
+			break;
+		default:
+			break;
+		}
+
+		if (loc >= 3)
+			x_offset = v_width - f_w;
+
+		f.x = R_ViewWindowX(surface_width, surface_height) + x_offset;
+		f.y = R_ViewWindowY(surface_width, surface_height) + y_offset;
+		f_p = surface->getPitch();
+
+		if (const DCanvas* canvas = surface->getDefaultCanvas())
+			canvas->Dim(f.x, f.y, f_w, f_h, am_ovbackcolor.cstring(), am_ovbackalpha);
+	}
+
+	if (am_followplayer || minimapactive)
 	{
 		AM_doFollowPlayer();
 	}
@@ -1922,13 +2559,12 @@ void AM_Drawer()
 
 	AM_drawWalls();
 	AM_drawPlayers();
-	if (G_GetCurrentSkill().easy_key)
-		AM_drawEasyKeys();
-	if (am_cheating == 2)
+	AM_drawFreecams();
+
+	if (G_IsHordeMode() || G_GetCurrentSkill().easy_key || (am_cheating == 2))
 		AM_drawThings();
 
-	if (!(viewactive && am_overlay < 2))
-		AM_drawCrosshair(gameinfo.currentAutomapColors.XHairColor);
+	AM_drawCrosshair(gameinfo.currentAutomapColors.XHairColor);
 
 	AM_drawMarks();
 
@@ -1939,6 +2575,9 @@ void AM_Drawer()
 
 		const int text_height = (W_ResolvePatchHandle(hu_font[0])->height() + 1) * CleanYfac;
 		const int OV_Y = surface_height - (surface_height * 32 / 200);
+
+		const bool showauthor = am_showauthor != AM_AUTHOR_OFF && !level.author.empty();
+		const int authorline = (showauthor && am_showauthor == AM_AUTHOR_STATIC) ? 1 : 0;
 
 		if (G_IsCoopGame())
 		{
@@ -1962,7 +2601,7 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 4) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_MONSTERS + authorline)) + 1;
 					if (G_IsHordeMode())
 					{
 						y -= text_height * 2;
@@ -1971,7 +2610,7 @@ void AM_Drawer()
 				else
 				{
 					x = 0;
-					y = OV_Y - (text_height * 2) + 1;
+					y = OV_Y - (text_height * (AM_LINE_MONSTERS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -1989,12 +2628,12 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 5) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_ITEMS + authorline)) + 1;
 				}
 				else
 				{
 					x = 0;
-					y = OV_Y - (text_height * 3) + 1;
+					y = OV_Y - (text_height * (AM_LINE_ITEMS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -2010,12 +2649,12 @@ void AM_Drawer()
 				if (AM_OverlayAutomapVisible())
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 3) + 1;
+					y = OV_Y - (text_height * (AM_OVLINE_SECRETS + authorline)) + 1;
 				}
 				else
 				{
 					x = surface_width - text_width;
-					y = OV_Y - (text_height * 2) + 1;
+					y = OV_Y - (text_height * (AM_LINE_SECRETS + authorline)) + 1;
 				}
 
 				screen->DrawTextClean(CR_GREY, x, y, line.c_str());
@@ -2047,25 +2686,13 @@ void AM_Drawer()
 
 			line = GStrings.getIndex(firstmap + level.levelnum - mapoffset);
 
-			int x, y;
-			const int text_width = V_StringWidth(line.c_str()) * CleanXfac;
-
-			if (AM_OverlayAutomapVisible())
+			int y = OV_Y - (text_height * AM_LINE_MAPNAME) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
 			{
-				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
-				if (G_IsHordeMode())
-				{
-					y -= text_height * 3;
-				}
-			}
-			else
-			{
-				x = 0;
-				y = OV_Y - (text_height * 1) + 1;
+				y -= text_height * 3;
 			}
 
-			screen->DrawTextClean(CR_RED, x, y, line.c_str());
+			AM_drawMapNameLine(line, CR_RED, y, surface_width);
 		}
 		else
 		{
@@ -2092,25 +2719,27 @@ void AM_Drawer()
 
 			line += level.level_name;
 
-			int x, y;
-			const int text_width = V_StringWidth(line.c_str()) * CleanXfac;
-
-			if (AM_OverlayAutomapVisible())
+			int y = OV_Y - (text_height * AM_LINE_MAPNAME) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
 			{
-				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
-				if (G_IsHordeMode())
-				{
-					y -= text_height * 3;
-				}
-			}
-			else
-			{
-				x = 0;
-				y = OV_Y - (text_height * 1) + 1;
+				y -= text_height * 3;
 			}
 
-			screen->DrawTextClean(CR_GREY, x, y, line.c_str());
+			AM_drawMapNameLine(line, CR_GREY, y, surface_width);
+		}
+
+		if (showauthor && am_showauthor == AM_AUTHOR_STATIC)
+		{
+			const std::string authorline = AM_authorLine();
+
+			int y = OV_Y - (text_height * AM_LINE_AUTHOR) + 1;
+			if (AM_OverlayAutomapVisible() && G_IsHordeMode())
+			{
+				y -= text_height * 3;
+			}
+
+			screen->DrawTextClean(CR_GREY, AM_textRestX(authorline, surface_width), y,
+			                      authorline.c_str());
 		}
 
 		if (am_showtime)
@@ -2123,12 +2752,12 @@ void AM_Drawer()
 			if (AM_OverlayAutomapVisible())
 			{
 				x = surface_width - text_width;
-				y = OV_Y - (text_height * 2) + 1;
+				y = OV_Y - (text_height * (AM_OVLINE_TIME + authorline)) + 1;
 			}
 			else
 			{
 				x = surface_width - text_width;
-				y = OV_Y - (text_height * 1) + 1;
+				y = OV_Y - (text_height * AM_LINE_TIME) + 1;
 			}
 			if (G_IsHordeMode())
 			{
@@ -2139,5 +2768,3 @@ void AM_Drawer()
 		}
 	}
 }
-
-VERSION_CONTROL(am_map_cpp, "$Id$")

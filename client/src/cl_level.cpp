@@ -1,11 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -37,11 +35,16 @@
 #include "g_game.h"
 #include "g_levelstate.h"
 #include "g_gametype.h"
+#include "g_mapinfo.h"
 #include "gi.h"
 #include "g_skill.h"
 #include "i_system.h"
 #include "i_music.h"
+#include "i_time.h"
+BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
+END_DISABLE_WARNING_GNU
+#include "m_argv.h"
 #include "m_random.h"
 #include "p_acs.h"
 #include "p_local.h"
@@ -59,14 +62,18 @@
 #include "z_zone.h"
 #include "m_wdlstats.h"
 #include "i_shims.h"
+#include "g_spree.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
+#include "freecam.h"
 
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
 #define cioffset(x)		offsetof(cluster_info_t,x)
 
 void CL_ClearSectorSnapshots();
-bool G_CheckSpot (player_t &player, mapthing2_t *mthing);
-void P_SpawnPlayer (player_t &player, mapthing2_t *mthing);
+bool G_CheckSpot (player_t &player, const mapthing2_t& mthing);
+void P_SpawnPlayer (player_t &player, const mapthing2_t& mthing);
 
 EXTERN_CVAR(sv_fastmonsters)
 EXTERN_CVAR(sv_monstersrespawn)
@@ -74,6 +81,7 @@ EXTERN_CVAR(sv_gravity)
 EXTERN_CVAR(sv_aircontrol)
 EXTERN_CVAR(g_resetinvonexit)
 EXTERN_CVAR(sv_timelimit)
+EXTERN_CVAR(cl_noclip_spectator)
 
 // Start time for timing demos
 dtime_t starttime;
@@ -82,14 +90,10 @@ dtime_t starttime;
 FLZOMemFile	*reset_snapshot = NULL;
 
 extern bool r_underwater;
-bool savegamerestore;
 
 extern int mousex, mousey, joyforward, joystrafe, joyturn, joylook, Impulse;
 extern bool sendpause, sendsave, sendcenterview;
 extern time_t instanceLaunchTime;
-
-
-bool isFast = false;
 
 //
 // G_InitNew
@@ -105,12 +109,14 @@ void G_DeferedInitNew (const OLumpName& mapname)
 	gameaction = ga_newgame;
 }
 
-void G_DeferedFullReset() {
-
+void G_DeferedFullReset()
+{
+	G_ClearRoundKillStats();
 }
 
-void G_DeferedReset() {
-
+void G_DeferedReset()
+{
+	G_ClearRoundKillStats();
 }
 
 BEGIN_COMMAND (wad) // denis - changes wads
@@ -118,13 +124,21 @@ BEGIN_COMMAND (wad) // denis - changes wads
 	// [Russell] print out some useful info
 	if (argc == 1)
 	{
-	    Printf(PRINT_HIGH, "Usage: wad pwad [...] [deh/bex [...]]\n");
-	    Printf(PRINT_HIGH, "       wad iwad [pwad [...]] [deh/bex [...]]\n");
-	    Printf(PRINT_HIGH, "\n");
-	    Printf(PRINT_HIGH, "Load a wad file on the fly, pwads/dehs/bexs require extension\n");
-	    Printf(PRINT_HIGH, "eg: wad doom\n");
+	    PrintFmt(PRINT_HIGH, "Usage: wad pwad [...] [deh/bex [...]]\n");
+	    PrintFmt(PRINT_HIGH, "       wad iwad [pwad [...]] [deh/bex [...]]\n");
+	    PrintFmt(PRINT_HIGH, "\n");
+	    PrintFmt(PRINT_HIGH, "Load a wad file on the fly, pwads/dehs/bexs require extension\n");
+	    PrintFmt(PRINT_HIGH, "eg: wad doom\n");
 
 	    return;
+	}
+
+	const std::string wadstr = C_EscapeWadList(VectorArgs(argc, argv));
+
+	if (!DefaultsLoaded)
+	{
+		::startupwadstring = wadstr;
+		return;
 	}
 
 	if (paused)
@@ -135,7 +149,6 @@ BEGIN_COMMAND (wad) // denis - changes wads
 
 	C_HideConsole();
 
-	std::string wadstr = C_EscapeWadList(VectorArgs(argc, argv));
 	G_LoadWadString(wadstr);
 
 	D_StartTitle ();
@@ -176,7 +189,9 @@ void G_DoNewGame (void)
 	players.clear();
 	players.emplace_back();
 	players.front().doreborn = true;
-	consoleplayer_id = displayplayer_id = players.back().id = 1;
+	players.back().id = 1;
+	cmdstate.SetConsolePlayerId(1);
+	cmdstate.SetDisplayPlayerId(1);
 
 	G_InitNew(d_mapname);
 	gameaction = ga_nothing;
@@ -268,8 +283,6 @@ const StatusUpdate G_GameStatusUpdate(void)
 
 void G_InitNew (const char *mapname)
 {
-	size_t i;
-
 	// [RH] Remove all particles
 	R_ClearParticles ();
 
@@ -294,7 +307,18 @@ void G_InitNew (const char *mapname)
 		}
 	}
 
+	if (CL_FreecamAllowedOnLevel() and freecam_t::prevmap != mapname)
+	{
+		for (auto& freecam : freecams)
+		{
+			freecam.reset();
+		}
+		freecam_t::prevmap = mapname;
+	}
+
 	cvar_t::UnlatchCVars ();
+
+	SpreeManager::getInstance().clearSprees();
 
 	if (paused)
 	{
@@ -315,47 +339,7 @@ void G_InitNew (const char *mapname)
 	}
 
 	const bool wantFast = sv_fastmonsters || G_GetCurrentSkill().fast_monsters;
-	if (wantFast != isFast)
-	{
-		if (wantFast)
-		{
-			for (i = 0; i < NUMSTATES; i++)
-			{
-				if (states[i].flags & STATEF_SKILL5FAST &&
-				    (states[i].tics != 1 || demoplayback))
-					states[i].tics >>= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (i = 0; i < NUMMOBJTYPES; ++i)
-			{
-				if (mobjinfo[i].altspeed != NO_ALTSPEED)
-				{
-					int swap = mobjinfo[i].speed;
-					mobjinfo[i].speed = mobjinfo[i].altspeed;
-					mobjinfo[i].altspeed = swap;
-				}
-			}
-		}
-		else
-		{
-			for (i = 0; i < NUMSTATES; i++)
-			{
-				if (states[i].flags & STATEF_SKILL5FAST)
-					states[i].tics <<= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (i = 0; i < NUMMOBJTYPES; ++i)
-			{
-				if (mobjinfo[i].altspeed != NO_ALTSPEED)
-				{
-					int swap = mobjinfo[i].altspeed;
-					mobjinfo[i].altspeed = mobjinfo[i].speed;
-					mobjinfo[i].speed = swap;
-				}
-			}
-		}
-		isFast = wantFast;
-	}
+	G_SetFast(wantFast);
 
 	if (!savegamerestore)
 	{
@@ -483,6 +467,8 @@ void G_DoCompleted (void)
 		}
 	}
 
+	SpreeManager::getInstance().clearSprees();
+
 	const WinInfo& win = levelstate.getWinInfo();
 	switch (win.type)
 	{
@@ -493,7 +479,7 @@ void G_DoCompleted (void)
 			wminfo.winner = consoleplayer().userinfo.team == win.id;
 			break;
 		case WinInfo::WIN_PLAYER:
-			wminfo.winner = consoleplayer_id == win.id;
+		    wminfo.winner = std::cmp_equal(cmdstate.GetConsolePlayerId(), win.id);
 			break;
 		default:
 			wminfo.winner = false;
@@ -627,6 +613,8 @@ void G_DoCompleted (void)
 	WI_Start (&wminfo);
 }
 
+
+
 //
 // G_DoLoadLevel
 //
@@ -646,9 +634,14 @@ void G_DoLoadLevel (int position)
 
 	G_InitLevelLocals ();
 
+	std::string title =
+	    fmt::format("{}: \"{}" TEXTCOLOR_BOLD "\"", level.mapname, level.level_name);
+	if (!level.author.empty())
+		title += fmt::format(" by {}" TEXTCOLOR_BOLD, G_StripAuthorPrefix(level.author));
+
     PrintFmt_Bold ("\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36"
                  "\36\36\36\36\36\36\36\36\36\36\36\36\37\n"
-                 "{}: \"{}\"\n\n", level.mapname, level.level_name);
+                 "{}\n\n", title);
 
 	if (wipegamestate == GS_LEVEL)
 		wipegamestate = GS_FORCEWIPE;
@@ -657,6 +650,9 @@ void G_DoLoadLevel (int position)
 
 	gamestate = GS_LEVEL;
 
+	// We're entering the level state - reset the rollback history.
+	rollerState = PlayerStateRoller {};
+
 	// [SL] Hide the console unless this is just part of the demo loop
 	// It's annoying to have the console close every time a new demo starts...
 	if (!demoscreen)
@@ -664,6 +660,11 @@ void G_DoLoadLevel (int position)
 
 	// [SL] clear the saved sector data from the last level
 	OInterpolation::getInstance().resetGameInterpolation();
+
+	G_ClearRoundKillStats();
+
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Set the sky map.
 	// First thing, we have a dummy sky texture name,
@@ -749,29 +750,35 @@ void G_DoLoadLevel (int position)
 		// Check for a co-op start point
 		for (size_t n = 0; n < playerstarts.size() && !consoleplayer().mo; n++)
 		{
-			if (G_CheckSpot(consoleplayer(), &playerstarts[n]))
-				P_SpawnPlayer(consoleplayer(), &playerstarts[n]);
+			if (G_CheckSpot(consoleplayer(), playerstarts[n]))
+				P_SpawnPlayer(consoleplayer(), playerstarts[n]);
 		}
 
 		// Check for a free deathmatch start point
 		for (size_t n = 0; n < DeathMatchStarts.size() && !consoleplayer().mo; n++)
 		{
-			if (G_CheckSpot(consoleplayer(), &DeathMatchStarts[n]))
-				P_SpawnPlayer(consoleplayer(), &DeathMatchStarts[n]);
+			if (G_CheckSpot(consoleplayer(), DeathMatchStarts[n]))
+				P_SpawnPlayer(consoleplayer(), DeathMatchStarts[n]);
 		}
 
 		for (int iTeam = 0; iTeam < NUMTEAMS; iTeam++)
 		{
-			TeamInfo* teamInfo = GetTeamInfo((team_t)iTeam);
+			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(iTeam));
 			for (auto& teamstart : teamInfo->Starts)
 			{
-				if (G_CheckSpot(consoleplayer(), &teamstart))
-					P_SpawnPlayer(consoleplayer(), &teamstart);
+				if (G_CheckSpot(consoleplayer(), teamstart))
+					P_SpawnPlayer(consoleplayer(), teamstart);
 			}
 		}
 	}
 
-	displayplayer_id = consoleplayer_id;				// view the guy you are playing
+	if (not cmdstate.IsFreecam())
+	{
+		// view the guy you are playing..
+		// unless level load is from a netdemo snapshot and display is freecam
+		cmdstate.ResetDisplayPlayer();
+	}
+
 	ST_Start();		// [RH] Make sure status bar knows who we are
 	gameaction = ga_nothing;
 
@@ -797,7 +804,26 @@ void G_DoLoadLevel (int position)
 
 	level.starttime = I_MSTime() * TICRATE / 1000;
 	G_UnSnapshotLevel (!savegamerestore);	// [RH] Restore the state of the level.
-    P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
+
+	// clientside freecam
+	if (CL_FreecamAllowedOnLevel())
+	{
+		freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
+		const std::optional<mapthing2_t> start = P_GetFirstAvailableSpawn();
+
+		if (freecam and start.has_value() and freecam->wipedOnLevelChange())
+		{
+			freecam->build(start.value(), freecam->needsPosition(), cl_noclip_spectator != 0.0f);
+		}
+
+		if (not freecam and start.has_value())
+		{
+			auto* f = new freecam_t(firstcam_id, start.value(), cl_noclip_spectator != 0.0f);
+			freecams.push_back(*f);
+		}
+	}	
+
+	P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
 
 	::levelstate.reset();
 
@@ -822,12 +848,15 @@ void G_WorldDone()
 	cluster_info_t& thiscluster = clusters.findByCluster(level.cluster);
 
 	// Sort out default options to pass to F_StartFinale
-	finale_options_t options = { "", "", "", "" };
+	finale_options_t options = { .music = "", .flat = "", .text = "", .pic = "" };
 	options.music = !level.intermusic.empty() ? level.intermusic : thiscluster.messagemusic;
 
 	if (!level.interbackdrop.empty())
 	{
-		options.flat = level.interbackdrop;
+		if (W_CheckNumForName(level.interbackdrop, ns_flats) == -1)
+			options.pic = level.interbackdrop;
+		else
+			options.flat = level.interbackdrop;
 	}
 	else if (!thiscluster.finalepic.empty())
 	{
@@ -852,7 +881,7 @@ void G_WorldDone()
 		AM_Stop();
 		if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 		{
-			options.text = static_cast<const char*>(W_CacheLumpName(thiscluster.exittext, PU_STATIC));
+			options.text = W_CacheLumpName<const char>(thiscluster.exittext, PU_STATIC);
 		}
 		F_StartFinale(options);
 	}
@@ -863,7 +892,7 @@ void G_WorldDone()
 			clusters.findByCluster(levels.findByName(::level.secretmap).cluster) :
 			clusters.findByCluster(levels.findByName(::level.nextmap).cluster);
 
-		if (nextcluster.cluster != level.cluster && sv_gametype == GM_COOP) {
+		if (nextcluster.cluster != level.cluster && sv_gametype == GM_COOP && options.text != "-") {
 			// Only start the finale if the next level's cluster is different
 			// than the current one and we're not in deathmatch.
 			if (!nextcluster.entertext.empty())
@@ -888,12 +917,10 @@ void G_WorldDone()
 				AM_Stop();
 				if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 				{
-					options.text = static_cast<const char*>(W_CacheLumpName(thiscluster.exittext, PU_STATIC));
+					options.text = W_CacheLumpName<const char>(thiscluster.exittext, PU_STATIC);
 				}
 				F_StartFinale(options);
 			}
 		}
 	}
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

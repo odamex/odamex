@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This source is available for distribution and/or modification
 // only under the terms of the DOOM Source Code License as
@@ -36,6 +34,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include "m_fixed.h"
 
 #define PI				3.141592657
@@ -51,7 +51,7 @@
 extern	const fixed_t 		finesine[5*FINEANGLES/4];
 
 // Re-use data, is just PI/2 phase shift.
-extern const fixed_t*		finecosine;
+inline const fixed_t*		finecosine = &finesine[FINEANGLES/4];
 
 
 // Effective size is 4096.
@@ -73,7 +73,20 @@ extern const fixed_t		finetangent[FINEANGLES/2];
 #define SLOPEBITS		11
 #define DBITS			(FRACBITS-SLOPEBITS)
 
-typedef DWORD			angle_t;
+typedef uint32_t			angle_t;
+
+//
+// MapThingToAngle
+//
+// A mapthing stores whole degrees, which vanilla snaps to the 45-degree grid
+// as it spawns.
+//
+inline angle_t MapThingToAngle(const int degrees)
+{
+	constexpr int DEGREES_PER_OCTANT = 45;
+
+	return ANG45 * (degrees / DEGREES_PER_OCTANT);
+}
 
 
 // Effective size is 2049;
@@ -91,5 +104,5 @@ void Table_SetTanToAngle(int version);
 // These are straight from Eternity so demos stay in sync.
 inline static angle_t FixedToAngle(fixed_t a)
 {
-	return (angle_t)(((uint64_t)a * ANG(1)) >> FRACBITS);
+	return static_cast<angle_t>((static_cast<uint64_t>(a) * ANG(1)) >> FRACBITS);
 }

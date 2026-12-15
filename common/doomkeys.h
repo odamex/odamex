@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -126,6 +124,8 @@
 #define OKEY_MOUSE5          0x20000004
 #define OKEY_MWHEELDOWN      0x20000005
 #define OKEY_MWHEELUP        0x20000006
+#define OKEY_MWHEELLEFT      0x20000007
+#define OKEY_MWHEELRIGHT     0x20000008
 #define OKEY_JOY1            0x20000010
 #define OKEY_JOY2            0x20000011
 #define OKEY_JOY3            0x20000012

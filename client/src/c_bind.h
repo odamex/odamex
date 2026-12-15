@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -25,38 +23,43 @@
 #pragma once
 
 
+#include <vector>
+#include <span>
+
 #include "hashtable.h"
 #include "d_event.h"
+#include "istring.h"
 
 struct OBinding
 {
-	const char* Key;
+	IStringView Key;
 	const char* Bind;
 };
 
 class OKeyBindings
 {
 private:
-	typedef OHashTable<int, std::string> BindingTable;
+	using BindingTable = OHashTable<int, IString>;
 
 public :
 	BindingTable Binds;
-	std::string command;
+	IString command;
 
-	void SetBindingType(std::string cmd);
-	void SetBinds(const OBinding* binds);
+	void SetBindingType(IString cmd);
+	void SetBinds(std::span<const OBinding> binds);
 	void BindAKey(size_t argc, char** argv, const char* msg);
-	void DoBind(const char* key, const char* bind);
+	void DoBind(IStringView key, const char* bind);
 
-	void UnbindKey(const char* key);
+	void UnbindKey(IStringView key);
 	void UnbindACommand(const char* str);
 	void UnbindAll();
 
 	void ChangeBinding(const char* str, int newone);	// Stuff used by the customize controls menu
 
-	const std::string &GetBind(int key);			// Returns string bound to given key (NULL if none)
-	std::string GetNameKeys(int first, int second);
+	const IString &GetBind(int key);			// Returns string bound to given key (NULL if none)
+	static std::string GetNameKeys(int first, int second);
 	int  GetKeysForCommand(const char* cmd, int* first, int* second);
+	std::vector<int> GetKeysForCommandByLastDevice(const char* cmd);
 	std::string GetKeynameFromCommand(const char* cmd, bool bTwoEntries = false);
 
 	void ArchiveBindings(FILE* f);
@@ -66,7 +69,7 @@ void C_BindingsInit();
 void C_BindDefaults();
 
 // DoKey now have a binding responder, used to switch between Binds and Automap binds
-bool C_DoKey(event_t* ev, OKeyBindings* binds, OKeyBindings* doublebinds);
+bool C_DoKey(const event_t& ev, OKeyBindings* binds, OKeyBindings* doublebinds);
 
 void C_ReleaseKeys();
 

@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -145,12 +143,18 @@ R_PointToDist
   fixed_t	y );
 
 int R_ProjectPointX(fixed_t x, fixed_t y);
+int R_ProjectPointX64(int64_t x, int64_t y);
+double R_ProjectPointXFrac(int64_t x, int64_t y);
 int R_ProjectPointY(fixed_t z, fixed_t y);
 bool R_CheckProjectionX(int &x1, int &x2);
 bool R_CheckProjectionY(int &y1, int &y2);
 
 void R_RotatePoint(fixed_t x, fixed_t y, angle_t ang, fixed_t &tx, fixed_t &ty);
+void R_RotateToView64(int64_t x, int64_t y, int64_t& tx, int64_t& ty);
+bool R_RotateToViewSafe(int64_t x, int64_t y, fixed_t& tx, fixed_t& ty);
 bool R_ClipLineToFrustum(const v2fixed_t* v1, const v2fixed_t* v2, fixed_t clipdist, int32_t& lclip, int32_t& rclip);
+bool R_ClipLineToFrustum64(const v2fixed64_t& v1, const v2fixed64_t& v2, int64_t clipdist,
+						   int32_t& lclip, int32_t& rclip);
 
 void R_ClipLine(const v2fixed_t* in1, const v2fixed_t* in2,
 				int32_t lclip, int32_t rclip,
@@ -158,6 +162,9 @@ void R_ClipLine(const v2fixed_t* in1, const v2fixed_t* in2,
 void R_ClipLine(const vertex_t* in1, const vertex_t* in2,
 				int32_t lclip, int32_t rclip,
 				v2fixed_t* out1, v2fixed_t* out2);
+void R_ClipLine64(const v2fixed64_t& in1, const v2fixed64_t& in2,
+				  int32_t lclip, int32_t rclip,
+				  v2fixed64_t& out1, v2fixed64_t& out2);
 
 subsector_t*
 R_PointInSubsector
@@ -185,13 +192,13 @@ int R_GetWidescreen(void);
 //
 
 // Called by G_Drawer.
-void R_RenderPlayerView (player_t *player);
+void R_RenderView (AActor::AActorPtr *cam);
 
 // Called by startup code.
 void R_Init();
 
 // Called by exit code.
-void STACK_ARGS R_Shutdown();
+void R_Shutdown();
 
 void R_ExitLevel();
 
@@ -210,6 +217,8 @@ int R_ViewHeight(int width, int height);
 int R_ViewWindowX(int width, int height);
 int R_ViewWindowY(int width, int height);
 
+void R_SetViewAngle(angle_t ang);
+
 
 void R_ForceViewWindowResize();
 
@@ -225,7 +234,7 @@ inline byte shaderef_t::ramp() const
 	if (m_mapnum >= NUMCOLORMAPS)
 		return 0;
 
-	int index = clamp(m_mapnum * 256 / NUMCOLORMAPS, 0, 255);
+	int index = std::clamp(m_mapnum * 256 / NUMCOLORMAPS, 0, 255);
 	return m_colors->ramp[index];
 }
 
@@ -237,17 +246,23 @@ inline argb_t shaderef_t::tlate(const translationref_t &translation, const byte 
 	static constexpr palindex_t range_stop = 0x7F;
 
 	const int pid = translation.getPlayerID();
+	const argb_t* rgb = translation.getRGB();
 
 	// Not a player color translation:
-	if (pid == -1)
+	if (pid == -1 and rgb == nullptr)
 		return shade(translation.tlate(c));
 
 	// Special effect:
 	if (m_mapnum >= NUMCOLORMAPS)
 		return shade(translation.tlate(c));
 
+	// A translation carrying its own colors says which indices it covers by
+	// leaving the rest at zero alpha:
+	if (rgb != nullptr and rgb[c].geta() == 0)
+		return shade(translation.tlate(c));
+
 	// Is a player color translation, but not a player color index:
-	if (c < range_start || c > range_stop)
+	if (rgb == nullptr and (c < range_start or c > range_stop))
 		return shade(c);
 
 	// Default to white light:
@@ -261,8 +276,8 @@ inline argb_t shaderef_t::tlate(const translationref_t &translation, const byte 
 		fadecolor = m_dyncolormap->fade;
 	}
 
-	// Find the shading for the custom player colors:
-	const argb_t trancolor = translationRGB[pid][c - range_start];
+	// Find the shading for the custom colors.
+	const argb_t trancolor = rgb != nullptr ? rgb[c] : translationRGB[pid][c - range_start];
 
 	unsigned int r = (trancolor.getr() * lightcolor.getr() * (NUMCOLORMAPS - m_mapnum) / 255
 					+ fadecolor.getr() * m_mapnum + NUMCOLORMAPS / 2) / NUMCOLORMAPS;

@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -49,7 +47,7 @@ LevelState levelstate;
 /**
  * @brief Countdown getter.
  */
-int LevelState::getCountdown() const
+int LevelState::getCountdownTics() const
 {
 	if (m_state == LevelState::WARMUP || m_state == LevelState::INGAME)
 		return 0;
@@ -58,10 +56,10 @@ int LevelState::getCountdown() const
 	if (period < 0)
 	{
 		// Time desync at the start of a round, force to maximum.
-		return g_preroundtime.asInt();
+		return g_preroundtime.asInt() * TICRATE;
 	}
 
-	return ceil(period / (float)TICRATE);
+	return period;
 }
 
 /**
@@ -75,8 +73,8 @@ team_t LevelState::getDefendingTeam() const
 	}
 
 	// Blue always goes first, then red, then so on...
-	int teams = clamp(sv_teamsinplay.asInt(), 2, 3);
-	int round0 = MAX(::levelstate.getRound() - 1, 0);
+	const int teams = std::clamp(sv_teamsinplay.asInt(), 2, 3);
+	int round0 = std::max(::levelstate.getRound() - 1, 0);
 	return static_cast<team_t>(round0 % teams);
 }
 
@@ -91,14 +89,21 @@ int LevelState::getIngameStartTime() const
 /**
  * @brief Amount of time left for a player to join the game.
  */
-int LevelState::getJoinTimeLeft() const
+int LevelState::getJoinTicsLeft() const
 {
 	if (m_state != LevelState::INGAME)
 		return 0;
 
 	int end_time = m_ingameStartTime + g_lives_jointimer * TICRATE;
-	int left = ceil((end_time - ::level.time) / (float)TICRATE);
-	return MAX(left, 0);
+	return std::max(end_time - ::level.time, 0);
+}
+
+/**
+ * @brief Get the amount of time left to join the game, in seconds.
+ */
+int LevelState::getJoinTimeLeft() const
+{
+	return static_cast<int>(std::ceil(getJoinTicsLeft() / static_cast<float>(TICRATE)));
 }
 
 /**
@@ -270,12 +275,12 @@ void LevelState::readyToggle()
 		return;
 
 	float f_calc = total * sv_warmup_autostart;
-	size_t i_calc = (int)floor(f_calc + 0.5f);
+	size_t i_calc = static_cast<int>(std::round(f_calc));
 	if (f_calc > i_calc - MPEPSILON && f_calc < i_calc + MPEPSILON)
 	{
 		needed = i_calc + 1;
 	}
-	needed = (int)ceil(f_calc);
+	needed = static_cast<int>(ceil(f_calc));
 
 	if (ready >= needed)
 	{
@@ -443,7 +448,8 @@ void LevelState::tic()
 		}
 
 		// If autostart is zeroed out, start immediately.
-		if (sv_warmup_autostart == 0.0f)
+		// unless there are no players, so that we don't keep looping between warmup and countdown
+		if (sv_warmup_autostart == 0.0f and P_NumPlayersInGame() != 0)
 		{
 			setState(LevelState::WARMUP_COUNTDOWN);
 			return;
@@ -459,7 +465,10 @@ void LevelState::tic()
 			G_DeferedFullReset();
 
 			m_roundNumber += 1;
-			setState(LevelState::getStartOfRoundState());
+			if (sv_warmup && G_IsMatchDuelGame())
+				setState(LevelState::INGAME);
+			else
+				setState(LevelState::getStartOfRoundState());
 
 			if (g_rounds)
 				printRoundStart();
@@ -679,14 +688,12 @@ static const char* WinTypeToString(WinInfo::WinType type)
 BEGIN_COMMAND(levelstateinfo)
 {
 	SerializedLevelState sls = ::levelstate.serialize();
-	Printf("Current level time: %d\n", ::level.time);
-	Printf("State: %s\n", StateToString(sls.state));
-	Printf("Countdown done time: %d\n", sls.countdown_done_time);
-	Printf("Ingame start time: %d\n", sls.ingame_start_time);
-	Printf("Round number: %d\n", sls.round_number);
-	Printf("Last WinInfo type: %s\n", WinTypeToString(sls.last_wininfo_type));
-	Printf("Last WinInfo ID: %d\n", sls.last_wininfo_id);
+	PrintFmt("Current level time: {}\n", ::level.time);
+	PrintFmt("State: {}\n", StateToString(sls.state));
+	PrintFmt("Countdown done time: {}\n", sls.countdown_done_time);
+	PrintFmt("Ingame start time: {}\n", sls.ingame_start_time);
+	PrintFmt("Round number: {}\n", sls.round_number);
+	PrintFmt("Last WinInfo type: {}\n", WinTypeToString(sls.last_wininfo_type));
+	PrintFmt("Last WinInfo ID: {}\n", sls.last_wininfo_id);
 }
 END_COMMAND(levelstateinfo)
-
-VERSION_CONTROL(g_levelstate, "$Id$")

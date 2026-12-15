@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -176,10 +174,7 @@ void OInterpolation::ticGameInterpolation()
 		}
 
 		// Handle the scrolling interpolation
-		TThinkerIterator<DScroller> iterator;
-		DScroller* scroller;
-
-		while ((scroller = iterator.Next()))
+		for (DScroller* scroller : DScroller::GetScrollers())
 		{
 			DScroller::EScrollType type = scroller->GetType();
 			int affectee = scroller->GetAffectee();
@@ -189,28 +184,31 @@ void OInterpolation::ticGameInterpolation()
 
 				if (wallnum >= 0) // huh?!?
 				{
-					prev_linescrollingtex.emplace_back(
+					prev_linescrollingtex.emplace(
+						wallnum,
 						std::make_pair(
 							sides[wallnum].textureoffset,
-							sides[wallnum].rowoffset),
-								wallnum);
+							sides[wallnum].rowoffset)
+					);
 				}
 			}
 			else if (P_CeilingScrollType(type))
 			{
-				prev_sectorceilingscrollingflat.emplace_back(
-						std::make_pair(
-							sectors[affectee].ceiling_xoffs,
-							sectors[affectee].ceiling_yoffs),
-								affectee);
+				prev_sectorceilingscrollingflat.emplace(
+					affectee,
+					std::make_pair(
+						sectors[affectee].ceiling_xoffs,
+						sectors[affectee].ceiling_yoffs)
+				);
 			}
 			else if (P_FloorScrollType(type))
 			{
-				prev_sectorfloorscrollingflat.emplace_back(
-						std::make_pair(
-							sectors[affectee].floor_xoffs,
-							sectors[affectee].floor_yoffs),
-								affectee);
+				prev_sectorfloorscrollingflat.emplace(
+					affectee,
+					std::make_pair(
+						sectors[affectee].floor_xoffs,
+						sectors[affectee].floor_yoffs)
+				);
 			}
 		}
 
@@ -232,7 +230,7 @@ void OInterpolation::ticGameInterpolation()
 // Functions that assist with the interpolation of certain game objects
 void OInterpolation::interpolateCeilings(fixed_t amount)
 {
-	for (const auto [old_value, secnum] : prev_ceilingheight)
+	for (const auto& [old_value, secnum] : prev_ceilingheight)
 	{
 		sector_t* sector = &sectors[secnum];
 
@@ -244,7 +242,7 @@ void OInterpolation::interpolateCeilings(fixed_t amount)
 		P_SetCeilingHeight(sector, new_value);
 	}
 
-	for (const auto& [offs, secnum] : prev_sectorceilingscrollingflat)
+	for (const auto& [secnum, offs] : prev_sectorceilingscrollingflat)
 	{
 		const sector_t* sector = &sectors[secnum];
 
@@ -265,7 +263,7 @@ void OInterpolation::interpolateCeilings(fixed_t amount)
 
 void OInterpolation::interpolateFloors(fixed_t amount)
 {
-	for (const auto [old_value, secnum] : prev_floorheight)
+	for (const auto& [old_value, secnum] : prev_floorheight)
 	{
 		sector_t* sector = &sectors[secnum];
 
@@ -277,7 +275,7 @@ void OInterpolation::interpolateFloors(fixed_t amount)
 		P_SetFloorHeight(sector, new_value);
 	}
 
-	for (const auto& [offs, secnum] : prev_sectorfloorscrollingflat)
+	for (const auto& [secnum, offs] : prev_sectorfloorscrollingflat)
 	{
 		const sector_t* sector = &sectors[secnum];
 
@@ -298,7 +296,7 @@ void OInterpolation::interpolateFloors(fixed_t amount)
 
 void OInterpolation::interpolateWalls(fixed_t amount)
 {
-	for (const auto& [offs, sidenum] : prev_linescrollingtex)
+	for (const auto& [sidenum, offs] : prev_linescrollingtex)
 	{
 		const side_t* side = &sides[sidenum];
 
@@ -382,7 +380,7 @@ void OInterpolation::beginGameInterpolation(fixed_t amount)
 void OInterpolation::restoreCeilings(void)
 {
 	// Ceiling heights
-	for (const auto [height, secnum] : saved_ceilingheight)
+	for (const auto& [height, secnum] : saved_ceilingheight)
 	{
 		sector_t* sector = &sectors[secnum];
 		P_SetCeilingHeight(sector, height);
@@ -475,11 +473,11 @@ void OInterpolation::endGameInterpolation()
 void OInterpolation::interpolateCamera(fixed_t amount, bool use_localview,
                                          bool chasecam)
 {
-	if (gamestate == GS_LEVEL && camera)
+	if (gamestate == GS_LEVEL && camera && camera->subsector)
 	{
 		fixed_t x = camera->x;
 		fixed_t y = camera->y;
-		fixed_t z = camera->player ? camera->player->viewz : camera->z;
+		fixed_t z = camera->player ? camera->player->viewz : camera->viewz;
 		fixed_t angle = camera->angle;
 		sector_t* vs = camera->subsector->sector;
 
@@ -501,7 +499,7 @@ void OInterpolation::interpolateCamera(fixed_t amount, bool use_localview,
 			}
 			else
 			{
-				// Only interpolate if we are spectating
+				// Only interpolate if we are spectating/freecam
 				// interpolate amount/FRACUNIT percent between previous value and
 				// current value
 				viewangle = camera->prevangle +
@@ -526,7 +524,7 @@ void OInterpolation::interpolateCamera(fixed_t amount, bool use_localview,
 					        FixedMul(amount,
 					                 camera->player->viewz - camera->player->prevviewz);
 				else
-					viewz = camera->prevz + FixedMul(amount, z - camera->prevz);
+					viewz = camera->prevviewz + FixedMul(amount, z - camera->prevviewz);
 
 				viewsector = R_PointInSubsector(viewx, viewy)->sector;
 			}
@@ -542,19 +540,22 @@ void OInterpolation::interpolateCamera(fixed_t amount, bool use_localview,
 	}
 }
 
-void OInterpolation::interpolateView(player_t* player, fixed_t amount)
+void OInterpolation::interpolateView(AActor::AActorPtr* cam, fixed_t amount)
 {
-	camera = player->camera; // [RH] Use camera instead of viewplayer
+	camera = cam->get(); // [RH] Use camera instead of viewplayer
 
 	if (!camera || !camera->subsector)
 		return;
 
-	player_t& consolePlayer = consoleplayer();
-	const bool use_localview =
-	    (consolePlayer.id == displayplayer().id && consolePlayer.health > 0 &&
-	     !consolePlayer.mo->reactiontime && !netdemo.isPlaying() && !demoplayback);
+	const bool chase = (camera->player and camera->player->cheats & CF_CHASECAM);
 
-	interpolateCamera(amount, use_localview, player->cheats & CF_CHASECAM);
+	player_t& consolePlayer = consoleplayer();
+	const bool use_localview = consolePlayer.id == cmdstate.GetDisplayPlayerId() and
+	                           consolePlayer.health > 0 and
+	                           not consolePlayer.mo->reactiontime and
+	                           not netdemo.isInPlayback() and not demoplayback;
+
+	interpolateCamera(amount, use_localview, chase);
 }
 
 //
@@ -571,7 +572,7 @@ void OInterpolation::disable()
 }
 
 //
-// The stuff below runs even if R_RenderPlayerView won't run.
+// The stuff below runs even if R_RenderView won't run.
 //
 
 //
@@ -597,5 +598,3 @@ fixed_t OInterpolation::getInterpolatedConsoleBottom(fixed_t amount)
 	// Perform interp on console rise/drop
 	return prev_conbottomstep + FixedMul(amount, saved_conbottomstep - prev_conbottomstep);
 }
-
-VERSION_CONTROL (r_interp_cpp, "$Id$")

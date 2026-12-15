@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -30,7 +28,7 @@
 //
 
 // Called by main loop.
-bool F_Responder(event_t* ev);
+bool F_Responder(const event_t& ev);
 
 // Called by main loop.
 void F_Ticker();
@@ -47,4 +45,4 @@ struct finale_options_t
 };
 
 void F_StartFinale(finale_options_t& options);
-void STACK_ARGS F_ShutdownFinale();
+void F_ShutdownFinale();

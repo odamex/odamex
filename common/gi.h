@@ -1,10 +1,8 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -56,18 +54,18 @@ typedef struct gameinfo_s
 {
 	int flags;
 	OLumpName titlePage;
-	OLumpName creditPages[2];
+	std::array<OLumpName, 2> creditPages;
 	OLumpName titleMusic;
 	int titleTime;
 	int advisoryTime;
 	bool noLoopFinaleMusic;
 	int pageTime;
-	char chatSound[MAX_SNDNAME + 1];
+	std::array<char, MAX_SNDNAME + 1> chatSound;
 	OLumpName finaleMusic;
 	OLumpName finaleFlat;
-	OLumpName finalePage[3];
-	OLumpName infoPage[3];
-	char quitSound[MAX_SNDNAME + 1];
+	std::array<OLumpName, 3> finalePage;
+	std::array<OLumpName, 3> infoPage;
+	std::array<char, MAX_SNDNAME + 1> quitSound;
 	int maxSwitch;
 	OLumpName borderFlat;
 	gameborder_t border;

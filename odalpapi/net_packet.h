@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2025 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -28,6 +28,7 @@
 #ifndef NET_PACKET_H
 #define NET_PACKET_H
 
+#include <stdint.h>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -40,7 +41,6 @@
 #endif
 
 #include "net_io.h"
-#include "typedefs.h"
 #include "threads/mutex_factory.h"
 
 /**
@@ -66,8 +66,8 @@
 #define VERSIONMINOR(V) ((V % 256) / 10)
 #define VERSIONPATCH(V) ((V % 256) % 10)
 
-#define VERSION (MAKEVER(11, 1, 0))
-#define PROTOCOL_VERSION 8
+#define VERSION (MAKEVER(13, 0, 0))
+#define PROTOCOL_VERSION 9
 
 #define TAG_ID 0xAD0
 
@@ -173,6 +173,7 @@ struct ServerInfo_t
 	uint32_t                 VersionRealProtocol;
 	uint32_t                 PTime;
 	uint16_t                 ScoreLimit; // Launcher specific: Score limit
+	uint16_t                 FragLimit;
 	uint16_t                 TimeLimit;
 	uint16_t                 TimeLeft;
 	uint8_t                  VersionMajor; // Launcher specific: Version fields
@@ -267,6 +268,11 @@ public:
 		return Ping;
 	}
 
+	void SetPing(uint64_t NewPing)
+	{
+		Ping = NewPing;
+	}
+
 	void SetRetries(int8_t Count)
 	{
 		m_RetryCount = Count;
@@ -307,7 +313,7 @@ private:
 
 		Out.port = atoi(In.substr(colon + 1).c_str());
 		Out.ip = In.substr(0, colon);
-		
+
 		return true;
 	}
 public:
@@ -351,12 +357,12 @@ public:
 	bool AddMaster(std::string Address)
 	{
         addr_t Master;
-		
+
 		if (!StrAddrToAddrT(Address, Master))
             return false;
-		
+
 		Master.custom = true;
-		
+
 		AddMaster(Master);
 
 		return true;
@@ -392,10 +398,10 @@ public:
 		{
 		    return addresses[Index].custom;
 		}
-		
+
 		return false;
 	}
-	
+
 	bool IsCustomServer(const std::string &Address)
 	{
 	    std::vector<addr_t>::const_iterator i;
@@ -406,17 +412,17 @@ public:
 
         for (i = addresses.begin(); i != addresses.end(); ++i)
         {
-            if (i->ip == ServerAddr.ip && 
+            if (i->ip == ServerAddr.ip &&
                 i->port == ServerAddr.port)
             {
                 if (i->custom)
                     return true;
             }
         }
-        
+
         return false;
 	}
-	
+
 	void AddServer(const std::string& Address, const uint16_t& Port,
 	               const bool& Custom = false)
 	{
@@ -500,6 +506,11 @@ public:
 	bool GotResponse() const
 	{
 		return m_ValidResponse;
+	}
+
+	void SetValidResponse(bool Valid)
+	{
+		m_ValidResponse = Valid;
 	}
 
 	int32_t Parse();
