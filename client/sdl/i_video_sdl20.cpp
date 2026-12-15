@@ -200,6 +200,20 @@ ISDL20VideoCapabilities::ISDL20VideoCapabilities() :
 // ============================================================================
 
 //
+// PrefixSDLError
+//
+// Adds context to the front of the message SDL_GetError() returns.
+// Reused in a few places so it deserves its own function.
+//
+void PrefixSDLError(const char* prefix)
+{
+	char error[512];
+	SDL_strlcpy(error, SDL_GetError(), sizeof(error));
+	SDL_SetError("%s%s", prefix, error);
+}
+
+
+//
 // ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager
 //
 ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
@@ -208,7 +222,6 @@ ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
 ) :
 		mWindow(window),
 		mSDLRenderer(nullptr), mSDLTexture(nullptr),
-		mSurface(nullptr), m8bppTo32BppSurface(nullptr),
         mWidth(width), mHeight(height),
 		mVSync(vsync),
 		mRendererResetPending(false), mNextRendererResetTime(0), mRendererResetAttempts(0),
@@ -326,9 +339,9 @@ void ISDL20TextureWindowSurfaceManager::createSurfaces()
 {
 	assert(mSurface == nullptr and m8bppTo32BppSurface == nullptr);
 
-	mSurface = new IWindowSurface(mWidth, mHeight, &mFormat);
+	mSurface = std::make_unique<IWindowSurface>(mWidth, mHeight, &mFormat);
 	if (mSurface->getBitsPerPixel() == 8)
-		m8bppTo32BppSurface = new IWindowSurface(mWidth, mHeight, mWindow->getPixelFormat());
+		m8bppTo32BppSurface = std::make_unique<IWindowSurface>(mWidth, mHeight, mWindow->getPixelFormat());
 }
 
 
@@ -337,10 +350,8 @@ void ISDL20TextureWindowSurfaceManager::createSurfaces()
 //
 void ISDL20TextureWindowSurfaceManager::destroySurfaces()
 {
-	delete m8bppTo32BppSurface;
-	m8bppTo32BppSurface = nullptr;
-	delete mSurface;
-	mSurface = nullptr;
+	m8bppTo32BppSurface.reset();
+	mSurface.reset();
 }
 
 
@@ -370,8 +381,7 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 	mSDLRenderer = createRenderer(mVSync);
 	if (mSDLRenderer == nullptr)
 	{
-		const std::string error = SDL_GetError();
-		SDL_SetError("unable to create SDL2 renderer: %s", error.c_str());
+		PrefixSDLError("unable to create SDL2 renderer: ");
 		return false;
 	}
 
@@ -384,9 +394,7 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 
 	if (not createTexture())
 	{
-		const std::string error = SDL_GetError();
 		destroyRendererAndTexture();
-		SDL_SetError("%s", error.c_str());
 		return false;
 	}
 
@@ -421,8 +429,7 @@ bool ISDL20TextureWindowSurfaceManager::createTexture()
 
 	if (mSDLTexture == nullptr)
 	{
-		const std::string error = SDL_GetError();
-		SDL_SetError("unable to create SDL2 texture: %s", error.c_str());
+		PrefixSDLError("unable to create SDL2 texture: ");
 		return false;
 	}
 	return true;
@@ -495,31 +502,6 @@ SDL_Renderer* ISDL20TextureWindowSurfaceManager::createRenderer(bool vsync) cons
 	uint32_t renderer_flags = 0;
 	if (vsync)
 		renderer_flags |= SDL_RENDERER_PRESENTVSYNC;
-
-#ifdef _WIN32
-	// SDL2 tries Direct3D 9 first on Windows. Prefer Direct3D 11 unless the user
-	// asked for a driver (SDL_RENDER_DRIVER), and leave the choice to SDL if it
-	// cannot be created.
-	//
-	// REMOVE ME WHEN SDL3 IS IMPLEMENTED.
-	// SDL3 uses Direct3D 11 by default on Windows, so we should simply accept the user's
-	// hints for choice of renderer.
-	const char* driver_hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
-	if (driver_hint == nullptr or driver_hint[0] == '\0')
-	{
-		const int num_drivers = SDL_GetNumRenderDrivers();
-		for (int i = 0; i < num_drivers; i++)
-		{
-			SDL_RendererInfo info;
-			if (SDL_GetRenderDriverInfo(i, &info) != 0 or strcmp(info.name, "direct3d11") != 0)
-				continue;
-
-			if (SDL_Renderer* renderer = SDL_CreateRenderer(mWindow->mSDLWindow, i, renderer_flags))
-				return renderer;
-			break;
-		}
-	}
-#endif
 
 	return SDL_CreateRenderer(mWindow->mSDLWindow, -1, renderer_flags);
 }
@@ -595,7 +577,7 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	int result;
 	if (mSurface->getBitsPerPixel() == 8)
 	{
-		m8bppTo32BppSurface->blit(mSurface, 0, 0, mSurface->getWidth(), mSurface->getHeight(),
+		m8bppTo32BppSurface->blit(mSurface.get(), 0, 0, mSurface->getWidth(), mSurface->getHeight(),
 				0, 0, m8bppTo32BppSurface->getWidth(), m8bppTo32BppSurface->getHeight());
 		result = SDL_UpdateTexture(mSDLTexture, NULL, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
 	}
@@ -687,6 +669,14 @@ ISDL20Window::ISDL20Window(uint16_t width, uint16_t height, uint8_t bpp, EWindow
 	{
 		PrintFmt(PRINT_HIGH, "V_Init: user requested rendering mode \"{}\"\n", driver);
 	}
+
+#ifdef _WIN32
+	// SDL2 tries Direct3D 9 first on Windows, so ask for Direct3D 11 instead.
+	//
+	// TODO: REMOVE ME WHEN SDL3 IS IMPLEMENTED.
+	// SDL3 uses Direct3D 11 by default on Windows.
+	SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d11");
+#endif
 
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 

@@ -87,10 +87,10 @@ public:
 	virtual ~ISDL20TextureWindowSurfaceManager();
 
 	virtual IWindowSurface* getWindowSurface()
-	{	return mSurface;	}
+	{	return mSurface.get();	}
 
 	virtual const IWindowSurface* getWindowSurface() const
-	{	return mSurface;	}
+	{	return mSurface.get();	}
 
 	virtual void lockSurface();
 	virtual void unlockSurface();
@@ -111,8 +111,8 @@ private:
 	SDL_Renderer*			mSDLRenderer;
 	SDL_Texture*			mSDLTexture;
 
-	IWindowSurface*			mSurface;
-	IWindowSurface*			m8bppTo32BppSurface;
+	std::unique_ptr<IWindowSurface>	mSurface;
+	std::unique_ptr<IWindowSurface>	m8bppTo32BppSurface;
 
 	uint16_t				mWidth;
 	uint16_t				mHeight;
