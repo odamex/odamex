@@ -470,7 +470,7 @@ void ISDL20TextureWindowSurfaceManager::destroyRendererAndTexture()
 //
 void ISDL20TextureWindowSurfaceManager::recordRenderResult(int result)
 {
-	static constexpr int RENDER_FAILURE_TIMEOUT_MS = 1000;
+	static constexpr dtime_t RENDER_FAILURE_TIMEOUT_MS = 1000;
 
 	if (result >= 0)
 	{
@@ -481,7 +481,7 @@ void ISDL20TextureWindowSurfaceManager::recordRenderResult(int result)
 		return;
 	}
 
-	const int now = I_MSTime();
+	const dtime_t now = I_MSTime();
 	mLastRendererError = SDL_GetError();
 	if (not mRenderFailing)
 	{
@@ -539,14 +539,18 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	if (mRendererResetPending or mSDLRenderer == nullptr)
 	{
 		// Nothing can be drawn while the window is minimized or hidden.
+		// SDL_WindowFlags values are signed enum constants.
+		// Combine them as unsigned so the mask matches SDL_GetWindowFlags() return type.
+		static constexpr uint32_t UNDRAWABLE_WINDOW_FLAGS =
+			static_cast<uint32_t>(SDL_WINDOW_MINIMIZED) | static_cast<uint32_t>(SDL_WINDOW_HIDDEN);
 		const uint32_t window_flags = SDL_GetWindowFlags(mWindow->mSDLWindow);
-		const int now = I_MSTime();
-		if ((window_flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0 and
+		const dtime_t now = I_MSTime();
+		if ((window_flags & UNDRAWABLE_WINDOW_FLAGS) == 0 and
 			now >= mNextRendererResetTime)
 		{
 			// Rate-limit attempts so a device that stays unavailable doesn't
 			// get hammered with renderer creation every frame.
-			static constexpr int RENDERER_RESET_INTERVAL_MS = 1000;
+			static constexpr dtime_t RENDERER_RESET_INTERVAL_MS = 1000;
 			mNextRendererResetTime = now + RENDERER_RESET_INTERVAL_MS;
 
 			// Give up if rebuilding hasn't produced a single drawn frame after

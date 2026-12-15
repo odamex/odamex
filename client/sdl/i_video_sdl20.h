@@ -122,11 +122,11 @@ private:
 	bool					mVSync;
 
 	bool					mRendererResetPending;
-	int						mNextRendererResetTime;
+	dtime_t					mNextRendererResetTime;
 	int						mRendererResetAttempts;
 	std::string				mLastRendererError;
 	bool					mRenderFailing;
-	int						mRenderFailingSince;
+	dtime_t					mRenderFailingSince;
 
 	SDL_Renderer* createRenderer(bool vsync) const;
 	bool createRendererAndTexture();
