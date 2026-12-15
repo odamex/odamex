@@ -681,12 +681,12 @@ BEGIN_COMMAND (set)
 			PrintFmt(PRINT_HIGH, "{} is write protected.\n", argv[1]);
 			return;
 		}
-		else if (demoplayback and ((var->flags() & CVAR_SERVERINFO) or (var->flags() & CVAR_USERINFO)))
+		if (demoplayback and ((var->flags() & CVAR_SERVERINFO) or (var->flags() & CVAR_USERINFO)))
 		{
 			PrintFmt(PRINT_HIGH, "{} not allowed during lmp playback.\n", argv[1]);
 			return;
 		}
-		else if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
+		if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
 		{
 			PrintFmt(PRINT_HIGH, "{} is under server control.\n", argv[1]);
 			return;
