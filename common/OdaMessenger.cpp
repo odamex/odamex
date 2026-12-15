@@ -33,11 +33,6 @@ MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 
 	m_immediateReceiveBuffer.clear();
 
-	if (m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
-	{
-		return MessageResultEnum::ABORT;
-	}
-
 	// If somehow we've overflowed on header decode, just shrug, discard, and move on.
 	if (io_rawBuf.overflowed)
 	{
@@ -229,7 +224,7 @@ MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 
 bool OdaMessenger::NextReceivedPacket(buf_t& io_rawBuf)
 {
-	if (m_isBitBucket or m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
+	if (m_isBitBucket)
 	{
 		return false;
 	}
@@ -328,7 +323,6 @@ bool OdaMessenger::CheckForCriticalTimeout(int i_currentTic)
 		{
 			if (i_currentTic > oldestOutgoingUnackedEntry->header.originatorTic + m_criticalSequenceTimeoutInTics)
 			{
-				m_sender.SetMode(SequenceSender::CRITICAL_FAILURE);
 				return true;
 			}
 		}
