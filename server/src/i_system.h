@@ -27,6 +27,8 @@
 
 #include <functional>
 
+#include "fmt/format.h"
+
 #include "d_ticcmd.h"
 #include "d_event.h"
 
