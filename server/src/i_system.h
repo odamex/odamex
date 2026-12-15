@@ -89,7 +89,8 @@ template <typename... ARGS>
 	I_BaseFatalError(fmt::format(format, std::forward<ARGS>(args)...));
 }
 
-void addterm (std::function<void()> func, const char *name);
+using term_func_t = std::function<void()>;
+void addterm (term_func_t func, const char *name);
 #define atterm(t) addterm (t, #t)
 
 bool I_ConsoleUseColor();

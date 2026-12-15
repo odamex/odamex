@@ -54,13 +54,15 @@ extern UINT TimerPeriod;
 #endif
 
 // functions to be called at shutdown are stored in this stack
-using term_func_t = std::function<void()>;
+namespace {
 
-static std::stack<std::pair<term_func_t, std::string>>& TermFuncs()
+std::stack<std::pair<term_func_t, std::string>>& TermFuncs()
 {
 	static std::stack<std::pair<term_func_t, std::string>> funcs;
 	return funcs;
 }
+
+} // namespace
 
 void addterm (term_func_t func, const char *name)
 {
