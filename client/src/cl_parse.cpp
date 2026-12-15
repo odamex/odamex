@@ -1678,7 +1678,7 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
 	{
 		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
-		freecam->moveToPosition(spot.x, spot.y, spot.z, spot.angle);
+		freecam->teleportToPosition(spot.x, spot.y, spot.z, spot.angle);
 	}
 }
 
