@@ -3361,7 +3361,7 @@ void SV_UpdateMonsters(player_t& player, AActor *mo)
 		return;
 
 	// We don't handle updating non-monsters here.
-	if (not mo->IsMonster())
+	if (not mo->IsNetMonster())
 		return;
 
 	constexpr int MONSTER_UPDATE_RATE_HZ       =  5;

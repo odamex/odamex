@@ -859,7 +859,7 @@ void NetUpdate (void)
 		    CL_CheckDisplayPlayer();
 		    G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
-	}		
+	}
 }
 
 extern bool advancedemo;
@@ -1745,11 +1745,11 @@ void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
 		// mispredicted NON-motion, so downgrade their credibility.
 		if (BlockingMobj)
 		{
-			if (BlockingMobj->IsMonster())
+			if (BlockingMobj->IsNetMonster())
 			{
 				BlockingMobj->credibility.MarkMispredicted();
 			}
-			if (mobj->IsMonster())
+			if (mobj->IsNetMonster())
 			{
 				mobj->credibility.MarkMispredicted();
 			}
@@ -2800,7 +2800,7 @@ void CL_SimulatePlayers(int serverTic)
 			{
 				// [SL] Save the position prior to the new update so it can be
 				// used for rendering interpolation.
-				// 
+				//
 				// Skip the position if CL_ResetSectors already captured it this
 				// tic, before rolling the sector under them back (and with it,
 				// this player's z).

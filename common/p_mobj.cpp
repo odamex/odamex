@@ -1268,8 +1268,8 @@ void AActor::RunThink ()
 	{
 		credibility.Update(*this);
 
-		if ((    (    IsMonster() and not (flags & MF_CORPSE))
-		     or  (not IsMonster() and credibility.Get() == CredibilityEnum::NOT_CREDIBLE))
+		if ((    (    IsNetMonster() and not (flags & MF_CORPSE))
+		     or  (not IsNetMonster() and credibility.Get() == CredibilityEnum::NOT_CREDIBLE))
 		    and credibility.IsEligibleForChallenge()
 		    and credibility.GetMotionAge() > 0)
 		{

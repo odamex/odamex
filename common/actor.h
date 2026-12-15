@@ -584,11 +584,10 @@ public:
 	bool SpliceAsThinkerAfter(AActor* io_node) { return SpliceAfter(io_node); }
 
 	[[nodiscard]]
-	bool IsMonster() const
+	bool IsNetMonster() const
 	{
 	    return this->oflags & MFO_MOVESLIKEAMONSTER
-	        or this->flags & MF_COUNTKILL
-	        or this->type == MT_SKULL;
+	        or this->IsMonster();
 	}
 
 private:
