@@ -222,8 +222,6 @@ bool P_SightTraverseIntercepts()
 //
 	while (count--)
 	{
-		// clang tidy is just wrong here
-		// NOLINTNEXTLINE(misc-const-correctness)
 		fixed_t dist = limits::MAXFIXED;
 		for (intercept_t& intercept : intercepts)
 			if (intercept.frac < dist)
