@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -28,8 +26,8 @@ class player_t;
 struct UserInfo;
 class OdaMessenger;
 
-void CLC_PackPlayerInputMessageFromPlayer(      odaproto::clc::PlayerInput& msg, const player_t& player, int clientTic, int clientWorldIndex);
-void CLC_UnpackPlayerInputMessageToPlayer(const odaproto::clc::PlayerInput& msg,       player_t& player);
+void CLC_PackPlayerInputMessageFromPlayer(      odaproto::clc::PlayerInput& msg, player_t& player, int clientTic, int clientWorldIndex);
+void CLC_UnpackPlayerInputMessageToPlayer(const odaproto::clc::PlayerInput& msg, player_t& player);
 
 odaproto::clc::NetdemoCap CLC_NetdemoCap(const player_t&                    player,
                                          const odaproto::clc::PlayerInput&  inputMessage,
@@ -43,7 +41,6 @@ odaproto::clc::Kill           CLC_Kill           ();
 odaproto::clc::GetPlayerInfo  CLC_GetPlayerInfo  ();
 odaproto::clc::Spy            CLC_Spy            (uint32_t playerId);
 odaproto::clc::PrivMsg        CLC_PrivMsg        (uint32_t playerId, const std::string_view& text);
-odaproto::clc::SendMobjUpdate CLC_SendMobjUpdate (uint32_t netId);
 
 template <typename IteratorType>
 odaproto::clc::Netcmd CLC_Netcmd(IteratorType begin, IteratorType end)

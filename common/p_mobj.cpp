@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -54,7 +52,7 @@
 #endif
 #include <p_boomfspec.h>
 
-void SV_UpdateMobj(AActor* mo);
+void SV_ArmMobj(AActor* mo);
 void SV_UpdateMobjState(const AActor* mo);
 
 #define WATER_SINK_FACTOR		3
@@ -340,64 +338,72 @@ void MapThing::Serialize (FArchive &arc)
 
 inline void CredibilityState::Update(const AActor& mobj)
 {
-    // On the server, just leave the FULLY_CREDIBLE default in place forever and make this
-    // an empty function so that the compiler has the opportunity to no-op any calls to it.
-    //
+	// On the server, just leave the FULLY_CREDIBLE default in place forever and make this
+	// an empty function so that the compiler has the opportunity to no-op any calls to it.
+	//
 #ifdef CLIENT_APP
-    if (not serverside)     // But we still need to check in case we're in single-player.
-    {
-        if (mobj.updatedDuringLocalTic >= 0 and m_credibility != CredibilityEnum::ALWAYS_CREDIBLE)
-        {
-            const int ticsSinceAuthoritativeUpdate = gametic - mobj.updatedDuringLocalTic;
+	if (not serverside)     // But we still need to check in case we're in single-player.
+	{
+		if (mobj.updatedDuringLocalTic >= 0 and m_credibility != CredibilityEnum::ALWAYS_CREDIBLE)
+		{
+			// Wild-ass guess.  10 seconds...?
+			constexpr int NON_CREDIBILITY_THRESHOLD_SEC  = 10;
+			constexpr int NON_CREDIBILITY_THRESHOLD_TICS = NON_CREDIBILITY_THRESHOLD_SEC * TICRATE;
 
-            if (ticsSinceAuthoritativeUpdate == 0)
-            {
-                m_crediblePosition.x = mobj.x;
-                m_crediblePosition.y = mobj.y;
-                m_crediblePosition.z = mobj.z;
+			// In sv_main, we nominally update mobjs every 7 tics.
+			// Allow up to 10 before we stop fully believing it, to allow for jitter plus
+			// some "real world slop" margin.
+			constexpr int OVERDUE_UPDATE_THRESHOLD_TICS = 10;
 
-                m_credibility             = CredibilityEnum::FULLY_CREDIBLE;
-                m_predictedMotionTicCount = 0;
-            }
-            // In sv_main, we nominally update mobjs every 7 tics.
-            // Allow up to 10 before we stop fully believing it, to allow for jitter plus
-            // some "real world slop" margin.
-            else if (ticsSinceAuthoritativeUpdate < 10)
-            {
-                m_credibility = CredibilityEnum::FULLY_CREDIBLE;
-            }
-            else
-            {
-                if (m_predictedMotionTicCount > 0 or
-                       m_crediblePosition.x != mobj.x ||
-                            m_crediblePosition.y != mobj.y ||
-                            m_crediblePosition.z != mobj.z)
-                {
-                    ++m_predictedMotionTicCount;
-                }
+			const int  ticsSinceAuthoritativeUpdate = gametic - mobj.updatedDuringLocalTic;
+			const bool updateIsOverdue              = ticsSinceAuthoritativeUpdate >= OVERDUE_UPDATE_THRESHOLD_TICS;
 
-                // Possible weakness to this algorithm:  Suppose the client predicts that
-                // the mobj is dead-still but the server says it's in motion yet it's SEMI_AWARE
-                // or just a lower-priority SEMI_AWARE?  We just have to hope that the server
-                // decides to naturally send an UpdateMobj for it at some point.
+			if (ticsSinceAuthoritativeUpdate == 0)
+			{
+				m_crediblePosition.x = mobj.x;
+				m_crediblePosition.y = mobj.y;
+				m_crediblePosition.z = mobj.z;
+				m_credibility        = m_hasKnownMisprediction ? CredibilityEnum::SEMI_CREDIBLE
+				                                               : CredibilityEnum::FULLY_CREDIBLE;
 
-                if (m_predictedMotionTicCount < 10 * TICRATE)       // wild-ass guess.  10 seconds okay?
-                {
-                    // In this mode, the client is letting the mobj wander about via dead reckoning.
-                    // We guess that the mobj hasn't wandered TOO far from where the server says it
-                    // should be.
-                    m_credibility = CredibilityEnum::SEMI_CREDIBLE;
-                }
-                else
-                {
-                    if (m_credibility != CredibilityEnum::CHALLENGED_CREDIBILITY)
-                    {
-                        m_credibility = CredibilityEnum::NOT_CREDIBLE;
-                    }
-                }
-            }
-        }
-    }
+				m_predictedMotionTicCount = m_hasKnownMisprediction ? 1 : 0;
+				m_challengeInterval       = 0;
+				m_hasKnownMisprediction   = false;
+				m_isChallenged            = false;
+			}
+			// Note that we still check m_hasKnownMisprediction because it could still have been
+			// set on a mobj after its authoritative update but before it naturally goes semi-credible.
+			else if (updateIsOverdue or m_hasKnownMisprediction)
+			{
+				if (   m_predictedMotionTicCount > 0
+				    or m_crediblePosition.x != mobj.x
+				    or m_crediblePosition.y != mobj.y
+				    or m_crediblePosition.z != mobj.z
+				    or m_hasKnownMisprediction)
+				{
+					m_hasKnownMisprediction = not updateIsOverdue;  // Keep the short-circuit active until we naturally go overdue.
+					++m_predictedMotionTicCount;
+				}
+
+				if (m_isChallenged)
+				{
+					m_challengeInterval = std::max(0, m_challengeInterval - 1);
+				}
+
+				if (m_predictedMotionTicCount < NON_CREDIBILITY_THRESHOLD_TICS)
+				{
+					// In this mode, the client is letting the mobj wander about via dead reckoning.
+					// We guess that the mobj hasn't wandered TOO far from where the server says it
+					// should be.
+					m_credibility = CredibilityEnum::SEMI_CREDIBLE;
+				}
+				else
+				{
+					m_credibility = CredibilityEnum::NOT_CREDIBLE;
+				}
+			}
+		}
+	}
 #endif
 }
 
@@ -410,7 +416,7 @@ AActor::AActor()
 
 AActor::AActor(const AActor& other)
 	: DThinker(other), x(other.x), y(other.y), z(other.z), prevx(other.prevx), prevy(other.prevy),
-	  prevz(other.prevz), snext(other.snext), sprev(other.sprev), angle(other.angle),
+	  prevz(other.prevz), prevCaptureTic(other.prevCaptureTic), snext(other.snext), sprev(other.sprev), angle(other.angle),
 	  prevangle(other.prevangle), sprite(other.sprite), frame(other.frame),
 	  pitch(other.pitch), prevpitch(other.prevpitch), effects(other.effects),
 	  subsector(other.subsector),
@@ -430,6 +436,8 @@ AActor::AActor(const AActor& other)
 	  onground(other.onground), touching_sectorlist(other.touching_sectorlist),
 	  deadtic(other.deadtic), rndindex(other.rndindex), spawnRndindex(other.spawnRndindex),
 	  friend_playerid(other.friend_playerid), friend_teamid(other.friend_teamid),
+	  corpse_color(other.corpse_color), corpse_team(other.corpse_team),
+	  corpse_isself(other.corpse_isself),
 	  pursuecount(other.pursuecount), strafecount(other.strafecount), netid(other.netid), tid(other.tid),
 	  mode(other.mode), updatedDuringLocalTic(other.updatedDuringLocalTic),
 	  updatedDuringServerTic(other.updatedDuringServerTic), spawnTic(other.spawnTic),
@@ -454,6 +462,7 @@ AActor &AActor::operator= (const AActor &other)
     prevx = other.prevx;
     prevy = other.prevy;
     prevz = other.prevz;
+    prevCaptureTic = other.prevCaptureTic;
     snext = other.snext;
     sprev = other.sprev;
     angle = other.angle;
@@ -507,6 +516,9 @@ AActor &AActor::operator= (const AActor &other)
     spawnRndindex = other.spawnRndindex;
     friend_playerid = other.friend_playerid;
     friend_teamid = other.friend_teamid;
+    corpse_color = other.corpse_color;
+    corpse_team = other.corpse_team;
+    corpse_isself = other.corpse_isself;
     pursuecount = other.pursuecount;
     strafecount = other.strafecount;
     netid = other.netid;
@@ -609,6 +621,9 @@ AActor::AActor(fixed_t ix, fixed_t iy, fixed_t iz, int32_t itype)
 		z = iz;
 	}
 
+  viewz =     iz == ONCEILINGZ ? z : z + height;
+  prevviewz = iz == ONCEILINGZ ? z : z + height;
+
 	spawnpoint.type = 0;
 	args.fill(0);
 }
@@ -628,7 +643,7 @@ void AActor::ClearFriendly()
 }
 
 
-void AActor::SetFriendly(bool i_isFriendly, const AActor* owner)
+void AActor::SetFriendly(OUtil::SafeBool i_isFriendly, const AActor* owner)
 {
 	if (i_isFriendly)
 	{
@@ -744,6 +759,34 @@ AActor* P_FindThingById(uint32_t id)
 	return nullptr;
 }
 
+namespace
+{
+	void EnsureCorrectThinkerOrder(netid_map_t::iterator iter)
+	{
+		AActor* mobj = iter->second;
+		if (iter == actor_by_netid.begin())
+		{
+			for (++iter; iter != actor_by_netid.end(); ++iter)
+			{
+				if (mobj->SpliceAsThinkerBefore(iter->second))
+				{
+					break;
+				}
+			}
+		}
+		else
+		{
+			for (--iter; iter != actor_by_netid.begin(); --iter)
+			{
+				if (mobj->SpliceAsThinkerAfter(iter->second))
+				{
+					break;
+				}
+			}
+		}
+	}
+}
+
 //
 // P_SetThingId
 //
@@ -752,7 +795,11 @@ void P_SetThingId(AActor *mo, uint32_t newnetid)
 	mo->netid = newnetid;
 	if (newnetid)
 	{
-		actor_by_netid[newnetid] = mo->ptr();
+		auto result = actor_by_netid.insert_or_assign(newnetid, mo->ptr());
+		if (actor_by_netid.size() > 1)
+		{
+			EnsureCorrectThinkerOrder(result.first);
+		}
 	}
 }
 
@@ -1039,7 +1086,7 @@ void P_MoveActor(AActor *mo)
 		sector_t *hsec = mo->subsector->sector->heightsec;
 		if (hsec && hsec->waterzone && !mo->subsector->sector->waterzone)
 		{
-			if (mo->z < hsec->floorheight)
+			if (mo->z < P_FloorHeight(hsec))
 			{
 				fixed_t floorheight = P_FloorHeight(mo->x, mo->y, hsec);
 				if (mo->z < floorheight)
@@ -1057,7 +1104,7 @@ void P_MoveActor(AActor *mo)
 					mo->waterlevel = 3;
 				}
 			}
-			else if (mo->z + mo->height > hsec->ceilingheight)
+			else if (mo->z + mo->height > P_CeilingHeight(hsec))
 			{
 				mo->waterlevel = 3;
 			}
@@ -1098,6 +1145,16 @@ void P_TestActorMovement(AActor *mo, fixed_t tryx, fixed_t tryy, fixed_t tryz,
 	backup.toActor(mo);
 }
 
+void AActor::CapturePrevPosition()
+{
+	prevx = x;
+	prevy = y;
+	prevz = z;
+	prevangle = angle;
+	prevpitch = pitch;
+	prevCaptureTic = gametic;
+}
+
 void AActor::PostThink()
 {
 	++mobjtic;
@@ -1114,9 +1171,11 @@ void AActor::RunThink ()
 	// MUSINFO
 	if (type == MT_MUSICSOURCE && clientside)
 	{
-		if (musinfo.mapthing != this
-		    && displayplayer().mo->subsector
-		    && subsector->sector == displayplayer().mo->subsector->sector)
+		if (cmdstate.IsPlayer()
+			and musinfo.mapthing != this
+			and displayplayer().mo
+			and displayplayer().mo->subsector
+			and subsector->sector == displayplayer().mo->subsector->sector)
 		{
 			musinfo.lastmapthing = musinfo.mapthing;
 			musinfo.mapthing = this->ptr();
@@ -1125,14 +1184,22 @@ void AActor::RunThink ()
 		return;
 	}
 
-	prevx = x;
-	prevy = y;
-	prevz = z;
-
-	if (!player || P_IsVoodooDoll(this))    // True voodoo dolls have non-null player pointers, but we still want
-	{                                       // to update the dolls' previous angles, so check for that.
-		prevangle = angle;
-		prevpitch = pitch;
+	if (not (this->type == MT_FREECAM))
+	{
+		// True voodoo dolls have non-null player pointers, but we still want
+		// to update the dolls' previous angles, so check for that.
+		if (player and not P_IsVoodooDoll(this))
+		{
+			prevx = x;
+			prevy = y;
+			prevz = z;
+		}
+		else if (prevCaptureTic != gametic)
+		{
+			// Skip if a sector mover earlier in the thinker list already captured
+			// this tic's start position before moving us.
+			CapturePrevPosition();
+		}
 	}
 
 	// server removal of corpses only
@@ -1177,7 +1244,7 @@ void AActor::RunThink ()
 	}
 
 #ifdef CLIENT_APP
-	if (player && ::consoleplayer_id == player->id)
+	if (player and cmdstate.GetConsolePlayerId() == player->id)
 	{
 		v3double_t start, end;
 		M_ActorPositionToVec3(&start, this);
@@ -1186,14 +1253,29 @@ void AActor::RunThink ()
 		HU_AddPlayerSpeed(start, end);
 	}
 	else
-#endif
 	{
-		credibility.Update(*this);
 		P_MoveActor(this);
 	}
+#else
+	P_MoveActor(this);
+#endif
 
-	if(predicting)
+	if (predicting)
 		return;
+
+	// Do we think this mobj is at risk of being a ghost?
+	if (not serverside)
+	{
+		credibility.Update(*this);
+
+		if ((    (    IsMonster() and not (flags & MF_CORPSE))
+		     or  (not IsMonster() and credibility.Get() == CredibilityEnum::NOT_CREDIBLE))
+		    and credibility.IsEligibleForChallenge()
+		    and credibility.GetMotionAge() > 0)
+		{
+			consoleplayer().sortedMobjs.emplace_back(this, 0);
+		}
+	}
 
 	if (flags2 & MF2_DORMANT)
 		return;
@@ -1257,14 +1339,8 @@ void P_ResolveMobjToMobjPointers()
 {
 	auto setPointer = [](AActor::AActorPtr& destPtr, uint32_t netId)
 	{
-		if (AActor* other = P_FindThingById(netId))
-		{
-			destPtr = other->ptr();
-		}
-		else
-		{
-			destPtr = AActor::AActorPtr();
-		}
+		AActor* other = P_FindThingById(netId);
+		destPtr = other ? other->ptr() : AActor::AActorPtr();
 	};
 
 	for (auto& [actorId, otherIDs] : s_unresolvedIds)
@@ -1370,7 +1446,6 @@ void AActor::Serialize (FArchive &arc)
 	{
 		unsigned playerid;
 		int newnetid;
-		int dummyInt;
 		AActor* tmptracer;
 		uint32_t targetId;
 		uint32_t goalId;
@@ -1429,7 +1504,7 @@ void AActor::Serialize (FArchive &arc)
 			>> spawnRndindex
 			>> mode
 			>> updatedDuringLocalTic
-			>> dummyInt //This used to be updatedDuringServerTic, but that caused netdemo desyncs.  FIXME: header tics
+			>> updatedDuringServerTic
 			>> spawnTic
 			>> mobjtic
 			>> credibility;
@@ -1621,7 +1696,7 @@ SetMobStateResultEnum P_SetMobjState(AActor *mobj, int32_t state, bool cl_update
 	//      have run.
 	if (cl_update)
 	{
-		SV_UpdateMobj(mobj);
+		SV_ArmMobj(mobj);
 		return SetMobStateResultEnum::SUCCESSFUL_AND_CLIENTS_UPDATED;
 	}
 #endif
@@ -1851,7 +1926,7 @@ static void P_ApplyXYFriction(AActor* mo)
 	     mo->oflags & MFO_FALLING) &&
 	    (mo->momx > FRACUNIT / 4 || mo->momx < -FRACUNIT / 4 || mo->momy > FRACUNIT / 4 ||
 	     mo->momy < -FRACUNIT / 4) &&
-	    mo->floorz != mo->subsector->sector->floorheight)
+	    mo->floorz != P_FloorHeight(mo->subsector->sector))
 		return; // do not stop sliding if halfway off a step with some momentum
 
 	// keep corpses sliding if halfway off a step with some momentum
@@ -1866,7 +1941,7 @@ static void P_ApplyXYFriction(AActor* mo)
 	const bool isRealPlayer             = isPlayer and not isVoodooOrAvatar;
 	const bool isUserCommandingMotion   = mo->player and (mo->player->cmd.forwardmove != 0 or
 	                                                      mo->player->cmd.sidemove != 0);
-	const bool isOnConveyor             = mo->oflags & MFO_ISONCONVEYOR;
+	const auto isOnConveyor             = mo->oflags & MFO_ISONCONVEYOR;
 	const bool isSuperSlowVoodoo        = isVoodooOrAvatar and co_voodooscroller;
 
 	const bool keepInMotion = (isOnConveyor and not isSuperSlowVoodoo)
@@ -2371,7 +2446,7 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 		{
 			if (ceilingline && ceilingline->backsector &&
 			    R_IsSkyFlat(ceilingline->backsector->ceilingpic) &&
-			    mo->z > ceilingline->backsector->ceilingheight)
+			    mo->z > P_CeilingHeight(ceilingline->backsector))
 				mo->Destroy();
 			else
 				P_ExplodeMissile(mo);
@@ -2426,6 +2501,10 @@ void P_ZMovement(AActor *mo)
 	if (mo->player)
 		P_PlayerFlyBob(mo);
 
+	// momz friction for freecam, x/y friction happens in P_ApplyXYFriction
+	if (mo->type == MT_FREECAM and mo->z > mo->floorz)
+		mo->momz = FixedMul(mo->momz, FRICTION_FLY);
+
 	// apply friction in the z-direction in water
 	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY))
 		mo->momz = FixedMul(mo->momz, mo->subsector->sector->friction);
@@ -2458,7 +2537,7 @@ void PlayerLandedOnThing(AActor *mo, AActor *onmobj)
 	mo->player->deltaviewheight = mo->momz>>3;
 
 	// The server sends the sound to us for other players
-	if (mo->player->id != consoleplayer_id && !serverside)
+	if (mo->player->id != cmdstate.GetConsolePlayerId() and not serverside)
 		return;
 
 	if (co_zdoomphys)
@@ -2536,7 +2615,7 @@ void P_NightmareRespawn (AActor *mobj)
 	{
 		mo = new AActor (x, y, z, mobj->type);
 		mo->spawnpoint = mobj->spawnpoint;
-		mo->angle = ANG45 * (mthing->angle/45);
+		mo->angle = MapThingToAngle(mthing->angle);
 
 		if (mthing->flags & MTF_AMBUSH)
 			mo->flags |= MF_AMBUSH;
@@ -2941,10 +3020,10 @@ bool P_SeekerMissile(AActor* actor, AActor* seekTarget, angle_t thresh, angle_t 
 //
 AActor* P_SpawnMissile (AActor *source, AActor *dest, mobjtype_t type)
 {
-    AActor *th;
-    angle_t	an;
-    int		dist;
-    fixed_t     dest_x, dest_y, dest_z, dest_flags;
+    fixed_t dest_x;
+    fixed_t dest_y;
+    fixed_t dest_z;
+	ActorFlags1 dest_flags;
 
 	// denis: missile spawn code from chocolate doom
 	//
@@ -2969,16 +3048,16 @@ AActor* P_SpawnMissile (AActor *source, AActor *dest, mobjtype_t type)
         dest_x = 0;
         dest_y = 0;
         dest_z = 0;
-        dest_flags = 0;
+        dest_flags.clear();
     }
 
-	th = new AActor (source->x, source->y, source->z + 4*8*FRACUNIT, type);
+	auto* th = new AActor (source->x, source->y, source->z + 32_fx, type);
 
     if (th->info->seesound)
 		S_Sound (th, CHAN_VOICE, th->info->seesound, 1, ATTN_NORM);
 
     th->target = source->ptr();	// where it came from
-    an = P_PointToAngle (source->x, source->y, dest_x, dest_y);
+    angle_t an = P_PointToAngle (source->x, source->y, dest_x, dest_y);
 
 	// Horde boss? Make their projectiles look bossy
 	if (source->oflags & MFO_ISHORDEBOSS)
@@ -3001,11 +3080,8 @@ AActor* P_SpawnMissile (AActor *source, AActor *dest, mobjtype_t type)
 	th->momx = FixedMul(th->info->speed, finecosine[an]);
 	th->momy = FixedMul(th->info->speed, finesine[an]);
 
-    dist = P_AproxDistance (dest_x - source->x, dest_y - source->y);
-	dist = dist / th->info->speed;
-
-    if (dist < 1)
-		dist = 1;
+    int dist = P_AproxDistance (dest_x - source->x, dest_y - source->y);
+	dist = std::max(dist / th->info->speed, 1);
 
     th->momz = (dest_z - source->z) / dist;
 
@@ -3217,7 +3293,7 @@ void P_RespawnSpecials (void)
 	// spawn it
 	auto* mo = new AActor(x, y, z, it->second->type);
 	mo->spawnpoint = mthing;
-	mo->angle = ANG45 * (mthing.angle / 45);
+	mo->angle = MapThingToAngle(mthing.angle);
 
 	if (z == ONFLOORZ)
 		mo->z += mthing.z << FRACBITS;
@@ -3341,6 +3417,27 @@ size_t P_GetMapThingPlayerNumber(const mapthing2_t& mthing)
 	return mthing.type <= 4 ?
 			mthing.type - 1 :
 			(mthing.type - 4001 + 4) % MAXPLAYERSTARTS;
+}
+
+//
+// P_GetPlayerStart
+//
+// Returns the start belonging to a player number, or a shared one when the map
+// has no start of its own for them.
+//
+const mapthing2_t& P_GetPlayerStart(const size_t playernum)
+{
+	for (const mapthing2_t& start : ::playerstarts)
+	{
+		if (P_GetMapThingPlayerNumber(start) == playernum)
+			return start;
+	}
+
+	if (::playerstarts.empty())
+		I_Error("No player starts");
+
+	// Nothing here for this player number, so give one out.
+	return ::playerstarts[playernum % ::playerstarts.size()];
 }
 
 bool P_IsPickupableThing(int16_t type)
@@ -3542,7 +3639,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 {
 	int32_t type = -1;
 
-	if (mthing.type == 0 || mthing.type == -1)
+	if (mthing.type == MT_PLAYER or mthing.type == MT_NULL)
 		return;
 
 	const bool inSpawnMap = spawn_map.contains(mthing.type);
@@ -3559,17 +3656,8 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 	const bool isMusicChanger = (mthing.type >= 14100 && mthing.type <= 14165);
 	const bool isSpringPad = inSpawnMap && spawn_map[mthing.type]->type == MT_SPRINGPAD;
 
-	// only servers control spawning of items
-	// EXCEPT the client must spawn Type 14 (teleport exit) and player spawn points for avatars.
-	// otherwise teleporters or avatars won't work well.
-	// Also spawn sector special things, fixes some other teleport issues.
-	if (!serverside && !(isPlayerCoopSpawnPoint || isTeleportDest || isSecAct || isSoundSource || isMusicChanger || isSpringPad))
-	{
-		return;
-	}
-
 	//
-	// Clients also exclusively handle spawning of ambient sounds and music changers
+	// Clients exclusively handle spawning of ambient sounds and music changers
 	//
 	if (!clientside && (isSoundSource || isMusicChanger))
 	{
@@ -3603,6 +3691,22 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		}
 	}
 
+	// only servers control spawning of items
+	// EXCEPT the client must spawn Type 14 (teleport exit) and player spawn points for avatars.
+	// otherwise teleporters or avatars won't work well.
+	// Also spawn sector special things, fixes some other teleport issues.
+	if (not serverside and
+		not (isPlayerCoopSpawnPoint or
+			 isTeleportDest or
+			 isSecAct or
+			 isSoundSource or
+			 isMusicChanger or
+			 isSpringPad)
+		)
+	{
+		return;
+	}
+
 	// [RH] Record polyobject-related things
 	if (HexenHack)
 	{
@@ -3626,7 +3730,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		mthing.type == PO_SPAWN_TYPE ||
 		mthing.type == PO_SPAWNCRUSH_TYPE))
 	{
-		polyspawns_t *polyspawn = new polyspawns_t;
+		auto* polyspawn = new polyspawns_t;
 		polyspawn->next = polyspawns;
 		polyspawn->x = mthing.x << FRACBITS;
 		polyspawn->y = mthing.y << FRACBITS;
@@ -3699,7 +3803,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		return;
 
 	// check for appropriate skill level
-	if (!(mthing.flags & G_GetCurrentSkill().spawn_filter))
+	if (not (mthing.flags & combo(G_GetCurrentSkill().spawn_filter)))
 		return;
 
 	if (isSpringPad)
@@ -3826,12 +3930,12 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		case MT_MISC28: // plasma gun
 			if (!multiplayer && g_thingfilter != -1 && !G_GetCurrentSkill().spawn_multi)
 			{
-				if ((mthing.flags & (MTF_DEATHMATCH | MTF_SINGLE)) == MTF_DEATHMATCH)
+				if ((mthing.flags & MTF_DEATHMATCH) && !(mthing.flags & MTF_SINGLE))
 					return;
 			}
 			else
 			{
-				if ((mthing.flags & (MTF_FILTER_COOPWPN)))
+				if ((mthing.flags & MTF_FILTER_COOPWPN))
 					return;
 			}
 			break;
@@ -3868,7 +3972,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		return;
 	}
 
-	AActor* mobj = new AActor(x, y, z, info->type);
+	auto* mobj = new AActor(x, y, z, info->type);
 
 	if (type == MT_HORDESPAWN)
 	{
@@ -3894,7 +3998,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 
 	// [RH] Set the thing's special
 	mobj->special = mthing.special;
-	std::copy(std::begin(mthing.args), std::end(mthing.args), mobj->args.begin());
+	std::ranges::copy(mthing.args, mobj->args.begin());
 
 	// [RH] If it's an ambient sound, activate it
 	if (type == MT_AMBIENT)
@@ -3919,7 +4023,7 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		mobj->tics = 1 + (P_Random(mobj) % mobj->tics);
 
 	if (type != MT_SPARK)
-		mobj->angle = ANG45 * (mthing.angle/45);
+		mobj->angle = MapThingToAngle(mthing.angle);
 
 	if (mthing.flags & MTF_AMBUSH)
 		mobj->flags |= MF_AMBUSH;
@@ -4039,9 +4143,48 @@ void P_SpawnAvatars()
 
 		// Assign spawnpoint so that it gets archived and can be matched back up with voodoostarts after deserialization.
 		voodoo.mobj->spawnpoint = voodoo.mapThing;
-		voodoo.mobj->angle      = ANG45 * (voodoo.mapThing.angle/45);
+		voodoo.mobj->angle      = MapThingToAngle(voodoo.mapThing.angle);
 		voodoo.mobj->credibility.Lionize();
 	}
+}
+
+
+//
+// P_AvatarBlocksSpot
+//
+// Check if an avatar is blocking a spawn.
+// This tries to work around map errors where a player start
+// is misplaced and the player wants to spawn in a voodoo closet.
+// Instead, it will report this spawn is blocked and to try another.
+//
+bool P_AvatarBlocksSpot(const fixed_t x, const fixed_t y, const fixed_t z)
+{
+	for (const auto& voodoo : ::voodoostarts)
+	{
+		const AActor* avatar = voodoo.mobj;
+
+		// Check for dead avatars.
+		if (not avatar or avatar->type != MT_AVATAR or not (avatar->flags & MF_SHOOTABLE))
+			continue;
+
+		// Same overlap PIT_StompThing will measure when the spawn stomps.
+		const fixed_t blockdist = avatar->radius + mobjinfo[MT_PLAYER].radius;
+
+		if (abs(avatar->x - x) >= blockdist or abs(avatar->y - y) >= blockdist)
+			continue;
+
+		if (P_AllowPassover())
+		{
+			if (z > avatar->z + avatar->height)
+				continue;
+			if (z + mobjinfo[MT_PLAYER].height < avatar->z)
+				continue;
+		}
+
+		return true;
+	}
+
+	return false;
 }
 
 
@@ -4204,5 +4347,3 @@ BEGIN_COMMAND(cheat_mobjs)
 	}
 }
 END_COMMAND(cheat_mobjs)
-
-VERSION_CONTROL (p_mobj_cpp, "$Id$")

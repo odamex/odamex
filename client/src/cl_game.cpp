@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -53,6 +51,7 @@ END_DISABLE_WARNING_GNU
 #include "v_video.h"
 #include "w_wad.h"
 #include "p_local.h"
+#include "p_mobj.h"
 #include "s_sound.h"
 #include "s_sndseq.h"
 #include "gstrings.h"
@@ -66,14 +65,13 @@ END_DISABLE_WARNING_GNU
 #include "cl_netgraph.h"
 #include "gi.h"
 #include "hu_mousegraph.h"
-#include "g_spawninv.h"
 #include "g_gametype.h"
 #include "p_horde.h"
 #include "g_musinfo.h"
 #include "g_spree.h"
 #include "g_multikill.h"
+#include "freecam.h"
 #include "g_announcer.h"
-#include "cl_freecam.h"
 
 #include <math.h> // for pow()
 
@@ -84,7 +82,6 @@ END_DISABLE_WARNING_GNU
 bool	G_CheckDemoStatus (void);
 void	G_ReadDemoTiccmd ();
 void	G_WriteDemoTiccmd ();
-void	G_PlayerReborn (player_t &player);
 
 void	G_DoNewGame (void);
 void	G_DoLoadGame (void);
@@ -107,8 +104,6 @@ EXTERN_CVAR (sv_itemsrespawn)
 EXTERN_CVAR (sv_respawnsuper)
 EXTERN_CVAR (sv_respawnbarrels)
 EXTERN_CVAR (sv_weaponstay)
-EXTERN_CVAR (sv_keepkeys)
-EXTERN_CVAR (sv_sharekeys)
 EXTERN_CVAR (co_nosilentspawns)
 EXTERN_CVAR (in_autosr50)
 
@@ -212,6 +207,26 @@ CVAR_FUNC_IMPL(joy_freelook)
 	R_InitSkyMap();
 }
 
+CVAR_FUNC_IMPL(cl_noclip_spectator)
+{
+	player_t& c = consoleplayer();
+
+	if (c.spectator and not netdemo.isInPlayback())
+	{
+		if (var.asInt())
+			c.cheats |= CF_NOCLIP;
+		else
+			c.cheats &= ~CF_NOCLIP;
+	}
+	for (auto& freecam : freecams)
+	{
+		if (var.asInt())
+			freecam.mo->flags |= MF_NOCLIP;
+		else
+			freecam.mo->flags &= ~MF_NOCLIP;
+	}
+}
+
 char			demoname[256];
 
 extern bool		simulated_connection;
@@ -271,17 +286,13 @@ std::string		savedescription;
 
 player_t		&consoleplayer()
 {
-	return idplayer(consoleplayer_id);
+	return idplayer(cmdstate.GetConsolePlayerId());
 }
 
+// Player displaying. Warning - this returns the nullplayer when freecam is active
 player_t		&displayplayer()
 {
-	return idplayer(displayplayer_id);
-}
-
-player_t		&listenplayer()
-{
-	return displayplayer();
+	return idplayer(cmdstate.GetDisplayPlayerId());
 }
 
 // [RH] Name of screenshot file to generate (usually NULL)
@@ -495,7 +506,7 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 	}
 
 	// Joystick analog look -- Hyper_Eye
-	if ((joy_freelook && sv_freelook) || player.spectator)
+	if ((joy_freelook and sv_freelook) or player.spectator or cmdstate.IsFreecam())
 	{
 		if (joy_invert)
 			look += joy_to_int(joylook, lookspeed[speed]);
@@ -542,7 +553,7 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 
 	// [SL] 2012-03-31 - Let the server know when the client is predicting a
 	// weapon change due to a weapon pickup
-	if (not serverside and cl_predictpickup)
+	if (not serverside and cl_predictpickup and not cmdstate.IsFreecam())
 	{
 		if (not (cmd.impulse
 		        or (cmd.buttons & BT_CHANGE)
@@ -620,6 +631,10 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		sendsave = false;
 		cmd.buttons = BT_SPECIAL | BTS_SAVEGAME | (savegameslot << BTS_SAVESHIFT);
 	}
+
+	// Modifiers only ever qualify a button, and do nothing on their own.
+	if (cmd.buttons and Actions[ACTION_SPEED])
+		cmd.modifiers |= MOD_RUN;
 
 	cmd.forwardmove <<= 8;
 	cmd.sidemove <<= 8;
@@ -728,8 +743,8 @@ void G_AddViewPitch(int pitch)
 	if (invertmouse)
 		pitch = -pitch;
 
-	if ((Actions[ACTION_MLOOK]) || (cl_mouselook && sv_freelook) ||
-	    consoleplayer().spectator || displayplayer().isFreecam)
+	if ((Actions[ACTION_MLOOK]) or (cl_mouselook and sv_freelook) or
+	    consoleplayer().spectator or cmdstate.IsFreecam())
 	{
 		localview.pitch += pitch << 16;
 		localview.setpitch = true;
@@ -738,8 +753,8 @@ void G_AddViewPitch(int pitch)
 
 bool G_ShouldIgnoreMouseInput()
 {
-	if ((consoleplayer().id != displayplayer().id || consoleplayer().playerstate == PST_DEAD) &&
-		not displayplayer().isFreecam)
+	if ((consoleplayer().id != displayplayer().id or consoleplayer().playerstate == PST_DEAD) and
+		not cmdstate.IsFreecam())
 		return true;
 
 	return false;
@@ -756,24 +771,27 @@ bool G_Responder (const event_t& ev)
 	if (gameaction == ga_nothing &&
 		(demoplayback || gamestate == GS_DEMOSCREEN))
 	{
-		const char *cmd = Bindings.GetBind(ev.data1).c_str();
+		const IStringView cmd = Bindings.GetBind(ev.data1);
 
 		if (ev.type == ev_keydown)
 		{
 
-			if (!cmd || (
-				strnicmp (cmd, "menu_", 5) &&
-				stricmp (cmd, "toggleconsole") &&
-				stricmp (cmd, "sizeup") &&
-				stricmp (cmd, "sizedown") &&
-				stricmp (cmd, "togglemap") &&
-				stricmp (cmd, "spynext") &&
-				stricmp (cmd, "chase") &&
-				stricmp (cmd, "+showscores") &&
-				stricmp (cmd, "bumpgamma") &&
-				stricmp (cmd, "screenshot") &&
-                stricmp (cmd, "stepmode") &&
-                stricmp (cmd, "step")))
+			static constexpr std::array idk {
+				"toggleconsole",
+				"sizeup",
+				"sizedown",
+				"togglemap",
+				"spynext",
+				"chase",
+				"+showscores",
+				"bumpgamma",
+				"screenshot",
+				"stepmode",
+				"step",
+			};
+			if (cmd.empty() or
+			    (not cmd.starts_with("menu_") and
+				 std::ranges::none_of(idk, [&cmd](const auto& str){ return cmd == str; })))
 			{
 				M_StartControlPanel ();
 				return true;
@@ -783,13 +801,13 @@ bool G_Responder (const event_t& ev)
 				return C_DoKey(ev, &Bindings, &DoubleBindings);
 			}
 		}
-		if (cmd && cmd[0] == '+')
+		if (not cmd.empty() and cmd[0] == '+')
 			return C_DoKey(ev, &Bindings, &DoubleBindings);
 
 		return false;
 	}
 
-	if (gamestate == GS_LEVEL || gamestate == GS_INTERMISSION)
+	if (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
 	{
 		if (C_DoNetDemoKey(ev))	// netdemo playback ate the event
 			return true;
@@ -884,8 +902,9 @@ void P_CheckInterpPause()
 {
 	// Game pauses when in the menu and not online/demo
 	OInterpolation &oi = OInterpolation::getInstance();
-	if ((paused && not displayplayer().isFreecam) || (!multiplayer && !demoplayback &&
-		(menuactive || ConsoleState == c_down || ConsoleState == c_falling)))
+
+	if ((paused and not cmdstate.IsFreecam()) or (not multiplayer and not demoplayback and
+		(menuactive or ConsoleState == c_down or ConsoleState == c_falling)))
 	{
 		if (oi.enabled())
 		{
@@ -902,12 +921,14 @@ void P_CheckInterpPause()
 }
 
 void CL_SimulateWorld();
+void CL_CheckDisplayPlayer();
 //
 // G_Ticker
 // Make ticcmd_ts for the players.
 //
 extern DCanvas *page;
 extern int connecttimeout;
+extern int world_index;
 
 void G_Ticker (void)
 {
@@ -1002,6 +1023,14 @@ void G_Ticker (void)
 		C_AdjustBottom ();
 	}
 
+	// The freecam is only valid while dead and out of lives (or in a netdemo)
+	// Nothing checks the inverse, so check it here and reset the view when we hit it.
+	if (cmdstate.IsFreecam() and not netdemo.isInPlayback() and not demoplayback and not CL_FreecamAllowSpy())
+	{
+		cmdstate.ResetDisplayPlayer();
+		CL_CheckDisplayPlayer();
+	}
+
 	buf = gametic % BACKUPTICS;
 
     // get commands
@@ -1012,11 +1041,6 @@ void G_Ticker (void)
 		{
 			memcpy(&player.cmd, &player.netcmds[buf], sizeof(ticcmd_t));
 		}
-	}
-	// Rude - allow controlling displayplayer if freecam
-	else if (displayplayer().isFreecam)
-	{
-		memcpy(&displayplayer().cmd, &consoleplayer().netcmds[buf], sizeof(ticcmd_t));
 	}
 	else
 	{
@@ -1036,17 +1060,19 @@ void G_Ticker (void)
 
 	netgraph.start(I_GetTime());
 
-	if (connected && !simulated_connection)
+	if (connected and not simulated_connection)
 	{
 		while ((packet_size = NET_GetPacket()) )
 		{
 			// denis - don't accept candy from strangers
 			if (not NET_CompareAdr(serveraddr, net_from))
+			{
+				net_message.clear();
 				break;
+			}
 
 			realrate += packet_size;
 			last_received = gametic;
-			noservermsgs = false;
 
 			const MessageResultEnum initialReadResult = CL_ReadPacketHeader();
 
@@ -1081,7 +1107,7 @@ void G_Ticker (void)
 		}
 
 		CL_SaveCmd();      // save player commands
-		if (!noservermsgs)
+		if (not CL_PacketLossHaltIsInEffect())
 			CL_SendCmd();  // send player commands to the server
 
 		if (!(gametic%TICRATE))
@@ -1089,9 +1115,6 @@ void G_Ticker (void)
 			netout = outrate;
 			outrate = 0;
 		}
-
-		if (gametic - last_received > 65)
-			noservermsgs = true;
 	}
 	else if (NET_GetPacket() && !simulated_connection)
 	{
@@ -1195,48 +1218,68 @@ void G_Ticker (void)
 	{
 	case GS_LEVEL:
 		{
+			player_t& player = consoleplayer();
+
 			const bool isClientSideOnly    = clientside and not serverside;
 			const bool isActuallyConnected = connected  and not simulated_connection;
 
 			// We're about to locally tick the client-side sim - aka predict.
 			//
-			// Make sure that the server gives us a canonical inventory statement about any pickups we
-			// believe we get as a result of this.
-			consoleplayer().inventoryCheckRequestsAreEnabled = isClientSideOnly and isActuallyConnected;
+			// Enable the generation of inventory and mobj refresh requests to the server if
+			// we're actually connected to a live server.  This is required for player inventory
+			// rollbacks and forcing suspected-ghost mobjs to be updated.
+
+			player.serverRefreshRequestsAreEnabled = isClientSideOnly and isActuallyConnected;
+
+			// The client populates sortedMobjs in the main mobj thinker routine.
+			// Make sure we start off with a clean slate every tic.  Note: the contained objects
+			// are intentionally trivially-destructible thus the clear operation is constant-time.
+			player.sortedMobjs.clear();
+
+			bool thinkersHaveRun = false;
 
 			if (isClientSideOnly)
 			{
-				if (!consoleplayer().mo)
+				if (not player.mo)
 				{
 					// [SL] 2011-12-14 - Spawn message from server has not arrived
 					// yet.  Fake it and hope it arrives soon.
 					AActor *mobj = new AActor (0, 0, 0, MT_PLAYER);
-					mobj->flags &= ~MF_SOLID;
+
+					// Clear all flags that need to be cleared to trigger the "can't hit thing"
+					// case in PIT_CheckThing.
+					mobj->flags &= ~(MF_SOLID | MF_SPECIAL | MF_SHOOTABLE | MF_TOUCHY | MF_PICKUP);
 					mobj->flags2 |= MF2_DONTDRAW;
 					mobj->oflags |= MFO_ISAWAITINGSPAWN;
-					consoleplayer().mo = consoleplayer().camera = mobj->ptr();
-					consoleplayer().mo->player = &consoleplayer();
-					G_PlayerReborn(consoleplayer());
+					player.mo = player.camera = mobj->ptr();
+					player.mo->player = & player;
+					G_PlayerReborn(player);
 					DPrintFmt("Did not receive spawn for consoleplayer.\n");
 				}
 
 				CL_SimulateWorld();
-				CL_PredictWorld();
+				thinkersHaveRun = CL_PredictWorld();
+				if (not thinkersHaveRun and not netdemo.isPaused())
+				{
+					CL_SimulatePlayers(world_index);
+				}
 
 				// Replay item pickups if the items arrived now.
 				ClientReplay::getInstance().itemReplay();
 			}
 			P_CheckInterpPause();
-			P_Ticker ();
+			P_Ticker (not thinkersHaveRun);
 			P_BobTicker();
 			ST_Ticker ();
 			AM_Ticker ();
 
-			consoleplayer().inventoryCheckRequestsAreEnabled = false;
+			CL_SelectPotentialDesynchedMobjs(player);
+
+			player.serverRefreshRequestsAreEnabled = false;
 
 			if (not netdemo.isPaused())
 			{
-				const RollerRecordResultEnum recordResult = rollerState.Record(gametic, consoleplayer());
+				const RollerRecordResultEnum recordResult = rollerState.Record(gametic, player);
 				switch (recordResult)
 				{
 					case RollerRecordResultEnum::CURRENT_REPLACED:
@@ -1303,62 +1346,34 @@ void G_PlayerFinishLevel (player_t& player)
 
 
 //
-// G_PlayerReborn
-// Called after a player dies
-// almost everything is cleared and initialized
-//
-void G_PlayerReborn (player_t &p) // [Toke - todo] clean this function
-{
-	size_t i;
-	for (i = 0; i < NUMAMMO; i++)
-	{
-		p.maxammo[i] = maxammo[i];
-		p.ammo[i] = 0;
-	}
-	for (i = 0; i < NUMWEAPONS; i++)
-		p.weaponowned[i] = false;
-
-	if (!sv_keepkeys && !sv_sharekeys)
-		P_ClearPlayerCards(p);
-
-	P_ClearPlayerPowerups(p);
-
-	for (i = 0; i < NUMTEAMS; i++)
-		p.flags[i] = false;
-	p.backpack = false;
-
-	G_GiveSpawnInventory(p);
-
-	p.usedown = p.attackdown = true;	// don't do anything immediately
-	p.playerstate = PST_LIVE;
-	p.weaponowned[wp_none] = true;
-
-	if (!p.spectator)
-		p.cheats = 0; // Reset cheat flags
-
-	p.death_time = 0;
-}
-
-//
 // G_CheckSpot
 // Returns false if the player cannot be respawned
 // at the given mapthing2_t spot
 // because something is occupying it
 //
 void P_SpawnPlayer(player_t &player, const mapthing2_t& mthing);
+void P_SpawnPlayer(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle);
 
+bool G_CheckSpot(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle);
 bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
+{
+	return G_CheckSpot(player, INT2FIXED(mthing.x), INT2FIXED(mthing.y),
+	                   INT2FIXED(mthing.z), MapThingToAngle(mthing.angle));
+}
+
+bool G_CheckSpot(player_t &player, fixed_t x, fixed_t y, fixed_t startz, angle_t angle)
 {
 	unsigned			an;
 	AActor* 			mo;
-	fixed_t 			xa,ya;
+	fixed_t 			xa;
+	fixed_t 			ya;
 
-	const fixed_t x = mthing.x << FRACBITS;
-	const fixed_t y = mthing.y << FRACBITS;
+	constexpr int FOG_OFFSET = 20;
+
 	fixed_t z = P_FloorHeight(x, y);
 
 	if (level.flags & LEVEL_USEPLAYERSTARTZ)
-		z = mthing.z << FRACBITS;
+		z = startz;
 
 	if (!player.mo)
 	{
@@ -1371,7 +1386,8 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 			if (it->mo && it->mo->x == x && it->mo->y == y)
 				return false;
 		}
-		return true;
+
+		return not P_AvatarBlocksSpot(x, y, z);
 	}
 
 	fixed_t oldz = player.mo->z;	// [RH] Need to save corpse's z-height
@@ -1416,16 +1432,18 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 
 		if (co_nosilentspawns)
 		{
-			an = ( ANG45 * (static_cast<unsigned int>(mthing.angle)/45) ) >> ANGLETOFINESHIFT;
+			an = angle >> ANGLETOFINESHIFT;
 			xa = finecosine[an];
 			ya = finesine[an];
 		}
 		else
 		{
-			angle_t mtangle = static_cast<angle_t>(mthing.angle / 45);
+			const angle_t mtangle = angle / ANG45;
 
 			an = ANG45 * mtangle;
 
+			// Need to stay this way to emulate vanilla spawn west silently bug
+			// NOLINTBEGIN(readability-magic-numbers)
 			switch(mtangle)
 			{
 				case 4: // 180 degrees (0x80000000 >> 19 == -4096)
@@ -1449,9 +1467,11 @@ bool G_CheckSpot(player_t &player, const mapthing2_t& mthing)
 					ya = finesine[an >> ANGLETOFINESHIFT];
 					break;
 			}
+			// NOLINTEND(readability-magic-numbers)
 		}
 
-		mo = new AActor(x + 20 * xa, y + 20 * ya, z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
+		mo = new AActor(x + (FOG_OFFSET * xa), y + (FOG_OFFSET * ya),
+		                z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
 
 		if (level.time)
 			S_Sound (mo, CHAN_VOICE, "misc/teleport", 1, ATTN_NORM);	// don't start sound on first frame
@@ -1541,20 +1561,28 @@ void G_DeathMatchSpawnPlayer (player_t &player)
 	// [Toke - dmflags] Old location of DF_SPAWN_FARTHEST
 	mapthing2_t* spot = SelectRandomDeathmatchSpot (player, static_cast<int>(selections));
 
-	if (!spot && !playerstarts.empty())
-	{
-		// no good spot, so the player will probably get stuck
-		spot = &playerstarts[player.id%playerstarts.size()];
-	}
-	else
+	const mapthing2_t* spawnspot = spot;
+
+	if (spot)
 	{
 		if (player.id < 4)
 			spot->type = player.id+1;
 		else
 			spot->type = player.id+4001-4;	// [RH] > 4 players
 	}
+	else if (not playerstarts.empty())
+	{
+		// no good spot, so the player will probably get stuck
+		spawnspot = &P_GetPlayerStart(player.id - 1);
+	}
+	else
+	{
+		// There is at least one deathmatch start or we would
+		// have errored out above, so telefrag into it.
+		spawnspot = &DeathMatchStarts.front();
+	}
 
-	P_SpawnPlayer (player, *spot);
+	P_SpawnPlayer (player, *spawnspot);
 }
 
 //
@@ -1587,11 +1615,11 @@ void G_DoReborn (player_t &player)
 	if(playerstarts.empty())
 		I_Error("No player starts");
 
-	unsigned int playernum = player.id - 1;
+	const mapthing2_t& start = P_GetPlayerStart(player.id - 1);
 
-	if (G_CheckSpot(player, playerstarts[playernum%playerstarts.size()]) )
+	if (G_CheckSpot(player, start) )
 	{
-		P_SpawnPlayer(player, playerstarts[playernum%playerstarts.size()]);
+		P_SpawnPlayer(player, start);
 		return;
 	}
 
@@ -1606,7 +1634,7 @@ void G_DoReborn (player_t &player)
 	}
 
 	// he's going to be inside something.  Too bad.
-	P_SpawnPlayer(player, playerstarts[playernum%playerstarts.size()]);
+	P_SpawnPlayer(player, start);
 }
 
 
@@ -1704,12 +1732,11 @@ void G_DoLoadGame (void)
 	savegamerestore = true;		// Use the player actors in the savegame
 	serverside = true;
 	G_InitNew(text);
-	displayplayer_id = consoleplayer_id = 1;
+	cmdstate.SetConsolePlayerId(1);
+	cmdstate.SetDisplayPlayerId(1);
 	savegamerestore = false;
 
 	arc >> level.time;
-
-	P_SerializeMusInfo(arc);
 
 	for (i = 0; i < NUM_WORLDVARS; i++)
 	{
@@ -1812,7 +1839,6 @@ void G_DoSaveGame()
 	P_SerializeHorde(arc);
 
 	arc << level.time;
-	P_SerializeMusInfo(arc);
 
 	for (int i = 0; i < NUM_WORLDVARS; i++)
 	{
@@ -1999,7 +2025,7 @@ void G_DoPlayDemo(bool justStreamInput)
 			Z_Free(demobuffer);
 
 		PrintFmt(PRINT_WARNING, "DOOM Demo file too short\n");
-		gameaction = ga_fullconsole;
+		gameaction = singledemo ? ga_fullconsole : ga_nothing;
 		return;
 	}
 
@@ -2058,7 +2084,8 @@ void G_DoPlayDemo(bool justStreamInput)
 				return;
 			}
 
-			consoleplayer_id = displayplayer_id = con.id;
+			cmdstate.SetConsolePlayerId(con.id);
+			cmdstate.SetDisplayPlayerId(con.id);
 
 			if (players.size() > 1)
 				multiplayer = true;
@@ -2251,5 +2278,3 @@ bool G_CheckDemoStatus (void)
 	return false;
 }
 
-
-VERSION_CONTROL (g_game_cpp, "$Id$")

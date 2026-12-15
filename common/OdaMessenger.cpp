@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -22,21 +20,18 @@
 #include "OdaMessenger.h"
 
 #include "i_net.h"
+#include "msg_message.h"
+#include "msg_pack.h"
 
 EXTERN_CVAR (log_packetdebug)
 
 //  -------------- Receiving functions --------------
 
-MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
+MessageResultEnum OdaMessenger::Receive(int i_currentTic, buf_t& io_rawBuf)
 {
 	const PacketHeaderType header {io_rawBuf};
 
 	m_immediateReceiveBuffer.clear();
-
-	if (m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
-	{
-		return MessageResultEnum::ABORT;
-	}
 
 	// If somehow we've overflowed on header decode, just shrug, discard, and move on.
 	if (io_rawBuf.overflowed)
@@ -79,8 +74,27 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 	// Can't look beyond the end of the message.  Discard and move on if it's that bad.
 	if (fullSize < startOfReliableData + header.reliableSize)   // note: reliableSize is unsigned
 	{
+		PrintFmt(PRINT_WARNING, "Buffer size ({}) and header + reliable size ({}) mismatch\n",
+		         fullSize,
+		         startOfReliableData + header.reliableSize);
 		return MessageResultEnum::ABORT;
 	}
+
+	// Sanity check: The echoed destinationTic simply cannot be > current tic.
+	//               Note that it CAN be from the current tic in some conditions, namely ones in which we
+	//               do an immediate packet send to a client in the course to processing messages from it,
+	//               but then we go on to service other clients, but before we finish, the previous client
+	//               has finished ticking and already has its response to us, echoing back the tic that
+	//               we're still working on.
+	if (header.destinationTic > i_currentTic)
+	{
+		PrintFmt(PRINT_WARNING, "Packet claims to be responding to something from our own future. now: {}, packet: {}\n",
+		         i_currentTic,
+		         header.destinationTic);
+		return MessageResultEnum::ABORT;
+	}
+
+	m_mostRecentEchoedTic = std::max(m_mostRecentEchoedTic, header.destinationTic);
 
 	if (header.reliableSize)
 	{
@@ -205,13 +219,12 @@ MessageResultEnum OdaMessenger::Receive(buf_t& io_rawBuf)
 #endif
 
 	}
-
 	return MessageResultEnum::DEFER;
 }
 
 bool OdaMessenger::NextReceivedPacket(buf_t& io_rawBuf)
 {
-	if (m_isBitBucket or m_sender.GetMode() == SequenceSender::CRITICAL_FAILURE)
+	if (m_isBitBucket)
 	{
 		return false;
 	}
@@ -302,7 +315,22 @@ size_t OdaMessenger::PackAsUnreliable(Packet& io_packet, const buf_t& messageBuf
 	return io_packet.AddUnreliableMessage(messageBuf);
 }
 
-MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest)
+bool OdaMessenger::CheckForCriticalTimeout(int i_currentTic)
+{
+	if (m_criticalSequenceTimeoutInTics > 0)
+	{
+		if (const SequenceQueueEntryType* oldestOutgoingUnackedEntry = m_sender.IterateUnackedPackets().Next())
+		{
+			if (i_currentTic > oldestOutgoingUnackedEntry->header.originatorTic + m_criticalSequenceTimeoutInTics)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void OdaMessenger::StartTicSend(int i_currentTic)
 {
 	// Once a second, recalculate the budget to incorporate any changes made to maxRate.
 	const int ticPhase = i_currentTic % TICRATE;
@@ -314,8 +342,7 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 
 	ManageBudget(i_currentTic);
 
-	const int startBudget = m_byteBudget;
-
+	m_currentTicStartingBudget = m_byteBudget;
 	m_lastSendSize = 0;
 
 	if (m_recordingIsEnabled)
@@ -327,22 +354,12 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 	{
 		Clear();
 	}
+}
 
-	// Phase zero:  Detect if the client has become dangerously non-responsive,
-	//              and abort if so.
-	if (m_criticalSequenceTimeoutInTics > 0)
-	{
-		if (SequenceQueueEntryType* oldestOutgoingUnackedEntry = m_sender.IterateUnackedPackets().Next())
-		{
-			if (i_currentTic > oldestOutgoingUnackedEntry->header.originatorTic + m_criticalSequenceTimeoutInTics)
-			{
-				m_sender.SetMode(SequenceSender::CRITICAL_FAILURE);
-				return MessageResultEnum::ABORT;
-			}
-		}
-	}
+size_t OdaMessenger::SendHighPriority(int i_currentTic, const netadr_t& i_dest)
+{
+	ManageBudget(i_currentTic);
 
-	// First phase - send high-priority non-reliables (acks, servertic, player updates)
 	size_t bytesSentBestEffort = 0;
 	while (m_outgoingHighNonReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
@@ -352,8 +369,21 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 		bytesSentBestEffort += sendSize;
 		m_byteBudget        -= static_cast<int>(sendSize);
 	}
+	return bytesSentBestEffort;
+}
 
-	// Second phase - send reliables, padded out to MAX_UDP_SIZE-ish with non-reliable best-effort messages.
+MessageResultEnum OdaMessenger::SendStandard(int i_currentTic, const netadr_t& i_dest)
+{
+	ManageBudget(i_currentTic);
+
+	// Before doing anything, judge whether or not the client has become dangerously
+	// non-responsive, and abort if so.
+	if (CheckForCriticalTimeout(i_currentTic))
+	{
+		return MessageResultEnum::ABORT;
+	}
+
+	// Now send reliables, padded out to MAX_UDP_SIZE-ish with non-reliable best-effort messages.
 	m_bytesSentWithReliability = 0;
 	while (m_outgoingReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
@@ -367,7 +397,22 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 		m_byteBudget               -= static_cast<int>(sendSize);
 	}
 
-	// Okay, done with the "really important" stuff.  Now onto purely best-effort unreliable packets.
+	// Okay, done with the "really important" stuff.  Divide up the remaining budget between best effort
+	// and large message fragments.
+	while (m_outgoingLargeMessageQueue.GetMessageSize() > 0 and m_byteBudget > 0)
+	{
+		SendFragments();
+
+		// Now fill out the remaining space with best effort messages.
+		m_outgoingNonReliableQueue.Pack([this](const buf_t& messageBuf) { return PackAsUnreliable(m_packet, messageBuf); });
+
+		const size_t sendSize = m_packet.Send(i_currentTic, m_destinationTic, m_sender, i_dest);
+		m_bytesSentWithReliability += sendSize;
+		m_byteBudget               -= static_cast<int>(sendSize);
+	}
+
+	// We're out of large message fragments or didn't have any to begin with.
+	// Now onto purely best-effort unreliable packets.
 	while (m_outgoingNonReliableQueue.SizeInMessages() > 0 and m_byteBudget > 0)
 	{
 		if (static_cast<int>(m_packet.Size() + m_outgoingNonReliableQueue.Front().size()) > m_byteBudget)
@@ -389,7 +434,6 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 			if (m_packet.SizeOfReliablePortion() == 0)
 			{
 				const size_t bestEffortBytes = m_packet.Send(i_currentTic, m_destinationTic, m_sender, i_dest);
-				bytesSentBestEffort         += bestEffortBytes;
 				m_byteBudget                -= static_cast<int>(bestEffortBytes);
 			}
 			else
@@ -417,25 +461,113 @@ MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest
 	{
 		m_bytesSentWithReliability += lastTotalSent;
 	}
-	else
-	{
-		bytesSentBestEffort += lastTotalSent;
-	}
-
-	m_lastSendSize = std::max(0, startBudget - m_byteBudget);
-
-	const int reliableOverloadAdjustment = m_bytesSentWithReliability > m_reliableOverloadThreshold ? 1 : -1;
-
-	m_reliableOverloadCount = std::max(0, std::min(m_reliableOverloadCount + reliableOverloadAdjustment, 10));
 
 	return m_byteBudget > 0 ? MessageResultEnum::ACCEPT : MessageResultEnum::DEFER;
 }
 
-int OdaMessenger::HandleRetransmissions(int i_currentTic, const netadr_t& i_dest)
+void OdaMessenger::EndTicSend(int i_currentTic)
+{
+	m_lastSendSize = std::max(0, m_currentTicStartingBudget - m_byteBudget);
+
+	bool isOldestTooOld = false;
+	if (m_mostRecentEchoedTic >= 0)
+	{
+		if (auto averageRTT = m_averageHeaderRoundTripTics.Update(i_currentTic - m_mostRecentEchoedTic))
+		{
+			const int STARVED_FOR_ACKS_THRESHOLD = 3;
+			if (const SequenceQueueEntryType* oldestUnacked = m_sender.IterateUnackedPackets().Next())
+			{
+				isOldestTooOld = (i_currentTic - oldestUnacked->header.originatorTic > (*averageRTT + STARVED_FOR_ACKS_THRESHOLD));
+			}
+		}
+	}
+
+	const bool reliableExceedsBandwidthThreshold = m_bytesSentWithReliability > m_reliableOverloadThreshold;
+	const int reliableOverloadAdjustment = reliableExceedsBandwidthThreshold or isOldestTooOld ? 1 : -1;
+
+	m_reliableOverloadCount = std::max(0, std::min(m_reliableOverloadCount + reliableOverloadAdjustment, 10));
+}
+
+MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest)
+{
+	Sender guard(*this, i_currentTic, i_dest);
+
+	guard.SendHighPriority();
+	guard.SendRetransmissions();
+	return guard.SendStandard();
+}
+
+size_t OdaMessenger::SendFragments()
+{
+    // 1 KB because there's enough safety margin at the end for us to not have to be concerned about returning
+    // fragments back to the large message queue on account of the Packet class rejecting a large fragment.
+    const size_t fragmentSize = 1024;
+
+    size_t writtenFragmentPortionSize = 0;
+
+    while (writtenFragmentPortionSize < fragmentSize and m_outgoingLargeMessageQueue.GetMessageSize() > 0)
+    {
+        const size_t requestedSize = fragmentSize - writtenFragmentPortionSize;
+        const auto fragmentInfo    = m_outgoingLargeMessageQueue.NextFragment(requestedSize,
+                                                                              m_outgoingLargeMessageFragment.ptr());
+        m_outgoingLargeMessageFragment.setcursize(fragmentInfo.size);
+
+        // Please note that we deliberately don't add these reliable messages to the reliable queue because
+        // we don't want to inadvertently wind up in a situation where the fragments are elevated in priority
+        // in a subsequent tic.
+        switch (fragmentInfo.state)
+        {
+            case FragmentationStateEnum::NONE:
+                PrintFmt(PRINT_WARNING, "No fragment!  requested: {} given: {};  Clearing...\n", requestedSize, fragmentInfo.size);
+                m_outgoingLargeMessageQueue.Clear();
+                break;
+            case FragmentationStateEnum::INVALID_FRAGMENT_SIZE:
+                PrintFmt(PRINT_WARNING, "Invalid fragment size!  requested: {} given: {};  Clearing...\n", requestedSize, fragmentInfo.size);
+                m_outgoingLargeMessageQueue.Clear();
+                break;
+            case FragmentationStateEnum::MESSAGE_OVERFLOW:
+                PrintFmt(PRINT_WARNING, "Fragment message overflow!  requested: {} given: {};  Clearing...\n", requestedSize, fragmentInfo.size);
+                m_outgoingLargeMessageQueue.Clear();
+                break;
+
+            case FragmentationStateEnum::FIRST_FRAGMENT:
+                m_scratchpadBuffer.clear();
+                MSG_Pack(m_scratchpadBuffer, MSG_LargeMessageStart   (m_outgoingLargeMessageQueue.GetMessageSize()));
+                MSG_Pack(m_scratchpadBuffer, MSG_LargeMessageFragment(m_outgoingLargeMessageFragment.ptr(),
+                                                                      m_outgoingLargeMessageFragment.size()));
+                writtenFragmentPortionSize += PackAsReliable(m_packet, m_scratchpadBuffer);
+                break;
+
+            case FragmentationStateEnum::CONTINUATION_FRAGMENT:
+                m_scratchpadBuffer.clear();
+                MSG_Pack(m_scratchpadBuffer, MSG_LargeMessageFragment(m_outgoingLargeMessageFragment.ptr(),
+                                                                      m_outgoingLargeMessageFragment.size()));
+                writtenFragmentPortionSize += PackAsReliable(m_packet, m_scratchpadBuffer);
+                break;
+
+            case FragmentationStateEnum::LAST_FRAGMENT:
+                m_scratchpadBuffer.clear();
+                MSG_Pack(m_scratchpadBuffer, MSG_LargeMessageFragment(m_outgoingLargeMessageFragment.ptr(),
+                                                                      m_outgoingLargeMessageFragment.size()));
+                MSG_Pack(m_scratchpadBuffer, odaproto::LargeMessageEnd());
+                writtenFragmentPortionSize += PackAsReliable(m_packet, m_scratchpadBuffer);
+                break;
+
+            case FragmentationStateEnum::ONE_SHOT:
+                // This odd case fires if someone puts a small message into the large message queue.
+                // The fragment itself is a whole message, just put it into the packet.
+                writtenFragmentPortionSize += PackAsReliable(m_packet, m_outgoingLargeMessageFragment);
+                break;
+            }
+        }
+    return writtenFragmentPortionSize;
+}
+
+size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_dest)
 {
 	if (m_isBitBucket)
 	{
-		return 0;
+		m_sender.Clear();
 	}
 
 	int retransmissionsSent = 0;

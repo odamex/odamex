@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 3c01e3a3da701b2b04c5fb73ed4849867fa1ebe5 $
 //
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2025 by The Odamex Team.
@@ -37,7 +37,6 @@
 namespace
 {
 constexpr int MS_PER_SECOND = 1000;
-constexpr int SECONDS_PER_MINUTE = 60;
 constexpr int FIVE_MINUTES_IN_SECONDS = 5 * SECONDS_PER_MINUTE;
 } // namespace
 
@@ -668,7 +667,8 @@ void P_CheckCountdownAnnouncements()
 		return;
 	}
 
-	const int countdown = ::levelstate.getCountdown();
+	const int countdownTics = ::levelstate.getCountdownTics();
+	const int countdown     = (countdownTics + TICRATE - 1) / TICRATE;
 
 	// Check if this countdown has already been announced
 	if (instance.hasCountdownBeenAnnounced(countdown))
@@ -717,7 +717,7 @@ void P_CheckPlayerEliminatedAnnouncement(const player_t* player)
 		return;
 
 	// Only announce for the display player
-	if (player->id != displayplayer_id)
+	if (player->id != cmdstate.GetDisplayPlayerId())
 		return;
 
 	const std::string sound = AnnouncerManager::getInstance().getTokenForEvent(ANN_PLAYERELIMINATED);
@@ -737,7 +737,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 	outHasLead = false;
 	outIsTied = false;
 
-	const player_t& displayPlayer = idplayer(displayplayer_id);
+	const player_t& displayPlayer = idplayer(cmdstate.GetDisplayPlayerId());
 
 	// Make sure the display player is valid and in the game
 	if (!validplayer(displayPlayer) || !displayPlayer.ingame() || displayPlayer.spectator)
@@ -805,7 +805,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 				outIsTied = true;
 				for (const auto& player : pr.players)
 				{
-					if (player->id == displayplayer_id)
+					if (player->id == cmdstate.GetDisplayPlayerId())
 					{
 						outHasLead = true;
 						break;
@@ -814,7 +814,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 			}
 			else
 			{
-				outHasLead = (pr.players.front()->id == displayplayer_id);
+				outHasLead = (pr.players.front()->id == cmdstate.GetDisplayPlayerId());
 			}
 		}
 		else
@@ -828,7 +828,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 				outIsTied = true;
 				for (const auto& player : pr.players)
 				{
-					if (player->id == displayplayer_id)
+					if (player->id == cmdstate.GetDisplayPlayerId())
 					{
 						outHasLead = true;
 						break;
@@ -837,7 +837,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 			}
 			else
 			{
-				outHasLead = (pr.players.front()->id == displayplayer_id);
+				outHasLead = (pr.players.front()->id == cmdstate.GetDisplayPlayerId());
 			}
 		}
 	}
@@ -1064,7 +1064,7 @@ void P_CheckLastPlayerAliveAnnouncement()
 		if (pr.count != 1 || P_NumPlayersInGame() <= 1)
 			return;
 		// Check if the last player alive is the display player
-		if (pr.players.front()->id != consoleplayer_id)
+		if (pr.players.front()->id != cmdstate.GetConsolePlayerId())
 			return;
 	}
 	else if (G_IsTeamGame())
@@ -1080,7 +1080,7 @@ void P_CheckLastPlayerAliveAnnouncement()
 		// Either teammates are still alive, or the last player alive is not the console
 		// player.
 		if (livingplayers.count != 1 ||
-		    livingplayers.players.front()->id != consoleplayer_id)
+		    livingplayers.players.front()->id != cmdstate.GetConsolePlayerId())
 		{
 			return;
 		}

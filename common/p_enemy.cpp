@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -120,14 +118,10 @@ void A_Fall (AActor *actor);
 
 void SV_BroadcastNoiseAlert(const sector_t& sector);
 void SV_SendRaiseMobj(const AActor* source, const AActor* corpse);
-void SV_Sound(const AActor* mo, byte channel, const char* name, byte attenuation);
 void SV_SpawnMobj(AActor* mobj);
-void SV_UpdateMobj(AActor* mo);
-void SV_UpdateMobjBestEffort(AActor* mo);
+void SV_ArmMobj(AActor* mo);
 void SV_UpdateMonsterRespawnCount();
 void SV_WakeupMobj(const AActor* mo, bool mustPlaySeeSound);
-
-extern bool isFast;
 
 //
 // ENEMY THINKING
@@ -243,7 +237,7 @@ static bool P_CheckRange(AActor* actor, fixed_t range)
 	AActor* pl = actor->target;
 
 	return // killough 7/18/98: friendly monsters don't attack other friends
-	    pl && !(actor->flags & pl->flags & MF_FRIEND && P_IsFriendlyThing(actor, pl)) &&
+	    pl && !((actor->flags & mask(pl->flags)) & MF_FRIEND && P_IsFriendlyThing(actor, pl)) &&
 	    P_AproxDistance(pl->x - actor->x, pl->y - actor->y) < range &&
 	    P_CheckSight(actor, actor->target) &&
 	        pl->z <= actor->z + actor->height && actor->z <= pl->z + pl->height;
@@ -266,7 +260,7 @@ bool P_CheckMeleeRange (AActor *actor)
 	pl = actor->target;
 	dist = P_AproxDistance (pl->x-actor->x, pl->y-actor->y);
 
-	if (actor->flags & pl->flags & MF_FRIEND && P_IsFriendlyThing(actor, pl))
+	if ((actor->flags & mask(pl->flags)) & MF_FRIEND && P_IsFriendlyThing(actor, pl))
 		return false;
 
 	if (dist >= range - 20 * FRACUNIT + pl->info->radius)
@@ -494,7 +488,7 @@ bool P_Move (AActor *actor, int dropoff = 0)
 				actor->z -= FLOATSPEED;
 
 			// [RH] Check to make sure there's nothing in the way of the float
-			if (P_TestMobjZ(actor))
+			if (not P_TestMobjZ(actor))
 			{
 				actor->flags |= MF_INFLOAT;
 				return true;
@@ -566,7 +560,7 @@ bool P_SmartMove(AActor* actor)
 	// allow all friends to jump down instead of just dogs
 
 	if (actor->flags & MF_FRIEND && target && co_friend_ledgejumping && P_AllowDropOff() &&
-	    !((target->flags ^ actor->flags) & MF_FRIEND) &&
+	    !((target->flags ^ combo(actor->flags)) & MF_FRIEND) &&
 	    P_AproxDistance(actor->x - target->x, actor->y - target->y) < FRACUNIT * 144 &&
 	    P_Random(actor) < 235)
 		dropoff = 2;
@@ -733,8 +727,8 @@ bool PIT_AvoidDropoff(const line_t& line, const fixed_t floorz, fixed_t& dropoff
 	    tmbbox[BOXTOP] > line.bbox[BOXBOTTOM] && // Linedef must be contacted
 	    tmbbox[BOXBOTTOM] < line.bbox[BOXTOP] && P_BoxOnLineSide(tmbbox, &line) == -1)
 	{
-		const fixed_t front = line.frontsector->floorheight;
-		const fixed_t back = line.backsector->floorheight;
+		const fixed_t front = P_FloorHeight(line.frontsector);
+		const fixed_t back = P_FloorHeight(line.backsector);
 		angle_t angle;
 
 		// The monster must contact one of the two floors,
@@ -944,7 +938,7 @@ void P_NewChaseDir (AActor *actor)
 		{
 			fixed_t dist = P_AproxDistance(deltax, deltay);
 
-			if (actor->flags & actor->target->flags & MF_FRIEND &&
+			if ((actor->flags & mask(actor->target->flags)) & MF_FRIEND &&
 			    P_IsFriendlyThing(actor, actor->target) &&
 			    co_friend_distance.asInt() << FRACBITS > dist && !P_IsOnLift(actor) &&
 			    !P_IsUnderDamage(actor))
@@ -952,7 +946,7 @@ void P_NewChaseDir (AActor *actor)
 				deltax = -deltax, deltay = -deltay;
 			}
 			else if (actor->target->health > 0 &&
-			         (actor->flags ^ actor->target->flags) & MF_FRIEND)
+			         (actor->flags ^ combo(actor->target->flags)) & MF_FRIEND)
 			{ // Live enemy target
 				if (co_monsterbacking &&
 						actor->info->missilestate &&
@@ -1046,7 +1040,7 @@ bool P_LookForMonsters(AActor* actor, bool allaround)
 	if (P_IsMBFCompatMode())
 	{
 		if (actor->lastenemy && actor->lastenemy->health > 0 &&
-		    !(actor->lastenemy->flags & actor->flags & MF_FRIEND))
+		    !((actor->lastenemy->flags & mask(actor->flags)) & MF_FRIEND))
 		{
 			actor->target = actor->lastenemy;
 			actor->lastenemy = AActor::AActorPtr();
@@ -1179,12 +1173,12 @@ AActor::AActorPtr SpawnHelper(const MapThing SpawnPoint, mobjtype_t SpawnType, c
 			mo->SetFriendly(true, origin);
 			mo->UpdateActorLists();
 
-			mo->angle = ANG45 * (SpawnPoint.angle / 45);
+			mo->angle = MapThingToAngle(SpawnPoint.angle);
 
 			SV_SpawnMobj(mo);
 
 			// Spawn a teleport fog if it's not an ambush.
-			if ((SpawnPoint.flags & MF_AMBUSH) == 0)
+			if (not (SpawnPoint.flags & MTF_AMBUSH))
 			{
 				AActor* tele =
 				    new AActor(SpawnPoint.x << FRACBITS, SpawnPoint.y << FRACBITS,
@@ -2299,40 +2293,19 @@ void A_Tracer (AActor *actor)
 	if (demogametic & 3)
 		return;
 
-	// FIXME: Remove the following once we REALLY understand the feasibility of a client-
-	//        side prediction of a tracer whose state depends on its target, which itself
-	//        may be a very-difficult-to-predict player mobj.  A precondition for this is
-	//        the gametic timestamping refactor, and it MAY require a more generic physical
-	//        rollback reconciliation approach and/or a fancy Kalman-style filter.
-	//
-	//        The main test case:  No Time 2 Freeze (NT2F.wad), map22.
-	//
-	//        The revenants spawn custom missile mobjs that are _not_ MT_TRACER, but still
-	//        go through A_Tracer as their main action function once every 2 tics, and
-	//        before the first RunThink.  Yet, as they are not MT_TRACER, they also get
-	//        less-frequent UpdateMobj messages if they randomly happen to not actually do
-	//        any tracing on the server, owing to ye olde revenant scheduling issue above.
-	//        In that case, if the client incorrectly predicts a turn, then the predicted
-	//        missile is allowed to stray pretty far afield before being corrected by
-	//        UpdateMobj.  When that happens, it is exceptionally jarring for any player
-	//        that sees it.  Whatever solution we arrive on must NOT be subject to that bug.
 	if (not serverside)
 		return;
 
-	if (serverside)
-	{
-		// spawn a puff of smoke behind the rocket
-		P_SpawnTracerPuff(actor->x, actor->y, actor->z);
+	// spawn a puff of smoke behind the rocket
+	P_SpawnTracerPuff(actor->x, actor->y, actor->z);
 
-		AActor* th = new AActor (actor->x - actor->momx,
-		                         actor->y - actor->momy,
-		                         actor->z, MT_SMOKE);
+	auto* th = new AActor (actor->x - actor->momx,
+	                       actor->y - actor->momy,
+	                       actor->z, MT_SMOKE);
 
-		th->momz = FRACUNIT;
-		th->tics -= P_Random (th)&3;
-		if (th->tics < 1)
-			th->tics = 1;
-	}
+	th->momz = FRACUNIT;
+	th->tics -= P_Random (th)&3;
+	th->tics = std::max(1, th->tics);
 
 	// adjust direction
 	AActor *dest = actor->tracer;
@@ -2382,20 +2355,7 @@ void A_Tracer (AActor *actor)
 	else
 		actor->momz += FRACUNIT/8;
 
-	if (serverside)
-	{
-		// Please note that it's very intentional that we do the best effort update here
-		// and still do the MT_TRACER check in the standard UpdateMobj missile checks on
-		// the server.  TLDR:  Just because something's an MT_TRACER doesn't necessarily
-		// mean it's going to run A_Tracer and vice versa.  We want to make sure that in
-		// all events, we send an appropriately-scheduled update, and in the worst case,
-		// we coincide this update with the check, which effectively skips the duplicate
-		// update.  One might think its a duplicated capability, but it's not really.
-		//
-		// This specific call is required to make sure we get elevated-rate updates for
-		// non-MT_TRACER mobjs that use A_Tracer.
-		SV_UpdateMobjBestEffort(actor);
-	}
+	SV_ArmMobj(actor);
 }
 
 
@@ -2593,7 +2553,14 @@ void A_VileAttack (AActor *actor)
 
 	S_Sound (actor, CHAN_WEAPON, "vile/stop", 1, ATTN_NORM);
 	P_DamageMobj(actor->target, actor, actor, 20, MOD_VILEFIRE);
-	actor->target->momz = 1000*FRACUNIT/actor->target->info->mass;
+
+	if (serverside)
+	{
+		// Impulse aka transferred momentum:   (mass * velocity.  Also calculates as Force * time.)
+		const fixed_t ARCHVILE_BLAST_IMPULSE = 1000 * FRACUNIT;
+
+		actor->target->momz = ARCHVILE_BLAST_IMPULSE / actor->target->info->mass;   // Divide out mass to get velocity.
+	}
 
 	an = actor->angle >> ANGLETOFINESHIFT;
 
@@ -2844,7 +2811,7 @@ void A_SpawnObject(AActor* actor)
 	mo->momz = vel_z;
 
 	// A missile answers to whoever fired it, anything else answers for itself.
-	const bool spawnerismissile = actor->info->flags & (MF_MISSILE | MF_BOUNCES);
+	const auto spawnerismissile = actor->info->flags & (MF_MISSILE | MF_BOUNCES);
 
 	// if spawned object is a missile, set target+tracer
 	if (mo->info->flags & (MF_MISSILE | MF_BOUNCES))
@@ -2933,7 +2900,7 @@ void A_MonsterProjectile(AActor* actor)
 	// can be used to fire seeker missiles at will.
 	mo->tracer = actor->target;
 
-	SV_UpdateMobj(mo);
+	SV_ArmMobj(mo);
 }
 
 //
@@ -3095,10 +3062,7 @@ bool P_HealCorpse(AActor* actor, int radius, int healstate, int healsound)
 					// Force a client update because healstate might NOT be a "mode" for custom healers.
 					P_SetMobjState(actor, static_cast<statenum_t>(healstate), true);
 
-					if (!clientside)
-						SV_Sound(corpsehit, CHAN_BODY, SoundMap[healsound].c_str(), ATTN_IDLE);
-					else
-						S_Sound(corpsehit, CHAN_BODY, SoundMap[healsound].c_str(), 1, ATTN_IDLE);
+					S_NetSound(corpsehit, CHAN_BODY, SoundMap[healsound].c_str(), ATTN_IDLE);
 
 					info = corpsehit->info;
 
@@ -3161,7 +3125,7 @@ void A_SeekTracer(AActor* actor)
 	if (P_SeekerMissile(actor, actor->tracer, threshold, maxturnangle, true))
 	{
 		actor->flags2 |= MF2_SEEKERMISSILE;
-		SV_UpdateMobj(actor);
+		SV_ArmMobj(actor);
 	}
 	else
 	{
@@ -3200,7 +3164,7 @@ void A_FindTracer(AActor* actor)
 	actor->tracer = tracer->ptr();
 
 	actor->flags2 |= MF2_SEEKERMISSILE;
-	SV_UpdateMobj(actor);
+	SV_ArmMobj(actor);
 }
 
 //
@@ -3215,7 +3179,7 @@ void A_ClearTracer(AActor* actor)
 	actor->tracer = AActor::AActorPtr();
 
 	actor->flags2 &= ~MF2_SEEKERMISSILE;
-	SV_UpdateMobj(actor);
+	SV_ArmMobj(actor);
 }
 
 //
@@ -3343,13 +3307,13 @@ void A_JumpIfFlagsSet(AActor* actor)
 		return;
 
 	const int state = actor->state->args[0];
-	const int flags = actor->state->args[1];
-	const int flags2 = actor->state->args[2];
-	const int flags3 = actor->state->args[3];
+	const auto flags  = ActorFlags1::unsafe_from_int(static_cast<uint32_t>(actor->state->args[1]));
+	const auto flags2 = ActorFlags2::unsafe_from_int(static_cast<uint32_t>(actor->state->args[2]));
+	const auto flags3 = ActorFlags3::unsafe_from_int(static_cast<uint32_t>(actor->state->args[3]));
 
-	if ((actor->flags & flags) == flags &&
-	    (actor->flags2 & flags2) == flags2 &&
-	    (actor->flags3 & flags3) == flags3)
+	if ((actor->flags & mask(flags)) == flags &&
+	    (actor->flags2 & mask(flags2)) == flags2 &&
+	    (actor->flags3 & mask(flags3)) == flags3)
 		P_SetMobjState(actor, static_cast<statenum_t>(state), true);
 }
 
@@ -3367,9 +3331,9 @@ void A_AddFlags(AActor* actor)
 	if (!actor)
 		return;
 
-	const int flags = actor->state->args[0];
-	const int flags2 = actor->state->args[1];
-	const int flags3 = actor->state->args[2];
+	const auto flags  = ActorFlags1::unsafe_from_int(static_cast<uint32_t>(actor->state->args[0]));
+	const auto flags2 = ActorFlags2::unsafe_from_int(static_cast<uint32_t>(actor->state->args[1]));
+	const auto flags3 = ActorFlags3::unsafe_from_int(static_cast<uint32_t>(actor->state->args[2]));
 
 	const bool update_blockmap =
 		((flags & MF_NOBLOCKMAP) && !(actor->flags & MF_NOBLOCKMAP)) ||
@@ -3381,9 +3345,9 @@ void A_AddFlags(AActor* actor)
 	if (update_blockmap)
 		actor->UnlinkFromWorld();
 
-	actor->flags |= flags;
-	actor->flags2 |= flags2;
-	actor->flags3 |= flags3;
+	actor->flags  |= combo(flags);
+	actor->flags2 |= combo(flags2);
+	actor->flags3 |= combo(flags3);
 
 	if (update_blockmap)
 		actor->LinkToWorld();
@@ -3404,9 +3368,9 @@ void A_RemoveFlags(AActor* actor)
 	if (!actor)
 		return;
 
-	const int flags = actor->state->args[0];
-	const int flags2 = actor->state->args[1];
-	const int flags3 = actor->state->args[2];
+	const auto flags  = ActorFlags1::unsafe_from_int(static_cast<uint32_t>(actor->state->args[0]));
+	const auto flags2 = ActorFlags2::unsafe_from_int(static_cast<uint32_t>(actor->state->args[1]));
+	const auto flags3 = ActorFlags3::unsafe_from_int(static_cast<uint32_t>(actor->state->args[2]));
 
 	const bool update_blockmap =
 		((flags & MF_NOBLOCKMAP) && (actor->flags & MF_NOBLOCKMAP)) ||
@@ -3418,9 +3382,9 @@ void A_RemoveFlags(AActor* actor)
 	if (update_blockmap)
 		actor->UnlinkFromWorld();
 
-	actor->flags &= ~flags;
-	actor->flags2 &= ~flags2;
-	actor->flags3 &= ~flags3;
+	actor->flags  &= ~(combo(flags));
+	actor->flags2 &= ~(combo(flags2));
+	actor->flags3 &= ~(combo(flags3));
 
 	if (update_blockmap)
 		actor->LinkToWorld();
@@ -3788,7 +3752,7 @@ void A_BossDeath(AActor *actor)
 		// see if a BossAction applies to this type
 		const auto ba = std::find_if(level.bossactions.begin(), level.bossactions.end(),
 			[&actor](bossaction_t ba){
-				return (ba.type == actor->type) || (ba.flags & actor->flags3);
+				return (ba.type == actor->type) || (actor->flags3 & combo(ba.flags));
 			}
 		);
 		if (ba == level.bossactions.end())
@@ -3809,10 +3773,10 @@ void A_BossDeath(AActor *actor)
 
 		for (const bossaction_t& ba : level.bossactions)
 		{
-			if ((ba.type == actor->type) || (ba.flags & actor->flags3))
+			if ((ba.type == actor->type) || (actor->flags3 & combo(ba.flags)))
 			{
 				// TODO: if a standardized line special for massacre is introduced, use that instead
-				if (ba.special == 280)
+				if (ba.special == BOSSACTION_MASSACRE)
 				{
 					P_Massacre();
 					continue;
@@ -4226,13 +4190,11 @@ void A_LineEffect(AActor* mo)
 			mo->player = &player;                      // Fake player
 			player.health = 100;                       // Alive player
 			junk.id = static_cast<short>(mo->state->misc2); // Sector tag for linedef
-			if (!P_UseSpecialLine(mo, &junk, 0, mo->flags & MF2_BOSS))       // Try using it
-				P_CrossSpecialLine(&junk, 0, mo, mo->flags & MF2_BOSS); // Try crossing it
+			if (!P_UseSpecialLine(mo, &junk, 0, false))       // Try using it
+				P_CrossSpecialLine(&junk, 0, mo, false); // Try crossing it
 			if (!junk.special)                         // If type cleared,
 			    mo->oflags |= MFO_LINEDONE;            // no more for this thing
 			mo->player = oldplayer;                    // Restore player status
 		}
 	}
 }
-
-VERSION_CONTROL (p_enemy_cpp, "$Id$")

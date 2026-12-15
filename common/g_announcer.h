@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 803b0337fdd70364d8265ca7277b46f1ae7e8bd4 $
 //
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2025 by The Odamex Team.
@@ -931,7 +931,7 @@ void P_CheckFightAnnouncement();
 
 /// <summary>
 /// Checks if it's time to announce countdown numbers (5, 4, 3, 2, 1).
-/// Uses getCountdown() to work clientside and in demos.
+/// Uses getCountdownTics() to work clientside and in demos.
 /// </summary>
 void P_CheckCountdownAnnouncements();
 

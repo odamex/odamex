@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -1173,7 +1171,7 @@ void WI_drawNetgameStats()
 		//screen->DrawTranslatedPatchClean (faceclassic[i], x-p->width(), y);
 
 		//enaiel: Draw displayplayer face instead of consoleplayer in vanilla oldintermission screen
-		if (i == (displayplayer_id -1))
+		if (i == (cmdstate.GetDisplayPlayerId() - 1))
 			screen->DrawPatchClean(pStar, x - pP->width(), y);
 
 		// Display player names online!
@@ -1627,11 +1625,11 @@ void WI_loadData()
 		// Determine if we should display the map author.
 		// MAPINFO can just straight up ask for it to be disabled.
 		const bool patchshowsauthor =
-		    !lnames[i].empty() && (linfo.flags2 & LEVEL2_HIDEAUTHORNAME) != 0;
+		    !lnames[i].empty() && (linfo.flags2 & LEVEL2_HIDEAUTHORNAME);
 
 		// A UMAPINFO map that brings its own title graphic has drawn that graphic
 		// to suit itself, so an author line under it is not wanted.
-		const bool umapinfoshowsauthor = (linfo.flags2 & LEVEL2_FROMUMAPINFO) != 0 &&
+		const bool umapinfoshowsauthor = (linfo.metadataflags & metadataflags_t::AUTHORFROMUMAPINFO) &&
 		                                    !linfo.pname.empty() &&
 		                                    W_IsLumpFromPWAD(linfo.pname);
 
@@ -1820,5 +1818,3 @@ void WI_Shutdown()
 {
 	WI_ClearInterlevels();
 }
-
-VERSION_CONTROL (wi_stuff_cpp, "$Id$")

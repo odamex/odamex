@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -21,10 +19,10 @@
 //-----------------------------------------------------------------------------
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <memory_resource>
 #include <unordered_map>
-#include <vector>
 
 #include "SequenceQueueEntryType.h"
 
@@ -47,21 +45,20 @@ class SequenceSender
 				SequenceQueueEntryType* Next();
 
 			protected:
-				SequenceSender*            m_sequencer;   // non-owning pointer.
-				std::vector<int>::iterator m_iter;
+				SequenceSender*           m_sequencer;  // non-owning pointer.
+				std::deque<int>::iterator m_iter;
 		};
 
 		enum SenderModeEnum
 		{
 			NORMAL,
 			RECOVERY,
-			CRITICAL_FAILURE,
 		};
 
-		struct QueueEntryResultType
+		struct ObtainResultType
 		{
-			buf_t* buffer   {nullptr};
-			int    sequence {-1};
+			buf_t&            bufferRef;
+			PacketHeaderType& headerRef;
 		};
 
 	public:  // Functions.
@@ -79,7 +76,7 @@ class SequenceSender
 		// the caller must manage these and specify them when obtaining a reliability
 		// slot.
 		//
-		QueueEntryResultType ObtainSendPacket(int currentTic=-1);
+		ObtainResultType ObtainSendPacket();
 
 		// This function declares that the packet associated with the given sequence number has been
 		// acknowledged by its intended recipient.
@@ -94,9 +91,15 @@ class SequenceSender
 
 		int MostRecentAcquiredSequence() const { return m_nextSequence - 1; }
 
+		void Clear()
+		{
+			m_unackedSequences.clear();
+			m_sendTable.clear();
+		}
+
 	protected:
 
-		std::vector<int> m_unackedSequences;
+		std::deque<int> m_unackedSequences;
 
 		std::pmr::unordered_map<int, SequenceQueueEntryType, std::identity> m_sendTable;
 

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -33,6 +31,7 @@
 #include <vector>
 
 #include "doomtype.h"
+#include "util.h"
 
 /*
 ==========================================================
@@ -108,6 +107,11 @@ CVARS (console variables)
  */
 #define CVAR_ARCHIVE (CVAR_CLIENTARCHIVE | CVAR_SERVERARCHIVE)
 
+/**
+ * [EB] Do not send to clients or launchers
+ */
+#define CVAR_NOSEND BIT(14)
+
 // Hints for network code optimization
 typedef enum
 {
@@ -151,8 +155,7 @@ public:
 	[[nodiscard]] int asInt() const { return static_cast<int>(std::round(m_Value)); }
 	[[nodiscard]] bool asBool() const { return m_Value != 0; }
 
-	template <typename E>
-		requires std::is_enum_v<E>
+	template <OUtil::Enum E>
 	[[nodiscard]] E asEnum() const { return static_cast<E>(asInt()); }
 
 	template <typename E>
@@ -292,4 +295,4 @@ cvar_t* GetFirstCvar(void);
 
 #define CVAR_FUNC_IMPL(name) \
     EXTERN_CVAR(name) \
-    void cvarfunc_##name(cvar_t &var)
+    void cvarfunc_##name([[maybe_unused]]cvar_t& var)

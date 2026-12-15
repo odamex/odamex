@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -24,10 +22,12 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <set>
 
 #include "r_local.h"
 #include "m_vectors.h"
+#include "freecam.h"
 
 #define FLOATSPEED		(FRACUNIT*4)
 
@@ -35,6 +35,8 @@
 
 #define MAXHEALTH		100
 #define VIEWHEIGHT		(41*FRACUNIT)
+
+constexpr fixed_t MAXBOB = 0x100000;	// 16 pixels of bob
 
 
 // player radius for movement checking
@@ -85,6 +87,8 @@ enum weaponstate_t
 
 void P_SetupPsprites (player_t& curplayer);
 void P_MovePsprites (player_t& curplayer);
+void P_RestPsprites (player_t& curplayer);
+void P_BringUpWeapon (player_t& player);
 void P_DropWeapon (player_t& player);
 
 weaponstate_t P_GetWeaponState(const player_t& player);
@@ -95,6 +99,7 @@ weaponstate_t P_GetWeaponState(const player_t& player);
 //
 void P_FallingDamage (AActor *ent);
 void P_PlayerThink (player_t& player);
+void P_FreecamThink(freecam_t& freecam);
 void P_SetPlayerPowerupStatuses(player_t& player, std::span<const int, NUMPOWERS> powers);
 bool P_AreTeammates(const player_t& a, const player_t& b);
 bool P_CanSpy(player_t &viewer, player_t &other, bool demo = false);
@@ -245,7 +250,7 @@ extern	line_t* 		ceilingline;
 
 void    P_TestActorMovement(AActor *mo, fixed_t tryx, fixed_t tryy, fixed_t tryz,
                             fixed_t &destx, fixed_t &desty, fixed_t &destz);
-bool    P_TestMobjZ (AActor *actor);
+AActor* P_TestMobjZ (AActor *actor);        // If actor is blocked on Z by a mobj, returns pointer to that mobj.
 bool    P_TestMobjLocation (AActor *mobj);
 bool    P_CheckPosition (AActor *thing, fixed_t x, fixed_t y);
 AActor* P_CheckOnmobj (AActor *thing);
@@ -294,6 +299,8 @@ bool P_CheckSightEdges(const AActor* t1, const AActor* t2, float radius_boost);
 bool P_SpecialIsWeapon(const AActor& special);
 
 bool	P_ChangeSector (sector_t* sector, int crunch);
+bool	P_ThingHeightClip (AActor& thing);
+void	P_ForEachThingTouchingSector(sector_t& sector, const std::function<void(AActor&)>& func);
 
 extern	AActor*	linetarget; 	// who got hit (or NULL)
 
@@ -340,38 +347,43 @@ void P_DamageMobj (AActor *target, const AActor *inflictor, AActor *source, int 
 #define DMG_NO_ARMOR		1
 
 // [RH] Means of death flags (based on Quake2's)
-// TODO: should this be an enum?
-#define MOD_UNKNOWN			0
-#define MOD_FIST			1
-#define MOD_PISTOL			2
-#define MOD_SHOTGUN			3
-#define MOD_CHAINGUN		4
-#define MOD_ROCKET			5
-#define MOD_R_SPLASH		6
-#define MOD_PLASMARIFLE		7
-#define MOD_BFG_BOOM		8
-#define MOD_BFG_SPLASH		9
-#define MOD_CHAINSAW		10
-#define MOD_SSHOTGUN		11
-#define MOD_WATER			12
-#define MOD_SLIME			13
-#define MOD_LAVA			14
-#define MOD_CRUSH			15
-#define MOD_TELEFRAG		16
-#define MOD_FALLING			17
-#define MOD_SUICIDE			18
-#define MOD_BARREL			19
-#define MOD_EXIT			20
-#define MOD_SPLASH			21
-#define MOD_HIT				22
-#define MOD_RAILGUN			23
-#define MOD_FIREBALL		24 // Odamex-specific - monster fireball.
-#define MOD_HITSCAN			25 // Odamex-specific - monster hitscan.
-#define MOD_VILEFIRE		26 // Odamex-specific - vile fire.
-#define NUMMODS				(MOD_VILEFIRE + 1)
-#define MOD_FRIENDLY_FIRE	0x80000000
+// FIXME: convert to enum class for type safety
+//        will require reorganization of files
+//        since p_local.h cannot be included everywhere that needs the type
+//        also will require updating wdlstats code
+enum means_of_death_t
+{
+	MOD_NONE,
+	MOD_UNKNOWN = MOD_NONE,
+	MOD_FIST,
+	MOD_PISTOL,
+	MOD_SHOTGUN,
+	MOD_CHAINGUN,
+	MOD_ROCKET,
+	MOD_R_SPLASH,
+	MOD_PLASMARIFLE,
+	MOD_BFG_BOOM,
+	MOD_BFG_SPLASH,
+	MOD_CHAINSAW,
+	MOD_SSHOTGUN,
+	MOD_WATER,
+	MOD_SLIME,
+	MOD_LAVA,
+	MOD_CRUSH,
+	MOD_TELEFRAG,
+	MOD_FALLING,
+	MOD_SUICIDE,
+	MOD_BARREL,
+	MOD_EXIT,
+	MOD_SPLASH,
+	MOD_HIT,
+	MOD_RAILGUN,
+	MOD_FIREBALL, // Odamex-specific - monster fireball.
+	MOD_HITSCAN,  // Odamex-specific - monster hitscan.
+	MOD_VILEFIRE, // Odamex-specific - vile fire.
+};
 
-extern	int MeansOfDeath;
+inline constexpr auto NUMMODS = static_cast<size_t>(MOD_VILEFIRE) + 1;
 
 //
 // PO_MAN
@@ -592,7 +604,7 @@ bool P_BlockLinesIterator (int x, int y, F&& func, ARGS&&... args)
 //
 template <typename F, typename... ARGS>
 requires std::predicate<F, AActor&, ARGS...>
-bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... args)
+bool P_BlockThingsIterator (int x, int y, F func, AActor *actor, ARGS&&... args)    // NOLINT (cppcoreguidelines-missing-std-forward)
 {
 	if (not blockmap.containsCoordinate(x, y))
 		return true;
@@ -600,7 +612,7 @@ bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... arg
 	AActor *mobj = (actor != nullptr ? actor : blocklinks[(y * blockmap.width()) + x]);
 	while (mobj)
  	{
-		if (!std::invoke(std::forward<F>(func), *mobj, std::forward<ARGS>(args)...))
+		if (not func(*mobj, args...))
  			return false;
 		mobj = mobj->bmapnode.Next(x, y);
 	}

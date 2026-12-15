@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -68,10 +66,14 @@
 #include "m_doomobjcontainer.h"
 #include "cl_netgraph.h"
 #include "g_spree.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_multikill.h"
-#include "cl_freecam.h"
+#include "freecam.h"
 
 #include "PlayerItemDataType.h"
+
+#include "msg_message.h"
 
 // Extern data from other files.
 
@@ -85,6 +87,7 @@ EXTERN_CVAR(cl_autorecord_horde)
 EXTERN_CVAR(cl_chatsounds)
 EXTERN_CVAR(cl_connectalert)
 EXTERN_CVAR(cl_disconnectalert)
+EXTERN_CVAR(cl_interp)
 EXTERN_CVAR(cl_netdemoname)
 EXTERN_CVAR(cl_splitnetdemos)
 EXTERN_CVAR(cl_team)
@@ -112,12 +115,13 @@ EXTERN_CVAR(sv_showsprees)
 extern std::string digest;
 extern bool forcenetdemosplit;
 extern int last_svgametic;
-extern int last_player_update;
+extern int lastEchoedClientTic;
 extern bool hasReceivedFullUpdate;
 extern bool isReceivingFullUpdate;
 extern std::map<unsigned short, SectorSnapshotManager> sector_snaps;
 extern std::set<byte> teleported_players;
 extern NetGraph netgraph;
+extern int world_index;
 
 void CL_CheckDisplayPlayer(void);
 void CL_ClearPlayerJustTeleported(const player_t& player);
@@ -135,11 +139,23 @@ void P_ExplodeMissile(AActor* mo);
 void P_PlayerLeavesGame(player_t* player);
 void P_SetPsprite(player_t& player, int position, int32_t stnum);
 void P_SetButtonTexture(line_t* line, short texture);
+void P_SpawnAvatars();
+
+namespace
+{
+
+PacketHeaderType s_currentHeader;
+
+int32_t ThisMessageClientTic()      { return s_currentHeader.destinationTic; }
+int32_t ThisMessageServerTic()      { return s_currentHeader.originatorTic; }
+bool    ThisMessageIsHighPriority() { return (s_currentHeader.flags & PacketHeaderType::FLAG_HIGH_PRIORITY) != 0; }
+
+LargeMessage s_receivedLargeMessage;
 
 /**
  * @brief Unpack a bitfield into an array of booleans.
  */
-static void UnpackBoolArray(std::span<bool> bools, uint32_t in)
+void UnpackBoolArray(std::span<bool> bools, uint32_t in)
 {
 	for (size_t i = 0; i < bools.size(); i++)
 	{
@@ -150,7 +166,7 @@ static void UnpackBoolArray(std::span<bool> bools, uint32_t in)
 /**
  * @brief Common code for activating a line.
  */
-static void ActivateLine(AActor* mo, line_s* line, byte side,
+void ActivateLine(AActor* mo, line_t* line, byte side,
                          LineActivationType activationType, const bool bossaction,
                          byte special = 0, int arg0 = 0, int arg1 = 0, int arg2 = 0,
                          int arg3 = 0, int arg4 = 0)
@@ -201,14 +217,56 @@ static void ActivateLine(AActor* mo, line_s* line, byte side,
 /**
  * @brief msg_noop - Nothing to see here. Move along.
  */
-static void CL_Noop(const odaproto::Noop* msg)
+void CL_Noop(const odaproto::Noop* msg)
 {
+}
+
+void CL_Header(const odaproto::Header* msg)
+{
+	s_currentHeader.sequence        = msg->sequence();
+	s_currentHeader.originatorTic   = msg->originator_tic();
+	s_currentHeader.destinationTic  = msg->destination_tic();
+	s_currentHeader.reliableSize    = static_cast<uint16_t>(msg->reliable_size());
+	s_currentHeader.flags           = static_cast<uint16_t>(msg->flags());
+
+	if (ThisMessageIsHighPriority())
+	{
+		last_svgametic = s_currentHeader.originatorTic;
+	}
+}
+
+void CL_LargeMessageStart(const odaproto::LargeMessageStart* msg)
+{
+	s_receivedLargeMessage.Restart(msg->size());
+}
+
+void CL_LargeMessageFragment(const odaproto::LargeMessageFragment* msg)
+{
+	s_receivedLargeMessage.Append(msg->payload().data(), msg->payload().length());
+}
+
+void CL_ParseBuffer(buf_t& buffer, int currentExpectedNewestPacket);
+
+void CL_LargeMessageEnd(const odaproto::LargeMessageEnd* )
+{
+	if (s_receivedLargeMessage.IsComplete() and not s_receivedLargeMessage.IsEmpty())
+	{
+		CL_ParseBuffer(s_receivedLargeMessage.GetBufferRef(), ThisMessageServerTic());
+		s_receivedLargeMessage.Restart(0);
+	}
+	else
+	{
+		PrintFmt(PRINT_WARNING,
+		        "Incomplete large message!  total: {}, current: {}\n",
+		        s_receivedLargeMessage.TotalSize(),
+		        s_receivedLargeMessage.CurrentSize());
+	}
 }
 
 /**
  * @brief svc_disconnect - Disconnect a client from the server.
  */
-static void CL_Disconnect(const odaproto::svc::Disconnect* msg)
+void CL_Disconnect(const odaproto::svc::Disconnect* msg)
 {
 	if (!msg->message().empty())
 	{
@@ -225,7 +283,7 @@ static void CL_Disconnect(const odaproto::svc::Disconnect* msg)
 /**
  * @brief svc_playerinfo - Your personal arsenal, as supplied by the server.
  */
-static void CL_PlayerInfo(const odaproto::svc::PlayerInfo* msg)
+void CL_PlayerInfo(const odaproto::svc::PlayerInfo* msg)
 {
 	player_t& player = consoleplayer();
 
@@ -273,14 +331,15 @@ static void CL_PlayerInfo(const odaproto::svc::PlayerInfo* msg)
 	if ((player.lives == 0 && playerInfo.lives() > 0) && !netdemo.isPlaying())
 	{
 		// stop spying so you know you're back from the dead.
-		::displayplayer_id = ::consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
+		CL_CheckDisplayPlayer();
 	}
 
 	// We only rollback after we complete the reception of a full update.
 	// Until then, we just flatly apply the PlayerInfo to the player.
 	if (::hasReceivedFullUpdate)
 	{
-		const int oldTic = playerInfo.client_tic();
+		const int oldTic = ThisMessageClientTic();
 
 		const RollerResolveEnum result = rollerState.Resolve(oldTic, playerState, player);
 		switch (result)
@@ -313,7 +372,7 @@ static void CL_PlayerInfo(const odaproto::svc::PlayerInfo* msg)
 /**
  * @brief svc_moveplayer - Move a player.
  */
-static void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
+void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
 {
 	byte who = msg->playerid();
 	player_t& p = idplayer(who);
@@ -349,7 +408,7 @@ static void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
 	// Mark the gametic this update arrived in for prediction code
 	p.tic = gametic;
 	p.mo->updatedDuringLocalTic  = gametic;
-	p.mo->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
+	p.mo->updatedDuringServerTic = ThisMessageServerTic();
 
 	// GhostlyDeath -- Servers will never send updates on spectators
 	if (p.spectator && (&p != &consoleplayer()))
@@ -370,12 +429,13 @@ static void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
 		return;
 
 	p.last_received = gametic;
-	::last_player_update = gametic;
 
 	// [SL] 2012-02-21 - Save the position information to a snapshot
-	const int snaptime = ::last_svgametic;
+	const int snaptime = ThisMessageServerTic();
 	PlayerSnapshot newsnap(snaptime);
 	newsnap.setAuthoritative(true);
+
+	newsnap.setClientTic(::lastEchoedClientTic);
 
 	newsnap.setX(x);
 	newsnap.setY(y);
@@ -395,13 +455,13 @@ static void CL_MovePlayer(const odaproto::svc::MovePlayer* msg)
 	p.snapshots.addSnapshot(newsnap);
 }
 
-static void CL_UpdateLocalPlayer(const odaproto::svc::UpdateLocalPlayer* msg)
+void CL_UpdateLocalPlayer(const odaproto::svc::UpdateLocalPlayer* msg)
 {
 	player_t& p = consoleplayer();
 
 	// The server has processed the ticcmd that the local client sent
 	// during the the tic referenced below
-	p.tic = msg->tic();
+	p.tic = ThisMessageClientTic();
 
 	fixed_t x = msg->actor().pos().x();
 	fixed_t y = msg->actor().pos().y();
@@ -413,9 +473,11 @@ static void CL_UpdateLocalPlayer(const odaproto::svc::UpdateLocalPlayer* msg)
 
 	byte waterlevel = msg->actor().waterlevel();
 
-	int snaptime = ::last_svgametic;
+	const int snaptime = ThisMessageServerTic();
 	PlayerSnapshot newsnapshot(snaptime);
 	newsnapshot.setAuthoritative(true);
+	newsnapshot.setPlayerTic(p.tic);
+	newsnapshot.setClientTic(::lastEchoedClientTic);
 	newsnapshot.setX(x);
 	newsnapshot.setY(y);
 	newsnapshot.setZ(z);
@@ -433,7 +495,7 @@ static void CL_UpdateLocalPlayer(const odaproto::svc::UpdateLocalPlayer* msg)
 }
 
 // Set level locals.
-static void CL_LevelLocals(const odaproto::svc::LevelLocals* msg)
+void CL_LevelLocals(const odaproto::svc::LevelLocals* msg)
 {
 	uint32_t flags = msg->flags();
 
@@ -478,16 +540,16 @@ static void CL_LevelLocals(const odaproto::svc::LevelLocals* msg)
 // [SL] 2011-05-11 - Changed from CL_ResendSvGametic to CL_SendPingReply
 // for clarity since it sends timestamps, not gametics.
 //
-static void CL_PingRequest(const odaproto::svc::PingRequest* msg)
+void CL_PingRequest(const odaproto::svc::PingRequest* msg)
 {
-	MSG_WriteSVC(messenger.NetBuf(), CLC_PingReply(msg->ms_time()));
+	messenger.BestEffort().Write (CLC_PingReply(msg->ms_time()));
 }
 
 //
 // CL_UpdatePing
 // Update ping value
 //
-static void CL_UpdatePing(const odaproto::svc::UpdatePing* msg)
+void CL_UpdatePing(const odaproto::svc::UpdatePing* msg)
 {
 	player_t& p = idplayer(msg->pid());
 	if (!validplayer(p))
@@ -499,7 +561,7 @@ static void CL_UpdatePing(const odaproto::svc::UpdatePing* msg)
 //
 // CL_SpawnMobj
 //
-static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
+void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 {
 	// Read baseline
 
@@ -533,9 +595,9 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 
 	P_ClearId(netid);
 
-	const bool floatbob = (mobjinfo[type].flags2 & MF2_FLOATBOB);
+	const auto floatbob = (mobjinfo[type].flags2 & MF2_FLOATBOB);
 	// Spawn on the floor first so special1 can store the bob center offset.
-	AActor* mo = new AActor(base.pos.x, base.pos.y, floatbob ? ONFLOORZ : base.pos.z, type);
+	auto* mo = new AActor(base.pos.x, base.pos.y, floatbob ? ONFLOORZ : base.pos.z, type);
 	if (floatbob)
 	{
 		mo->UnlinkFromWorld();
@@ -545,9 +607,9 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 	}
 	mo->baseline               = base;
 	mo->updatedDuringLocalTic  = gametic;
-	mo->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
-	mo->mobjtic                = msg->timebase_tic();
-
+	mo->updatedDuringServerTic = ThisMessageServerTic();
+	mo->mobjtic                = ThisMessageServerTic() + 1;   // Because when the server sends the spawn message,
+	                                                           // the mobjtic has already advanced.
 	P_SetThingId(mo, netid);
 
 	// Assign baseline/current data to spawned mobj
@@ -688,15 +750,40 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 	//              from CL_SpawnMobj.  This allows things like immediate sound effects and
 	//              secondary mobjs to work (think a noisy, instant gib spawner).
 
-	statenum_t statenum = static_cast<statenum_t>(msg->current().statenum());
+	// FIXME:   Huge open question - should we do all the SetMobjState stuff after we setup the
+	//          rest of the mobj attributes?
 
-	if (statenum >= S_NULL && states.contains(statenum))
+	if (msg->is_spawn_tic())
 	{
-		P_SetMobjState(mo, statenum);
+		// Now do one advancement of the state, because that has happened between the creation of
+		// the mobj and its corresponding SpawnMobj message.  Any associated actions will execute,
+		// which is particularly important for a number of dehacked custom mobjs that do one-off
+		// things on spawn.
+		P_SetMobjState(mo, mo->info->spawnstate);
+		P_AnimationTick(mo);
+	}
 
-		// Set animation tic to ensure that the initial state is consistent with the server.
-		const int32_t tics = msg->current().tics();
-		mo->tics = tics ? tics : -1;
+	const auto statenum = statenum_t(msg->current().statenum());
+
+	if (statenum >= S_NULL)
+	{
+		auto iter = states.find(statenum);
+		if (iter != states.end())
+		{
+			// In the rare case that we do the spawnstate animation tic above and the state
+			// we ultimately wind up in has a custom action, we want to make sure that we
+			// don't inadvertently cause that custom action to fire twice by calling
+			// P_SetMobjState twice.  Please note that this double-action does not necessarily
+			// mean that the statenum must also be the spawnstate - spawnstate could have
+			// led to it!
+			if (mo->state != &iter->second)
+			{
+				P_SetMobjState(mo, statenum);
+			}
+			// Set animation tic to ensure that the initial state is consistent with the server.
+			const int32_t tics = msg->current().tics();
+			mo->tics = tics ? tics : -1;
+		}
 	}
 
 	if (serverside && mo->flags & MF_COUNTKILL)
@@ -787,17 +874,17 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 
 	if (msg->spawn_flags() & SVC_SM_FLAGS)
 	{
-		mo->flags = msg->current().flags();
+		mo->flags = ActorFlags1::unsafe_from_int(msg->current().flags());
 	}
 
 	if (msg->spawn_flags() & SVC_SM_FLAGS2)
 	{
-		mo->flags2 = msg->current().flags2();
+		mo->flags2 = ActorFlags2::unsafe_from_int(msg->current().flags2());
 	}
 
 	if (msg->spawn_flags() & SVC_SM_OFLAGS)
 	{
-		mo->oflags = msg->current().oflags();
+		mo->oflags = ActorOFlags::unsafe_from_int(msg->current().oflags());
 
 		if (mo->oflags & MFO_ISHORDEBOSS)
 		{
@@ -813,6 +900,15 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 	}
 
 	mo->UpdateActorLists();
+
+	if (msg->has_corpse_color())
+	{
+		mo->corpse_color = msg->corpse_color();
+		mo->corpse_team = static_cast<team_t>(msg->corpse_team());
+
+		mo->translation =
+		    R_GetCorpseTranslation(mo->corpse_color, mo->corpse_team, mo->corpse_isself);
+	}
 
 	if (msg->spawn_flags() & SVC_SM_CORPSE)
 	{
@@ -853,11 +949,13 @@ static void CL_SpawnMobj(const odaproto::svc::SpawnMobj* msg)
 //
 // CL_DisconnectClient
 //
-static void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
+void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 {
 	player_t& player = idplayer(msg->pid());
 	if (players.empty() || !validplayer(player))
 		return;
+
+	const int playerid = player.id;
 
 	if (player.id == consoleplayer().id)
 	{
@@ -888,6 +986,11 @@ static void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 		}
 	}
 
+	// Player ids get recycled, so anything left behind here would be handed to
+	// whoever joins next under the same id.
+	DeathSpotManager::getInstance().eraseDeathSpot(playerid);
+	KeepWeaponsManager::getInstance().eraseLoadout(playerid);
+
 	// if this was our displayplayer, update camera
 	CL_CheckDisplayPlayer();
 }
@@ -898,7 +1001,7 @@ static void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 // Read wad & deh filenames and map name from the server and loads
 // the appropriate wads & map.
 //
-static void CL_LoadMap(const odaproto::svc::LoadMap* msg)
+void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 {
 	ClientReplay::getInstance().reset();
 	G_ClearRoundState();
@@ -992,12 +1095,14 @@ static void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 	::teleported_players.clear();
 
 	CL_ClearSectorSnapshots();
+	R_ExpireTranslations(TRANSLIFE_MAP);
 	for (auto& player : players)
 		player.snapshots.clearSnapshots();
 
 	// reset the world_index (force it to sync)
 	CL_ResyncWorldIndex();
 	::last_svgametic = 0;
+	::lastEchoedClientTic = 0;
 
 	CTF_CheckFlags(consoleplayer());
 
@@ -1045,16 +1150,17 @@ static void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 		netdemo.writeMapChange();
 }
 
-static void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
+void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
 {
-	::displayplayer_id = ::consoleplayer_id = msg->pid();
+	cmdstate.SetConsolePlayerId(msg->pid());
+	cmdstate.SetDisplayPlayerId(msg->pid());
 	::digest = msg->digest();
 }
 
 //
 // CL_ExplodeMissile
 //
-static void CL_ExplodeMissile(const odaproto::svc::ExplodeMissile* msg)
+void CL_ExplodeMissile(const odaproto::svc::ExplodeMissile* msg)
 {
 	AActor* mo = P_FindThingById(msg->netid());
 
@@ -1067,13 +1173,14 @@ static void CL_ExplodeMissile(const odaproto::svc::ExplodeMissile* msg)
 //
 // CL_RemoveMobj
 //
-static void CL_RemoveMobj(const odaproto::svc::RemoveMobj* msg)
+void CL_RemoveMobj(const odaproto::svc::RemoveMobj* msg)
 {
 	uint32_t netid = msg->netid();
 
 	AActor* mo = P_FindThingById(netid);
-	if (mo && mo->player && mo->player->id == ::displayplayer_id && not consoleplayer().spectator)
-		::displayplayer_id = ::consoleplayer_id;
+
+	if (mo and mo->player and mo->player->id == cmdstate.GetDisplayPlayerId() and not consoleplayer().spectator)
+		cmdstate.ResetDisplayPlayer();
 
 	if (mo && mo->flags & MF_COUNTITEM)
 		level.found_items++;
@@ -1084,15 +1191,9 @@ static void CL_RemoveMobj(const odaproto::svc::RemoveMobj* msg)
 //
 // CL_SetupUserInfo
 //
-static void CL_UserInfo(const odaproto::svc::UserInfo* msg)
+void CL_UserInfo(const odaproto::svc::UserInfo* msg)
 {
 	player_t* p = &CL_FindPlayer(msg->pid());
-
-	// 255th player just connected and is replacing the freecam, need to retire freecam
-	if (p->id == freecamplayer_id && p->isFreecam)
-	{
-		Freecam::retireFor255thPlayer(p);
-	}
 
 	p->userinfo.netname = msg->netname();
 
@@ -1124,18 +1225,68 @@ static void CL_UserInfo(const odaproto::svc::UserInfo* msg)
 	CL_CheckDisplayPlayer();
 }
 
-static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr)
+void CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = nullptr, bool isTeleport = false)
 {
 	if (not mo)
 	{
 		mo = P_FindThingById(msg->actor().netid());
+
 		if (not mo)
+			return;
+	}
+
+	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
+	//                   we're not going backwards with it!  This avoids rare ghosts.
+	if (ThisMessageServerTic() < mo->updatedDuringServerTic)
+	{
+		return;
+	}
+
+	// Keep action-internal tic checks in sync, and +1 because mobjtic was already advanced on the server
+	// beyond gametic by the time the message was sent.
+	mo->mobjtic = ThisMessageServerTic() + 1;
+
+	const auto mode = static_cast<MobjModeEnum>(msg->mode());
+	if (mode != mo->mode)
+	{
+		switch (mode)
 		{
-			return mo;
+			case MobjModeEnum::SPAWN:
+				P_SetMobjState(mo, mo->info->spawnstate);
+				break;
+			case MobjModeEnum::SEE:
+				P_SetMobjState(mo, mo->info->seestate);
+				break;
+			case MobjModeEnum::PAIN:
+				P_SetMobjState(mo, mo->info->painstate);
+				break;
+			case MobjModeEnum::MELEE:
+				P_SetMobjState(mo, mo->info->meleestate);
+				break;
+			case MobjModeEnum::MISSILE:
+				P_SetMobjState(mo, mo->info->missilestate);
+				break;
+			case MobjModeEnum::DEATH:
+				P_SetMobjState(mo, mo->info->deathstate);
+				break;
+			case MobjModeEnum::XDEATH:
+				P_SetMobjState(mo, mo->info->xdeathstate);
+				break;
+			case MobjModeEnum::RAISE:
+				P_SetMobjState(mo, mo->info->raisestate);
+				break;
+			default:
+				break;
 		}
 	}
 
-	mo->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
+	if (mo->state->statenum != msg->state())
+	{
+		P_SetMobjState(mo, msg->state());
+	}
+	mo->tics = msg->tics();
+
+	mo->updatedDuringServerTic = ThisMessageServerTic();
 	mo->updatedDuringLocalTic = gametic;
 
 	uint32_t flags = msg->flags();
@@ -1194,10 +1345,11 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 	if (mo->player)
 	{
 		// [SL] 2013-07-21 - Save the position information to a snapshot
-		int snaptime = last_svgametic;
+		const int snaptime = ThisMessageServerTic();
 		PlayerSnapshot newsnap(snaptime);
 		newsnap.setAuthoritative(true);
 
+		newsnap.setClientTic(::lastEchoedClientTic);
 		newsnap.setX(update.pos.x);
 		newsnap.setY(update.pos.y);
 		newsnap.setZ(update.pos.z);
@@ -1210,7 +1362,14 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 	}
 	else
 	{
-		CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		if (isTeleport)
+		{
+			CL_TeleportThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
+		else
+		{
+			CL_MoveThing(mo, update.pos.x, update.pos.y, update.pos.z);
+		}
 		if ((flags & baseline_t::POSZ) && (mo->flags2 & MF2_FLOATBOB))
 			mo->special1 = mo->z - mo->floorz;
 		mo->angle = update.angle;
@@ -1219,9 +1378,10 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 		mo->momz = update.mom.z;
 	}
 
-	mo->rndindex = update.rndindex;
-	mo->movedir = update.movedir;
+	mo->rndindex  = update.rndindex;
+	mo->movedir   = update.movedir;
 	mo->movecount = update.movecount;
+	mo->threshold = msg->threshold();
 
 	AActor* target = P_FindThingById(update.targetid);
 	if (target)
@@ -1234,73 +1394,20 @@ static AActor* CL_UpdateMobj(const odaproto::svc::UpdateMobj* msg, AActor* mo = 
 		mo->tracer = tracer->ptr();
 	else
 		mo->tracer = AActor::AActorPtr();
-
-	return mo;
 }
 
-static void CL_UpdateMobjWithMode(const odaproto::svc::UpdateMobjWithMode* msg)
+void CL_TeleportMobj(const odaproto::svc::TeleportMobj* msg)
 {
-	AActor* mo = P_FindThingById(msg->update().actor().netid());
-
-	if (not mo)
-		return;
-
-	// Special handling: If we get a best-effort / order-not-guaranteed UpdateMobj, make sure that
-	//                   we're not going backwards with it!  This avoids rare ghosts.
-	const int currentSequence = ::messenger.GetCurrentReceivedPacketSequenceNumber();
-	if (currentSequence < mo->updatedDuringServerTic)
+	if (AActor* mo = P_FindThingById(msg->update().actor().netid()))
 	{
-		return;
+		CL_UpdateMobj(& msg->update(), mo, true);
 	}
-
-	const MobjModeEnum mode = static_cast<MobjModeEnum>(msg->mode());
-	if (mode != mo->mode)
-	{
-		switch (mode)
-		{
-			case MobjModeEnum::SPAWN:
-				P_SetMobjState(mo, mo->info->spawnstate);
-				break;
-			case MobjModeEnum::SEE:
-				P_SetMobjState(mo, mo->info->seestate);
-				break;
-			case MobjModeEnum::PAIN:
-				P_SetMobjState(mo, mo->info->painstate);
-				break;
-			case MobjModeEnum::MELEE:
-				P_SetMobjState(mo, mo->info->meleestate);
-				break;
-			case MobjModeEnum::MISSILE:
-				P_SetMobjState(mo, mo->info->missilestate);
-				break;
-			case MobjModeEnum::DEATH:
-				P_SetMobjState(mo, mo->info->deathstate);
-				break;
-			case MobjModeEnum::XDEATH:
-				P_SetMobjState(mo, mo->info->xdeathstate);
-				break;
-			case MobjModeEnum::RAISE:
-				P_SetMobjState(mo, mo->info->raisestate);
-				break;
-			default:
-				break;
-		}
-		if (mo->state->statenum != msg->state())
-		{
-			P_SetMobjState(mo, msg->state());
-		}
-		mo->tics = msg->tics();
-	}
-
-	// Now apply the update mobj, on the off chance that a mode change caused
-	// us to mispredict the fine-grained position, momentum, angle, etc.
-	CL_UpdateMobj(& msg->update(), mo);
 }
 
 //
 // CL_SpawnPlayer
 //
-static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
+void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 {
 	const size_t playernum = msg->pid();
 	const size_t netid = msg->actor().netid();
@@ -1313,12 +1420,22 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 
 	P_ClearId(netid);
 
-	// first disassociate the corpse
+	// First, disassociate the corpse or the temporary placeholder mobj.
 	if (p.mo)
 	{
 		p.mo->player = nullptr;
 		p.mo->health = 0;
+
+		// Don't leave a stale placeholder mobj hanging around forever, if that's what it is!
+		if (p.mo->oflags & MFO_ISAWAITINGSPAWN)
+		{
+			p.mo->Destroy();
+		}
 	}
+
+	// The server decides whether this spawn keeps the loadout.
+	if (msg->keepweapons())
+		KeepWeaponsManager::getInstance().setLoadout(p.id, p);
 
 	G_PlayerReborn(p);
 
@@ -1326,7 +1443,7 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 
 	mobj->momx = mobj->momy = mobj->momz = 0;
 
-	mobj->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
+	mobj->updatedDuringServerTic = ThisMessageServerTic();
 	mobj->updatedDuringLocalTic  = gametic;
 	mobj->credibility.Lionize();
 
@@ -1374,7 +1491,7 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 		UnpackBoolArray(p.cards, cards);
 	}
 
-	if (p.id == consoleplayer_id)
+	if (p.id == cmdstate.GetConsolePlayerId())
 	{
 		// denis - if this concerns the local player, restart the status bar
 		ST_Start();
@@ -1386,19 +1503,22 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 		// [SL] 2012-04-23 - Clear predicted sectors
 		movingsectors.clear();
 
+		CL_ResetWorldPrediction();
+
 		// Rollback history from time-of-respawn to now is full of the dead state.
 		// Instead of doing complex rollbacks, just wipe history and start fresh.
 		// Any intervening updates to important state will come in subsequent
 		// reliable, well-ordered messages.
 		rollerState.Clear();
-		for (int32_t tic = msg->player_tic(); tic <= gametic; ++tic)
+		for (int32_t tic = ThisMessageClientTic(); tic <= gametic; ++tic)
 		{
 			rollerState.Record(tic, p);
 		}
 
 		if (not netdemo.isPlaying() && not consoleplayer().spectator)
 		{
-				::displayplayer_id = ::consoleplayer_id;
+			cmdstate.ResetDisplayPlayer();
+			CL_CheckDisplayPlayer();
 		}
 	}
 
@@ -1418,8 +1538,8 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 			::level.behavior->StartTypedScripts(SCRIPT_Enter, p.mo);
 	}
 
-	const int snaptime = msg->server_tic();
-	PlayerSnapshot newsnap(snaptime, p);
+	const int snaptime = ThisMessageServerTic();
+	PlayerSnapshot newsnap(snaptime, p, ::lastEchoedClientTic);
 	newsnap.setAuthoritative(true);
 	newsnap.setContinuous(false);
 	p.snapshots.clearSnapshots();
@@ -1429,7 +1549,7 @@ static void CL_SpawnPlayer(const odaproto::svc::SpawnPlayer* msg)
 //
 // CL_DamagePlayer
 //
-static void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
+void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 {
 	const uint32_t  netid        = msg->netid();
 	const uint32_t  attackerid   = msg->inflictorid();
@@ -1437,10 +1557,10 @@ static void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 	//const int armorDamage = msg->armor_damage(); // unused for now...
 	const int       health       = msg->player_health();
 	const int       armorpoints  = msg->player_armorpoints();
-	const int       oldTic       = msg->client_tic();
+	const int       oldTic       = ThisMessageClientTic();
 
-	AActor* actor = P_FindThingById(netid);
-	AActor* attacker = P_FindThingById(attackerid);
+	const AActor* actor    = P_FindThingById(netid);
+	const AActor* attacker = P_FindThingById(attackerid);
 
 	if (!actor || !actor->player)
 		return;
@@ -1450,7 +1570,7 @@ static void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 	if (attacker != NULL)
 		player.attacker = attacker->ptr();
 
-	if (player.id == consoleplayer_id)
+	if (player.id == cmdstate.GetConsolePlayerId())
 	{
 		rollerState.ResolveHealth      (oldTic, health,      player);
 		rollerState.ResolveArmorpoints (oldTic, armorpoints, player);
@@ -1490,12 +1610,10 @@ static void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 	}
 }
 
-extern int MeansOfDeath;
-
 //
 // CL_KillMobj
 //
-static void CL_KillMobj(const odaproto::svc::KillMobj* msg)
+void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 {
 	const uint32_t srcid    = msg->source_netid();
 	const uint32_t tgtid    = msg->target_netid();
@@ -1518,9 +1636,12 @@ static void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 	if (target->player)
 	{
 		// [SL] 2013-07-21 - Save the position information to a snapshot
-		int snaptime = last_svgametic;
+		const int snaptime = ThisMessageServerTic();
 		PlayerSnapshot newsnap(snaptime);
 		newsnap.setAuthoritative(true);
+
+		newsnap.setPlayerTic(target->player->tic);
+		newsnap.setClientTic(::lastEchoedClientTic);
 
 		newsnap.setX(msg->target_pos().x());
 		newsnap.setY(msg->target_pos().y());
@@ -1542,7 +1663,7 @@ static void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 		target->momy = msg->target_mom().y();
 		target->momz = msg->target_mom().z();
 
-		target->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
+		target->updatedDuringServerTic = ThisMessageServerTic();
 		target->updatedDuringLocalTic = gametic;
 	}
 
@@ -1561,13 +1682,24 @@ static void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 	if (target->player && lives >= 0)
 		target->player->lives = lives;
 
-	P_KillMobj(source, target, inflictor, joinkill);
+	P_KillMobj(source, target, inflictor, joinkill, MOD_NONE);
+
+	freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
+
+	if (freecam and
+		not netdemo.isInPlayback() and
+	    target->player == &consoleplayer() and
+	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
+	{
+		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
+		freecam->teleportToPosition(spot.x, spot.y, spot.z, spot.angle);
+	}
 }
 
 //
 // CL_RaiseMobj
 //
-static void CL_RaiseMobj(const odaproto::svc::RaiseMobj* msg)
+void CL_RaiseMobj(const odaproto::svc::RaiseMobj* msg)
 {
 	uint32_t srcid = msg->source_netid();
 	uint32_t cpsid = msg->corpse().netid();
@@ -1586,7 +1718,7 @@ static void CL_RaiseMobj(const odaproto::svc::RaiseMobj* msg)
 	corpsehit->momy = msg->corpse().mom().y();
 	corpsehit->momz = msg->corpse().mom().z();
 
-	corpsehit->updatedDuringServerTic = ::messenger.GetCurrentReceivedPacketSequenceNumber();
+	corpsehit->updatedDuringServerTic = ThisMessageServerTic();
 	corpsehit->updatedDuringLocalTic  = gametic;
 
 	mobjinfo_t* info = corpsehit->info;
@@ -1606,7 +1738,9 @@ static void CL_RaiseMobj(const odaproto::svc::RaiseMobj* msg)
 
 	corpsehit->flags = info->flags;
 
-	if (msg->corpse().flags() & MF_FRIEND)
+	const auto msgflags = OFlags<mobjflag_t>::unsafe_from_int(msg->corpse().flags());
+
+	if (msgflags & MF_FRIEND)
 	{
 		corpsehit->flags |= MF_FRIEND;
 		corpsehit->friend_playerid = msg->corpse().friend_playerid();
@@ -1625,7 +1759,7 @@ static void CL_RaiseMobj(const odaproto::svc::RaiseMobj* msg)
 // CL_UpdateSector
 // Updates floorheight and ceilingheight of a sector.
 //
-static void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
+void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 {
 	int sectornum = msg->sectornum();
 	fixed_t floorheight = msg->sector().floor_height();
@@ -1655,14 +1789,15 @@ static void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 
 	P_ChangeSector(sector, false);
 
-	SectorSnapshot snap(last_svgametic, sector);
+	SectorSnapshot snap(ThisMessageServerTic(), sector);
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
 //
 // CL_Print
 //
-static void CL_Print(const odaproto::svc::Print* msg)
+void CL_Print(const odaproto::svc::Print* msg)
 {
 	byte level = msg->level();
 	const std::string& str = msg->message();
@@ -1684,7 +1819,7 @@ static void CL_Print(const odaproto::svc::Print* msg)
 	if (show_messages)
 	{
 		if (level == PRINT_CHAT || level == PRINT_SERVERCHAT)
-			S_Sound(CHAN_INTERFACE, gameinfo.chatSound, 1, ATTN_NONE);
+			S_Sound(CHAN_INTERFACE, gameinfo.chatSound.data(), 1, ATTN_NONE);
 		else if (level == PRINT_TEAMCHAT)
 			S_Sound(CHAN_INTERFACE, "misc/teamchat", 1, ATTN_NONE);
 	}
@@ -1693,7 +1828,7 @@ static void CL_Print(const odaproto::svc::Print* msg)
 /**
  * @brief Updates less-vital members of a player struct.
  */
-static void CL_PlayerMembers(const odaproto::svc::PlayerMembers* msg)
+void CL_PlayerMembers(const odaproto::svc::PlayerMembers* msg)
 {
 	player_t& p = CL_FindPlayer(msg->pid());
 	byte flags = msg->flags();
@@ -1735,12 +1870,30 @@ static void CL_PlayerMembers(const odaproto::svc::PlayerMembers* msg)
 		if (!p.spectator)
 			p.cheats = msg->cheats();
 	}
+
+	// Our own weapon is driven by prediction and the rollback state, so this is only
+	// here to tell us what everyone else is holding.
+	if ((flags & SVC_PM_WEAPON) and p.id != cmdstate.GetConsolePlayerId())
+	{
+		const int32_t ready = msg->readyweapon();
+		const int32_t pending = msg->pendingweapon();
+
+		if (ready >= 0 && ready < NUMWEAPONS && p.readyweapon != ready)
+		{
+			p.readyweapon = static_cast<weapontype_t>(ready);
+			p.pendingweapon = wp_nochange;
+			P_BringUpWeapon(p);
+		}
+
+		if (pending >= 0 && pending < NUMWEAPONS)
+			p.pendingweapon = static_cast<weapontype_t>(pending);
+	}
 }
 
 //
 // [deathz0r] Receive team frags/captures
 //
-static void CL_TeamMembers(const odaproto::svc::TeamMembers* msg)
+void CL_TeamMembers(const odaproto::svc::TeamMembers* msg)
 {
 	team_t team = static_cast<team_t>(msg->team());
 	int points = msg->points();
@@ -1755,7 +1908,7 @@ static void CL_TeamMembers(const odaproto::svc::TeamMembers* msg)
 	info->RoundWins = roundWins;
 }
 
-static void CL_ActivateLine(const odaproto::svc::ActivateLine* msg)
+void CL_ActivateLine(const odaproto::svc::ActivateLine* msg)
 {
 	int linenum = msg->linenum();
 	AActor* mo = P_FindThingById(msg->activator_netid());
@@ -1774,14 +1927,14 @@ static void CL_ActivateLine(const odaproto::svc::ActivateLine* msg)
 // Sector movers
 //
 
-static void CL_MovingSectorElevator(const odaproto::svc::MovingSectorElevator* msg)
+void CL_MovingSectorElevator(const odaproto::svc::MovingSectorElevator* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 	// Elevators
@@ -1805,17 +1958,18 @@ static void CL_MovingSectorElevator(const odaproto::svc::MovingSectorElevator* m
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
-static void CL_MovingSectorPillar(const odaproto::svc::MovingSectorPillar* msg)
+void CL_MovingSectorPillar(const odaproto::svc::MovingSectorPillar* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 		// Pillars
@@ -1839,17 +1993,18 @@ static void CL_MovingSectorPillar(const odaproto::svc::MovingSectorPillar* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
-static void CL_MovingSectorCeiling(const odaproto::svc::MovingSectorCeiling* msg)
+void CL_MovingSectorCeiling(const odaproto::svc::MovingSectorCeiling* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 	// Ceilings / Crushers
@@ -1871,17 +2026,18 @@ static void CL_MovingSectorCeiling(const odaproto::svc::MovingSectorCeiling* msg
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
-static void CL_MovingSectorDoor(const odaproto::svc::MovingSectorDoor* msg)
+void CL_MovingSectorDoor(const odaproto::svc::MovingSectorDoor* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 	// Doors
@@ -1904,17 +2060,18 @@ static void CL_MovingSectorDoor(const odaproto::svc::MovingSectorDoor* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
-static void CL_MovingSectorFloor(const odaproto::svc::MovingSectorFloor* msg)
+void CL_MovingSectorFloor(const odaproto::svc::MovingSectorFloor* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 	// Floors/Stairbuilders
@@ -1946,17 +2103,18 @@ static void CL_MovingSectorFloor(const odaproto::svc::MovingSectorFloor* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
-static void CL_MovingSectorPlat(const odaproto::svc::MovingSectorPlat* msg)
+void CL_MovingSectorPlat(const odaproto::svc::MovingSectorPlat* msg)
 {
 	int sectornum = msg->sector();
 
 	if (!::sectors || sectornum < 0 || sectornum >= ::numsectors)
 		return;
 
-    const int serverTic = msg->has_server_tic() ? msg->server_tic() : ::last_svgametic;
+	const int serverTic = ThisMessageServerTic();
 	SectorSnapshot snap(serverTic);
 
 	// Platforms/Lifts
@@ -1977,13 +2135,14 @@ static void CL_MovingSectorPlat(const odaproto::svc::MovingSectorPlat* msg)
 
 	snap.setSector(&::sectors[sectornum]);
 
+	snap.setAuthoritative(true);
 	sector_snaps[sectornum].addSnapshot(snap);
 }
 
 //
 // CL_Sound
 //
-static void CL_PlaySound(const odaproto::svc::PlaySound* msg)
+void CL_PlaySound(const odaproto::svc::PlaySound* msg)
 {
 	int channel = msg->channel();
 	int sfx_id = msg->sfxid();
@@ -2012,12 +2171,12 @@ static void CL_PlaySound(const odaproto::svc::PlaySound* msg)
 	}
 }
 
-static void CL_Reconnect(const odaproto::svc::Reconnect* msg)
+void CL_Reconnect( [[ maybe_unused ]] const odaproto::svc::Reconnect* msg)
 {
 	CL_Reconnect(NQ_SERVER_DROP);
 }
 
-static void CL_ExitLevel(const odaproto::svc::ExitLevel* msg)
+void CL_ExitLevel( [[ maybe_unused ]] const odaproto::svc::ExitLevel* msg)
 {
 	gameaction = ga_completed;
 
@@ -2027,7 +2186,7 @@ static void CL_ExitLevel(const odaproto::svc::ExitLevel* msg)
 		netdemo.writeIntermission();
 }
 
-static void CL_TouchSpecial(const odaproto::svc::TouchSpecial* msg)
+void CL_TouchSpecial(const odaproto::svc::TouchSpecial* msg)
 {
 	uint32_t id = msg->netid();
 	AActor* mo = P_FindThingById(id);
@@ -2048,7 +2207,7 @@ static void CL_TouchSpecial(const odaproto::svc::TouchSpecial* msg)
 	// of the pickup *at that old point in time*.  With that result in hand, we undo the
 	// switcheroo and resolve the potentially-modified history.
 
-	const int oldTic = msg->player_tic();
+	const int oldTic = ThisMessageClientTic();
 	auto optionalHistory = rollerState.GetStateAtTic(oldTic);
 	const PlayerItemDataType currentClientSideState {player};
 
@@ -2078,7 +2237,7 @@ static void CL_TouchSpecial(const odaproto::svc::TouchSpecial* msg)
 //	Allows server to force set a players team setting
 // ---------------------------------------------------------------------------------------------------------
 
-static void CL_ForceTeam(const odaproto::svc::ForceTeam* msg)
+void CL_ForceTeam(const odaproto::svc::ForceTeam* msg)
 {
 	team_t t = static_cast<team_t>(msg->team());
 
@@ -2096,7 +2255,7 @@ static void CL_ForceTeam(const odaproto::svc::ForceTeam* msg)
 // CL_Switch
 // denis - switch state and timing
 // Note: this will also be called for doors
-static void CL_Switch(const odaproto::svc::Switch* msg)
+void CL_Switch(const odaproto::svc::Switch* msg)
 {
 	int l = msg->linenum();
 	byte switchactive = msg->switch_active();
@@ -2109,7 +2268,11 @@ static void CL_Switch(const odaproto::svc::Switch* msg)
 		return;
 
 	// denis - fixme - security
-	if (!P_SetButtonInfo(&lines[l], state, time) && switchactive)
+
+	// P_ChangeSwitchTexture toggles, so the presser has to skip the server's
+	// copy of its own change.
+	if (not P_SetButtonInfo(&lines[l], state, time) and switchactive and
+	    not lines[l].switchactive)
 	{
 		// only playsound if we've received the full update from
 		// the server (not setting up the map from the server)
@@ -2136,7 +2299,7 @@ static void CL_Switch(const odaproto::svc::Switch* msg)
  * Handle the svc_say server message, which contains a message from another
  * client with a player id attached to it.
  */
-static void CL_Say(const odaproto::svc::Say* msg)
+void CL_Say(const odaproto::svc::Say* msg)
 {
 	byte message_visibility = msg->visibility();
 	byte player_id = msg->pid();
@@ -2176,7 +2339,7 @@ static void CL_Say(const odaproto::svc::Say* msg)
 		if (show_messages && !filtermessage)
 		{
 			if (cl_chatsounds == 1)
-				S_Sound(CHAN_INTERFACE, gameinfo.chatSound, 1, ATTN_NONE);
+				S_Sound(CHAN_INTERFACE, gameinfo.chatSound.data(), 1, ATTN_NONE);
 		}
 	}
 	else if (message_visibility == 1)
@@ -2191,7 +2354,7 @@ static void CL_Say(const odaproto::svc::Say* msg)
 	}
 }
 
-static void CL_CTFRefresh(const odaproto::svc::CTFRefresh* msg)
+void CL_CTFRefresh(const odaproto::svc::CTFRefresh* msg)
 {
 	P_CaptureLeadState();
 
@@ -2238,7 +2401,7 @@ static void CL_CTFRefresh(const odaproto::svc::CTFRefresh* msg)
 	P_CheckLeadChangeAnnouncement();
 }
 
-static void CL_CTFEvent(const odaproto::svc::CTFEvent* msg)
+void CL_CTFEvent(const odaproto::svc::CTFEvent* msg)
 {
 	// Range checking on events.
 	if (msg->event() <= SCORE_REFRESH || msg->event() >= NUM_CTF_SCORE)
@@ -2345,7 +2508,7 @@ static void CL_CTFEvent(const odaproto::svc::CTFEvent* msg)
 // CL_SecretEvent
 // Client interpretation of a secret found by another player
 //
-static void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
+void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 {
 	player_t& player = idplayer(msg->pid());
 	int sectornum = static_cast<int>(msg->sectornum());
@@ -2373,14 +2536,14 @@ static void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 		S_Sound(CHAN_INTERFACE, "misc/secret", 1, ATTN_NONE);
 }
 
-static void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
+void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	cvar_t *var = NULL, *prev = NULL;
+	cvar_t* prev = nullptr;
 
-	std::string CvarKey = msg->key();
-	std::string CvarValue = msg->value();
+	const std::string& CvarKey = msg->key();
+	const std::string& CvarValue = msg->value();
 
-	var = cvar_t::FindCVar(CvarKey.c_str(), &prev);
+	cvar_t* var = cvar_t::FindCVar(CvarKey, &prev);
 
 	// GhostlyDeath <June 19, 2008> -- Read CVAR or dump it
 	if (var)
@@ -2407,7 +2570,7 @@ static void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 //
 // CL_ConnectClient
 //
-static void CL_ConnectClient(const odaproto::svc::ConnectClient* msg)
+void CL_ConnectClient(const odaproto::svc::ConnectClient* msg)
 {
 	player_t& player = idplayer(msg->pid());
 
@@ -2424,34 +2587,30 @@ static void CL_ConnectClient(const odaproto::svc::ConnectClient* msg)
 }
 
 // Print a message in the middle of the screen
-static void CL_MidPrint(const odaproto::svc::MidPrint* msg)
+void CL_MidPrint(const odaproto::svc::MidPrint* msg)
 {
 	C_MidPrint(msg->message().c_str(), NULL, msg->time());
 }
 
 //
-// CL_SaveSvGametic
+// CL_ServerGametic
+// Announces that the server has advanced its gametic.  Please see the schema / protocol
+// file for detailed notes.
 //
-// Receives the server's gametic at the time the packet was sent.  It will be
-// sent back to the server with the next cmd.
-//
-// [SL] 2011-05-11
-static void CL_ServerGametic(const odaproto::svc::ServerGametic* msg)
+void CL_ServerGametic(const odaproto::svc::ServerGametic* msg)
 {
-	::last_svgametic = msg->tic();
+	::lastEchoedClientTic = msg->client_tic();
+
+	CL_AdvanceWorldPredictionTic(ThisMessageServerTic());
 
 	netgraph.addServerSideMetrics(msg->reliable_messages_in_flight(), msg->throttle());
-
-#ifdef _WORLD_INDEX_DEBUG_
-	PrintFmt(PRINT_HIGH, "Gametic {}, received world index {}\n", gametic, last_svgametic);
-#endif // _WORLD_INDEX_DEBUG_
 }
 
 //
 // CL_UpdateIntTimeLeft
 // Changes the value of level.inttimeleft
 //
-static void CL_IntTimeLeft(const odaproto::svc::IntTimeLeft* msg)
+void CL_IntTimeLeft(const odaproto::svc::IntTimeLeft* msg)
 {
 	::level.inttimeleft = msg->timeleft(); // convert from seconds to tics
 }
@@ -2462,8 +2621,17 @@ static void CL_IntTimeLeft(const odaproto::svc::IntTimeLeft* msg)
 // Takes care of any business that needs to be done once the client has a full
 // view of the game world.
 //
-static void CL_FullUpdateDone(const odaproto::svc::FullUpdateDone* msg)
+void CL_FullUpdateDone( [[ maybe_unused ]] const odaproto::svc::FullUpdateDone* msg)
 {
+	// Because a Full Update follows a server-side flush, which is ultimately triggered by
+	// lengthy client operations such as wad or map load, or even something like dragging
+	// the client window around, we want to make sure that we resume real-time operation
+	// as soon as possible and not try to do a faster-than-realtime catch-up.  If we don't
+	// do this, then we potentially run many extra tics faster-than-realtime and generate
+	// so many extra player commands that the server backs up its own queue and it takes
+	// several seconds for the server to actually process the command.
+	D_DiscardElapsedTime();
+
 	::hasReceivedFullUpdate = true;
 	::isReceivingFullUpdate = false;
 }
@@ -2471,7 +2639,7 @@ static void CL_FullUpdateDone(const odaproto::svc::FullUpdateDone* msg)
 //
 // CL_RailTrail
 //
-static void CL_RailTrail(const odaproto::svc::RailTrail* msg)
+void CL_RailTrail(const odaproto::svc::RailTrail* msg)
 {
 	v3double_t start, end;
 
@@ -2486,14 +2654,14 @@ static void CL_RailTrail(const odaproto::svc::RailTrail* msg)
 	P_DrawRailTrail(start, end);
 }
 
-static void CL_PlayerState(const odaproto::svc::PlayerState* msg)
+void CL_PlayerState(const odaproto::svc::PlayerState* msg)
 {
 	byte id = msg->player().playerid();
 	int health = msg->player().health();
 	int armortype = msg->player().armortype();
 	int armorpoints = msg->player().armorpoints();
 	int lives = msg->player().lives();
-	weapontype_t weap = static_cast<weapontype_t>(msg->player().readyweapon());
+	const int32_t readyweapon = msg->player().readyweapon();
 
 	byte cardByte = msg->player().cards();
 	std::bitset<6> cardBits(cardByte);
@@ -2511,17 +2679,29 @@ static void CL_PlayerState(const odaproto::svc::PlayerState* msg)
 		}
 	}
 
-	statenum_t stnum[NUMPSPRITES] = {S_NULL, S_NULL};
+	struct PspriteUpdate
+	{
+		statenum_t statenum   = S_NULL;
+		fixed_t    sx         = 0;
+		fixed_t    sy         = 0;
+		bool       positioned = false;
+	};
+
+	std::array<PspriteUpdate, NUMPSPRITES> pspupdates;
 	for (int i = 0; i < NUMPSPRITES; i++)
 	{
 		if (i < msg->player().psprites_size())
 		{
-			const int32_t state = msg->player().psprites().Get(i).statenum();
+			const odaproto::PspriteState& psprite = msg->player().psprites().Get(i);
+			const int32_t state = psprite.statenum();
             if (!states.contains(state))
 			{
 				continue;
 			}
-			stnum[i] = static_cast<statenum_t>(state);
+			pspupdates[i].statenum = static_cast<statenum_t>(state);
+			pspupdates[i].sx = psprite.sx();
+			pspupdates[i].sy = psprite.sy();
+			pspupdates[i].positioned = true;
 		}
 	}
 
@@ -2549,20 +2729,41 @@ static void CL_PlayerState(const odaproto::svc::PlayerState* msg)
 	player.armorpoints = armorpoints;
 	player.lives = lives;
 
-	player.readyweapon = weap;
-	player.pendingweapon = wp_nochange;
+	if (readyweapon >= 0 && readyweapon < NUMWEAPONS)
+	{
+		const auto weap = static_cast<weapontype_t>(readyweapon);
+
+		player.readyweapon = weap;
+		player.pendingweapon = wp_nochange;
+
+		if (!player.weaponowned[weap])
+			P_GiveWeapon(player, weap, false);
+	}
 
 	for (int i = 0; i < NUMCARDS; i++)
 		player.cards[i] = cardBits[i];
 
-	if (!player.weaponowned[weap])
-		P_GiveWeapon(player, weap, false);
-
 	for (int i = 0; i < NUMAMMO; i++)
 		player.ammo[i] = ammo[i];
 
+	player.psprite_authority_tic = gametic;
+
 	for (int i = 0; i < NUMPSPRITES; i++)
-		P_SetPsprite(player, i, stnum[i]);
+	{
+		// S_LIGHTDONE wont be sent by server bc it has length of 0 tics, so reset like this
+		if (i == ps_flash and pspupdates[ps_flash].statenum == S_NULL and player.psprites[ps_flash].statenum != S_NULL)
+		{
+			player.extralight = 0;
+		}
+
+		P_SetPsprite(player, i, pspupdates[i].statenum);
+
+		if (pspupdates[i].positioned && player.psprites[i].statenum != S_NULL)
+		{
+			player.psprites[i].sx = pspupdates[i].sx;
+			player.psprites[i].sy = pspupdates[i].sy;
+		}
+	}
 
 	for (int i = 0; i < NUMPOWERS; i++)
 		player.powers[i] = powerups[i];
@@ -2576,7 +2777,7 @@ static void CL_PlayerState(const odaproto::svc::PlayerState* msg)
 /**
  * @brief Set local levelstate.
  */
-static void CL_LevelState(const odaproto::svc::LevelState* msg)
+void CL_LevelState(const odaproto::svc::LevelState* msg)
 {
 	// Set local levelstate.
 	SerializedLevelState sls;
@@ -2589,13 +2790,14 @@ static void CL_LevelState(const odaproto::svc::LevelState* msg)
 	::levelstate.unserialize(sls);
 }
 
-void P_SpawnAvatars();
-
-static void CL_ResetMap(const odaproto::svc::ResetMap* msg)
+void CL_ResetMap( [[ maybe_unused ]] const odaproto::svc::ResetMap* msg)
 {
 	ClientReplay::getInstance().reset();
 
 	G_ClearRoundState();
+
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Destroy every actor with a netid that isn't a player.  We're going to
 	// get the contents of the map with a full update later on anyway.
@@ -2632,6 +2834,13 @@ static void CL_ResetMap(const odaproto::svc::ResetMap* msg)
 
 	P_DestroyButtonThinkers();
 
+	// Nothing else clears these once the buttons are gone, and a line left
+	// marked active ignores every switch message the new round sends it.
+	for (int i = 0; i < numlines; i++)
+	{
+		lines[i].switchactive = false;
+	}
+
 	P_DestroyScrollerThinkers();
 
 	P_DestroyLightThinkers();
@@ -2651,12 +2860,12 @@ static void CL_ResetMap(const odaproto::svc::ResetMap* msg)
 		netdemo.writeMapChange();
 }
 
-static void CL_PlayerQueuePos(const odaproto::svc::PlayerQueuePos* msg)
+void CL_PlayerQueuePos(const odaproto::svc::PlayerQueuePos* msg)
 {
 	player_t& player = idplayer(msg->pid());
 	byte queuePos = msg->queuepos();
 
-	if (player.id == consoleplayer_id)
+	if (player.id == cmdstate.GetConsolePlayerId())
 	{
 		if (queuePos > 0 && player.QueuePosition == 0)
 		{
@@ -2671,13 +2880,13 @@ static void CL_PlayerQueuePos(const odaproto::svc::PlayerQueuePos* msg)
 	player.QueuePosition = queuePos;
 }
 
-static void CL_FullUpdateStart(const odaproto::svc::FullUpdateStart* msg)
+void CL_FullUpdateStart( [[ maybe_unused ]] const odaproto::svc::FullUpdateStart* msg)
 {
 	::hasReceivedFullUpdate = false;
 	::isReceivingFullUpdate = true;
 }
 
-static void CL_LineUpdate(const odaproto::svc::LineUpdate* msg)
+void CL_LineUpdate(const odaproto::svc::LineUpdate* msg)
 {
 	int linenum = msg->linenum();
 	short flags = msg->flags();
@@ -2694,7 +2903,7 @@ static void CL_LineUpdate(const odaproto::svc::LineUpdate* msg)
 /**
  * @brief Update sector properties dynamically.
  */
-static void CL_SectorProperties(const odaproto::svc::SectorProperties* msg)
+void CL_SectorProperties(const odaproto::svc::SectorProperties* msg)
 {
 	int secnum = msg->sectornum();
 	uint32_t changes = msg->changes();
@@ -2770,7 +2979,7 @@ static void CL_SectorProperties(const odaproto::svc::SectorProperties* msg)
 	}
 }
 
-static void CL_LineSideUpdate(const odaproto::svc::LineSideUpdate* msg)
+void CL_LineSideUpdate(const odaproto::svc::LineSideUpdate* msg)
 {
 	int linenum = msg->linenum();
 	int side = msg->side();
@@ -2807,7 +3016,7 @@ static void CL_LineSideUpdate(const odaproto::svc::LineSideUpdate* msg)
 	}
 }
 
-static void CL_WakeupMobj(const odaproto::svc::WakeupMobj* msg)
+void CL_WakeupMobj(const odaproto::svc::WakeupMobj* msg)
 {
 	AActor* mo = P_FindThingById(msg->netid());
 
@@ -2837,11 +3046,11 @@ static void CL_WakeupMobj(const odaproto::svc::WakeupMobj* msg)
 		mo->goal = AActor::AActorPtr();
 	}
 
-	mo->angle = msg->angle();
-	mo->lastlook = msg->lastlook();
-	mo->movecount = msg->movecount();
-	mo->movedir = msg->movedir();
-	mo->pursuecount = msg->pursuecount();
+	mo->angle        = msg->angle();
+	mo->lastlook     = msg->lastlook();
+	mo->movecount    = msg->movecount();
+	mo->movedir      = msg->movedir();
+	mo->pursuecount  = msg->pursuecount();
 	mo->reactiontime = msg->reactiontime();
 	mo->special      = msg->special();
 	mo->strafecount  = msg->strafecount();
@@ -2856,7 +3065,7 @@ static void CL_WakeupMobj(const odaproto::svc::WakeupMobj* msg)
 //
 // CL_SetMobjState
 //
-static void CL_SetMobjState(const odaproto::svc::MobjState* msg)
+void CL_SetMobjState(const odaproto::svc::MobjState* msg)
 {
 	AActor* mo = P_FindThingById(msg->netid());
 	int s = msg->mostate();
@@ -2870,7 +3079,7 @@ static void CL_SetMobjState(const odaproto::svc::MobjState* msg)
 //
 // CL_DamageMobj
 //
-static void CL_DamageMobj(const odaproto::svc::DamageMobj* msg)
+void CL_DamageMobj(const odaproto::svc::DamageMobj* msg)
 {
 	uint32_t netid = msg->netid();
 	int health = msg->health();
@@ -2887,7 +3096,7 @@ static void CL_DamageMobj(const odaproto::svc::DamageMobj* msg)
 		P_SetMobjState(mo, mo->info->painstate);
 }
 
-static void CL_ExecuteLineSpecial(const odaproto::svc::ExecuteLineSpecial* msg)
+void CL_ExecuteLineSpecial(const odaproto::svc::ExecuteLineSpecial* msg)
 {
 	byte special = msg->special();
 	int linenum = msg->linenum();
@@ -2901,7 +3110,7 @@ static void CL_ExecuteLineSpecial(const odaproto::svc::ExecuteLineSpecial* msg)
 	if (linenum != -1 && linenum >= ::numlines)
 		return;
 
-	line_s* line = NULL;
+	line_t* line = nullptr;
 	if (linenum != -1)
 		line = &::lines[linenum];
 
@@ -2909,7 +3118,7 @@ static void CL_ExecuteLineSpecial(const odaproto::svc::ExecuteLineSpecial* msg)
 	             arg4);
 }
 
-static void CL_ExecuteACSSpecial(const odaproto::svc::ExecuteACSSpecial* msg)
+void CL_ExecuteACSSpecial(const odaproto::svc::ExecuteACSSpecial* msg)
 {
 	byte special = msg->special();
 	uint32_t netid = msg->activator_netid();
@@ -2994,7 +3203,7 @@ static void CL_ExecuteACSSpecial(const odaproto::svc::ExecuteACSSpecial* msg)
 /**
  * @brief Update a thinker.
  */
-static void CL_ThinkerUpdate(const odaproto::svc::ThinkerUpdate* msg)
+void CL_ThinkerUpdate(const odaproto::svc::ThinkerUpdate* msg)
 {
 	switch (msg->thinker_case())
 	{
@@ -3105,7 +3314,7 @@ static void CL_ThinkerUpdate(const odaproto::svc::ThinkerUpdate* msg)
 	}
 }
 
-static void CL_VoteUpdate(const odaproto::svc::VoteUpdate* msg)
+void CL_VoteUpdate(const odaproto::svc::VoteUpdate* msg)
 {
 	vote_result_t result = static_cast<vote_result_t>(msg->result());
 
@@ -3126,7 +3335,7 @@ static void CL_VoteUpdate(const odaproto::svc::VoteUpdate* msg)
 }
 
 // Got a packet that contains the maplist status
-static void CL_Maplist(const odaproto::svc::Maplist* msg)
+void CL_Maplist(const odaproto::svc::Maplist* msg)
 {
 	// The update status might require us to bail out.
 	maplist_status_t status = static_cast<maplist_status_t>(msg->status());
@@ -3137,7 +3346,7 @@ static void CL_Maplist(const odaproto::svc::Maplist* msg)
 }
 
 // Got a packet that contains a chunk of the maplist.
-static void CL_MaplistUpdate(const odaproto::svc::MaplistUpdate* msg)
+void CL_MaplistUpdate(const odaproto::svc::MaplistUpdate* msg)
 {
 	// The update status might require us to bail out.
 	maplist_status_t status = static_cast<maplist_status_t>(msg->status());
@@ -3179,7 +3388,7 @@ static void CL_MaplistUpdate(const odaproto::svc::MaplistUpdate* msg)
 }
 
 // Got a packet that contains the next and current index.
-static void CL_MaplistIndex(const odaproto::svc::MaplistIndex* msg)
+void CL_MaplistIndex(const odaproto::svc::MaplistIndex* msg)
 {
 	if (msg->count() > 0)
 	{
@@ -3195,7 +3404,7 @@ static void CL_MaplistIndex(const odaproto::svc::MaplistIndex* msg)
 	}
 }
 
-static void CL_Toast(const odaproto::svc::Toast* msg)
+void CL_Toast(const odaproto::svc::Toast* msg)
 {
 	toast_t toast;
 	toast.flags = msg->flags();
@@ -3210,7 +3419,7 @@ static void CL_Toast(const odaproto::svc::Toast* msg)
 	COM_PushToast(toast);
 }
 
-static void CL_HordeInfo(const odaproto::svc::HordeInfo* msg)
+void CL_HordeInfo(const odaproto::svc::HordeInfo* msg)
 {
 	hordeInfo_t info;
 
@@ -3228,7 +3437,7 @@ static void CL_HordeInfo(const odaproto::svc::HordeInfo* msg)
 	P_SetHordeInfo(info);
 }
 
-static void CL_Spree(const odaproto::svc::Spree* msg)
+void CL_Spree(const odaproto::svc::Spree* msg)
 {
 	int playerId = msg->pid();
 	int spreeLevel = msg->spree_level();
@@ -3243,7 +3452,7 @@ static void CL_Spree(const odaproto::svc::Spree* msg)
 		return;
 
 	// No need to check cl_showofflinesprees here since this will only fire online or during a netdemo.
-	if (cl_showsprees && sv_showsprees && displayplayer_id == playerId && update)
+	if (cl_showsprees and sv_showsprees and std::cmp_equal(cmdstate.GetDisplayPlayerId(), playerId) and update)
 	{
 		// Play the sound for the new spree
 		const SpreeRecord_t& record = SpreeManager::getInstance().getSpreeRecord(playerId);
@@ -3255,7 +3464,7 @@ static void CL_Spree(const odaproto::svc::Spree* msg)
 	}
 }
 
-static void CL_SpreeBreaker(const odaproto::svc::SpreeBreaker* msg)
+void CL_SpreeBreaker(const odaproto::svc::SpreeBreaker* msg)
 {
 	SpreeBreaker_t breaker;
 
@@ -3271,8 +3480,6 @@ static void CL_SpreeBreaker(const odaproto::svc::SpreeBreaker* msg)
 	SpreeManager::getInstance().setRawSpreeBreaker(breaker, level, type, ticsAgo);
 }
 
-namespace
-{
 void CL_AnnouncerEvent(const odaproto::svc::AnnouncerEvent* msg)
 {
 	AnnouncerManager& instance = AnnouncerManager::getInstance();
@@ -3318,9 +3525,8 @@ void CL_AnnouncerEvent(const odaproto::svc::AnnouncerEvent* msg)
 
 	S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
-} // namespace
 
-static void CL_NoiseAlert(const odaproto::svc::NoiseAlert* msg)
+void CL_NoiseAlert(const odaproto::svc::NoiseAlert* msg)
 {
 	const uint32_t sectorIndex = msg->sectornum();
 
@@ -3337,101 +3543,103 @@ static void CL_NoiseAlert(const odaproto::svc::NoiseAlert* msg)
 	}
 }
 
-static void CL_PlayerAmmo(const odaproto::svc::PlayerAmmo* msg)
+void CL_PlayerAmmo(const odaproto::svc::PlayerAmmo* msg)
 {
 	std::array<int, NUMAMMO> ammo;
 	std::copy(msg->ammo().begin(),
 	          msg->ammo().end(),
 	          ammo.begin());
 
-	if (rollerState.ResolveAmmo(msg->player_tic(), ammo, consoleplayer()))
+	if (rollerState.ResolveAmmo(ThisMessageClientTic(), ammo, consoleplayer()))
 	{
 		DPrintFmt("Reconciled ammo on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 }
 
-static void CL_PlayerMaxAmmo(const odaproto::svc::PlayerMaxAmmo* msg)
+void CL_PlayerMaxAmmo(const odaproto::svc::PlayerMaxAmmo* msg)
 {
 	std::array<int, NUMAMMO> maxammo;
 	std::copy(msg->maxammo().begin(),
 	          msg->maxammo().end(),
 	          maxammo.begin());
 
-	if (rollerState.ResolveMaxAmmo(msg->player_tic(),
+	if (rollerState.ResolveMaxAmmo(ThisMessageClientTic(),
 	                               maxammo,
 	                               consoleplayer()))
 	{
 		DPrintFmt("Reconciled maxammo on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 }
 
-static void CL_PlayerWeaponOwned(const odaproto::svc::PlayerWeaponOwned* msg)
+void CL_PlayerWeaponOwned(const odaproto::svc::PlayerWeaponOwned* msg)
 {
 	std::array<bool, NUMWEAPONS> weaponowned;
 	std::copy(msg->weaponowned().begin(),
 	          msg->weaponowned().end(),
 	          weaponowned.begin());
 
-	if (rollerState.ResolveWeaponOwned(msg->player_tic(),
+	if (rollerState.ResolveWeaponOwned(ThisMessageClientTic(),
 	                                   weaponowned,
 	                                   consoleplayer()))
 	{
 		DPrintFmt("Reconciled weaponowned on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 }
 
-static void CL_PlayerWeaponSelection(const odaproto::svc::PlayerWeaponSelection* msg)
+void CL_PlayerWeaponSelection(const odaproto::svc::PlayerWeaponSelection* msg)
 {
-	if (rollerState.ResolveWeaponSelection(msg->player_tic(),
+	if (rollerState.ResolveWeaponSelection(ThisMessageClientTic(),
 	                                       static_cast<weapontype_t>(msg->readyweapon()),
 	                                       static_cast<weapontype_t>(msg->pendingweapon()),
 	                                       consoleplayer()))
 	{
 		DPrintFmt("Reconciled weapon selection on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 }
 
-static void CL_PlayerPowers(const odaproto::svc::PlayerPowers* msg)
+void CL_PlayerPowers(const odaproto::svc::PlayerPowers* msg)
 {
 	std::array<int, NUMPOWERS> powers;
 	std::copy(msg->powers().begin(),
 	          msg->powers().end(),
 	          powers.begin());
 
-	if (rollerState.ResolvePowers(msg->player_tic(),
+	if (rollerState.ResolvePowers(ThisMessageClientTic(),
 	                              powers,
 	                              consoleplayer()))
 	{
 		DPrintFmt("Reconciled powers on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 
 }
 
-static void CL_PlayerPsprites(const odaproto::svc::PlayerPsprites* msg)
+void CL_PlayerPsprites(const odaproto::svc::PlayerPsprites* msg)
 {
 	std::array<PspriteStateType, NUMPSPRITES> psprites;
 
-	for (size_t i = 0; i < psprites.size(); ++i)
+	const size_t count = std::min(psprites.size(),
+	                              static_cast<size_t>(msg->psprites_size()));
+	for (size_t i = 0; i < count; ++i)
 	{
 	    psprites[i].statenum = static_cast<statenum_t>(msg->psprites(i).statenum());
 	    psprites[i].tics     = msg->psprites(i).tics();
 	}
 
-	if (rollerState.ResolvePsprites(msg->player_tic(),
+	if (rollerState.ResolvePsprites(ThisMessageClientTic(),
 	                                psprites,
 	                                consoleplayer()))
 	{
 		DPrintFmt("Reconciled psprites on tic {}\n",
-		          msg->player_tic());
+		          ThisMessageClientTic());
 	}
 }
 
-static void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
+void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 {
     MapThing avatarMapthing;
 
@@ -3443,7 +3651,7 @@ static void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
     avatarMapthing.z        = mapthing.z();
     avatarMapthing.angle    = mapthing.angle();
     avatarMapthing.type     = mapthing.type();
-    avatarMapthing.flags    = mapthing.flags();
+    avatarMapthing.flags    = MapThingFlags::unsafe_from_int(static_cast<int16_t>(mapthing.flags()));
     avatarMapthing.special  = mapthing.special();
 
 	const size_t argCount = std::min(avatarMapthing.args.size(), static_cast<size_t>(mapthing.args_size()));
@@ -3453,8 +3661,7 @@ static void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 
 	const uint32_t netid = msg->netid();
 
-	const auto avatarIter = std::find_if(::voodoostarts.begin(),
-	                                     ::voodoostarts.end(),
+	const auto avatarIter = std::ranges::find_if(::voodoostarts,
 	                                     [&avatarMapthing](const auto& voodooStart)
 	                                     {
 	                                         return voodooStart.mapThing == avatarMapthing;
@@ -3469,7 +3676,7 @@ static void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 		        avatarMapthing.thingid,
 		        avatarMapthing.angle,
 		        avatarMapthing.type,
-		        avatarMapthing.flags,
+		        avatarMapthing.flags.to_int(),
 		        int(avatarMapthing.special));
 		return;
 	}
@@ -3496,7 +3703,43 @@ static void CL_ConfigureAvatar(const odaproto::svc::ConfigureAvatar* msg)
 	}
 }
 
-static void CL_NetdemoCap(const odaproto::clc::NetdemoCap* msg)
+void CL_ShareKeys(const odaproto::svc::ShareKeys* msg)
+{
+	static std::unordered_set<uint32_t, std::identity> s_playerIds;
+
+	s_playerIds.clear();
+	s_playerIds.insert(msg->pids().begin(),
+	                   msg->pids().end());
+
+	std::array<bool, NUMCARDS> cards;       // NOLINT (cppcoreguidelines-pro-type-member-init)
+	UnpackBoolArray(cards, msg->cards());
+
+	for (auto& player : players)
+	{
+		if (s_playerIds.contains(player.id))
+		{
+			// When the local player is getting their key, keep the rollback history accurate.
+			// Remote players just get a simple assignment - we don't rollback their inventories
+			// because we don't predict changes to them.
+			if (player.id == cmdstate.GetConsolePlayerId())
+			{
+				const int  oldTic                = ThisMessageClientTic();
+				const bool rollbackWasSuccessful = rollerState.ResolveCards(oldTic, cards, player);
+
+				if (not rollbackWasSuccessful)
+				{
+					player.cards = cards;
+				}
+			}
+			else
+			{
+				player.cards = cards;
+			}
+		}
+	}
+}
+
+void CL_NetdemoCap(const odaproto::clc::NetdemoCap* msg)
 {
 	odaproto::clc::PlayerInput& currentInputMessage = localcmds[gametic % MAXSAVETICS];
 	currentInputMessage.ParseFromString(msg->packed_player_input());
@@ -3531,12 +3774,12 @@ static void CL_NetdemoCap(const odaproto::clc::NetdemoCap* msg)
 	}
 }
 
-static void CL_NetDemoStop(const odaproto::clc::NetDemoStop* msg)
+void CL_NetDemoStop( [[ maybe_unused ]] const odaproto::clc::NetDemoStop* msg)
 {
 	::netdemo.stopPlaying();
 }
 
-static void CL_NetDemoLoadSnap(const odaproto::clc::NetDemoLoadSnap* msg)
+void CL_NetDemoLoadSnap( [[ maybe_unused ]] const odaproto::clc::NetDemoLoadSnap* msg)
 {
 	AddCommandString("netprevmap");
 }
@@ -3547,14 +3790,14 @@ static void CL_NetDemoLoadSnap(const odaproto::clc::NetDemoLoadSnap* msg)
 
 Protos protos;
 
-static void RecordProto(const msg_t header, google::protobuf::Message* msg)
+void RecordProto(const msg_t header, google::protobuf::Message* msg)
 {
 	static int protostic;
 
-	if (protostic != last_received)
+	if (protostic != gametic)
 	{
 		::protos.clear();
-		protostic = last_received;
+		protostic = gametic;
 	}
 
 	Proto proto;
@@ -3578,21 +3821,38 @@ static void RecordProto(const msg_t header, google::protobuf::Message* msg)
 	::protos.push_back(proto);
 }
 
+}   // end of the big honking anonymous namespace.
+
 const Protos& CL_GetTicProtos()
 {
 	return ::protos;
+}
+
+namespace
+{
+	// multimap because:
+	//  1.  Packets can technically arrive well out-of-order, and
+	//      we want ordered handling.
+	//  2.  c++11 and up guarantee that ordering between
+	//      values that share a given key is the order of iteration.
+	//
+	// ParseResultType contains a unique_ptr to a parsed message.
+	//
+	// The key is the server tic that the message originated on.
+	// It is expected that the first value for a given tic is the header.
+	std::multimap<int32_t, ParseResultType> s_deferredMessages;
 }
 
 
 /**
  * @brief Read a server message off the wire.
  */
-ParseResultType CL_ParseCommand()
+ParseResultType CL_ParseCommand(buf_t& buffer)
 {
 	ParseResultType result;
 
 	// What type of message we have.
-	result.cmd = static_cast<msg_t>(MSG_ReadUnVarint());
+	result.cmd = static_cast<msg_t>(buffer.ReadUnVarint());
 
 	if (result.cmd == msg_ack)
 	{
@@ -3604,7 +3864,7 @@ ParseResultType CL_ParseCommand()
 		// proper way of defering ack handling to ProcessCommand.  It's just a lot
 		// easier and less complication overall to say that acks get special handling,
 		// especially as something that has to operate as part of the protocol itself.
-		const int sequence = MSG_ReadLong();
+		const int sequence = buffer.ReadLong();
 		messenger.Acknowledge(sequence);
 		result.code = PERR_OK;
 		return result;
@@ -3612,8 +3872,21 @@ ParseResultType CL_ParseCommand()
 
 	// Turn the message into a protobuf.
 	google::protobuf::Message* msg = nullptr;
-	result.code = MSG_ParseMessage(msg, result.cmd);
+	result.code = MSG_ParseMessage(msg, result.cmd, buffer);
 	result.msg.reset(msg);                      // This does the right thing even if nullptr.
+
+	// Process headers immediately so that if, somehow, we have a netdemo with multiple
+	// tics worth of messages in a single step, including the headers, we have the current
+	// header state set immediately to know that we need to actually process the header
+	// again in the future IAW the logic that pushes any message into the future.
+	//
+	// Also, this is just more technically correct because the header's information applies
+	// to *itself* just as much as the messages that follow it.
+	//
+	if (result.code == PERR_OK and result.cmd == msg_header)
+	{
+		CL_Header(static_cast<const odaproto::Header*>(result.msg.get()));
+	}
 
 	// Because the result type contains a unique_ptr, which is uncopyable,
 	// we can be sure that either copy elision or a move happens here.
@@ -3639,6 +3912,12 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 
 		/* clang-format off */
 		SV_MSG(msg_noop, CL_Noop, odaproto::Noop);
+		SV_MSG(msg_header, CL_Header, odaproto::Header);
+
+		SV_MSG(msg_largemessagestart,    CL_LargeMessageStart,    odaproto::LargeMessageStart);
+		SV_MSG(msg_largemessagefragment, CL_LargeMessageFragment, odaproto::LargeMessageFragment);
+		SV_MSG(msg_largemessageend,      CL_LargeMessageEnd,      odaproto::LargeMessageEnd);
+
 		SV_MSG(svc_disconnect, CL_Disconnect, odaproto::svc::Disconnect);
 		SV_MSG(svc_playerinfo, CL_PlayerInfo, odaproto::svc::PlayerInfo);
 		SV_MSG(svc_moveplayer, CL_MovePlayer, odaproto::svc::MovePlayer);
@@ -3654,7 +3933,7 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_removemobj, CL_RemoveMobj, odaproto::svc::RemoveMobj);
 		SV_MSG(svc_userinfo, CL_UserInfo, odaproto::svc::UserInfo);
 		SV_MSG(svc_updatemobj, CL_UpdateMobj, odaproto::svc::UpdateMobj);
-		SV_MSG(svc_updatemobjwithmode, CL_UpdateMobjWithMode, odaproto::svc::UpdateMobjWithMode);
+		SV_MSG(svc_teleportmobj, CL_TeleportMobj, odaproto::svc::TeleportMobj);
 		SV_MSG(svc_spawnplayer, CL_SpawnPlayer, odaproto::svc::SpawnPlayer);
 		SV_MSG(svc_damageplayer, CL_DamagePlayer, odaproto::svc::DamagePlayer);
 		SV_MSG(svc_killmobj, CL_KillMobj, odaproto::svc::KillMobj);
@@ -3720,6 +3999,8 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_playerpowers, CL_PlayerPowers, odaproto::svc::PlayerPowers);
 		SV_MSG(svc_playerpsprites, CL_PlayerPsprites, odaproto::svc::PlayerPsprites);
 		SV_MSG(svc_configureavatar, CL_ConfigureAvatar, odaproto::svc::ConfigureAvatar);
+		SV_MSG(svc_sharekeys, CL_ShareKeys, odaproto::svc::ShareKeys);
+
 		SV_MSG(clc_netdemocap, CL_NetdemoCap, odaproto::clc::NetdemoCap);
 		SV_MSG(clc_netdemostop, CL_NetDemoStop, odaproto::clc::NetDemoStop);
 		SV_MSG(clc_netdemoloadsnap, CL_NetDemoLoadSnap, odaproto::clc::NetDemoLoadSnap);
@@ -3732,4 +4013,183 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 	return PERR_OK;
 }
 
-VERSION_CONTROL (cl_parse_cpp, "$Id$")
+namespace
+{
+	std::string SVCName(msg_t header)
+	{
+		std::string svc = ::msg_info[header].getName();
+		if (svc.empty())
+		{
+			svc = fmt::sprintf("svc_%u", header);
+		}
+		return svc;
+	}
+
+	void CL_ParseOne(buf_t& buffer, int currentExpectedNewestPacket)
+	{
+		ParseResultType result = CL_ParseCommand(buffer);
+
+		parseError_e processResult = result.code;
+		if (result.code == PERR_OK)
+		{
+			// Any messages that exceed the expected newest packet are deferred.
+			//
+			// Special exception: clc_netdemocap.  It must always be handled immediately because the
+			//                    NetDemo class always delineates local tics with it, and it contains
+			//                    critical information for the next tic, particularly PlayerInputs.
+			if (ThisMessageServerTic() <= currentExpectedNewestPacket
+				or result.cmd == clc_netdemocap)
+			{
+				// When echoing server gametic back to it, use the tic that comes from the High Priority packet.
+				// This is because the High Priority packet is always live and comes out every tic.  It's totally
+				// possible for the server to go without sending anything Reliable or Best-Effort if things are
+				// all-quiet.
+				if (ThisMessageIsHighPriority())
+				{
+					messenger.SetDestinationTic(ThisMessageServerTic());
+				}
+
+				processResult = CL_ProcessCommand(result);
+			}
+			else
+			{
+				// Acks have already been handled by CL_ParseCommand and are processed without regard to tic.
+				// Don't bother deferring them.
+				if (result.cmd != msg_ack)
+				{
+					s_deferredMessages.emplace(ThisMessageServerTic(), std::move(result));
+				}
+				return;
+			}
+		}
+
+		if (processResult != PERR_OK or buffer.overflowed)
+		{
+			const Protos& protos = CL_GetTicProtos();
+
+			std::string err;
+			if (result.code == PERR_UNKNOWN_HEADER)
+			{
+				err = "Unknown message header";
+			}
+			else if (result.code == PERR_UNKNOWN_MESSAGE)
+			{
+				err = "Message is not known to message decoder";
+			}
+			else if (result.code == PERR_BAD_DECODE)
+			{
+				err = "Could not decode message";
+			}
+			else if (buffer.overflowed)
+			{
+				err = "Message overflowed";
+			}
+			else
+			{
+				err = "Unknown error";
+			}
+
+			if (!protos.empty())
+			{
+				PrintFmt(PRINT_WARNING, "CL_ParseCommands: {}\n", err);
+
+				for (auto it = protos.begin(); it != protos.end(); ++it)
+				{
+					char latest = (it == protos.end() - 1) ? '>' : ' ';
+					ptrdiff_t idx = it - protos.begin() + 1;
+					std::string svc = SVCName(it->header);
+					size_t siz = it->size;
+					PrintFmt(PRINT_WARNING, "{:c} {:>2d} [{}] {}b\n", latest, idx, svc,
+					         siz);
+				}
+			}
+			else
+			{
+				PrintFmt(PRINT_WARNING, "CL_ParseCommands: {}\n", err);
+			}
+
+			CL_QuitNetGame(NQ_PROTO);
+		}
+	}
+
+	void CL_ParseBuffer(buf_t& buffer, int currentExpectedNewestPacket)
+	{
+		while (connected)
+		{
+			if (buffer.BytesLeftToRead() == 0)
+			{
+				break;
+			}
+
+			const size_t byteStart = buffer.BytesRead();
+			CL_ParseOne(buffer, currentExpectedNewestPacket);
+
+			// Measure length of each message, so we can keep track of bandwidth.
+			if (buffer.BytesRead() < byteStart)
+			{
+				PrintFmt("CL_ParseCommands: end byte ({}) < start byte ({})\n",
+				        buffer.BytesRead(), byteStart);
+			}
+		}
+	}
+
+	int CL_HandleCurrentDeferredMessages()
+	{
+		const bool syncValuesAreSet           = world_index != 0 and last_svgametic != 0;
+		const bool worldIsCycling             = gamestate == GS_LEVEL;
+		const int currentExpectedNewestPacket = syncValuesAreSet and worldIsCycling ? (world_index + int(cl_interp)) : std::numeric_limits<int>::max();
+
+		for (auto deferredMessageIter  = s_deferredMessages.begin();
+		          deferredMessageIter != s_deferredMessages.end();
+		          deferredMessageIter  = s_deferredMessages.erase(deferredMessageIter)
+		    )
+		{
+			if (deferredMessageIter->first > currentExpectedNewestPacket)
+			{
+				break;
+			}
+			CL_ProcessCommand(deferredMessageIter->second);
+		}
+		return currentExpectedNewestPacket;
+	}
+}
+
+
+void CL_ProcessDeferredCommands()
+{
+	CL_HandleCurrentDeferredMessages();
+}
+
+//
+// CL_ParseCommands
+//
+void CL_ParseCommands(const std::optional<PacketHeaderType>& optionalHeader)
+{
+	// Before we move onto anything new in the net_message buffer, deal with any
+	// previously-received deferred messages that have become current.
+	const int currentExpectedNewestPacket = CL_HandleCurrentDeferredMessages();
+
+	if (optionalHeader)
+	{
+		s_currentHeader = *optionalHeader;
+		if (ThisMessageIsHighPriority())
+		{
+			last_svgametic = s_currentHeader.originatorTic;
+		}
+
+		// If this packet is "from the future," we'll put its decoded messages into the deferredMessages container
+		// in ParseOne via ParseBuffer, but we need to make sure that we put the corresponding header in, too.  We
+		// do that here, right away, so that when we eventually process the future tic's deferred messages, we handle
+		// the header first.
+		if (s_currentHeader.originatorTic > currentExpectedNewestPacket)
+		{
+			auto headerProto = MSG_Header(s_currentHeader);
+			ParseResultType futureReception { .msg  = std::make_unique<decltype(headerProto)>(std::move(headerProto)),
+			                                  .code = PERR_OK,
+			                                  .cmd  = msg_header };
+			s_deferredMessages.emplace(s_currentHeader.originatorTic, std::move(futureReception));
+		}
+	}
+
+	CL_ParseBuffer(::net_message, currentExpectedNewestPacket);
+}

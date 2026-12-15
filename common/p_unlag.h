@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -79,7 +77,7 @@ private:
 
 		// did we change player's MF_SHOOTABLE flag during reconciliation?
 		bool		changed_flags;
-		int			backup_flags;
+		ActorFlags1 backup_flags;
 
 		size_t		current_lag;
 	} PlayerHistoryRecord;

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -583,15 +581,12 @@ void G_AirControlChanged()
 // serialization and unserialization.
 void G_SerializeLevel(FArchive &arc, bool hubLoad)
 {
-	const byte freecamplayer_id = 255;
-	player_t *p = &idplayer(freecamplayer_id);
-
 	if (arc.IsStoring ())
 	{
-		// note never serialize the freecam player
-		unsigned int playernum = p->isFreecam ? players.size() - 1 : players.size();
+		const unsigned int playernum = players.size();
 		arc << level.flags
 			<< level.flags2
+			<< level.metadataflags
 			<< level.fadeto_color[0] << level.fadeto_color[1] << level.fadeto_color[2] << level.fadeto_color[3]
 			<< level.found_secrets
 			<< level.found_items
@@ -611,6 +606,7 @@ void G_SerializeLevel(FArchive &arc, bool hubLoad)
 	{
 		arc >> level.flags
 			>> level.flags2
+			>> level.metadataflags
 			>> level.fadeto_color[0] >> level.fadeto_color[1] >> level.fadeto_color[2] >> level.fadeto_color[3]
 			>> level.found_secrets
 			>> level.found_items
@@ -850,6 +846,7 @@ void G_InitLevelLocals()
 	::level.cluster = info.cluster;
 	::level.flags = info.flags;
 	::level.flags2 = info.flags2;
+	::level.metadataflags = info.metadataflags;
 	::level.levelnum = info.levelnum;
 	::level.level_fingerprint = info.level_fingerprint;
 
@@ -1176,7 +1173,7 @@ ClusterInfos& getClusterInfos()
 // P_AllowDropOff()
 bool P_AllowDropOff()
 {
-	return co_allowdropoff && !(level.flags & LEVEL2_COMPAT_CROSSDROPOFF);
+	return co_allowdropoff && !(level.flags2 & LEVEL2_COMPAT_CROSSDROPOFF);
 }
 
 bool P_AllowPassover()
@@ -1186,5 +1183,3 @@ bool P_AllowPassover()
 
 	return co_realactorheight;
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

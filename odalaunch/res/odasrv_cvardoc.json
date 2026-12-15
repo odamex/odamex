@@ -485,6 +485,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Players respawn on the spot where they died instead of at a player start.",
+         "name" : "g_spawnatdeathspot",
+         "type" : "boolean"
+      },
+      {
          "default" : "default",
          "flags" : [ "SERVERINFO", "NOENABLEDISABLE", "SERVERARCHIVE" ],
          "helptext" : "The default inventory a player should spawn with.  See the \"spawninv\" console command.",
@@ -531,7 +538,7 @@
       {
          "default" : 1,
          "flags" : [ "NOENABLEDISABLE", "SERVERARCHIVE" ],
-         "helptext" : "Print colored messages\n// 0 - Disabled\n// 1 - Enabled (terminal output only) \n//2 - Enabled (terminal and log files)",
+         "helptext" : "Print colored messages\n// // 0 - Disabled\n// // 1 - Enabled (terminal output only) \n//// 2 - Enabled (terminal and log files)",
          "max" : 2,
          "min" : 0,
          "name" : "log_color",
@@ -589,6 +596,34 @@
          "type" : "string"
       },
       {
+         "default" : false,
+         "flags" : [ "NOSEND" ],
+         "helptext" : "Generic variable for returning boolean values from commands",
+         "name" : "result_bool",
+         "type" : "boolean"
+      },
+      {
+         "default" : 0.0,
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning floating point values from commands",
+         "name" : "result_float",
+         "type" : "number"
+      },
+      {
+         "default" : 0,
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning integer values from commands",
+         "name" : "result_int",
+         "type" : "integer"
+      },
+      {
+         "default" : "0",
+         "flags" : [ "NOENABLEDISABLE", "NOSEND" ],
+         "helptext" : "Generic variable for returning string values from commands",
+         "name" : "result_string",
+         "type" : "string"
+      },
+      {
          "default" : 0.00390625,
          "flags" : [ "SERVERINFO", "NOENABLEDISABLE", "SERVERARCHIVE", "CLIENTARCHIVE" ],
          "helptext" : "How much control the player has in the air",
@@ -602,6 +637,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Allow usage of cheats in all game modes",
          "name" : "sv_allowcheats",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to use crosshair",
+         "name" : "sv_allowcrosshair",
          "type" : "boolean"
       },
       {
@@ -658,6 +700,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "When set, names of players appear in the FOV",
          "name" : "sv_allowtargetnames",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to load custom voxel models from external directory. Does not affect voxels contained within server loaded wads.",
+         "name" : "sv_allowvoxels",
          "type" : "boolean"
       },
       {
@@ -1008,6 +1057,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Keep weapons and ammo when respawning after a death.\n// All weapons and ammo are lost when you become a spectator, or run out of lives in a g_lives game.\n// The weapons and ammo from sv_keepweapons are awarded after g_spawninv provides the spawn inventory.\n// Keeping weapons and ammo through level exits are still governed by g_resetinvonexit.",
+         "name" : "sv_keepweapons",
+         "type" : "boolean"
+      },
+      {
          "default" : 4,
          "flags" : [ "SERVERINFO", "LATCH", "NOENABLEDISABLE", "SERVERARCHIVE" ],
          "helptext" : "Maximum clients that can connect to a server",
@@ -1179,6 +1235,13 @@
          "flags" : [ "SERVERARCHIVE" ],
          "helptext" : "Randomly shuffle the maplist",
          "name" : "sv_shufflemaplist",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Randomize teams when starting a new match",
+         "name" : "sv_shuffleteams",
          "type" : "boolean"
       },
       {

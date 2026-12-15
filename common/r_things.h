@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -28,7 +26,7 @@
 
 // [RH] Particle details
 // Expanded to be able to use patches/textures for particle effects
-struct particle_s {
+struct particle_t {
 	fixed_t	x,y,z;
 	fixed_t velx,vely,velz;
 	fixed_t accx,accy,accz;
@@ -41,7 +39,6 @@ struct particle_s {
 	uint16_t next;
 	uint16_t nextinsubsector;
 };
-typedef struct particle_s particle_t;
 
 extern int	NumParticles;
 extern int	ActiveParticles;

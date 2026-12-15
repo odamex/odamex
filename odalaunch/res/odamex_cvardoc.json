@@ -147,21 +147,12 @@
          "type" : "string"
       },
       {
-         "default" : 0.5,
-         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "Scale height of overlay minimap",
-         "max" : 1.0,
-         "min" : 0.0,
-         "name" : "am_ovscaleheight",
-         "type" : "number"
-      },
-      {
          "default" : 0.25,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "Scale width of overlay minimap",
+         "helptext" : "Scale size of overlay minimap",
          "max" : 1.0,
          "min" : 0.0,
-         "name" : "am_ovscalewidth",
+         "name" : "am_ovscalesize",
          "type" : "number"
       },
       {
@@ -265,7 +256,7 @@
       {
          "default" : 2,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "How the map author is shown on the automap.\n0 - Off\n1 - Static\n2 - Fade in/out with map name\n3 - Marquee in/out with map name\n4 - Teletype effect with map name",
+         "helptext" : "How the map author is shown on the automap.\n// 0 - Off\n// 1 - Static\n// 2 - Fade in/out with map name\n// 3 - Marquee in/out with map name\n// 4 - Teletype effect with map name",
          "max" : 4,
          "min" : 0,
          "name" : "am_showauthor",
@@ -591,7 +582,7 @@
       },
       {
          "default" : "40 cf 00",
-         "flags" : [ "USERINFO", "NOSET", "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "flags" : [ "USERINFO", "NOSET", "NOENABLEDISABLE" ],
          "helptext" : "",
          "name" : "cl_color",
          "type" : "string"
@@ -706,6 +697,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Allows the spectator/freecam to move through walls",
+         "name" : "cl_noclip_spectator",
+         "type" : "boolean"
+      },
+      {
          "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Predict weapon pickups",
@@ -764,6 +762,22 @@
          "helptext" : "Enable or disable downloading game files and resources from the internet (see cl_downloadsites for more information)",
          "name" : "cl_serverdownload",
          "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Show tenths of a second on all HUD timers, starting when the timer reaches cl_shotclocksecondsleft.",
+         "name" : "cl_shotclock",
+         "type" : "boolean"
+      },
+      {
+         "default" : 10,
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "Seconds left before a HUD timer starts displaying tenths of a second, if cl_shotclock is enabled",
+         "max" : 60,
+         "min" : 0,
+         "name" : "cl_shotclocksecondsleft",
+         "type" : "integer"
       },
       {
          "default" : false,
@@ -1366,6 +1380,13 @@
          "type" : "boolean"
       },
       {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Players respawn on the spot where they died instead of at a player start.",
+         "name" : "g_spawnatdeathspot",
+         "type" : "boolean"
+      },
+      {
          "default" : "default",
          "flags" : [ "SERVERINFO", "NOENABLEDISABLE", "SERVERARCHIVE" ],
          "helptext" : "The default inventory a player should spawn with.  See the \"spawninv\" console command.",
@@ -1686,7 +1707,7 @@
       {
          "default" : 0,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
-         "helptext" : "Sets the behavior of on-screen prompts of when to name gamepad buttons instead of keyboard keys.\n0 - Follow whichever device was used last\n1 - Mouse input does not switch away from the gamepad\n2 - Always show gamepad keys",
+         "helptext" : "Sets the behavior of on-screen prompts of when to name gamepad buttons instead of keyboard keys.\n// 0 - Follow whichever device was used last\n// 1 - Mouse input does not switch away from the gamepad\n// 2 - Always show gamepad keys",
          "max" : 2,
          "min" : 0,
          "name" : "joy_gamepadmode",
@@ -2054,10 +2075,10 @@
          "type" : "boolean"
       },
       {
-         "default" : 16,
+         "default" : 4,
          "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
          "helptext" : "Maximum depth of nested portal (skybox) views. 0 draws portal planes as regular sky.",
-         "max" : 64,
+         "max" : 16,
          "min" : 0,
          "name" : "r_portalrecursions",
          "type" : "integer"
@@ -2114,6 +2135,20 @@
          "helptext" : "Set to the current video resolution",
          "name" : "r_viewsize",
          "type" : "string"
+      },
+      {
+         "default" : "voxels",
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "Directory containing raw .kvx voxel files. Relative paths are resolved against the user directory.",
+         "name" : "r_voxeldir",
+         "type" : "string"
+      },
+      {
+         "default" : true,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Enable software voxel rendering",
+         "name" : "r_voxels",
+         "type" : "boolean"
       },
       {
          "default" : 1,
@@ -2407,6 +2442,13 @@
       {
          "default" : true,
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to use crosshair",
+         "name" : "sv_allowcrosshair",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Allow use of Exit switch/teleports in all game modes",
          "name" : "sv_allowexit",
          "type" : "boolean"
@@ -2458,6 +2500,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "When set, names of players appear in the FOV",
          "name" : "sv_allowtargetnames",
+         "type" : "boolean"
+      },
+      {
+         "default" : true,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Allow clients to load custom voxel models from external directory. Does not affect voxels contained within server loaded wads.",
+         "name" : "sv_allowvoxels",
          "type" : "boolean"
       },
       {
@@ -2619,6 +2668,13 @@
          "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
          "helptext" : "Keep keys on death",
          "name" : "sv_keepkeys",
+         "type" : "boolean"
+      },
+      {
+         "default" : false,
+         "flags" : [ "SERVERINFO", "SERVERARCHIVE" ],
+         "helptext" : "Keep weapons and ammo when respawning after a death.\n// All weapons and ammo are lost when you become a spectator, or run out of lives in a g_lives game.\n// The weapons and ammo from sv_keepweapons are awarded after g_spawninv provides the spawn inventory.\n// Keeping weapons and ammo through level exits are still governed by g_resetinvonexit.",
+         "name" : "sv_keepweapons",
          "type" : "boolean"
       },
       {
@@ -2911,7 +2967,7 @@
          "type" : "boolean"
       },
       {
-         "default" : false,
+         "default" : true,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Enable 32-bit color rendering",
          "name" : "vid_32bpp",

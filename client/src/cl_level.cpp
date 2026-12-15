@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -64,8 +62,11 @@ END_DISABLE_WARNING_GNU
 #include "m_wdlstats.h"
 #include "g_spree.h"
 #include "g_announcer.h"
+#include "g_deathspot.h"
+#include "g_keepweapons.h"
 #include "g_gametype.h"
-#include "cl_freecam.h"
+#include "freecam.h"
+
 
 #define lioffset(x)		offsetof(level_pwad_info_t,x)
 #define cioffset(x)		offsetof(cluster_info_t,x)
@@ -79,6 +80,7 @@ EXTERN_CVAR(sv_monstersrespawn)
 EXTERN_CVAR(sv_gravity)
 EXTERN_CVAR(sv_aircontrol)
 EXTERN_CVAR(g_resetinvonexit)
+EXTERN_CVAR(cl_noclip_spectator)
 
 // Start time for timing demos
 dtime_t starttime;
@@ -90,9 +92,6 @@ extern bool r_underwater;
 
 extern int mousex, mousey, joyforward, joystrafe, joyturn, joylook, Impulse;
 extern bool sendpause, sendsave, sendcenterview;
-
-
-bool isFast = false;
 
 //
 // G_InitNew
@@ -188,7 +187,9 @@ void G_DoNewGame (void)
 	players.clear();
 	players.emplace_back();
 	players.front().doreborn = true;
-	consoleplayer_id = displayplayer_id = players.back().id = 1;
+	players.back().id = 1;
+	cmdstate.SetConsolePlayerId(1);
+	cmdstate.SetDisplayPlayerId(1);
 
 	G_InitNew(d_mapname);
 	gameaction = ga_nothing;
@@ -220,10 +221,13 @@ void G_InitNew (const char *mapname)
 		}
 	}
 
-	if (Freecam::allowAdd() && Freecam::prevmap != mapname)
+	if (CL_FreecamAllowedOnLevel() and freecam_t::prevmap != mapname)
 	{
-		Freecam::reset();
-		Freecam::prevmap = mapname;
+		for (auto& freecam : freecams)
+		{
+			freecam.reset();
+		}
+		freecam_t::prevmap = mapname;
 	}
 
 	cvar_t::UnlatchCVars ();
@@ -249,47 +253,7 @@ void G_InitNew (const char *mapname)
 	}
 
 	const bool wantFast = sv_fastmonsters || G_GetCurrentSkill().fast_monsters;
-	if (wantFast != isFast)
-	{
-		if (wantFast)
-		{
-			for (auto&& [_, state] : states)
-			{
-				if (state.flags & STATEF_SKILL5FAST &&
-				    (state.tics != 1 || demoplayback))
-					state.tics >>= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (auto&& [_, minfo] : mobjinfo)
-			{
-				if (minfo.altspeed != NO_ALTSPEED)
-				{
-					int swap = minfo.speed;
-					minfo.speed = minfo.altspeed;
-					minfo.altspeed = swap;
-				}
-			}
-		}
-		else
-		{
-			for (auto&& [_, state] : states)
-			{
-				if (state.flags & STATEF_SKILL5FAST)
-					state.tics <<= 1; // don't change 1->0 since it causes cycles
-			}
-
-			for (auto&& [_, minfo] : mobjinfo)
-			{
-				if (minfo.altspeed != NO_ALTSPEED)
-				{
-					int swap = minfo.altspeed;
-					minfo.altspeed = minfo.speed;
-					minfo.speed = swap;
-				}
-			}
-		}
-		isFast = wantFast;
-	}
+	G_SetFast(wantFast);
 
 	if (!savegamerestore)
 	{
@@ -431,10 +395,10 @@ void G_DoCompleted (void)
 			wminfo.tie = false;
 			break;
 		case WinInfo::WIN_PLAYER:
-			wminfo.winner = consoleplayer_id == win.id;
+			wminfo.winner = std::cmp_equal(cmdstate.GetConsolePlayerId(), win.id);
 			wminfo.tie = false;
 			break;
-	  case WinInfo::WIN_DRAW:
+		case WinInfo::WIN_DRAW:
 			wminfo.winner = false;
 			wminfo.tie = true;
 			break;
@@ -571,6 +535,8 @@ void G_DoCompleted (void)
 	WI_Start (&wminfo);
 }
 
+
+
 //
 // G_DoLoadLevel
 //
@@ -618,6 +584,9 @@ void G_DoLoadLevel (int position)
 	OInterpolation::getInstance().resetGameInterpolation();
 
 	G_ClearRoundState();
+
+	DeathSpotManager::getInstance().clearDeathSpots();
+	KeepWeaponsManager::getInstance().clearLoadouts();
 
 	// Set the sky map.
 	// First thing, we have a dummy sky texture name,
@@ -725,11 +694,11 @@ void G_DoLoadLevel (int position)
 		}
 	}
 
-	if (not displayplayer().isFreecam)
+	if (not cmdstate.IsFreecam())
 	{
 		// view the guy you are playing..
 		// unless level load is from a netdemo snapshot and display is freecam
-		displayplayer_id = consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 	}
 
 	ST_Start();		// [RH] Make sure status bar knows who we are
@@ -758,13 +727,25 @@ void G_DoLoadLevel (int position)
 	level.starttime = I_MSTime() * TICRATE / 1000;
 	G_UnSnapshotLevel (!savegamerestore);	// [RH] Restore the state of the level.
 
-	// clientside only freecam, added after demo players are added in G_UnSnapshotLevel
-	if (Freecam::allowAdd())
+	// clientside freecam
+	if (CL_FreecamAllowedOnLevel())
 	{
-		Freecam::addFreecamPlayer();
-	}
+		freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
+		const std::optional<mapthing2_t> start = P_GetFirstAvailableSpawn();
 
-    P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
+		if (freecam and start.has_value() and freecam->wipedOnLevelChange())
+		{
+			freecam->build(start.value(), freecam->needsPosition(), cl_noclip_spectator != 0.0f);
+		}
+
+		if (not freecam and start.has_value())
+		{
+			auto* f = new freecam_t(firstcam_id, start.value(), cl_noclip_spectator != 0.0f);
+			freecams.push_back(*f);
+		}
+	}	
+
+	P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
 
 	::levelstate.reset();
 
@@ -865,5 +846,3 @@ void G_WorldDone()
 		}
 	}
 }
-
-VERSION_CONTROL (g_level_cpp, "$Id$")

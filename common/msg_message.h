@@ -1,9 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
-// Copyright (C) 2006-2026 by The Odamex Team.
+// Copyright (C) 2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -16,29 +14,17 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//   The freecam is a clientside-only player that is injected and used
-//   with spynext to free roam the map during netdemos or allowed gamemodes
+//  Builders for sender-agnostic messages
 //
 //-----------------------------------------------------------------------------
 
 #pragma once
 
-#include "odamex.h"
-#include "cl_main.h"
+#include "common.pb.h"
 
-inline constexpr byte freecamplayer_id = 255;
+struct PacketHeaderType;
 
-namespace Freecam
-{
-	extern std::string prevmap;
-	void addFreecamPlayer();
-	void savePosition();
-	void reset();
-	void setStartPosition(fixed_t x, fixed_t y, fixed_t z, angle_t angle);
-	bool needPosition();
-	bool allowAdd();
-	bool allowSpy();
-	void retireFor255thPlayer(player_t* cam);	
-	bool wipedOnLevelChange(player_t* cam);
-	void buildCam(player_t* p_cam);
-};
+odaproto::Header MSG_Header(const PacketHeaderType& i_header);
+
+odaproto::LargeMessageStart     MSG_LargeMessageStart(size_t i_size);
+odaproto::LargeMessageFragment  MSG_LargeMessageFragment(const void* i_data, size_t i_size);

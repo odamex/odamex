@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -42,20 +40,19 @@ SequenceQueueEntryType* SequenceSender::UnackedIterator::Next()
 	return nullptr;
 }
 
-SequenceSender::QueueEntryResultType SequenceSender::ObtainSendPacket(int currentTic)
+SequenceSender::ObtainResultType SequenceSender::ObtainSendPacket()
 {
 	SequenceQueueEntryType& newEntryRef = m_sendTable[m_nextSequence];
 
 	newEntryRef.isAwaiting           = true;
 	newEntryRef.header.sequence      = m_nextSequence;
-	newEntryRef.header.originatorTic = currentTic;
 	newEntryRef.lastRetransmitTic    = -1;
 
 	m_unackedSequences.push_back(m_nextSequence);
 	++m_nextSequence;
 
-	return QueueEntryResultType {.buffer    = & newEntryRef.buf,
-	                             .sequence  = newEntryRef.header.sequence };
+	return ObtainResultType {.bufferRef = newEntryRef.buf,
+	                         .headerRef = newEntryRef.header};
 }
 
 bool SequenceSender::Acknowledge(int sequence)
@@ -66,6 +63,10 @@ bool SequenceSender::Acknowledge(int sequence)
 	{
 		if (m_sendTable.erase(sequence))
 		{
+			// We use std::find because in practice, the majority of the time, sequence acks
+			// arrive in order, meaning they're frequently the first element of the unacked
+			// container.  As a deque, that means this find and erase is usually going to be
+			// constant-time.
 			auto unackIter = std::find(m_unackedSequences.begin(),
 			                           m_unackedSequences.end(),
 			                           sequence);

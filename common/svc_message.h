@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2021 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -82,8 +80,8 @@ struct PlaySoundType
 
 odaproto::svc::Disconnect SVC_Disconnect(const char* message = NULL);
 odaproto::svc::PlayerInfo SVC_PlayerInfo(const player_t& player);
-odaproto::svc::MovePlayer SVC_MovePlayer(const player_t& player, const int tic);
-odaproto::svc::UpdateLocalPlayer SVC_UpdateLocalPlayer(const AActor& mo, const int tic);
+odaproto::svc::MovePlayer SVC_MovePlayer(const player_t& player);
+odaproto::svc::UpdateLocalPlayer SVC_UpdateLocalPlayer(const AActor& mo);
 odaproto::svc::LevelLocals SVC_LevelLocals(const level_locals_t& locals, uint32_t flags);
 odaproto::svc::PingRequest SVC_PingRequest();
 odaproto::svc::UpdatePing SVC_UpdatePing(const player_t& player);
@@ -97,11 +95,11 @@ odaproto::svc::ExplodeMissile SVC_ExplodeMissile(const AActor& mobj);
 odaproto::svc::RemoveMobj SVC_RemoveMobj(const AActor& mobj);
 odaproto::svc::UserInfo SVC_UserInfo(const player_t& player, int64_t time);
 odaproto::svc::UpdateMobj SVC_UpdateMobj(const AActor& mobj);
-odaproto::svc::UpdateMobjWithMode SVC_UpdateMobjWithMode(const AActor& mobj);
-odaproto::svc::SpawnPlayer SVC_SpawnPlayer(const player_t& player, int tic);
-odaproto::svc::DamagePlayer SVC_DamagePlayer(const player_t& player, const AActor *inflictor, int health, int armor, int destinationClientTicOfValidity);
+odaproto::svc::TeleportMobj SVC_TeleportMobj(const AActor& mobj);
+odaproto::svc::SpawnPlayer SVC_SpawnPlayer(const player_t& player);
+odaproto::svc::DamagePlayer SVC_DamagePlayer(const player_t& player, const AActor *inflictor, int health, int armor);
 odaproto::svc::KillMobj SVC_KillMobj(const AActor* source, const AActor* target, const AActor* inflictor,
-                                     int mod, bool joinkill);
+                                     bool joinkill);
 odaproto::svc::RaiseMobj SVC_RaiseMobj(const AActor* source, const AActor* corpse);
 odaproto::svc::UpdateSector SVC_UpdateSector(const sector_t& sector);
 odaproto::svc::Print SVC_Print(printlevel_t level, const std::string& str);
@@ -109,16 +107,16 @@ odaproto::svc::PlayerMembers SVC_PlayerMembers(const player_t& player, byte flag
 odaproto::svc::TeamMembers SVC_TeamMembers(team_t team);
 odaproto::svc::ActivateLine SVC_ActivateLine(const line_t* line, const AActor* mo, int side,
                                              LineActivationType type);
-odaproto::svc::MovingSectorElevator SVC_MovingSectorElevator(const sector_t& sector, int serverTic);
-odaproto::svc::MovingSectorPillar   SVC_MovingSectorPillar(const sector_t& sector, int serverTic);
-odaproto::svc::MovingSectorCeiling  SVC_MovingSectorCeiling(const sector_t& sector, int serverTic);
-odaproto::svc::MovingSectorDoor     SVC_MovingSectorDoor(const sector_t& sector, int serverTic);
-odaproto::svc::MovingSectorFloor    SVC_MovingSectorFloor(const sector_t& sector, int serverTic);
-odaproto::svc::MovingSectorPlat     SVC_MovingSectorPlat(const sector_t& sector, int serverTic);
+odaproto::svc::MovingSectorElevator SVC_MovingSectorElevator(const sector_t& sector);
+odaproto::svc::MovingSectorPillar   SVC_MovingSectorPillar(const sector_t& sector);
+odaproto::svc::MovingSectorCeiling  SVC_MovingSectorCeiling(const sector_t& sector);
+odaproto::svc::MovingSectorDoor     SVC_MovingSectorDoor(const sector_t& sector);
+odaproto::svc::MovingSectorFloor    SVC_MovingSectorFloor(const sector_t& sector);
+odaproto::svc::MovingSectorPlat     SVC_MovingSectorPlat(const sector_t& sector);
 odaproto::svc::PlaySound SVC_PlaySound(const PlaySoundType& type, int channel, int sfx_id,
                                        float volume, int attenuation);
-odaproto::svc::TouchSpecial SVC_TouchSpecial(const player_t& player, const AActor& mo);
-odaproto::svc::PlayerState SVC_PlayerState(const player_t& player, int destinationClientTicOfValidity);
+odaproto::svc::TouchSpecial SVC_TouchSpecial(const AActor& mo);
+odaproto::svc::PlayerState SVC_PlayerState(const player_t& player);
 odaproto::svc::LevelState SVC_LevelState(const SerializedLevelState& sls);
 odaproto::svc::PlayerQueuePos SVC_PlayerQueuePos(const player_t& source);
 odaproto::svc::ForceTeam SVC_ForceTeam(team_t team);
@@ -132,7 +130,7 @@ odaproto::svc::SecretEvent SVC_SecretEvent(const player_t& player, const sector_
 odaproto::svc::ServerSettings SVC_ServerSettings(const cvar_t& var);
 odaproto::svc::ConnectClient SVC_ConnectClient(const player_t& player);
 odaproto::svc::MidPrint SVC_MidPrint(const std::string& message, const int time);
-odaproto::svc::ServerGametic SVC_ServerGametic(const int tic, const int unackedCount, const int throttle);
+odaproto::svc::ServerGametic SVC_ServerGametic(const int clientTic, const int unackedCount, const int throttle);
 odaproto::svc::IntTimeLeft SVC_IntTimeLeft(const unsigned int timeleft);
 odaproto::svc::RailTrail SVC_RailTrail(const v3double_t& start, const v3double_t& end);
 odaproto::svc::LineUpdate SVC_LineUpdate(const line_t& line);
@@ -167,4 +165,6 @@ odaproto::svc::PlayerWeaponSelection SVC_PlayerWeaponSelection(const player_t& p
 odaproto::svc::PlayerPowers SVC_PlayerPowers(const player_t& player);
 odaproto::svc::PlayerPsprites SVC_PlayerPsprites(const player_t& player);
 odaproto::svc::ConfigureAvatar SVC_ConfigureAvatar(const MapThing& mapthing, uint32_t netid);
+odaproto::svc::ShareKeys SVC_ShareKeys(const std::vector<uint32_t>&         playerIds,
+                                       const std::array<bool, NUMCARDS>&    cards);
 odaproto::svc::AnnouncerEvent SVC_AnnouncerEvent(std::string_view key);

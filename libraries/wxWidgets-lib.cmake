@@ -10,25 +10,25 @@ if(BUILD_LAUNCHER)
         # Visual Studio 2015/2017/2019
         if(CMAKE_SIZEOF_VOID_P EQUAL 8)
           file(DOWNLOAD
-            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.3.2/wxWidgets-3.3.2-headers.7z"
-            "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets-3.3.2-headers.7z"
-            EXPECTED_HASH SHA256=6d0c866b4a4612f6a667194d1574049639181181f29dd6abceb50c5e5b2baa29)
+            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.4.0/wxWidgets-3.4.0-headers.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets-3.4.0-headers.7z"
+            EXPECTED_HASH SHA256=e257354f1c813f06e8bc3c31d26654d45ba577d699e3ecd0a3dd06347601d597)
           execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf
-            "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets-3.3.2-headers.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets-3.4.0-headers.7z"
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets")
           file(DOWNLOAD
-            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.3.2/wxMSW-3.3.2_vc14x_x64_Dev.7z"
-            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.3.2_vc14x_x64_Dev.7z"
-            EXPECTED_HASH SHA256=6ef8686e8c0a9f466a6940dd0a52e09ead25bd3ee38733af6085762632d06c5d)
+            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.4.0/wxMSW-3.4.0_vc14x_x64_Dev.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.4.0_vc14x_x64_Dev.7z"
+            EXPECTED_HASH SHA256=7b662fce462b4e38f0de123224b1540bde744ad6f531c089ca363bde6ac2cec9)
           execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf
-            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.3.2_vc14x_x64_Dev.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.4.0_vc14x_x64_Dev.7z"
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets")
           file(DOWNLOAD
-            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.3.2/wxMSW-3.3.2_vc14x_x64_ReleaseDLL.7z"
-            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.3.2_vc14x_x64_ReleaseDLL.7z"
-            EXPECTED_HASH SHA256=7e7efa327e0f9dcb95b90069b7aa9fe7a6a764210bfb58f71b06e6c26255437b)
+            "https://github.com/wxWidgets/wxWidgets/releases/download/v3.4.0/wxMSW-3.4.0_vc14x_x64_ReleaseDLL.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.4.0_vc14x_x64_ReleaseDLL.7z"
+            EXPECTED_HASH SHA256=f1a64fb724899e4083c1f40016f6b310ac9c39c93cb193a28db513392a186594)
           execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf
-            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.3.2_vc14x_x64_ReleaseDLL.7z"
+            "${CMAKE_CURRENT_BINARY_DIR}/wxMSW-3.4.0_vc14x_x64_ReleaseDLL.7z"
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wxWidgets")
 
           set(wxWidgets_wxrc_EXECUTABLE

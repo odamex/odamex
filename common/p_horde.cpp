@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -231,8 +229,7 @@ class HordeState
 			const PlayersView ingame = PlayerQuery().execute().players;
 			for (const auto& player : ingame)
 			{
-				MSG_WriteSVC(player->client.messenger->ReliableBuf(),
-				             SVC_AnnouncerEvent(ANN_HORDEBOSSSPAWN));
+				player->client.messenger->Reliable().Write(SVC_AnnouncerEvent(ANN_HORDEBOSSSPAWN));
 			}
 			m_bossTime = ::level.time;
 		}
@@ -299,7 +296,7 @@ class HordeState
 							attempts = 0;
 							break;
 						}
-						horderolodex = horderolodex--;
+						horderolodex--;
 						if (horderolodex < 0)
 						{
 							horderolodex = HORDECOOLDOWN_SIZE - 1;
@@ -323,11 +320,7 @@ class HordeState
 		if (G_IsHordeMode() && (!G_IsLivesGame() || playerslives.count > 0))
 		{
 			hordecooldown[hordecoolcount] = wavename;
-			hordecoolcount = ++hordecoolcount;
-			if (hordecoolcount >= HORDECOOLDOWN_SIZE)
-			{
-				hordecoolcount = 0;
-			}
+			hordecoolcount = (hordecoolcount + 1) % HORDECOOLDOWN_SIZE;
 		}
 	}
 
@@ -357,14 +350,13 @@ class HordeState
 					              ATTN_NONE);
 
 					// Also send an announcement
-					MSG_WriteSVC(player->client.messenger->ReliableBuf(),
-					             SVC_AnnouncerEvent(ANN_REVIVEDPLAYER));
+					player->client.messenger->Reliable().Write(SVC_AnnouncerEvent(ANN_REVIVEDPLAYER));
 				}
 				// Give everyone an extra life.
 				if (player->lives < g_lives)
 				{
 					player->lives += 1;
-					MSG_WriteSVC(player->client.messenger->ReliableBuf(), SVC_PlayerInfo(*player));
+					player->client.messenger->Reliable().Write(SVC_PlayerInfo(*player));
 					MSG_BroadcastSVC(CLBUF_RELIABLE,
 					                 SVC_PlayerMembers(*player, SVC_PM_LIVES),
 					                 player->id);
@@ -379,7 +371,7 @@ class HordeState
 			for (const auto& player : queued)
 			{
 				player->lives = 1;
-				MSG_WriteSVC(player->client.messenger->ReliableBuf(), SVC_PlayerInfo(*player));
+				player->client.messenger->Reliable().Write(SVC_PlayerInfo(*player));
 				MSG_BroadcastSVC(CLBUF_RELIABLE,
 				                 SVC_PlayerMembers(*player, SVC_PM_LIVES), player->id);
 			}

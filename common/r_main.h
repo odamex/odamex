@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -146,13 +144,14 @@ R_PointToDist
 
 int R_ProjectPointX(fixed_t x, fixed_t y);
 int R_ProjectPointX64(int64_t x, int64_t y);
+double R_ProjectPointXFrac(int64_t x, int64_t y);
 int R_ProjectPointY(fixed_t z, fixed_t y);
 bool R_CheckProjectionX(int &x1, int &x2);
 bool R_CheckProjectionY(int &y1, int &y2);
 
 void R_RotatePoint(fixed_t x, fixed_t y, angle_t ang, fixed_t &tx, fixed_t &ty);
-bool R_RotatePointSafe(int64_t x, int64_t y, angle_t ang, fixed_t &tx, fixed_t &ty);
-void R_RotatePoint64(int64_t x, int64_t y, angle_t ang, int64_t& tx, int64_t& ty);
+void R_RotateToView64(int64_t x, int64_t y, int64_t& tx, int64_t& ty);
+bool R_RotateToViewSafe(int64_t x, int64_t y, fixed_t& tx, fixed_t& ty);
 bool R_ClipLineToFrustum(const v2fixed_t* v1, const v2fixed_t* v2, fixed_t clipdist, int32_t& lclip, int32_t& rclip);
 bool R_ClipLineToFrustum64(const v2fixed64_t& v1, const v2fixed64_t& v2, int64_t clipdist,
 						   int32_t& lclip, int32_t& rclip);
@@ -193,7 +192,7 @@ int R_GetWidescreen(void);
 //
 
 // Called by G_Drawer.
-void R_RenderPlayerView (player_t *player);
+void R_RenderView (AActor::AActorPtr *cam);
 
 // Called by startup code.
 void R_Init();
@@ -247,17 +246,23 @@ inline argb_t shaderef_t::tlate(const translationref_t &translation, const byte 
 	static constexpr palindex_t range_stop = 0x7F;
 
 	const int pid = translation.getPlayerID();
+	const argb_t* rgb = translation.getRGB();
 
 	// Not a player color translation:
-	if (pid == -1)
+	if (pid == -1 and rgb == nullptr)
 		return shade(translation.tlate(c));
 
 	// Special effect:
 	if (m_mapnum >= NUMCOLORMAPS)
 		return shade(translation.tlate(c));
 
+	// A translation carrying its own colors says which indices it covers by
+	// leaving the rest at zero alpha:
+	if (rgb != nullptr and rgb[c].geta() == 0)
+		return shade(translation.tlate(c));
+
 	// Is a player color translation, but not a player color index:
-	if (c < range_start || c > range_stop)
+	if (rgb == nullptr and (c < range_start or c > range_stop))
 		return shade(c);
 
 	// Default to white light:
@@ -271,8 +276,8 @@ inline argb_t shaderef_t::tlate(const translationref_t &translation, const byte 
 		fadecolor = m_dyncolormap->fade;
 	}
 
-	// Find the shading for the custom player colors:
-	const argb_t trancolor = translationRGB[pid][c - range_start];
+	// Find the shading for the custom colors.
+	const argb_t trancolor = rgb != nullptr ? rgb[c] : translationRGB[pid][c - range_start];
 
 	unsigned int r = (trancolor.getr() * lightcolor.getr() * (NUMCOLORMAPS - m_mapnum) / 255
 					+ fadecolor.getr() * m_mapnum + NUMCOLORMAPS / 2) / NUMCOLORMAPS;

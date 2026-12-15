@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -50,7 +48,7 @@ struct CvarField_t
 #define TAG_ID 0xAD0
 
 // When a change to the protocol is made, this value must be incremented
-#define PROTOCOL_VERSION 1
+constexpr int PROTOCOL_VERSION = 9;
 
 /*
     Inclusion/Removal macros of certain fields, it is MANDATORY to remove these
@@ -87,68 +85,73 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
     // Send the detailed version - version number was in PROTOCOL_VERSION.
     MSG_WriteString(&ml_message, NiceVersionDetails());
 
-	cvar_t* var = GetFirstCvar();
+
 
 	// Count our cvars and add them
-	while(var)
+	for (cvar_t* var = GetFirstCvar(); var != nullptr; var = var->GetNext())
 	{
-		if(var->flags() & CVAR_SERVERINFO)
+		if (var->flags() & CVAR_SERVERINFO)
 		{
+			if (var->type() == CVARTYPE_STRING)
+			{
+				// Skip empty strings
+				if (var->str().empty())
+					continue;
+			}
+			else
+			{
+				// Skip other types with 0
+				if (var->value() == 0.0f)
+					continue;
+			}
+
+			// Skip NOSEND vars
+			if (var->m_Flags & CVAR_NOSEND)
+				continue;
+
 			CvarField.Name = var->name();
 			CvarField.Type = var->type();
 			CvarField.Value = var->str();
 
-			// Skip empty strings
-			if(CvarField.Type == CVARTYPE_STRING && var->cstring()[0] != '\0')
-			{
-				Cvars.push_back(CvarField);
-				goto next;
-			}
-
-			// Skip other types with 0
-			if(var->value() != 0.0f)
-				Cvars.push_back(CvarField);
+			Cvars.push_back(CvarField);
 		}
-
-next:
-		var = var->GetNext();
 	}
 
 	// Cvar count
 	MSG_WriteByte(&ml_message, static_cast<byte>(Cvars.size()));
 
 	// Write cvars
-	for(size_t i = 0; i < Cvars.size(); ++i)
+	for (const auto & Cvar : Cvars)
 	{
-		MSG_WriteString(&ml_message, Cvars[i].Name.c_str());
+		MSG_WriteString(&ml_message, Cvar.Name.c_str());
 
 		// Type field
-		MSG_WriteByte(&ml_message, static_cast<byte>(Cvars[i].Type));
+		MSG_WriteByte(&ml_message, static_cast<byte>(Cvar.Type));
 
-		switch(Cvars[i].Type)
+		switch(Cvar.Type)
 		{
 		case CVARTYPE_BYTE:
 		{
-			MSG_WriteByte(&ml_message, ParseNum<byte>(Cvars[i].Value).value_or(0));
+			MSG_WriteByte(&ml_message, ParseNum<byte>(Cvar.Value).value_or(0));
 		}
 		break;
 
 		case CVARTYPE_WORD:
 		{
-			MSG_WriteShort(&ml_message, ParseNum<short>(Cvars[i].Value).value_or(0));
+			MSG_WriteShort(&ml_message, ParseNum<int16_t>(Cvar.Value).value_or(0));
 		}
 		break;
 
 		case CVARTYPE_INT:
 		{
-			MSG_WriteLong(&ml_message, ParseNum<int>(Cvars[i].Value).value_or(0));
+			MSG_WriteLong(&ml_message, ParseNum<int>(Cvar.Value).value_or(0));
 		}
 		break;
 
 		case CVARTYPE_FLOAT:
 		case CVARTYPE_STRING:
 		{
-			MSG_WriteString(&ml_message, Cvars[i].Value.c_str());
+			MSG_WriteString(&ml_message, Cvar.Value.c_str());
 		}
 		break;
 
@@ -409,5 +412,3 @@ uint32_t SV_QryParseEnquiry(const uint32_t& Tag)
 
 	return IntQrySendResponse(TagId, TagApplication, TagQRId, TagPacketType);
 }
-
-VERSION_CONTROL(sv_sqp_cpp, "$Id$")
