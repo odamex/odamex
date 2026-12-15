@@ -53,7 +53,6 @@ class SequenceSender
 		{
 			NORMAL,
 			RECOVERY,
-			CRITICAL_FAILURE,
 		};
 
 		struct ObtainResultType

@@ -3551,8 +3551,8 @@ void SV_SendPackets()
 		if (result == MessageResultEnum::ABORT)
 		{
 			player_t& player = future.playerRef.get();
-			PrintFmt(PRINT_WARNING, "Client at {} exceeded critical max send size\n", NET_AdrToString(player.client.address));
-			SV_DropClientUngracefully(player, "timed out");
+			DPrintFmt("Client at {} exceeded critical max send size: Flushing...\n", NET_AdrToString(player.client.address));
+			player.client.isFlushing = true;
 		}
 	}
 }
@@ -3640,7 +3640,7 @@ static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int part
 	{
 		if (thinker->IsKindOf(RUNTIME_CLASS(AActor)))
 		{
-			auto* actor = static_cast<AActor*>(thinker);            // NOLINT (misc-const-correctness) - sortedMobjs and its subsequent uses demand it be non-const.
+			auto* actor = static_cast<AActor*>(thinker);
 			if (player.requestedNetIdUpdates.contains(actor->netid))
 			{
 				player.onDemandMobjs.push_back(actor);
