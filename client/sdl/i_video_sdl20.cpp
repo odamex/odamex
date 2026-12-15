@@ -207,7 +207,7 @@ ISDL20VideoCapabilities::ISDL20VideoCapabilities() :
 //
 void PrefixSDLError(const char* prefix)
 {
-	std::array<char, 512> error;
+	std::array<char, 512> error{};
 	SDL_strlcpy(error.data(), SDL_GetError(), error.size());
 	SDL_SetError("%s%s", prefix, error.data());
 }
