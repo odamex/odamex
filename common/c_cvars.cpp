@@ -686,7 +686,7 @@ BEGIN_COMMAND (set)
 			PrintFmt(PRINT_HIGH, "{} not allowed during lmp playback.\n", argv[1]);
 			return;
 		}
-		if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
+		if (multiplayer and baseapp == client and (var->flags() & CVAR_SERVERINFO))
 		{
 			PrintFmt(PRINT_HIGH, "{} is under server control.\n", argv[1]);
 			return;
