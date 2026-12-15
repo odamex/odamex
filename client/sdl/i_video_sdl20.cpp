@@ -205,6 +205,9 @@ ISDL20VideoCapabilities::ISDL20VideoCapabilities() :
 // Adds context to the front of the message SDL_GetError() returns.
 // Reused in a few places so it deserves its own function.
 //
+// TODO: When we implement SDL3, we can refactor this since SDL3 allows
+// SDL_GetError() to be passed directly to SDL_SetError().
+//
 void PrefixSDLError(const char* prefix)
 {
 	std::array<char, 512> error{};
