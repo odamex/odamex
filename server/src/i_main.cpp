@@ -54,12 +54,12 @@ extern UINT TimerPeriod;
 #endif
 
 // functions to be called at shutdown are stored in this stack
-using term_func_t = void (*)();
-std::stack< std::pair<term_func_t, std::string> > TermFuncs;
+using term_func_t = std::function<void()>;
+std::stack<std::pair<term_func_t, std::string>> TermFuncs;
 
-void addterm (void (*func) (), const char *name)
+void addterm (term_func_t func, const char *name)
 {
-	TermFuncs.emplace(func, name);
+	TermFuncs.emplace(std::move(func), name);
 }
 
 void call_terms()
@@ -128,32 +128,6 @@ static void DisablePowerThrottling()
 	throttler.Disable(PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION);
 }
 
-// Windows may not properly read/write Unicode characters to the console through non-Windows API functions
-// unless we make sure the console code page is UTF-8. But since this is a console setting rather than an
-// application setting, we should restore the previous code page on exit.
-class ConsoleCodePageSetter
-{
-private:
-	UINT m_old_codepage;
-	UINT m_old_output_codepage;
-public:
-	ConsoleCodePageSetter(UINT cp)
-	  : m_old_codepage{GetConsoleCP()}, m_old_output_codepage{GetConsoleOutputCP()}
-	{
-		SetConsoleCP(cp);
-		SetConsoleOutputCP(cp);
-	}
-
-	~ConsoleCodePageSetter()
-	{
-		// Be nice and restore original console codepage
-		if (m_old_codepage != 0)
-			SetConsoleCP(m_old_codepage);
-		if (m_old_output_codepage != 0)
-			SetConsoleOutputCP(m_old_output_codepage);
-	}
-};
-
 int __cdecl main(int argc, char *argv[])
 {
 	// [AM] Set crash callbacks, so we get something useful from crashes.
@@ -163,7 +137,6 @@ int __cdecl main(int argc, char *argv[])
 
 	DisablePowerThrottling();
 
-	ConsoleCodePageSetter setUTF8{CP_UTF8};
 
 	try
 	{
@@ -173,6 +146,21 @@ int __cdecl main(int argc, char *argv[])
 
 		if (!SetConsoleCtrlHandler(ConsoleHandlerRoutine, true))
 			throw CDoomError("Could not set console control handler!\n");
+
+		// Windows may not properly read/write Unicode characters to the console through non-Windows API functions
+		// unless we make sure the console code page is UTF-8. But since this is a console setting rather than an
+		// application setting, we should restore the previous code page on exit.
+		const auto oldConCP = GetConsoleCP();
+		const auto oldConOutCP = GetConsoleOutputCP();
+		SetConsoleCP(CP_UTF8);
+		SetConsoleOutputCP(CP_UTF8);
+		auto restoreConsoleCP = [oldConCP, oldConOutCP](){
+			if (oldConCP != 0)
+				SetConsoleCP(oldConCP);
+			if (oldConOutCP != 0)
+				SetConsoleOutputCP(oldConOutCP);
+		};
+		atterm(restoreConsoleCP);
 
 		// Disable QuickEdit mode as any text selection will cause all functions
 		// that use stdout (printf etc) to block
@@ -194,9 +182,7 @@ int __cdecl main(int argc, char *argv[])
 		}
 
 		// Fixes icon not showing in titlebar and alt-tab menu under windows 7
-		HANDLE hIcon;
-
-		hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_ICON1));
+		HANDLE hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_ICON1));
 
 		if(hIcon)
 		{
