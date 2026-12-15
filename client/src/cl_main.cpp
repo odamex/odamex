@@ -800,10 +800,10 @@ AActor::AActorPtr& CL_GetDisplayCamera()
 {
 	switch (cmdstate.whoIsDisplaying())
 	{
-		case CONSOLEPLAYER:
-		case REMOTEPLAYER:
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
 		    return displayplayer().camera;
-	    case FREECAM:
+		case DisplayingMobj::FREECAM:
 		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
 	}
 }
@@ -817,10 +817,10 @@ AActor::AActorPtr& CL_GetDisplayMobj()
 {
 	switch (cmdstate.whoIsDisplaying())
 	{
-		case CONSOLEPLAYER:
-		case REMOTEPLAYER:
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
 		    return displayplayer().mo;
-	    case FREECAM:
+		case DisplayingMobj::FREECAM:
 		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
 	}
 }
@@ -839,11 +839,11 @@ void NetUpdate (void)
 
 	switch (cmdstate.whoIsDisplaying())
 	{
-		case CONSOLEPLAYER:
-		case REMOTEPLAYER:
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
 			G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
-	    case FREECAM:
+		case DisplayingMobj::FREECAM:
 		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
 		    break;
 	}		

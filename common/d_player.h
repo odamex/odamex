@@ -636,7 +636,7 @@ inline constexpr byte nullplayer_id = 0; // invalid player
 inline constexpr byte menuplayer_id = 0; // fake player id used by translations for the player setup menu
 
 
-enum displayingMobj_e
+enum class DisplayingMobj
 {
 	CONSOLEPLAYER,
 	REMOTEPLAYER,
@@ -653,13 +653,13 @@ enum displayingMobj_e
 struct CommandingState
 {
 private:
-	displayingMobj_e displaying = CONSOLEPLAYER;
+	DisplayingMobj displaying = DisplayingMobj::CONSOLEPLAYER;
 	byte consoleplayer_id = 1;  // player taking events
 	byte displayplayer_id = 1;  // player being displayed
 	byte freecam_id = 0;        // freecam being displayed and controlled, default OFF
 
 public:
-	[[nodiscard]] displayingMobj_e whoIsDisplaying() const { return displaying; }
+	[[nodiscard]] DisplayingMobj whoIsDisplaying() const { return displaying; }
 	[[nodiscard]] byte GetConsolePlayerId() const { return consoleplayer_id; }
 	[[nodiscard]] byte GetDisplayPlayerId() const { return displayplayer_id; }
 	[[nodiscard]] byte GetFreecamId() const { return freecam_id; }
@@ -669,34 +669,48 @@ public:
 		consoleplayer_id = id;
 		displayplayer_id = id;
 		freecam_id = nullplayer_id;
-		displaying = CONSOLEPLAYER;
+		displaying = DisplayingMobj::CONSOLEPLAYER;
 	}
 
 	void ResetDisplayPlayer()
 	{
 		displayplayer_id = consoleplayer_id;
 		freecam_id = nullplayer_id;
-		displaying = CONSOLEPLAYER;
+		displaying = DisplayingMobj::CONSOLEPLAYER;
 	}
 
 	void SetDisplayPlayerId(byte id)
 	{
 		displayplayer_id = id;
 		freecam_id = nullplayer_id;
-		displaying = id == consoleplayer_id ? CONSOLEPLAYER : REMOTEPLAYER;
+		displaying = id == consoleplayer_id ? DisplayingMobj::CONSOLEPLAYER
+		                                    : DisplayingMobj::REMOTEPLAYER;
 	}
 
 	void SetFreecamId(byte id)
 	{
 		freecam_id = id;
 		displayplayer_id = nullplayer_id;
-		displaying = FREECAM;
+		displaying = DisplayingMobj::FREECAM;
 	}
 
-	[[nodiscard]] bool IsPlayer() const { return (displaying == CONSOLEPLAYER or displaying == REMOTEPLAYER); }
-	[[nodiscard]] bool IsFreecam() const { return (displaying == FREECAM); }
-	[[nodiscard]] bool IsSpying() const { return (displaying == REMOTEPLAYER); }
-	[[nodiscard]] bool IsSelf() const { return (displaying == CONSOLEPLAYER); }
+	[[nodiscard]] bool IsPlayer() const
+	{
+		return (displaying == DisplayingMobj::CONSOLEPLAYER or
+		        displaying == DisplayingMobj::REMOTEPLAYER);
+	}
+	[[nodiscard]] bool IsFreecam() const
+	{
+		return (displaying == DisplayingMobj::FREECAM);
+	}
+	[[nodiscard]] bool IsSpying() const
+	{
+		return (displaying == DisplayingMobj::REMOTEPLAYER);
+	}
+	[[nodiscard]] bool IsSelf() const
+	{
+		return (displaying == DisplayingMobj::CONSOLEPLAYER);
+	}
 };
 
 // cmdstate - what is currently being displayed and controlled?
