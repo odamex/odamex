@@ -3640,7 +3640,7 @@ static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int part
 	{
 		if (thinker->IsKindOf(RUNTIME_CLASS(AActor)))
 		{
-			auto* actor = static_cast<AActor*>(thinker);            // NOLINT (misc-const-correctness) - sortedMobjs and its subsequent uses demand it be non-const.
+			auto* actor = static_cast<AActor*>(thinker);
 			if (player.requestedNetIdUpdates.contains(actor->netid))
 			{
 				player.onDemandMobjs.push_back(actor);

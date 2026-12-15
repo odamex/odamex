@@ -2519,7 +2519,6 @@ void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 
 void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	// NOLINTNEXTLINE(misc-const-correctness) - false positive
 	cvar_t* prev = nullptr;
 
 	const std::string& CvarKey = msg->key();
