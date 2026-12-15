@@ -2131,12 +2131,6 @@ void G_DoPlayDemo(bool justStreamInput)
 				case COLOR_RED:
 					player.userinfo.netname = "RED";
 					break;
-				case COLOR_BLUE:
-					player.userinfo.netname = "BLUE";
-					break;
-				case COLOR_ORANGE:
-					player.userinfo.netname = "ORANGE";
-					break;
 				default:
 					player.userinfo.netname = "IDK";
 					break;
