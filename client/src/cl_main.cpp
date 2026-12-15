@@ -798,7 +798,7 @@ void CL_SpyCycleFreecams(bool forward)
 //
 AActor::AActorPtr& CL_GetDisplayCamera()
 {
-	switch (cmdstate.displaying)
+	switch (cmdstate.whoIsDisplaying())
 	{
 		case CONSOLEPLAYER:
 		case REMOTEPLAYER:
@@ -815,7 +815,7 @@ AActor::AActorPtr& CL_GetDisplayCamera()
 //
 AActor::AActorPtr& CL_GetDisplayMobj()
 {
-	switch (cmdstate.displaying)
+	switch (cmdstate.whoIsDisplaying())
 	{
 		case CONSOLEPLAYER:
 		case REMOTEPLAYER:
@@ -837,7 +837,7 @@ void NetUpdate (void)
 	I_StartTic ();
 	D_ProcessEvents ();
 
-	switch (cmdstate.displaying)
+	switch (cmdstate.whoIsDisplaying())
 	{
 		case CONSOLEPLAYER:
 		case REMOTEPLAYER:

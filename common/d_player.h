@@ -653,13 +653,13 @@ enum displayingMobj_e
 struct CommandingState
 {
 private:
+	displayingMobj_e displaying = CONSOLEPLAYER;
 	byte consoleplayer_id = 1;  // player taking events
 	byte displayplayer_id = 1;  // player being displayed
 	byte freecam_id = 0;        // freecam being displayed and controlled, default OFF
 
 public:
-	displayingMobj_e displaying = CONSOLEPLAYER;
-
+	[[nodiscard]] displayingMobj_e whoIsDisplaying() const { return displaying; }
 	[[nodiscard]] byte GetConsolePlayerId() const { return consoleplayer_id; }
 	[[nodiscard]] byte GetDisplayPlayerId() const { return displayplayer_id; }
 	[[nodiscard]] byte GetFreecamId() const { return freecam_id; }
