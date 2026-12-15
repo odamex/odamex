@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -1442,6 +1440,3 @@ std::span<const state_t> getID24States() {
 std::span<const char* const> getID24SprNames() {
 	return id24sprnames;
 }
-
-
-VERSION_CONTROL (info_cpp, "$Id$")

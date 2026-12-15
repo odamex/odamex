@@ -1060,5 +1060,3 @@ std::span<const state_t> getOdaStates() {
 std::span<const char* const> getOdaSprNames() {
 	return odasprnames;
 }
-
-VERSION_CONTROL (odainfo_cpp, "$Id$")
