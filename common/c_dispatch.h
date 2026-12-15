@@ -23,6 +23,7 @@
 
 #include "c_cvars.h"
 #include "dobject.h"
+#include "doomfunc.h"
 
 #include <string>
 #include <string_view>
