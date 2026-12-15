@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -32,6 +30,7 @@
 #include "clc_message.h"
 
 #include "p_snapshot.h"
+#include "freecam.h"
 
 EXTERN_CVAR (cl_interp)
 EXTERN_CVAR (cl_prednudge)
@@ -41,7 +40,6 @@ extern NetGraph netgraph;
 
 void P_MovePlayer (player_t& player);
 void P_CalcHeight (player_t& player);
-void P_HeightClipAllSectorThings(sector_t& sector);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
@@ -178,8 +176,20 @@ bool CL_PrepareSectorSnapshots(int snapBasisServerTic, const player_t& player, A
 //
 // Moves the given predicting sectors to the given server snapshot tic.
 // Assumes that there was a previous, successful call to CL_PrepareSectorSnapshots.
+//
 void CL_ResetSectors(int snapBasisServerTic, ActivePredictingSectorsVector& io_predictingSectors)
 {
+	// Capture in a separate pass so a thing touching two predicting sectors isn't captured
+	// after the first one has already moved it.
+	const AActor* consoleMobj = consoleplayer().mo;
+	for (auto& iter : io_predictingSectors)
+	{
+		P_ForEachThingTouchingSector(*iter->sector, [consoleMobj](AActor& thing) {
+			if (thing.type != MT_FREECAM and &thing != consoleMobj)
+				thing.CapturePrevPosition();
+		});
+	}
+
 	for (auto& iter : io_predictingSectors)
 	{
 		// We've already vetted the manager and snapshot in the preparation phase.
@@ -211,11 +221,12 @@ void CL_PredictSector(const player_t& player, const movingsector_t& movsector)
 	// potentially more attributes) left at an earlier state, causing visible, temporary glitches.  We avoid
 	// this by detecting if a predicted sector is actually NOT in motion and then if so, re-clip its things.
 	// A sector that IS in motion makes its own P_ThingHeightClip call in P_ChangeSector.
+	// (prevz itself is protected by the capture in CL_ResetSectors, which runs before the rollback.)
 	if (sector
 	    and originalFloorHeight   == P_FloorHeight(sector)
 	    and originalCeilingHeight == P_CeilingHeight(sector))
 	{
-		P_HeightClipAllSectorThings(*sector);
+		P_ForEachThingTouchingSector(*sector, [](AActor& thing) { P_ThingHeightClip(thing); });
 	}
 
 	if (player.mo->z != originalPlayerZ)
@@ -254,7 +265,8 @@ void CL_PredictAllSectors(const player_t& player)
 void CL_PredictSpying()
 {
 	player_t& player = displayplayer();
-	if (consoleplayer_id == displayplayer_id)
+
+	if (not cmdstate.IsSpying())
 		return;
 
 	// Save and restore the prevangle and prevpitch so that the client viewangle interpolation
@@ -286,9 +298,9 @@ void CL_PredictRemotePlayers()
 	for (auto& player : players)
 	{
 		if (player.ingame() 
-			&& player.mo 
-			&& player.id != consoleplayer_id   // handled in CL_PredictWorld
-			&& player.id != displayplayer_id)  // handled in CL_PredictSpying
+			and player.mo 
+			and player.id != cmdstate.GetConsolePlayerId()   // handled in CL_PredictWorld
+			and player.id != cmdstate.GetDisplayPlayerId())  // handled in CL_PredictSpying
 		{
 			P_BumpPlayerCounters(player);
 		}
@@ -296,27 +308,25 @@ void CL_PredictRemotePlayers()
 }
 
 //
-// CL_PredictFreecam
+// CL_PredictFreecams
 //
 //
-void CL_PredictFreecam()
+void CL_PredictFreecams()
 {
-	player_t& player = displayplayer();
-	if (not player.isFreecam)
-		return;
-
-	if (player.mo)
+	for (auto& freecam : freecams)
 	{
-		player.mo->prevx = player.mo->x;
-		player.mo->prevy = player.mo->y;
-		player.mo->prevz = player.mo->z;
+		if (freecam.mo)
+		{
+			freecam.mo->prevx = freecam.mo->x;
+			freecam.mo->prevy = freecam.mo->y;
+			freecam.mo->prevz = freecam.mo->z;
+			freecam.mo->prevangle = freecam.mo->angle;
+			freecam.mo->prevpitch = freecam.mo->pitch;
+			freecam.mo->prevviewz = freecam.mo->viewz;
+		}
+
+		P_FreecamThink(freecam);
 	}
-
-	predicting = true;
-
-	P_PlayerThink(player);
-
-	predicting = false;
 }
 
 //
@@ -450,24 +460,23 @@ bool CL_PredictWorld()
 	if (gamestate != GS_LEVEL)
 		return false;
 
-	if (netdemo.isPaused() && displayplayer().isFreecam)
+	if (netdemo.isPaused() and cmdstate.IsFreecam())
 	{
-		CL_PredictFreecam();
+		CL_PredictFreecams();
 		return false;
 	}
 
 	player_t& p = consoleplayer();
 
-	if (!validplayer(p) || !p.mo || noservermsgs || netdemo.isPaused())
+	if (not validplayer(p) or not p.mo or CL_PacketLossHaltIsInEffect() or netdemo.isPaused())
 		return false;
 
 	// tenatively tell the netgraph that our prediction was successful
 	netgraph.setMisprediction(false);
 
-	if (consoleplayer_id != displayplayer_id && displayplayer().isFreecam)
-		CL_PredictFreecam();
+	CL_PredictFreecams();
 
-	if (consoleplayer_id != displayplayer_id && not displayplayer().isFreecam)
+	if (cmdstate.IsSpying())
 		CL_PredictSpying();
 
 	CL_PredictRemotePlayers();
@@ -704,5 +713,3 @@ bool CL_PredictWorld()
 
 	return mobjsHaveBeenPredicted;
 }
-
-VERSION_CONTROL (cl_pred_cpp, "$Id$")

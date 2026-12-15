@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -490,7 +488,7 @@ bool P_Move (AActor *actor, int dropoff = 0)
 				actor->z -= FLOATSPEED;
 
 			// [RH] Check to make sure there's nothing in the way of the float
-			if (P_TestMobjZ(actor))
+			if (not P_TestMobjZ(actor))
 			{
 				actor->flags |= MF_INFLOAT;
 				return true;
@@ -4199,5 +4197,3 @@ void A_LineEffect(AActor* mo)
 		}
 	}
 }
-
-VERSION_CONTROL (p_enemy_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -24,10 +22,12 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <set>
 
 #include "r_local.h"
 #include "m_vectors.h"
+#include "freecam.h"
 
 #define FLOATSPEED		(FRACUNIT*4)
 
@@ -99,6 +99,7 @@ weaponstate_t P_GetWeaponState(const player_t& player);
 //
 void P_FallingDamage (AActor *ent);
 void P_PlayerThink (player_t& player);
+void P_FreecamThink(freecam_t& freecam);
 void P_SetPlayerPowerupStatuses(player_t& player, std::span<const int, NUMPOWERS> powers);
 bool P_AreTeammates(const player_t& a, const player_t& b);
 bool P_CanSpy(player_t &viewer, player_t &other, bool demo = false);
@@ -249,7 +250,7 @@ extern	line_t* 		ceilingline;
 
 void    P_TestActorMovement(AActor *mo, fixed_t tryx, fixed_t tryy, fixed_t tryz,
                             fixed_t &destx, fixed_t &desty, fixed_t &destz);
-bool    P_TestMobjZ (AActor *actor);
+AActor* P_TestMobjZ (AActor *actor);        // If actor is blocked on Z by a mobj, returns pointer to that mobj.
 bool    P_TestMobjLocation (AActor *mobj);
 bool    P_CheckPosition (AActor *thing, fixed_t x, fixed_t y);
 AActor* P_CheckOnmobj (AActor *thing);
@@ -298,6 +299,8 @@ bool P_CheckSightEdges(const AActor* t1, const AActor* t2, float radius_boost);
 bool P_SpecialIsWeapon(const AActor& special);
 
 bool	P_ChangeSector (sector_t* sector, int crunch);
+bool	P_ThingHeightClip (AActor& thing);
+void	P_ForEachThingTouchingSector(sector_t& sector, const std::function<void(AActor&)>& func);
 
 extern	AActor*	linetarget; 	// who got hit (or NULL)
 
@@ -601,7 +604,7 @@ bool P_BlockLinesIterator (int x, int y, F&& func, ARGS&&... args)
 //
 template <typename F, typename... ARGS>
 requires std::predicate<F, AActor&, ARGS...>
-bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... args)
+bool P_BlockThingsIterator (int x, int y, F func, AActor *actor, ARGS&&... args)    // NOLINT (cppcoreguidelines-missing-std-forward)
 {
 	if (not blockmap.containsCoordinate(x, y))
 		return true;
@@ -609,7 +612,7 @@ bool P_BlockThingsIterator (int x, int y, F&& func, AActor *actor, ARGS&&... arg
 	AActor *mobj = (actor != nullptr ? actor : blocklinks[(y * blockmap.width()) + x]);
 	while (mobj)
  	{
-		if (!std::invoke(std::forward<F>(func), *mobj, std::forward<ARGS>(args)...))
+		if (not func(*mobj, args...))
  			return false;
 		mobj = mobj->bmapnode.Next(x, y);
 	}

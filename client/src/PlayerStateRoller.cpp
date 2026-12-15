@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -354,9 +352,13 @@ bool PlayerStateRoller::RollbackLives(HistoryTableType::iterator i_historyIter, 
 {
 	if (const int livesDelta = i_lives - i_historyIter->second.lives)
 	{
-		Roll(i_historyIter->first, [& livesDelta] (auto& rollingState)
+		Roll(i_historyIter->first, [& i_lives] (auto& rollingState)
 		{
-			rollingState.lives += livesDelta;
+			// Simply overwrite lives history with the server-supplied value.  There is a combination
+			// of server messages where doing a delta could cause the client to get stuck with one
+			// less life than the server says they have, which is really bad if the server says they have 1.
+			// Therefore we simply assign the input value rather than apply the delta.
+			rollingState.lives = i_lives;
 		});
 		return true;
 	}
@@ -571,6 +573,17 @@ bool PlayerStateRoller::ResolveArmorpoints(int i_oldTic, int i_armorpoints, play
 {
 	auto historyIter = ObtainHistory(i_oldTic, io_player);
 	if (historyIter and RollbackArmorpoints(*historyIter, i_armorpoints))
+	{
+		ApplyMostRecentToPlayer(io_player);
+		return true;
+	}
+	return false;
+}
+
+bool PlayerStateRoller::ResolveCards(int i_oldTic, const std::array<bool, NUMCARDS>& i_cards, player_t& io_player)
+{
+	auto historyIter = ObtainHistory(i_oldTic, io_player);
+	if (historyIter and RollbackCards(*historyIter, i_cards))
 	{
 		ApplyMostRecentToPlayer(io_player);
 		return true;

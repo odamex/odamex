@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -44,10 +42,7 @@ void P_SerializePlayers (FArchive &arc)
 	{
 		for (const auto& player : players)
 		{
-			if (not player.isFreecam) // dont serialize the freecam
-			{
-				arc << static_cast<int>(player.playerstate);
-			}
+			arc << static_cast<int>(player.playerstate);
 		}
 	}
 	else
@@ -345,5 +340,3 @@ void P_SerializePolyobjs (FArchive &arc)
 		}
 	}
 }
-
-VERSION_CONTROL (p_saveg_cpp, "$Id$")

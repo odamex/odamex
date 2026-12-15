@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -44,6 +42,7 @@
 #include "g_skill.h"
 #include "p_mapformat.h"
 #include "p_unlag.h"
+#include "v_palette.h"
 
 #ifdef SERVER_APP
 #   include "sv_main.h"
@@ -51,6 +50,10 @@
 #   include "cl_stubs.h"
 #elif defined TEST_APP
 #   include "t_stubs.h"
+#endif
+
+#ifdef CLIENT_APP
+#include "r_draw.h"
 #endif
 
 extern bool predicting;
@@ -96,7 +99,7 @@ void PickupMessage(const AActor *toucher, const char *message);
 void WeaponPickupMessage(const AActor *toucher, const weapontype_t &Weapon);
 
 #ifdef SERVER_APP
-void SV_ShareKeys(card_t card, const player_t& player);
+void SV_PickupShareableKey(card_t card, const player_t& player);
 #endif
 
 static void PersistPlayerDamage(const player_t& p)
@@ -551,7 +554,7 @@ ItemEquipVal P_GiveCard(player_t& player, card_t card)
 	player.cards[card] = true;
 
 	// Register the key
-	SERVER_ONLY(SV_ShareKeys(card, player));
+	SERVER_ONLY(SV_PickupShareableKey(card, player));
 
 	return IEV_EquipRemove;
 }
@@ -1624,10 +1627,10 @@ void P_TouchSpecialThing(AActor& special, AActor& toucher)
 
 	// Only allow clients to predict touching weapons, not health, armor, etc.
 	// Furthermore, they can only predict for themselves, no one else.
-	if (not serverside && not  (cl_predictpickup
+	if (not serverside and not  (cl_predictpickup
 	                            and P_SpecialIsWeapon(special)
 	                            and toucher.player
-	                            and toucher.player->id == consoleplayer_id))
+	                            and toucher.player->id == cmdstate.GetConsolePlayerId()))
 		return;
 
 	// [Blair] Execute ZDoom thing specials on items that are picked up.
@@ -2060,6 +2063,20 @@ void P_KillMobj(AActor *source, AActor *target, const AActor *inflictor, bool jo
 
 	target->flags |= MF_CORPSE|MF_DROPOFF;
 	target->height >>= 2;
+
+	// Take the colors off the player and give them to the corpse.
+	if (target->player)
+	{
+		const argb_t color = target->player->userinfo.color;
+
+		target->corpse_color = argb_t(255, color.getr(), color.getg(), color.getb());
+		target->corpse_team = target->player->userinfo.team;
+#ifdef CLIENT_APP
+		target->corpse_isself = target->player->id == cmdstate.GetConsolePlayerId();
+		target->translation = R_GetCorpseTranslation(target->corpse_color, target->corpse_team,
+		                                            target->corpse_isself);
+#endif
+	}
 
 	// [RH] If the thing has a special, execute and remove it
 	//		Note that the thing that killed it is considered
@@ -2888,5 +2905,3 @@ void P_HealMobj(AActor* mo, int num)
 		mo->health = std::min(mo->health, mobjinfo[mo->type].spawnhealth);
 	}
 }
-
-VERSION_CONTROL (p_interaction_cpp, "$Id$")

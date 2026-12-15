@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2023 by Andrew Apted.
 // Copyright (C) 2026 by The Odamex Team.
 //
@@ -323,9 +321,10 @@ int VX_FrameIndexForChar(char frameChar)
 	return frame;
 }
 
+// TODO: is this needed separate from ParseNum? that properly checks range errors unlike this
 bool VX_ParseNumberToken(const std::string& token, double& out)
 {
-	char* end = nullptr; // NOLINT(misc-const-correctness): required by std::strtod
+	char* end = nullptr;
 	out = std::strtod(token.c_str(), &end);
 	return end != nullptr and * end == '\0';
 }
@@ -1211,7 +1210,7 @@ void VX_DrawColumn(vissprite_t* spr, int x, int y)
 
 // Draw the width x height block of columns starting at (x, y) back to front
 // relative to the eye.
-// 
+//
 // The block is split in half along its longer axis -- the far half is drawn
 // recursively and the loop continues with the near half.
 void VX_RecursiveDraw(vissprite_t* spr, int x, int y, int w, int h)

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -159,7 +157,7 @@ void MultiKillManager::ticPlayerMultiKill(const int playerid)
 		// doesn't exist yet. Remove it.
 		eraseMultiKills(playerid);
 		return;
-	
+
 	}
 
 	if (status.ticsRemaining)
@@ -235,7 +233,7 @@ void P_ProcessMultiKills(const AActor* source, const player_t* target)
 		return;
 	#endif
 
-	if (displayplayer_id == source->player->id && status.multiKills > 1)
+	if (cmdstate.GetDisplayPlayerId() == source->player->id and status.multiKills > 1)
 	{
 		const MultiKillLevel_s& level = manager.getMultiKillLevel(status.multiKills);
 		// Play the gamesfx sound from the multi kill first.

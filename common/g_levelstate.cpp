@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
@@ -450,7 +448,8 @@ void LevelState::tic()
 		}
 
 		// If autostart is zeroed out, start immediately.
-		if (sv_warmup_autostart == 0.0f)
+		// unless there are no players, so that we don't keep looping between warmup and countdown
+		if (sv_warmup_autostart == 0.0f and P_NumPlayersInGame() != 0)
 		{
 			setState(LevelState::WARMUP_COUNTDOWN);
 			return;
@@ -698,5 +697,3 @@ BEGIN_COMMAND(levelstateinfo)
 	PrintFmt("Last WinInfo ID: {}\n", sls.last_wininfo_id);
 }
 END_COMMAND(levelstateinfo)
-
-VERSION_CONTROL(g_levelstate, "$Id$")

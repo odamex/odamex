@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -25,6 +23,7 @@
 
 #include "odamex.h"
 
+#include "cl_main.h"
 #include "cl_parse.h"
 #include "p_ctf.h"
 #include "d_player.h"
@@ -44,7 +43,6 @@
 #include "g_spree.h"
 
 #include "PacketHeaderType.h"
-#include "cl_freecam.h"
 #include "f_wipe.h"
 
 EXTERN_CVAR(sv_maxclients)
@@ -135,7 +133,7 @@ void NetDemo::cleanUp()
 void NetDemo::error(const std::string &message)
 {
 	cleanUp();
-	PrintFmt(PRINT_HIGH, "{}\n", message);
+	PrintFmt(PRINT_WARNING, "{}\n", message);
 }
 
 /**
@@ -151,7 +149,7 @@ void NetDemo::fatalError(const std::string &message)
 	cleanUp();
 	stopPlaying();
 
-	PrintFmt(PRINT_HIGH, "{}\n", message);
+	PrintFmt(PRINT_ERROR, "{}\n", message);
 }
 
 //
@@ -639,8 +637,6 @@ bool NetDemo::stopPlaying()
 	gameaction = ga_fullconsole;
 	gamestate = GS_FULLCONSOLE;
 
-	Freecam::reset();
-
 	return true;
 }
 
@@ -850,8 +846,6 @@ void NetDemo::readMessageBody(buf_t *netbuffer, uint32_t len)
 	}
 	else
 	{
-		last_received = gametic;
-		noservermsgs = false;
 		// Since packets are captured after the header is read, we do not
 		// have to read the packet header
 		//
@@ -860,9 +854,17 @@ void NetDemo::readMessageBody(buf_t *netbuffer, uint32_t len)
 		// out the player.cmd.
 		CL_ParseCommands();
 
-		if (gametic - last_received > 65)
+		// Update the staleness tic latch only if we parsed out anything other
+		// than the client-originated NetdemoCap message.  This ensures that
+		// we accurately reproduce network error indications and prediction
+		// bail-out.
+		const auto& protosVector = CL_GetTicProtos();
+		const bool  realMessagesWereParsed = protosVector.size() > 1
+		                                     or (protosVector.size() == 1
+		                                         and protosVector.front().header != clc_netdemocap);
+		if (realMessagesWereParsed)
 		{
-			noservermsgs = true;
+			last_received = gametic;
 		}
 	}
 }
@@ -1339,8 +1341,7 @@ bool NetDemo::readSnapshot(SnapshotVector::const_iterator snap)
 		return false;
 
 	gametic = snap->ticnum;
-	int file_offset = snap->offset;
-	demofp.seekg(file_offset, std::ios::beg);
+	demofp.seekg(snap->offset, std::ios::beg);
 
 	// read the values for length, gametic, and message type
 	netdemo_message_t type;
@@ -1556,8 +1557,6 @@ void NetDemo::writeSnapshotData(std::vector<byte>& buf)
 	for (int i = 0; i < NUMTEAMS; i++)
 		arc << GetTeamInfo(static_cast<team_t>(i))->Points;
 
-	arc << level.time;
-
 	for (int i = 0; i < NUM_WORLDVARS; i++)
 	{
 		arc << ACS_WorldVars[i];
@@ -1589,6 +1588,9 @@ void NetDemo::writeSnapshotData(std::vector<byte>& buf)
 	// comment in readSnapshotData.
 	G_SerializeSnapshots(arc);
 
+	// This must come after the snapshots so that we load it after the G_InitNew in readSnapshotData.
+	arc << level.time;
+
 	P_SerializeSprees(arc);
 
 	byte check = 0x1d;
@@ -1610,10 +1612,13 @@ void NetDemo::writeSnapshotData(std::vector<byte>& buf)
 
 void NetDemo::readSnapshotData(std::vector<byte>& buf)
 {
-	byte cid = consoleplayer_id;
-	byte did = displayplayer_id;
+	const byte cid = cmdstate.GetConsolePlayerId();
+	const byte did = cmdstate.GetDisplayPlayerId();
 
-	Freecam::savePosition();
+	for (auto& freecam : freecams)
+	{
+		freecam.persistPosition();
+	}
 
 	P_ClearAllNetIds();
 
@@ -1696,8 +1701,6 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	for (int i = 0; i < NUMTEAMS; i++)
 		arc >> GetTeamInfo(static_cast<team_t>(i))->Points;
 
-	arc >> level.time;
-
 	for (int i = 0; i < NUM_WORLDVARS; i++)
 	{
 		arc >> ACS_WorldVars[i];
@@ -1741,8 +1744,11 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	G_SerializeSnapshots(arc);
 
 	G_InitNew(mapname);
-	displayplayer_id = consoleplayer_id = 1;
+	cmdstate.SetConsolePlayerId(1);
 	savegamerestore = false;
+
+	// Read the level time AFTER G_InitNew, which would wipe it out otherwise.
+	arc >> level.time;
 
 	P_SerializeSprees(arc);
 
@@ -1755,14 +1761,15 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	if (check != 0x1d)
 		fatalError("Bad snapshot");
 
-	consoleplayer_id = cid;
+	cmdstate.SetConsolePlayerId(cid);
 
 	// try to restore display player
-	player_t *disp = &idplayer(did);
-	if ((validplayer(*disp) && disp->ingame() && !disp->spectator) || disp->isFreecam)
-		displayplayer_id = did;
-	else
-		displayplayer_id = cid;
+	const player_t *disp = &idplayer(did);
+
+	if (not cmdstate.IsFreecam() and validplayer(*disp) and disp->ingame() and not disp->spectator)
+		cmdstate.SetDisplayPlayerId(did);
+	else if (not cmdstate.IsFreecam())
+		cmdstate.SetDisplayPlayerId(cid);
 
 	// Link the CTF flag actors to CTFdata[i].actor
 	TThinkerIterator<AActor> flagiterator;
@@ -1784,5 +1791,3 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	// Especially important for rollback replication.
 	::hasReceivedFullUpdate = true;
 }
-
-VERSION_CONTROL (cl_demo_cpp, "$Id$")

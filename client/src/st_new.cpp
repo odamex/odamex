@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -868,7 +866,7 @@ void drawProtos()
 	        hud::Y_TOP,
 	        hud::X_LEFT,
 	        hud::Y_TOP,
-	        ::localcmds[::last_received % MAXSAVETICS].DebugString().c_str(),
+	        ::localcmds[(::gametic - 1) % MAXSAVETICS].DebugString().c_str(),
 	        ProtoRowColor(clc_playerinput),
 	        true);
 
@@ -1125,7 +1123,7 @@ void OdamexHUD() {
 
 	iy = hud::DrawRespawnText(iy);
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		if (::hud_bigfont)
 			V_SetFont("BIGFONT");
@@ -1732,11 +1730,10 @@ void SpreeHud()
 
 void MultiKillHud()
 {
-	if (!validplayer(displayplayer()) ||
-    !cl_showmultikills ||
-    (!cl_showofflinemultikills && !network_game) ||
-    (!sv_showmultikills && network_game) ||
-    displayplayer().isFreecam)
+	if (not validplayer(displayplayer()) or
+		not cl_showmultikills or
+		(not cl_showofflinemultikills and not network_game) or
+		(not sv_showmultikills and network_game))
 	{
 		return;
 	}
@@ -1801,7 +1798,7 @@ void LevelStateHUD()
 	switch (::levelstate.getState())
 	{
 	case LevelState::WARMUP: {
-		if (consoleplayer().spectator || displayplayer().isFreecam)
+		if (consoleplayer().spectator or cmdstate.IsFreecam())
 		{
 			break;
 		}
@@ -2055,7 +2052,7 @@ void DoomHUD()
 
 	st_y = hud::DrawRespawnText(st_y);
 
-	if (::hud_speedometer && ::consoleplayer_id == ::displayplayer_id)
+	if (::hud_speedometer and cmdstate.IsSpyingSelf())
 	{
 		std::string buf;
 		buf = fmt::sprintf("%d" TEXTCOLOR_DARKGREY "ups",
@@ -2068,6 +2065,14 @@ void DoomHUD()
 	// Draw other player name, if spying
 	hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
 	              hud::Y_BOTTOM, hud::SpyPlayerName().c_str(), CR_UNTRANSLATED);
+
+	// when using automap
+	if (cmdstate.IsFreecam())
+	{
+		hud::DrawText(0, st_y, hud_scale, hud::X_CENTER, hud::Y_BOTTOM, hud::X_CENTER,
+		              hud::Y_BOTTOM, "Freecam", CR_WHITE);
+	}
+
 	st_y += V_LineHeight() + 1;
 
 	// Draw targeted player names.
@@ -2133,5 +2138,3 @@ BEGIN_COMMAND(netprotodown)
 	hud::proto_selected += 1;
 }
 END_COMMAND(netprotodown)
-
-VERSION_CONTROL (st_new_cpp, "$Id$")

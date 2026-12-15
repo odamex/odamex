@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -1226,6 +1224,10 @@ void C_AddNotifyString(int printlevel, const char* color_code, const char* sourc
 
 	const int width = I_GetSurfaceWidth() / V_TextScaleXAmount();
 
+	// No surface to wrap against, such as in the middle of a video mode change.
+	if (width <= 0)
+		return;
+
 	if (addtype == APPENDLINE && NotifyStrings[NUMNOTIFIES-1].printlevel == printlevel)
 	{
 		snprintf(work, MAX_LINE_LENGTH, "%s%s", NotifyStrings[NUMNOTIFIES - 1].text, source);
@@ -1293,7 +1295,7 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 {
 	if (I_VideoInitialized() && !midprinting)
 	{
-		const bool noPickups = printlevel == PRINT_PICKUP && (!::message_showpickups || displayplayer().isFreecam);
+		const bool noPickups = printlevel == PRINT_PICKUP and (not ::message_showpickups or cmdstate.IsFreecam());
 		const bool noObits = printlevel == PRINT_OBITUARY && !::message_showobituaries;
 
 		if (!noPickups && !noObits)
@@ -2456,7 +2458,7 @@ void C_MidPrint(const char *msg, player_t *p, int msgtime)
 
 void C_DrawMid()
 {
-	if (MidMsg && not displayplayer().isFreecam)
+	if (MidMsg and not cmdstate.IsFreecam())
 	{
 		const int surface_width = I_GetSurfaceWidth(), surface_height = I_GetSurfaceHeight();
 
@@ -2580,5 +2582,3 @@ void C_RevealSecret()
 	if (hud_revealsecrets == 1 || hud_revealsecrets == 3)
 		S_Sound(CHAN_INTERFACE, "misc/secret", 1, ATTN_NONE);
 }
-
-VERSION_CONTROL (c_console_cpp, "$Id$")
