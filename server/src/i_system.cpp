@@ -210,7 +210,7 @@ void call_terms();
 }
 
 #ifdef _WIN32
-int ShutdownNow();
+bool ShutdownNow();
 #endif
 
 bool I_ConsoleUseColor()

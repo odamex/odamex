@@ -64,7 +64,7 @@ void addterm (term_func_t func, const char *name)
 
 void call_terms()
 {
-	while (!TermFuncs.empty())
+	while (not TermFuncs.empty())
 		TermFuncs.top().first(), TermFuncs.pop();
 }
 
@@ -74,15 +74,15 @@ static constexpr auto ERROR_STYLE = fmt::emphasis::bold | fg(fmt::color::red);
 #ifdef _WIN32
 static HANDLE hEvent;
 
-int ShutdownNow()
+bool ShutdownNow()
 {
-	return (WaitForSingleObject(hEvent, 0) == WAIT_OBJECT_0);
+	return WaitForSingleObject(hEvent, 0) == WAIT_OBJECT_0;
 }
 
-BOOL WINAPI ConsoleHandlerRoutine(DWORD dwCtrlType)
+BOOL WINAPI ConsoleHandlerRoutine(DWORD /* dwCtrlType */)
 {
 	SetEvent(hEvent);
-	return true;
+	return TRUE;
 }
 
 class PowerThrottleController
@@ -141,10 +141,11 @@ int __cdecl main(int argc, char *argv[])
 	try
 	{
 		// Handle close box, shutdown and logoff events
-		if (!(hEvent = CreateEvent(NULL, false, false, NULL)))
+		hEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+		if (not hEvent)
 			throw CDoomError("Could not create console control event!\n");
 
-		if (!SetConsoleCtrlHandler(ConsoleHandlerRoutine, true))
+		if (not SetConsoleCtrlHandler(ConsoleHandlerRoutine, TRUE))
 			throw CDoomError("Could not set console control handler!\n");
 
 		// Windows may not properly read/write Unicode characters to the console through non-Windows API functions
@@ -182,7 +183,7 @@ int __cdecl main(int argc, char *argv[])
 		}
 
 		// Fixes icon not showing in titlebar and alt-tab menu under windows 7
-		HANDLE hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_ICON1));
+		HANDLE hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_ICON1));
 
 		if(hIcon)
 		{
