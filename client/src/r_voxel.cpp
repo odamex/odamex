@@ -321,9 +321,10 @@ int VX_FrameIndexForChar(char frameChar)
 	return frame;
 }
 
+// TODO: is this needed separate from ParseNum? that properly checks range errors unlike this
 bool VX_ParseNumberToken(const std::string& token, double& out)
 {
-	char* end = nullptr; // NOLINT(misc-const-correctness): required by std::strtod
+	char* end = nullptr;
 	out = std::strtod(token.c_str(), &end);
 	return end != nullptr and * end == '\0';
 }

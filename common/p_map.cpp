@@ -1529,7 +1529,7 @@ AActor* P_CheckOnmobj (AActor* thing)
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
-	AActor* onmobj = P_TestMobjZ (thing);       // NOLINT (misc-const-correctness) - clang-tidy asks for something that will not compile.
+	AActor* onmobj = P_TestMobjZ (thing);
 	thing->z = oldz;
 	return onmobj;
 }
@@ -1537,8 +1537,6 @@ AActor* P_CheckOnmobj (AActor* thing)
 AActor* P_TestMobjZ (AActor* actor)
 {
 	fixed_t x, y;
-
-	AActor* onmobj = nullptr;                   // NOLINT (misc-const-correctness) - clang-tidy asks for something that will not compile.
 
 	if (actor->flags & MF_NOCLIP)
 		return nullptr;
@@ -1565,6 +1563,7 @@ AActor* P_TestMobjZ (AActor* actor)
 	const int yl = (tmbbox[BOXBOTTOM] - blockmap.originy() - MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS)>>MAPBLOCKSHIFT;
 
+	AActor* onmobj = nullptr;
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
 			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr, onmobj);
@@ -3423,8 +3422,6 @@ void P_UseLines (player_t& player)
 		return;
 
 	AActor* usething = player.mo;
-	// clang-tidy has a false positive here
-	// NOLINTNEXTLINE(misc-const-correctness)
 	bool foundline = false;
 
 	//Added by MC: Check if bot and use special activating (spin round) if it is.
