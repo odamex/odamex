@@ -131,7 +131,7 @@ private:
 	SDL_Renderer* createRenderer(bool vsync) const;
 	bool createRendererAndTexture();
 	bool createTexture();
-	void applyScaleQuality(const char* render_scale_quality);
+	static void applyScaleQuality(const char* render_scale_quality);
 	void createSurfaces();
 	void destroySurfaces();
 	void destroyRendererAndTexture();

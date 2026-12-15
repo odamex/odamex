@@ -207,9 +207,9 @@ ISDL20VideoCapabilities::ISDL20VideoCapabilities() :
 //
 void PrefixSDLError(const char* prefix)
 {
-	char error[512];
-	SDL_strlcpy(error, SDL_GetError(), sizeof(error));
-	SDL_SetError("%s%s", prefix, error);
+	std::array<char, 512> error;
+	SDL_strlcpy(error.data(), SDL_GetError(), error.size());
+	SDL_SetError("%s%s", prefix, error.data());
 }
 
 
@@ -480,7 +480,7 @@ void ISDL20TextureWindowSurfaceManager::recordRenderResult(int result)
 
 	const int now = I_MSTime();
 	mLastRendererError = SDL_GetError();
-	if (!mRenderFailing)
+	if (not mRenderFailing)
 	{
 		DPrintFmt("SDL renderer failed to draw: {}\n", mLastRendererError);
 		mRenderFailing = true;
@@ -538,12 +538,13 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 		// Nothing can be drawn while the window is minimized or hidden.
 		const uint32_t window_flags = SDL_GetWindowFlags(mWindow->mSDLWindow);
 		const int now = I_MSTime();
-		if ((window_flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0 &&
+		if ((window_flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0 and
 			now >= mNextRendererResetTime)
 		{
 			// Rate-limit attempts so a device that stays unavailable doesn't
 			// get hammered with renderer creation every frame.
-			mNextRendererResetTime = now + 1000;
+			static constexpr int RENDERER_RESET_INTERVAL_MS = 1000;
+			mNextRendererResetTime = now + RENDERER_RESET_INTERVAL_MS;
 
 			// Give up if rebuilding hasn't produced a single drawn frame after
 			// several tries (a driver reset can take a few seconds).
@@ -579,11 +580,11 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	{
 		m8bppTo32BppSurface->blit(mSurface.get(), 0, 0, mSurface->getWidth(), mSurface->getHeight(),
 				0, 0, m8bppTo32BppSurface->getWidth(), m8bppTo32BppSurface->getHeight());
-		result = SDL_UpdateTexture(mSDLTexture, NULL, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
+		result = SDL_UpdateTexture(mSDLTexture, nullptr, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
 	}
 	else
 	{
-		result = SDL_UpdateTexture(mSDLTexture, NULL, mSurface->getBuffer(), mSurface->getPitch());
+		result = SDL_UpdateTexture(mSDLTexture, nullptr, mSurface->getBuffer(), mSurface->getPitch());
 	}
 
 	if (result == 0)
@@ -596,7 +597,7 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	if (result == 0)
 	{
 		const char* present_error = SDL_GetError();
-		if (present_error != nullptr && present_error[0] != '\0')
+		if (present_error != nullptr and present_error[0] != '\0')
 			result = -1;
 	}
 
@@ -1142,7 +1143,7 @@ bool ISDL20Window::setMode(const IVideoMode& video_mode)
 	mVideoMode.stretch_mode = video_mode.stretch_mode;
 
 	// Keep the existing renderer when possible.
-	if (mSurfaceManager &&
+	if (mSurfaceManager and
 		mSurfaceManager->reconfigure(mVideoMode.width, mVideoMode.height, &format,
 			mVideoMode.vsync, mVideoMode.stretch_mode.c_str()))
 		return true;
