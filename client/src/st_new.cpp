@@ -1078,7 +1078,8 @@ void OdamexHUD() {
 
 	// Draw Ammo
 	const ammotype_t ammotype = weaponinfo[plyr->readyweapon].ammotype;
-	if (ammotype < NUMAMMO) {
+	// TODO: ID24 ammo -- this will have to be replaced by sbardefs
+	if (ammotype < NUMAMMO and ammotype > am_noammo) {
 		const patch_t *ammopatch;
 		// Use big ammo if the player has a backpack.
 		if (plyr->backpack) {
