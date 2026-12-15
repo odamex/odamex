@@ -640,7 +640,7 @@ enum class DisplayingMobj
 {
 	CONSOLEPLAYER,
 	REMOTEPLAYER,
-	FREECAM
+	FREECAM,
 };
 
 //
