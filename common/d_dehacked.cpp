@@ -1481,7 +1481,7 @@ static void PatchThing(int thingNum, std::string_view thingName, DehScanner& sca
 				{ .name = "SPECIALSTAYSSINGLE", .dehBit = BIT(1), .setter = [](mobjinfo_t& info){ info.flags3 |= MF3_SPECSTAYSSINGLE; } },
 				{ .name = "SPECIALSTAYSCOOP",   .dehBit = BIT(2), .setter = [](mobjinfo_t& info){ info.flags3 |= MF3_SPECSTAYSCOOP; }   },
 				{ .name = "SPECIALSTAYSDM",     .dehBit = BIT(3), .setter = [](mobjinfo_t& info){ info.flags3 |= MF3_SPECSTAYSDM; }     },
-			}};
+			}}; // NOLINT(readability-trailing-comma) -- weird edge case
 
 			for (const auto strval : SplitBexBits(value, ",+| \t\f\r"))
 			{

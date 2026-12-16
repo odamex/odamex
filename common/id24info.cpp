@@ -623,6 +623,7 @@ constexpr std::array id24states = std::to_array<state_t>({
 	{ .statenum = S_FUEL_TANK, .sprite = SPR_FTNK },
 });
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 const std::array id24mobjinfo = std::to_array<const mobjinfo_t>({
 	{
 		.type         = MT_GHOUL,
@@ -1426,6 +1427,7 @@ const std::array id24mobjinfo = std::to_array<const mobjinfo_t>({
 		.pickupmsg    = ID24_GOTINCINERATOR,
 	},
 });
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 } // namespace
 

@@ -24,6 +24,8 @@
 
 #include "m_ostring.h"
 
+// FIXME
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 inline const OString D_DEVSTR = "D_DEVSTR"_os;
 inline const OString D_CDROM = "D_CDROM"_os;
 inline const OString PRESSKEY = "PRESSKEY"_os;
@@ -722,6 +724,7 @@ inline const OString ID24_COLOR_YELLOW = "ID24_COLOR_YELLOW"_os;
 inline const OString ID24_COLOR_BLUE = "ID24_COLOR_BLUE"_os;
 inline const OString ID24_COLOR_NAVY = "ID24_COLOR_NAVY"_os;
 inline const OString ID24_COLOR_MAGENTA = "ID24_COLOR_MAGENTA"_os;
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 // Contains every original string in its proper order.
 inline std::array stringIndexes = std::to_array<const OString* const>({
