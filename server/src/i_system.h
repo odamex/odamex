@@ -25,6 +25,10 @@
 #include <dirent.h>
 #endif
 
+#include <functional>
+
+#include "fmt/format.h"
+
 #include "d_ticcmd.h"
 #include "d_event.h"
 
@@ -85,7 +89,8 @@ template <typename... ARGS>
 	I_BaseFatalError(fmt::format(format, std::forward<ARGS>(args)...));
 }
 
-void addterm (void (*func)(), const char *name);
+using term_func_t = std::function<void()>;
+void addterm (term_func_t func, const char *name);
 #define atterm(t) addterm (t, #t)
 
 bool I_ConsoleUseColor();
