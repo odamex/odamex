@@ -32,6 +32,7 @@
 #include "actorflags.h"
 #include "m_fixed.h"
 #include "m_ostring.h"
+#include "doomdef.h"
 
 inline constexpr int NO_ALTSPEED = -1;
 #ifndef MELEERANGE // TODO: only have a single spot this is defined
@@ -44,6 +45,8 @@ inline constexpr int NO_ALTSPEED = -1;
 //
 inline constexpr int FF_FULLBRIGHT = 0x8000; // flag in thing->frame
 inline constexpr int FF_FRAMEMASK  = 0x7fff;
+
+inline constexpr int BONUSADD = 6;
 
 namespace info
 {
@@ -2467,16 +2470,13 @@ struct mobjinfo_t
 	// NOLINTEND(readability-redundant-string-init)
 
 	// ID24 stuff
-	// couple of these have named constants that aren't
-	// defined in good places to be able to use here
-	// until we do some reorganization, let's just comment the name
-	int minrespawntics      = 420; // 12 * TICRATE
+	int minrespawntics      = 12 * TICRATE; // NOLINT(readability-magic-numbers)
 	int respawndice         = 4;
-	int pickupammo          = -1; // am_noammo
+	int pickupammo          = am_noammo;
 	int pickupammocategory  = -1;
-	int pickupweapon        = -1; // wp_nochange
+	int pickupweapon        = wp_nochange;
 	id24pickup_t pickupitem = id24pickup_t::None;
-	int pickupbonuscount    = 6; // BONUSADD
+	int pickupbonuscount    = BONUSADD;
 	const char* pickupsound = nullptr;
 	std::optional<OString> pickupmsg = std::nullopt;
 	// OLumpName translation   = "";

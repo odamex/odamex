@@ -25,8 +25,6 @@
 
 #include "d_player.h"
 
-#define BONUSADD 6
-
 bool P_GiveFrags(player_t& player, int num);
 bool P_GiveKills(player_t& player, int num);
 bool P_GiveDeaths(player_t& player, int num);

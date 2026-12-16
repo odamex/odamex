@@ -128,8 +128,7 @@ constexpr std::array odasprnames = std::to_array<const char*>({
 
 // reserved odamex mobjinfo
 // ::MT_CAREPACK - ::MT_GIB0 + 1
-// this table *is* the constants for those numbers
-// NOLINTBEGIN(readability-magic-numbers)
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 const std::array odamobjinfo = std::to_array<const mobjinfo_t>({
 	// ------------ odamex things start ------------ //
 	{
@@ -1047,7 +1046,7 @@ const std::array odamobjinfo = std::to_array<const mobjinfo_t>({
 
 	// ----------- odamex mobjinfo end -----------
 });
-// NOLINTEND(readability-magic-numbers)
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 std::span<const mobjinfo_t> getOdaMobjinfo() {
 	return odamobjinfo;

@@ -268,6 +268,7 @@ inline constexpr std::array id24_SoundMap = std::to_array<const char*>(
     "monsters/vassago/sight",
 });
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) -- FIXME
 inline DoomObjectContainer<std::string> SoundMap(doom_SoundMap.size() + odamex_SoundMap.size() + id24_SoundMap.size());
 
 void D_UndoDehPatch();
