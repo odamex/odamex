@@ -1503,6 +1503,7 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_SOULSPHERE, dropped);
 			break;
 		case Megasphere:
+			val = updateVal(IEV_EquipRemove);
 			player.health = static_cast<int>(static_cast<float>(deh.MegasphereHealth) * G_GetCurrentSkill().health_factor);
 			player.mo->health = player.health;
 			P_GiveArmor(player,deh.BlueAC);
@@ -1519,13 +1520,15 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_ARMORBONUS, dropped);
 			break;
 		case GreenArmor:
-			val = updateVal(P_GiveArmor(player, deh.GreenAC));
-			if (val == IEV_EquipRemove)
+			tempval = P_GiveArmor(player, deh.GreenAC);
+			val = updateVal(tempval);
+			if (tempval == IEV_EquipRemove)
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_GREENARMOR, dropped);
 			break;
 		case BlueArmor:
-			val = updateVal(P_GiveArmor(player, deh.BlueAC));
-			if (val == IEV_EquipRemove)
+			tempval = P_GiveArmor(player, deh.BlueAC);
+			val = updateVal(tempval);
+			if (tempval == IEV_EquipRemove)
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_BLUEARMOR, dropped);
 			break;
 		case ComputerMap:
