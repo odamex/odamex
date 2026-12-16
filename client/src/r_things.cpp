@@ -935,7 +935,7 @@ void R_DrawPSprite(const pspdef_t& psp, ActorFlags1 flags)
 	}
 
 	// Don't display the weapon sprite if using spectating without spynext
-	if (consoleplayer().spectator and cmdstate.IsSpyingSelf())
+	if (consoleplayer().spectator and cmdstate.IsSelf())
 		return;
 
 	R_DrawVisSprite (vis, vis->x1, vis->x2);

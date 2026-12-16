@@ -24,8 +24,6 @@
 
 #include <ctime>
 
-#include <stdarg.h>
-
 #include "fmt/color.h"
 
 #include "m_fileio.h"
