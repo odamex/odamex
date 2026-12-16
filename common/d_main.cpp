@@ -333,7 +333,8 @@ void D_AddSearchDirList(std::vector<std::string> &dirs, std::string_view newdirs
 		return;
 
 	// search through dwd
-	for (const auto view : std::views::split(newdirs, PATHLISTSEPCHAR))
+	// TODO: remove the transform once we no longer support GCC 11
+	for (const auto view : std::views::split(newdirs, PATHLISTSEPCHAR) | std::views::transform(std::views::common))
 	{
 		std::string segment(view.begin(), view.end());
 
