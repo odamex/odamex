@@ -1117,7 +1117,7 @@ void OdamexHUD() {
 
 	iy = hud::DrawRespawnText(iy);
 
-	if (::hud_speedometer and cmdstate.IsSpyingSelf())
+	if (::hud_speedometer and cmdstate.IsSelf())
 	{
 
 		buf = fmt::sprintf("%d" TEXTCOLOR_DARKGREY "ups",
@@ -2038,7 +2038,7 @@ void DoomHUD()
 
 	st_y = hud::DrawRespawnText(st_y);
 
-	if (::hud_speedometer and cmdstate.IsSpyingSelf())
+	if (::hud_speedometer and cmdstate.IsSelf())
 	{
 		std::string buf;
 		buf = fmt::sprintf("%d" TEXTCOLOR_DARKGREY "ups",

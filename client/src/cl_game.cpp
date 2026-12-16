@@ -1721,8 +1721,7 @@ void G_DoLoadGame (void)
 	savegamerestore = true;		// Use the player actors in the savegame
 	serverside = true;
 	G_InitNew(text);
-	cmdstate.SetConsolePlayerId(1);
-	cmdstate.SetDisplayPlayerId(1);
+	cmdstate.SetPlayerIds(1);
 	savegamerestore = false;
 
 	arc >> level.time;
@@ -2074,8 +2073,7 @@ void G_DoPlayDemo(bool justStreamInput)
 				return;
 			}
 
-			cmdstate.SetConsolePlayerId(con.id);
-			cmdstate.SetDisplayPlayerId(con.id);
+			cmdstate.SetPlayerIds(con.id);
 
 			if (players.size() > 1)
 				multiplayer = true;

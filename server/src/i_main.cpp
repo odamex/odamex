@@ -54,18 +54,25 @@ extern UINT TimerPeriod;
 #endif
 
 // functions to be called at shutdown are stored in this stack
-using term_func_t = void (*)();
-std::stack< std::pair<term_func_t, std::string> > TermFuncs;
+namespace {
 
-void addterm (void (*func) (), const char *name)
+std::stack<std::pair<term_func_t, std::string>>& TermFuncs()
 {
-	TermFuncs.emplace(func, name);
+	static std::stack<std::pair<term_func_t, std::string>> funcs;
+	return funcs;
+}
+
+} // namespace
+
+void addterm (term_func_t func, const char *name)
+{
+	TermFuncs().emplace(std::move(func), name);
 }
 
 void call_terms()
 {
-	while (!TermFuncs.empty())
-		TermFuncs.top().first(), TermFuncs.pop();
+	while (not TermFuncs().empty())
+		TermFuncs().top().first(), TermFuncs().pop();
 }
 
 EXTERN_CVAR(log_color)
@@ -74,15 +81,15 @@ static constexpr auto ERROR_STYLE = fmt::emphasis::bold | fg(fmt::color::red);
 #ifdef _WIN32
 static HANDLE hEvent;
 
-int ShutdownNow()
+bool ShutdownNow()
 {
-	return (WaitForSingleObject(hEvent, 0) == WAIT_OBJECT_0);
+	return WaitForSingleObject(hEvent, 0) == WAIT_OBJECT_0;
 }
 
-BOOL WINAPI ConsoleHandlerRoutine(DWORD dwCtrlType)
+BOOL WINAPI ConsoleHandlerRoutine(DWORD /* dwCtrlType */)
 {
 	SetEvent(hEvent);
-	return true;
+	return TRUE;
 }
 
 class PowerThrottleController
@@ -137,14 +144,31 @@ int __cdecl main(int argc, char *argv[])
 
 	DisablePowerThrottling();
 
+
 	try
 	{
 		// Handle close box, shutdown and logoff events
-		if (!(hEvent = CreateEvent(NULL, false, false, NULL)))
+		hEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+		if (not hEvent)
 			throw CDoomError("Could not create console control event!\n");
 
-		if (!SetConsoleCtrlHandler(ConsoleHandlerRoutine, true))
+		if (not SetConsoleCtrlHandler(ConsoleHandlerRoutine, TRUE))
 			throw CDoomError("Could not set console control handler!\n");
+
+		// Windows may not properly read/write Unicode characters to the console through non-Windows API functions
+		// unless we make sure the console code page is UTF-8. But since this is a console setting rather than an
+		// application setting, we should restore the previous code page on exit.
+		const auto oldConCP = GetConsoleCP();
+		const auto oldConOutCP = GetConsoleOutputCP();
+		SetConsoleCP(CP_UTF8);
+		SetConsoleOutputCP(CP_UTF8);
+		auto restoreConsoleCP = [oldConCP, oldConOutCP](){
+			if (oldConCP != 0)
+				SetConsoleCP(oldConCP);
+			if (oldConOutCP != 0)
+				SetConsoleOutputCP(oldConOutCP);
+		};
+		atterm(restoreConsoleCP);
 
 		// Disable QuickEdit mode as any text selection will cause all functions
 		// that use stdout (printf etc) to block
@@ -166,9 +190,7 @@ int __cdecl main(int argc, char *argv[])
 		}
 
 		// Fixes icon not showing in titlebar and alt-tab menu under windows 7
-		HANDLE hIcon;
-
-		hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_ICON1));
+		HANDLE hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_ICON1));
 
 		if(hIcon)
 		{

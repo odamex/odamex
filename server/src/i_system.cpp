@@ -26,7 +26,6 @@
 #include <limits>
 
 #include <stdlib.h>
-#include <stdarg.h>
 
 #ifdef OSX
 #include <mach/clock.h>
@@ -211,7 +210,7 @@ void call_terms();
 }
 
 #ifdef _WIN32
-int ShutdownNow();
+bool ShutdownNow();
 #endif
 
 bool I_ConsoleUseColor()

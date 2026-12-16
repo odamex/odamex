@@ -551,7 +551,7 @@ void HU_Drawer()
 
 	if (gamestate == GS_LEVEL)
 	{
-		const bool spechud = consoleplayer().spectator and cmdstate.IsSpyingSelf();
+		const bool spechud = consoleplayer().spectator and cmdstate.IsSelf();
 
 		hud::ResetMessageColumn();
 

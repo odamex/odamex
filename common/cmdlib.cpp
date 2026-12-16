@@ -24,7 +24,6 @@
 #include "odamex.h"
 
 #include <math.h>
-#include <stdarg.h>
 #include <stdlib.h>
 
 #include <ctime>
