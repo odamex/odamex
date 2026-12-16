@@ -37,6 +37,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -50,13 +51,13 @@ static constexpr uint64_t OdamexDiscordAppId = 1295042491409498222;
 
 struct StatusUpdate
 {
-	int current_size;
-	int max_size;
+	int current_size = 0;
+	int max_size = 0;
 
-	int64_t start;
-	int64_t end;
+	int64_t start = 0;
+	int64_t end = 0;
 
-	discord::ActivityPartyPrivacy privacy;
+	discord::ActivityPartyPrivacy privacy = discord::ActivityPartyPrivacy::Private;
 
 	std::string details;
 	std::string state;
@@ -109,7 +110,16 @@ class ODiscordLib
   private:
 	std::unique_ptr<discord::Core> core;
 
-	void initializeDiscordSdk();
+	// When we last tried to connect to Discord, so we don't hammer it
+	// while it isn't running.
+	std::chrono::steady_clock::time_point lastConnectAttempt;
+
+	// The most recent status from Odamex, re-sent whenever we (re)connect.
+	StatusUpdate lastStatus;
+	bool haveStatus = false;
+
+	bool initializeDiscordSdk();
 	void updateRichPresence(const StatusUpdate& update);
+	void applyRichPresence(const StatusUpdate& update);
 	void runCallbacks();
 };

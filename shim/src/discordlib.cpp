@@ -38,17 +38,17 @@
 
 #include <ctime>
 
+// How long to wait between attempts to reach Discord when it isn't running.
+static constexpr std::chrono::seconds DISCORD_RETRY_INTERVAL{5};
+
 ODiscordLib& ODiscordLib::getInstance()
 {
 	static ODiscordLib instance;
-	if (not instance.core)
-		instance.initializeDiscordSdk();
 	return instance;
 }
 
 void ODiscordLib::Init_DiscordSdk()
 {
-	// getInstance() may already have created the core.
 	if (not core)
 		initializeDiscordSdk();
 }
@@ -63,45 +63,51 @@ void ODiscordLib::Run_Callbacks()
 	runCallbacks();
 }
 
-void ODiscordLib::initializeDiscordSdk()
+//
+// initializeDiscordSdk
+//
+// Try to connect to the Discord client. Returns true on success.
+//
+bool ODiscordLib::initializeDiscordSdk()
 {
+	lastConnectAttempt = std::chrono::steady_clock::now();
+
 	discord::Core* newcore{};
 	auto const result = discord::Core::Create(OdamexDiscordAppId, DiscordCreateFlags_NoRequireDiscord, &newcore);
 	core.reset(newcore);
 	if (not core)
 	{
-		printf("Failed to instantiate discord core! (error %d)\n", static_cast<int>(result));
-		return;
+		printf("Failed to instantiate discord core! (error %d), retrying in %d seconds.\n",
+		       static_cast<int>(result), static_cast<int>(DISCORD_RETRY_INTERVAL.count()));
+		return false;
 	}
 
-	core->SetLogHook(discord::LogLevel::Debug, [](discord::LogLevel  /*level*/, const char* message)
-	{
-		printf("Debug: %s)\n", message);
-	});
-
-	core->SetLogHook(discord::LogLevel::Info, [](discord::LogLevel  /*level*/, const char* message)
-	{
-		printf("Info: %s)\n", message);
-	});
-
-	core->SetLogHook(discord::LogLevel::Warn, [](discord::LogLevel  /*level*/, const char* message)
-	{
-		printf("Warn: %s)\n", message);
-	});
-
-	core->SetLogHook(discord::LogLevel::Error, [](discord::LogLevel  /*level*/, const char* message)
-	{
-		printf("Error: %s)\n", message);
+	// Only one log hook is kept, so ask for everything from Debug up.
+	core->SetLogHook(discord::LogLevel::Debug, [](discord::LogLevel level, const char* message) {
+		printf("Discord (%d): %s\n", static_cast<int>(level), message);
 	});
 
 	printf("Discord core successfully initiated!\n");
+
+	// Discord knows nothing about us yet; bring it up to date.
+	if (haveStatus)
+		applyRichPresence(lastStatus);
+
+	return true;
 }
 
 void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 {
-	if (not core)
-		return;
+	lastStatus = update;
+	haveStatus = true;
 
+	// If Discord isn't there, this is sent once we reconnect.
+	if (core)
+		applyRichPresence(update);
+}
+
+void ODiscordLib::applyRichPresence(const StatusUpdate& update)
+{
 	discord::Activity activity{};
 
 	// Set details and state
@@ -113,7 +119,6 @@ void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 	activity.GetAssets().SetSmallText(update.small_image_text.c_str());
 	activity.GetAssets().SetLargeImage(update.large_image.c_str());
 	activity.GetAssets().SetLargeText(update.large_image_text.c_str());
-
 
 	// Set server/party size
 	if (update.current_size > 0)
@@ -151,12 +156,26 @@ void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 	});
 }
 
+//
+// runCallbacks
+//
+// Let the SDK do its work, and reconnect if Discord went away or wasn't
+// running, no more often than DISCORD_RETRY_INTERVAL.
+//
 void ODiscordLib::runCallbacks()
 {
 	if (core)
 	{
-		auto const result = core->RunCallbacks();
-		if (result == discord::Result::NotRunning)
-			initializeDiscordSdk();
+		if (core->RunCallbacks() != discord::Result::NotRunning)
+			return;
+
+		printf("Lost connection to Discord, retrying in %d seconds.\n",
+		       static_cast<int>(DISCORD_RETRY_INTERVAL.count()));
+		core.reset();
+		lastConnectAttempt = std::chrono::steady_clock::now();
+		return;
 	}
+
+	if (std::chrono::steady_clock::now() - lastConnectAttempt >= DISCORD_RETRY_INTERVAL)
+		initializeDiscordSdk();
 }
