@@ -653,13 +653,13 @@ void IWindowSurface::releaseCanvas(DCanvas* canvas)
 //
 std::string I_GetVideoModeString(const IVideoMode& mode)
 {
-	const char window_strs[][25] = {
-		"window",
-		"full screen exclusive",
-		"full screen window"
+	static constexpr std::array window_strs = {
+		"window"sv,
+		"full screen exclusive"sv,
+		"full screen window"sv,
 	};
 
-	return fmt::sprintf("%dx%d %dbpp (%s)", mode.width, mode.height, mode.bpp, window_strs[I_GetWindow()->getWindowMode()]);
+	return fmt::format("{}x{} {:2}bpp ({})", mode.width, mode.height, mode.bpp, window_strs[mode.window_mode]);
 }
 
 

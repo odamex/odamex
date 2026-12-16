@@ -23,6 +23,7 @@
 
 #include "c_cvars.h"
 #include "dobject.h"
+#include "doomfunc.h"
 
 #include <string>
 #include <string_view>
@@ -86,11 +87,11 @@ protected:
 	class Cmd_##n : public DConsoleCommand { \
 		public: \
 			Cmd_##n () : DConsoleCommand (#n) {} \
-			Cmd_##n (const char *name) : DConsoleCommand (name) {} \
+			explicit Cmd_##n (const char *name) : DConsoleCommand (name) {} \
 			void Run ([[maybe_unused]] uint32_t key) override
 
-#define END_COMMAND(n)		}; \
-	namespace { Cmd_##n Cmd_instance##n; }
+#define END_COMMAND(n) }; \
+	namespace { Cmd_##n Cmd_instance##n; }      // NOLINT (bugprone-throwing-static-initialization)
 
 class DConsoleAlias : public DConsoleCommand
 {

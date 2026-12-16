@@ -1138,8 +1138,7 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 
 void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
 {
-	cmdstate.SetConsolePlayerId(msg->pid());
-	cmdstate.SetDisplayPlayerId(msg->pid());
+	cmdstate.SetPlayerIds(msg->pid());
 	::digest = msg->digest();
 }
 
@@ -2295,7 +2294,10 @@ void CL_Say(const odaproto::svc::Say* msg)
 
 	player_t& player = idplayer(player_id);
 
-	if (!validplayer(player))
+	if (not validplayer(player))
+		return;
+
+	if (player.isExplicitlyMuted)
 		return;
 
 	bool spectator = player.spectator || player.playerstate == PST_DOWNLOAD;
