@@ -576,16 +576,13 @@ void cvar_t::cvarlist()
 
 static std::string C_GetValueString(const cvar_t* var)
 {
-	if (!var)
+	if (not var)
 		return "unset";
 
 	if (var->flags() & CVAR_NOENABLEDISABLE)
 		return '"' + var->str() + '"';
 
-	if (atof(var->cstring()) == 0.0f)
-		return "disabled";
-	else
-		return "enabled";
+	return var->asBool() ? "enabled" : "disabled";
 }
 
 static std::string C_GetLatchedValueString(const cvar_t* var)
@@ -678,7 +675,7 @@ BEGIN_COMMAND (set)
 		if (var->flags() & CVAR_LATCH)
 		{
 			// if new value is different from current value and latched value
-			if (strcmp(var->cstring(), argv[2]) && strcmp(var->latched(), argv[2]) && gamestate == GS_LEVEL)
+			if (var->str() != argv[2] and var->latched() != argv[2] and gamestate == GS_LEVEL)
 				PrintFmt(PRINT_HIGH, "{} will be changed for next game.\n", argv[1]);
 		}
 

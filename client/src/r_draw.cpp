@@ -572,7 +572,7 @@ bool R_IsForcedColor(int player, bool forceteamcolor, bool forceenemycolor)
 CVAR_FUNC_IMPL(cl_customcolor)
 {
 	EXTERN_CVAR(cl_color)
-	cl_color.ForceSet(var.cstring());
+	cl_color.ForceSet(var.str());
 }
 
 //

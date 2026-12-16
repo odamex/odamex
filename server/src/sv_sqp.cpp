@@ -24,6 +24,8 @@
 
 #include "sv_sqp.h"
 
+#include <algorithm>
+
 #include "d_main.h"
 #include "d_player.h"
 #include "md5.h"
@@ -162,17 +164,14 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		}
 	}
 
-	MSG_WriteHexString(&ml_message, strlen(join_password.cstring()) ? MD5SUM(join_password.cstring()).c_str() : "");
+	MSG_WriteHexString(&ml_message, not join_password.str().empty() ? MD5SUM(join_password.str()) : "");
 
 	MSG_WriteString(&ml_message, level.mapname.c_str());
 
 	// Only send timeleft if sv_timelimit has been set
     if (sv_timelimit.asInt())
     {
-        int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
-
-        if (timeleft < 0)
-            timeleft = 0;
+        const int timeleft = std::max(sv_timelimit.asInt() - (level.time / (TICRATE * 60)), 0);
 
         MSG_WriteShort(&ml_message, timeleft);
     }

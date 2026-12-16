@@ -124,7 +124,7 @@ void SV_UpdateMobj(AActor* mo);
 void SV_SpawnHighPriorityMobj(AActor *mo);
 void SV_TouchSpecial(AActor& special, player_t& player);
 
-void SV_MidPrint (const char *msg, player_t *p, int msgtime=0);
+void SV_MidPrint (const std::string& msg, player_t *p, int msgtime=0);
 
 extern std::vector<std::string> wadnames;
 
@@ -136,7 +136,7 @@ void SV_SendDamageMobj(AActor *target, int pain);
 void SV_SendDestroyActor(const AActor *mo);
 
 bool M_ReadJSON(Json::Value &json, const std::string& filename);
-bool M_WriteJSON(const char *filename, Json::Value &value, bool styled);
+bool M_WriteJSON(const std::string& filename, Json::Value &value, bool styled);
 
 // [AM] Coinflip
 void CMD_CoinFlip(std::string &result);

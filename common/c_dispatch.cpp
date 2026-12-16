@@ -672,11 +672,11 @@ BEGIN_COMMAND (if)
 		// so let's not give them until we have a reason
 		if (op == "eq")
 		{
-			if_command_result = (strcmp(var->cstring(), argv[3]) == 0);
+			if_command_result = (var->str() == argv[3]);
 		}
 		else if (op == "ne")
 		{
-			if_command_result = ((strcmp(var->cstring(), argv[3])) != 0);
+			if_command_result = (var->str() != argv[3]);
 		}
 		else
 		{

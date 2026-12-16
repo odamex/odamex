@@ -480,7 +480,7 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 // V_GetColorFromString. A given colorname is looked up in the X11R6RGB lump
 // and its value is returned.
 //
-static std::string V_GetColorStringByName(const std::string& name)
+static std::string V_GetColorStringByName(std::string_view name)
 {
 	int lumpnum = W_CheckNumForName("X11R6RGB");
 
@@ -493,9 +493,9 @@ static std::string V_GetColorStringByName(const std::string& name)
 	const char* buffer = W_CacheLumpName<char>("X11R6RGB", PU_CACHE);
 
 	OScannerConfig config = {
-		"X11R6RGB", // lumpName
-		false,      // semiComments
-		false,      // cComments
+		.lumpName     = "X11R6RGB",
+		.semiComments = false,
+		.cComments    = false,
 	};
 	OScanner os = OScanner::openBuffer(config, buffer, buffer + W_LumpLength(lumpnum));
 

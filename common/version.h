@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 
 #if defined(CLIENT_APP)
@@ -97,7 +98,7 @@
 #define NETDEMOVER 4
 
 int VersionCompat(const int server, const int client);
-std::string VersionMessage(const int server, const int client, const char* email);
+std::string VersionMessage(const int server, const int client, std::optional<std::string_view> email = std::nullopt);
 
 const char* GitHash();
 const char* GitBranch();
