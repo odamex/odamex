@@ -761,8 +761,11 @@ void C_RemoveTabCommand(const char* name)
 	const auto it = TabCommands().find(StdStringToLower(name));
 
 	if (it != TabCommands().end())
-		if (not --it->second)
+	{
+		it->second -= 1;
+		if (it->second == 0)
 			TabCommands().erase(it);
+	}
 }
 
 //
