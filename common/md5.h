@@ -94,6 +94,6 @@ void md5_finish(md5_state_t *pms, md5_byte_t digest[16]);
 // denis lukianov 2006
 
 std::string MD5SUM(const void *in, size_t size);
-std::string MD5SUM(std::string in);
+std::string MD5SUM(std::string_view in);
 
 #endif /* md5_INCLUDED */
