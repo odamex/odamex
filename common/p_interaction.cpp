@@ -1389,7 +1389,7 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 		// dehacked warnings tend to get missed
 		// after we implement full id24 weapons this should be removed
 		// and a step should be added to dehacked post-processing
-		// errors out on using unknown ammo or weapon types
+		// that errors out on using unknown ammo or weapon types
 		// we also need to make WDL stats be able to handle extra weapon and ammo slots
 		switch (info.pickupweapon)
 		{
