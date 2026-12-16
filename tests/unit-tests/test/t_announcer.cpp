@@ -118,7 +118,8 @@ class AnnouncerTest : public ::testing::Test
 
 		S_ClearSoundLumps();
 		RegisterSounds({FIRSTBLOOD_SOUND, "vox/fight", "vox/threefragsleft",
-		                "vox/youhavethelead"});
+		                "vox/youhavethelead",
+		});
 
 		AnnouncerManager::getInstance().reset();
 		AnnouncerManager::getInstance().loadAnnouncerDefaults();

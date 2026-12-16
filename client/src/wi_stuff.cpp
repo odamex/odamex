@@ -1476,20 +1476,20 @@ void WI_Ticker()
 	// [ML] If cl_autoscreenshot is on, take a screenshot 3 seconds
 	//		after the level end. (Multiplayer only)
 	// Also announce winner status at this time.
-	if (multiplayer && bcnt == (3 * TICRATE))
+	if (multiplayer and bcnt == (3 * TICRATE))
 	{
 		if (cl_autoscreenshot)
 		{
 			AddCommandString("screenshot");
 		}
 
-		if (consoleplayer().ingame() && !consoleplayer().spectator && snd_announceresulttracking)
+		if (consoleplayer().ingame() and not consoleplayer().spectator and snd_announceresulttracking)
 		{
 			if (wbs->winner)
 			{
 				const std::string sound =
 				    AnnouncerManager::getInstance().getTokenForEvent(ANN_YOUWIN);
-				if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+				if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 					S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 			}
 			else
@@ -1498,14 +1498,14 @@ void WI_Ticker()
 				{
 					const std::string sound =
 							AnnouncerManager::getInstance().getTokenForEvent(ANN_YOUTIED);
-					if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+					if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 						S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 				}
 				else
 				{
 						const std::string sound =
 							AnnouncerManager::getInstance().getTokenForEvent(ANN_YOULOSE);
-					if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+					if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 						    S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 				}
 			}

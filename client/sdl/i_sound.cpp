@@ -298,7 +298,7 @@ void getsfx(sfxinfo_t *sfx)
         }
         chunk->volume = MIX_MAX_VOLUME;
 
-        points = chunk->alen / ((mixer_format & 0xFF) / 8);
+        points = chunk->alen / ((mixer_format & 0xFFU) / 8);
         frames = points / mixer_channels;
 
         sfx->ms = ((frames * MS_PER_SECOND) / mixer_freq);
@@ -333,7 +333,7 @@ void getsfx(sfxinfo_t *sfx)
 
     ExpandSoundData(static_cast<byte*>(data) + 8, samplerate, 8, length, chunk);
 
-    points = chunk->alen / ((mixer_format & 0xFF) / 8);
+    points = chunk->alen / ((mixer_format & 0xFFU) / 8);
     frames = points / mixer_channels;
 
     sfx->ms = ((frames * MS_PER_SECOND) / mixer_freq);

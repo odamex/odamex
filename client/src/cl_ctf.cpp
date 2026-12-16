@@ -387,7 +387,7 @@ void CTF_Sound(team_t flag, team_t team, flag_score_t ev)
 	switch (snd_voxtype.asInt())
 	{
 	case 2:
-		if (!snd_announcectf)
+		if (not snd_announcectf)
 			break;
 
 		// Possessive (yours/theirs)
@@ -403,7 +403,7 @@ void CTF_Sound(team_t flag, team_t team, flag_score_t ev)
 
 			const std::string possessiveSound = AnnouncerManager::getInstance().getTokenForEvent(flag_sound[ev][2 + sound]);
 
-			if (IsPossesiveEvent(playerTeam, flag, team, ev) && S_FindSound(possessiveSound.c_str()))
+			if (IsPossesiveEvent(playerTeam, flag, team, ev) and S_FindSound(possessiveSound.c_str()))
 			{
 				if (ev == SCORE_CAPTURE)
 					AnnouncerManager::getInstance().queueSound(possessiveSound);

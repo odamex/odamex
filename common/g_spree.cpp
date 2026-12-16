@@ -784,8 +784,8 @@ void P_ProcessSpreeKill(const AActor* source, const player_t* target)
 
 #ifdef CLIENT_APP
 	// Don't announce sprees if the client has showing them disabled
-	if (!cl_showsprees || !snd_announcesprees || (!cl_showofflinesprees && !network_game) ||
-	    (!sv_showsprees && network_game))
+	if (not cl_showsprees or not snd_announcesprees or (not cl_showofflinesprees and not network_game) or
+	    (not sv_showsprees and network_game))
 		return;
 #endif
 
@@ -826,8 +826,8 @@ void P_ProcessSpreeDamage(const player_t* source, const AActor* target,
 
 #ifdef CLIENT_APP
 	// Don't announce sprees if the client has showing them disabled
-	if (!cl_showsprees || !snd_announcesprees || (!cl_showofflinesprees && !network_game) ||
-	    (!sv_showsprees && network_game))
+	if (not cl_showsprees or not snd_announcesprees or (not cl_showofflinesprees and not network_game) or
+	    (not sv_showsprees and network_game))
 		return;
 #endif
 

@@ -92,7 +92,7 @@ std::string AnnouncerManager::getLeftAnnouncer(const std::string& currentAnnounc
 		return announcerDict.begin()->first;
 	}
 
-	auto it = announcerDict.find(currentAnnouncer);
+	const auto it = announcerDict.find(currentAnnouncer);
 
 	if (it == announcerDict.end())
 	{
@@ -136,7 +136,7 @@ std::string AnnouncerManager::getRightAnnouncer(const std::string& currentAnnoun
 
 const AnnouncerMetaData_s& AnnouncerManager::getAnnouncerMetadata(const std::string& announcer)
 {
-	auto it = announcerDict.find(announcer);
+	const auto it = announcerDict.find(announcer);
 	if (it != announcerDict.end())
 	{
 		return it->second.metadata;
@@ -253,7 +253,7 @@ std::string AnnouncerManager::getTokenForEvent(const std::string_view event)
 
 void AnnouncerManager::loadAnnouncerByName(const std::string& announcer)
 {
-	auto it = announcerDict.find(announcer);
+	const auto it = announcerDict.find(announcer);
 	if (it != announcerDict.end())
 	{
 		loadedAnnouncer = it->second;
@@ -276,7 +276,7 @@ void AnnouncerManager::loadAnnouncers(const std::unordered_map<std::string, Anno
 {
 	for (auto& it : newAnnouncers)
 	{
-		if (!announcerDict.contains(it.first))
+		if (not announcerDict.contains(it.first))
 		{
 			announcerDict[it.first] = it.second;
 		}
@@ -304,7 +304,7 @@ void AnnouncerManager::playAndSetDelay(const std::string& soundName)
 	if (sfxId != -1)
 	{
 		const unsigned int ms = S_sfx[sfxId].ms;
-		delayTicsRemaining = (ms * TICRATE) / MS_PER_SECOND;
+		delayTicsRemaining = static_cast<int>((ms * TICRATE) / MS_PER_SECOND);
 	}
 	else
 	{
@@ -315,7 +315,7 @@ void AnnouncerManager::playAndSetDelay(const std::string& soundName)
 
 void AnnouncerManager::queueSound(const std::string& soundName)
 {
-	if (delayTicsRemaining <= 0 && soundQueue.empty())
+	if (delayTicsRemaining <= 0 and soundQueue.empty())
 	{
 		// Nothing playing, play immediately.
 		playAndSetDelay(soundName);
@@ -331,7 +331,7 @@ void AnnouncerManager::tick()
 	if (delayTicsRemaining > 0)
 		delayTicsRemaining--;
 
-	if (delayTicsRemaining <= 0 && !soundQueue.empty())
+	if (delayTicsRemaining <= 0 and not soundQueue.empty())
 	{
 		const std::string nextSound = soundQueue.front();
 		soundQueue.pop();
@@ -371,21 +371,21 @@ void AnnouncerManager::flushPendingSounds()
 {
 	if (pendingSpreeLevel >= 0)
 	{
-		if (!pendingSpreeGameSfx.empty() && S_FindSound(pendingSpreeGameSfx.c_str()) != -1)
+		if (not pendingSpreeGameSfx.empty() and S_FindSound(pendingSpreeGameSfx.c_str()) != -1)
 			S_Sound(CHAN_GAMEINFO, pendingSpreeGameSfx.c_str(), 1, ATTN_NONE);
 
-		if (!pendingSpreeAnnouncerSound.empty() &&
+		if (not pendingSpreeAnnouncerSound.empty() and
 		    S_FindSound(pendingSpreeAnnouncerSound.c_str()) != -1)
 			S_Sound(CHAN_ANNOUNCER, pendingSpreeAnnouncerSound.c_str(), 1, ATTN_NONE);
 	}
 
 	if (pendingMultiKillLevel >= 0)
 	{
-		if (!pendingMultiKillGameSfx.empty() &&
+		if (not pendingMultiKillGameSfx.empty() and
 		    S_FindSound(pendingMultiKillGameSfx.c_str()) != -1)
 			S_Sound(CHAN_GAMEINFO, pendingMultiKillGameSfx.c_str(), 1, ATTN_NONE);
 
-		if (!pendingMultiKillAnnouncerSound.empty() &&
+		if (not pendingMultiKillAnnouncerSound.empty() and
 		    S_FindSound(pendingMultiKillAnnouncerSound.c_str()) != -1)
 			S_Sound(CHAN_ANNOUNCER, pendingMultiKillAnnouncerSound.c_str(), 1, ATTN_NONE);
 	}
@@ -417,7 +417,7 @@ void AnnouncerManager::resetAnnouncements()
 
 void P_FlushPendingAnnouncerSounds()
 {
-	if (!::clientside)
+	if (not ::clientside)
 		return;
 
 	AnnouncerManager::getInstance().flushPendingSounds();
@@ -425,7 +425,7 @@ void P_FlushPendingAnnouncerSounds()
 
 void P_TickAnnouncerQueue()
 {
-	if (!::clientside)
+	if (not ::clientside)
 		return;
 
 	AnnouncerManager::getInstance().tick();
@@ -442,7 +442,7 @@ void AnnouncerManager::announceFragWarning3()
 {
 	fragWarning3Announced = true;
 	const std::string sound = getTokenForEvent(ANN_THREEFRAGSLEFT);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
@@ -451,7 +451,7 @@ void AnnouncerManager::announceFragWarning2()
 	fragWarning2Announced = true;
 	fragWarning3Announced = true;
 	const std::string sound = getTokenForEvent(ANN_TWOFRAGSLEFT);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
@@ -461,21 +461,21 @@ void AnnouncerManager::announceFragWarning1()
 	fragWarning2Announced = true;
 	fragWarning3Announced = true;
 	const std::string sound = getTokenForEvent(ANN_ONEFRAGLEFT);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
 void AnnouncerManager::announceFiveMinuteWarning()
 {
 	const std::string sound = getTokenForEvent(ANN_FIVEMINUTEWARNING);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
 void AnnouncerManager::announceOneMinuteWarning()
 {
 	const std::string sound = getTokenForEvent(ANN_ONEMINUTEWARNING);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
@@ -488,15 +488,15 @@ EXTERN_CVAR(snd_announcefragtracking)
 void P_CheckFragWarnings()
 {
 	// Only play sounds on the client
-	if (!::clientside)
+	if (not ::clientside)
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcefragtracking)
+	if (not snd_announcefragtracking)
 		return;
 #endif
 
-	if (!G_UsesFraglimit() || sv_fraglimit <= 0)
+	if (not G_UsesFraglimit() or sv_fraglimit <= 0)
 		return;
 
 	// Find the leading score (player or team)
@@ -507,7 +507,7 @@ void P_CheckFragWarnings()
 	if (G_IsTeamGame())
 	{
 		TeamsView tv = TeamQuery().sortScore().filterSortMax().execute();
-		if (!tv.empty())
+		if (not tv.empty())
 			leadingScore = tv.front()->Points;
 	}
 	else
@@ -524,15 +524,15 @@ void P_CheckFragWarnings()
 		// Reset warnings when more than 3 frags away
 		instance.resetFragWarnings();
 	}
-	else if (fragsRemaining == 3 && !instance.hasFragWarning3BeenAnnounced())
+	else if (fragsRemaining == 3 and not instance.hasFragWarning3BeenAnnounced())
 	{
 		instance.announceFragWarning3();
 	}
-	else if (fragsRemaining == 2 && !instance.hasFragWarning2BeenAnnounced())
+	else if (fragsRemaining == 2 and not instance.hasFragWarning2BeenAnnounced())
 	{
 		instance.announceFragWarning2();
 	}
-	else if (fragsRemaining == 1 && !instance.hasFragWarning1BeenAnnounced())
+	else if (fragsRemaining == 1 and not instance.hasFragWarning1BeenAnnounced())
 	{
 		instance.announceFragWarning1();
 	}
@@ -547,7 +547,7 @@ EXTERN_CVAR(snd_announcetimewarnings)
 void P_CheckTimeWarnings()
 {
 	// Only play sounds on the client
-	if (!::clientside)
+	if (not ::clientside)
 		return;
 
 	// Only during active gameplay
@@ -558,12 +558,12 @@ void P_CheckTimeWarnings()
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcetimewarnings)
+	if (not snd_announcetimewarnings)
 		return;
 #endif
 
 	// Only run once per second
-	if (!P_AtInterval(TICRATE))
+	if (not P_AtInterval(TICRATE))
 		return;
 
 	AnnouncerManager& instance = AnnouncerManager::getInstance();
@@ -594,7 +594,7 @@ EXTERN_CVAR(snd_announcecountdown)
 void P_CheckFightAnnouncement()
 {
 	// Only play sounds on the client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 	// Don't announce fight if we're a spectator
@@ -602,7 +602,7 @@ void P_CheckFightAnnouncement()
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcecountdown)
+	if (not snd_announcecountdown)
 		return;
 #endif
 
@@ -631,14 +631,14 @@ void P_CheckFightAnnouncement()
 
 	instance.setFightAnnounced();
 	const std::string sound = instance.getTokenForEvent(ANN_FIGHT);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
 void P_CheckCountdownAnnouncements()
 {
 	// Only play sounds on the client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 	// Don't announce fight if we're a spectator
@@ -646,7 +646,7 @@ void P_CheckCountdownAnnouncements()
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcecountdown)
+	if (not snd_announcecountdown)
 		return;
 #endif
 
@@ -661,7 +661,7 @@ void P_CheckCountdownAnnouncements()
 	}
 
 	// Don't announce end game or end round countdowns.
-	if (levelstate == LevelState::ENDGAME_COUNTDOWN ||
+	if (levelstate == LevelState::ENDGAME_COUNTDOWN or
 	    levelstate == LevelState::ENDROUND_COUNTDOWN)
 	{
 		return;
@@ -690,7 +690,7 @@ void P_CheckCountdownAnnouncements()
 
 	instance.setCountdownAnnounced(countdown);
 	const std::string sound = instance.getTokenForEvent(token);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
@@ -701,19 +701,19 @@ EXTERN_CVAR(snd_announcesurvival)
 void P_CheckPlayerEliminatedAnnouncement(const player_t* player)
 {
 	// Only play sounds on the client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcesurvival)
+	if (not snd_announcesurvival)
 		return;
 #endif
 
-	if (!player)
+	if (not player)
 		return;
 
 	// Only announce if lives are enabled and the player is out of lives
-	if (!(g_lives && player->lives <= 0))
+	if (not (g_lives and player->lives <= 0))
 		return;
 
 	// Only announce for the display player
@@ -721,7 +721,7 @@ void P_CheckPlayerEliminatedAnnouncement(const player_t* player)
 		return;
 
 	const std::string sound = AnnouncerManager::getInstance().getTokenForEvent(ANN_PLAYERELIMINATED);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
@@ -740,12 +740,12 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 	const player_t& displayPlayer = idplayer(cmdstate.GetDisplayPlayerId());
 
 	// Make sure the display player is valid and in the game
-	if (!validplayer(displayPlayer) || !displayPlayer.ingame() || displayPlayer.spectator)
+	if (not validplayer(displayPlayer) or not displayPlayer.ingame() or displayPlayer.spectator)
 		return false;
 
 	if (G_IsTeamGame())
 	{
-		if (G_IsLivesGame() && sv_gametype != GM_CTF)
+		if (G_IsLivesGame() and sv_gametype != GM_CTF)
 		{
 			// Team game with lives - check team lives
 			TeamsView tv = TeamQuery().sortLives().filterSortMax().execute();
@@ -850,7 +850,7 @@ bool P_GetDisplayPlayerLeadState(bool& outHasLead, bool& outIsTied)
 void P_CaptureLeadState()
 {
 	// Only on client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 	// No lead announcements in coop game modes
@@ -880,11 +880,11 @@ void P_CaptureLeadState()
 void P_CheckLeadChangeAnnouncement()
 {
 	// Only play sounds on the client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announceleadtracking)
+	if (not snd_announceleadtracking)
 		return;
 #endif
 
@@ -906,12 +906,12 @@ void P_CheckLeadChangeAnnouncement()
 	bool newHasLead = false;
 	bool newIsTied = false;
 
-	if (!P_GetDisplayPlayerLeadState(newHasLead, newIsTied))
+	if (not P_GetDisplayPlayerLeadState(newHasLead, newIsTied))
 		return;
 
 	std::string sound;
 
-	if (newHasLead && !previouslyHadLead)
+	if (newHasLead and not previouslyHadLead)
 	{
 		// Gained the lead
 		if (newIsTied)
@@ -919,17 +919,17 @@ void P_CheckLeadChangeAnnouncement()
 		else
 			sound = instance.getTokenForEvent(ANN_YOUHAVETHELEAD);
 	}
-	else if (!newHasLead && previouslyHadLead)
+	else if (not newHasLead and previouslyHadLead)
 	{
 		// Lost the lead
 		sound = instance.getTokenForEvent(ANN_YOULOSTTHELEAD);
 	}
-	else if (newHasLead && previouslyHadLead)
+	else if (newHasLead and previouslyHadLead)
 	{
 		// Still has the lead - check for tie status changes
-		if (newIsTied && !previouslyTied)
+		if (newIsTied and not previouslyTied)
 			sound = instance.getTokenForEvent(ANN_YOUTIEDFORTHELEAD);
-		else if (!newIsTied && previouslyTied)
+		else if (not newIsTied and previouslyTied)
 			sound = instance.getTokenForEvent(ANN_YOUHAVETHELEAD);
 	}
 
@@ -938,7 +938,7 @@ void P_CheckLeadChangeAnnouncement()
 	instance.setLeadTied(newIsTied);
 
 	// Play announcement if we have one
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		instance.queueSound(sound);
 }
 
@@ -949,11 +949,11 @@ EXTERN_CVAR(snd_announcefirstblood)
 void P_CheckFirstBloodAnnouncement(const player_t& killer)
 {
 	// Only play sounds on the client
-	if (!::clientside || !::multiplayer)
+	if (not ::clientside or not ::multiplayer)
 		return;
 
 #ifdef CLIENT_APP
-	if (!snd_announcefirstblood)
+	if (not snd_announcefirstblood)
 		return;
 #endif
 
@@ -968,7 +968,7 @@ void P_CheckFirstBloodAnnouncement(const player_t& killer)
 		return;
 
 	// Only play in non-duel deathmatch games
-	if ((sv_gametype != GM_DM && sv_gametype != GM_TEAMDM) || G_IsDuelGame())
+	if ((sv_gametype != GM_DM and sv_gametype != GM_TEAMDM) or G_IsDuelGame())
 		return;
 
 	const PlayerResults pr = PlayerQuery().sortFrags().filterSortMax().execute();
@@ -1002,7 +1002,7 @@ void P_CheckFirstBloodAnnouncement(const player_t& killer)
 		}
 	}
 
-	if (!firstBlooder)
+	if (not firstBlooder)
 	{
 		// No player with 1 frag? Try again later.
 		return;
@@ -1034,18 +1034,18 @@ void P_CheckFirstBloodAnnouncement(const player_t& killer)
 
 	instance.setFirstBloodAnnounced();
 	const std::string sound = instance.getTokenForEvent(ANN_FIRSTBLOOD);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		instance.queueSound(sound);
 }
 
 void P_CheckLastPlayerAliveAnnouncement()
 {
 	// Only play sounds on the client
-	if (!::clientside)
+	if (not ::clientside)
 		return;
 
 	// Only in games with lives
-	if (!g_lives)
+	if (not g_lives)
 		return;
 
 	// Must be in active gameplay
@@ -1061,7 +1061,7 @@ void P_CheckLastPlayerAliveAnnouncement()
 		if (pr.count > 1)
 			return;
 		// Need exactly 1 player with lives
-		if (pr.count != 1 || P_NumPlayersInGame() <= 1)
+		if (pr.count != 1 or P_NumPlayersInGame() <= 1)
 			return;
 		// Check if the last player alive is the display player
 		if (pr.players.front()->id != cmdstate.GetConsolePlayerId())
@@ -1071,7 +1071,7 @@ void P_CheckLastPlayerAliveAnnouncement()
 	{
 		const player_t& player = consoleplayer();
 
-		if (!validplayer(player) || !player.ingame())
+		if (not validplayer(player) or not player.ingame())
 			return;
 
 		const PlayerResults livingplayers =
@@ -1079,7 +1079,7 @@ void P_CheckLastPlayerAliveAnnouncement()
 
 		// Either teammates are still alive, or the last player alive is not the console
 		// player.
-		if (livingplayers.count != 1 ||
+		if (livingplayers.count != 1 or
 		    livingplayers.players.front()->id != cmdstate.GetConsolePlayerId())
 		{
 			return;
@@ -1092,6 +1092,6 @@ void P_CheckLastPlayerAliveAnnouncement()
 	}
 
 	const std::string sound = AnnouncerManager::getInstance().getTokenForEvent(ANN_LASTPLAYERALIVE);
-	if (!sound.empty() && S_FindSound(sound.c_str()) != -1)
+	if (not sound.empty() and S_FindSound(sound.c_str()) != -1)
 		S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }

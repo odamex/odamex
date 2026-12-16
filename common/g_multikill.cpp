@@ -231,7 +231,7 @@ void P_ProcessMultiKills(const AActor* source, const player_t* target)
 
 	#ifdef CLIENT_APP
 	// Don't announce multi kills if the client has showing them disabled
-	if (!cl_showmultikills || !snd_announcemultikills || (!cl_showofflinemultikills && !network_game) || (!sv_showmultikills && network_game))
+	if (not cl_showmultikills or not snd_announcemultikills or (not cl_showofflinemultikills and not network_game) or (not sv_showmultikills and network_game))
 		return;
 	#endif
 

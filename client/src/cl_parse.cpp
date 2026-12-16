@@ -3487,40 +3487,40 @@ void CL_AnnouncerEvent(const odaproto::svc::AnnouncerEvent* msg)
 	const std::string& key = msg->key();
 	const std::string sound = instance.getTokenForEvent(key);
 
-	if (sound.empty() || S_FindSound(sound.c_str()) == -1)
+	if (sound.empty() or S_FindSound(sound.c_str()) == -1)
 		return;
 
-	if (!snd_announcectf && AnnouncerManager::isKeyCTFToken(key))
+	if (not snd_announcectf and AnnouncerManager::isKeyCTFToken(key))
 		return;
 
-	if (!snd_announcehorde && AnnouncerManager::isKeyHordeToken(key))
+	if (not snd_announcehorde and AnnouncerManager::isKeyHordeToken(key))
 		return;
 
-	if (!snd_announcesurvival && AnnouncerManager::isKeySurvivalToken(key))
+	if (not snd_announcesurvival and AnnouncerManager::isKeySurvivalToken(key))
 		return;
 
-	if (!snd_announcecountdown && AnnouncerManager::isKeyCountdownToken(key))
+	if (not snd_announcecountdown and AnnouncerManager::isKeyCountdownToken(key))
 		return;
 
-	if (!snd_announcetimewarnings && AnnouncerManager::isKeyTimeWarningsToken(key))
+	if (not snd_announcetimewarnings and AnnouncerManager::isKeyTimeWarningsToken(key))
 		return;
 
-	if (!snd_announcefirstblood && AnnouncerManager::isKeyFirstBloodToken(key))
+	if (not snd_announcefirstblood and AnnouncerManager::isKeyFirstBloodToken(key))
 		return;
 
-	if (!snd_announcefragtracking && AnnouncerManager::isKeyFragTrackingToken(key))
+	if (not snd_announcefragtracking and AnnouncerManager::isKeyFragTrackingToken(key))
 		return;
 
-	if (!snd_announceleadtracking && AnnouncerManager::isKeyLeadTrackingToken(key))
+	if (not snd_announceleadtracking and AnnouncerManager::isKeyLeadTrackingToken(key))
 		return;
 
-	if (!snd_announceresulttracking && AnnouncerManager::isKeyResultTrackingToken(key))
+	if (not snd_announceresulttracking and AnnouncerManager::isKeyResultTrackingToken(key))
 		return;
 
-	if (!snd_announcesprees && AnnouncerManager::isKeySpreeToken(key))
+	if (not snd_announcesprees and AnnouncerManager::isKeySpreeToken(key))
 		return;
 
-	if (!snd_announcemultikills && AnnouncerManager::isKeyMultiToken(key))
+	if (not snd_announcemultikills and AnnouncerManager::isKeyMultiToken(key))
 		return;
 
 	S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);

@@ -270,7 +270,7 @@ inline constexpr auto announcerCTFTokens = std::to_array<std::string_view>({
     ANN_REDFLAGDROPPED,          ANN_BLUEFLAGDROPPED,         ANN_GREENFLAGDROPPED,
     ANN_REDFLAGISBEINGRETURNED,  ANN_BLUEFLAGISBEINGRETURNED, ANN_GREENFLAGISBEINGRETURNED,
     ANN_REDFLAGRETURNED,         ANN_BLUEFLAGRETURNED,        ANN_GREENFLAGRETURNED,
-    ANN_REDTEAMSCORES,           ANN_BLUETEAMSCORES,          ANN_GREENTEAMSCORES
+    ANN_REDTEAMSCORES,           ANN_BLUETEAMSCORES,          ANN_GREENTEAMSCORES,
 });
 
 /// <summary>
@@ -289,13 +289,15 @@ inline constexpr auto announcerSurvivalTokens =
 /// Contains tokens that would be disabled if snd_announcecountdown is false.
 /// </summary>
 inline constexpr auto announcerCountdownTokens = std::to_array<std::string_view>({
-    ANN_FIVE, ANN_FOUR, ANN_THREE, ANN_TWO, ANN_ONE, ANN_FIGHT});
+    ANN_FIVE, ANN_FOUR, ANN_THREE, ANN_TWO, ANN_ONE, ANN_FIGHT,
+});
 
 /// <summary>
 /// Contains tokens that would be disabled if snd_announcecountdown is false.
 /// </summary>
 inline constexpr auto announcerTimeWarningsTokens = std::to_array<std::string_view>({
-    ANN_ONEMINUTEWARNING, ANN_FIVEMINUTEWARNING});
+    ANN_ONEMINUTEWARNING, ANN_FIVEMINUTEWARNING,
+});
 
 /// <summary>
 /// Contains tokens that would be disabled if snd_announcefirstblood is false.
@@ -306,19 +308,22 @@ inline constexpr auto announcerFirstBloodTokens = std::to_array<std::string_view
 /// Contains tokens that would be disabled if snd_announcefragtracking is false.
 /// </summary>
 inline constexpr auto announcerFragTrackingTokens = std::to_array<std::string_view>({
-    ANN_THREEFRAGSLEFT, ANN_TWOFRAGSLEFT, ANN_ONEFRAGLEFT});
+    ANN_THREEFRAGSLEFT, ANN_TWOFRAGSLEFT, ANN_ONEFRAGLEFT,
+});
 
 /// <summary>
 /// Contains tokens that would be disabled if snd_announceleadtracking is false.
 /// </summary>
 inline constexpr auto announcerLeadTrackingTokens = std::to_array<std::string_view>({
-    ANN_YOUHAVETHELEAD, ANN_YOUTIEDFORTHELEAD, ANN_YOULOSTTHELEAD});
+    ANN_YOUHAVETHELEAD, ANN_YOUTIEDFORTHELEAD, ANN_YOULOSTTHELEAD,
+});
 
 /// <summary>
 /// Contains tokens that would be disabled if snd_announceresulttracking is false.
 /// </summary>
 inline constexpr auto announcerResultTrackingTokens = std::to_array<std::string_view>({
-    ANN_YOUWIN, ANN_YOUTIED, ANN_YOULOSE});
+    ANN_YOUWIN, ANN_YOUTIED, ANN_YOULOSE,
+});
 
 /// <summary>
 /// Holds all the metadata for the specified announcer pack.
@@ -467,7 +472,7 @@ public:
 	/// </summary>
 	[[nodiscard]] bool isAnnouncing() const
 	{
-		return delayTicsRemaining > 0 || !soundQueue.empty();
+		return delayTicsRemaining > 0 or not soundQueue.empty();
 	}
 
 	/// <summary>

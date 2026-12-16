@@ -30,7 +30,8 @@
 // Automap
 // -------
 
-CVAR(					am_followplayer, "1", "",
+// NOLINTBEGIN(bugprone-throwing-static-initialization) - cvars are static by design
+    CVAR(					am_followplayer, "1", "",
 						CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 
 CVAR(					am_rotate, "0", "",
@@ -929,3 +930,4 @@ CVAR_RANGE_FUNC_DECL(screenblocks, "10", "Selects the size of the visible window
 CVAR_RANGE_FUNC_DECL(vid_overscan, "1.0", "Overscan matting (as a percentage of the screen area)",
 				CVARTYPE_FLOAT, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.5f, 1.0f)
 
+// NOLINTEND(bugprone-throwing-static-initialization)

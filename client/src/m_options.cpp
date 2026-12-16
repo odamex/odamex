@@ -768,7 +768,7 @@ std::array<menuitem_t, 24> SoundItems = {{
 	{ .type = discrete,   .label = "Chat sounds", .a = {.cvar = &cl_chatsounds},      .b = {.leftval = ChatSndType.size()},        .c = {.rightval = 0.0}, .d = {.step = 0.0},      .e = {.values = ChatSndType.data()}},
 	{ .type = discrete,   .label = "Voting Sounds", .a = {.cvar = &snd_votesfx},		.b = {.leftval = OnOff.size()},        .c = {.rightval = 0.0}, .d = {.step = 0.0},	     .e = {.values = OnOff.data()}},
 	{ .type = redtext,   .label = " ", .a = {.cvar = nullptr},                .b = {.leftval = 0.0},        .c = {.rightval = 0.0}, .d = {.step = 0.0},      .e = {.values = nullptr}},
- }};
+},};
 
 // The author and description lines are filled in at draw time, see ANN_AUTHORLINE.
 std::array<menuitem_t, 18> AnnouncerItems = {{
@@ -825,14 +825,14 @@ menu_t SoundMenu = {
 	.refreshfunc = nullptr
 };
 
-menu_t AnnouncerMenu = {
+menu_t AnnouncerMenu = { // NOLINT(bugprone-throwing-static-initialization)
 	.title       = "M_SOUND",
 	.lastOn      = 2,
 	.indent      = 0,
 	.items       = AnnouncerItems,
 	.scrolltop   = 0,
 	.scrollpos   = 0,
-	.refreshfunc = nullptr
+	.refreshfunc = nullptr,
 };
 
 namespace
@@ -2250,7 +2250,7 @@ void M_OptDrawer()
 				screen->DrawTextCleanMove(CR_GREY, CurrentMenu->indent - announcerwidth,
 				                          y, truncated.c_str());
 
-				if (!announcerisavailable)
+				if (not announcerisavailable)
 				{
 					screen->DrawTextCleanMove(CR_RED,
 					                          CurrentMenu->indent + MENU_VALUEINDENT, y,

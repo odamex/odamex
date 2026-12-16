@@ -162,14 +162,14 @@ EXTERN_CVAR(m_yaw)
 EXTERN_CVAR(m_forward)
 EXTERN_CVAR(m_side)
 
-CVAR_FUNC_IMPL(cl_announcer)
+CVAR_FUNC_IMPL(cl_announcer) // NOLINT(misc-const-correctness) - macro
 {
 	// Load this announcer, or if not found,
 	// load the default and issue a warning.
 
 	AnnouncerManager& instance = AnnouncerManager::getInstance();
 
-	if (!instance.isAnnouncerLoaded(var.str()))
+	if (not instance.isAnnouncerLoaded(var.str()))
 	{
 		PrintFmt(PRINT_WARNING,
 		         "AnnouncerManager: Cannot find announcer named '{}'. \n", var.str());

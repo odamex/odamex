@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 3b5ea699a52dc0a4317c1246d3c0a1ac0f5bc41d $
 //
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2025 by The Odamex Team.
@@ -105,7 +105,7 @@ void G_ParseOncrInfoBuffer(const char* buffer, const size_t length)
 		std::unordered_map<std::string, std::string> soundDict;
 		AnnouncerMetaData_s metaData = AnnouncerMetaData_s();
 
-		while (!os.compareToken("}"))
+		while (not os.compareToken("}"))
 		{
 			// Parse metadata
 			if (os.compareTokenNoCase("name"))
@@ -127,7 +127,7 @@ void G_ParseOncrInfoBuffer(const char* buffer, const size_t length)
 			{
 				ParseAnnouncerToken(os, soundDict);
 			}
-			else if (os.compareTokenNoCase("multi") || os.compareTokenNoCase("spree"))
+			else if (os.compareTokenNoCase("multi") or os.compareTokenNoCase("spree"))
 			{
 				ParseSpreeAndMulti(os, soundDict);
 			}
@@ -148,7 +148,7 @@ void G_ParseOncrInfoBuffer(const char* buffer, const size_t length)
 		newAnnouncer.metadata = metaData;
 		newAnnouncer.soundDict = soundDict;
 
-		if (!newAnnouncers.contains(metaData.name))
+		if (not newAnnouncers.contains(metaData.name))
 		{
 			newAnnouncers[metaData.name] = newAnnouncer;
 		}
@@ -159,14 +159,14 @@ void G_ParseOncrInfoBuffer(const char* buffer, const size_t length)
 			// Update metadata
 			existingAnnouncer.metadata = metaData;
 			// Merge sound dictionaries
-			for (auto& soundIt : soundDict)
+			for (const auto& soundIt : soundDict)
 			{
 				existingAnnouncer.soundDict[soundIt.first] = soundIt.second;
 			}
 		}
 
 		const bool didScan = os.scan();
-		if (!didScan)
+		if (not didScan)
 		{
 			break;
 		}

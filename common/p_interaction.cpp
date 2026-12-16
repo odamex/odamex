@@ -2115,7 +2115,7 @@ void P_KillMobj(AActor *source, AActor *target, const AActor *inflictor, bool jo
 		G_LivesCheckEndGame();
 
 	// Check for last player alive announcement (client-side)
-	if (target->player && level.time)
+	if (target->player and level.time)
 		P_CheckLastPlayerAliveAnnouncement();
 
 	// Drop stuff.
