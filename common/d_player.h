@@ -190,6 +190,10 @@ public:
 
 	// Player health is kept in sync with mo->health -
 	// health bonuses and damage are applied to both.
+	static constexpr int QUARTER_HP       = 25;
+	static constexpr int HALF_HP          = 50;
+	static constexpr int THREEQUARTERS_HP = 75;
+	static constexpr int FULL_HP          = 100;
 	int			health;
 	int			armorpoints;
     // Armor type is 0-2.
@@ -273,6 +277,7 @@ public:
 	short		refire;
 
 	// For screen flashing (red or bright).
+	static constexpr int MAX_DAMAGE_COUNT = 100;
 	int			damagecount, bonuscount;
 
     // Who did damage (NULL for floors/ceilings).

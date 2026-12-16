@@ -506,13 +506,13 @@ ItemEquipVal P_GiveWeapon(player_t& player, weapontype_t weapon, OUtil::SafeBool
 //
 ItemEquipVal P_GiveBody(player_t& player, int num)
 {
-	if (player.health >= MAXHEALTH)
+	if (player.health >= player_t::FULL_HP)
 	{
 		return IEV_NotEquipped;
 	}
 
 	player.health += static_cast<int>(static_cast<float>(num) * G_GetCurrentSkill().health_factor);
-	player.health = std::min(player.health, MAXHEALTH);
+	player.health = std::min(player.health, player_t::FULL_HP);
 	player.mo->health = player.health;
 
 	return IEV_EquipRemove;
@@ -883,6 +883,8 @@ void P_PickupSound(const AActor *ent, int channel, const char *name)
 		S_Sound(ent, channel, name, 1, ATTN_NONE);
 }
 
+constexpr int STIMPACK_HEALTH = 10;
+
 ItemEquipVal P_GiveSpecialClassic(player_t& player, AActor& special)
 {
 	AActor *toucher = player.mo;
@@ -1020,7 +1022,7 @@ ItemEquipVal P_GiveSpecialClassic(player_t& player, AActor& special)
 
 		// medikits, heals
 		case SPR_STIM:
-			val = P_GiveBody(player, 10);
+			val = P_GiveBody(player, STIMPACK_HEALTH);
 			msg = &GOTSTIM;
 			if (val == IEV_EquipRemove)
 			{
@@ -1029,15 +1031,15 @@ ItemEquipVal P_GiveSpecialClassic(player_t& player, AActor& special)
 			break;
 
 		case SPR_MEDI:
-			if (player.health < 25)
+			if (player.health < player_t::QUARTER_HP)
 			{
 				msg = &GOTMEDINEED;
 			}
-			else if (player.health < 100)
+			else if (player.health < player_t::FULL_HP)
 			{
 				msg = &GOTMEDIKIT;
 			}
-			val = P_GiveBody(player, 25);
+			val = P_GiveBody(player, player_t::QUARTER_HP);
 			if (val == IEV_EquipRemove)
 			{
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_MEDKIT, dropped);
@@ -1482,15 +1484,15 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_HEALTHBONUS, dropped);
 			break;
 		case Stimpack:
-			tempval = P_GiveBody(player, 10);
+			tempval = P_GiveBody(player, STIMPACK_HEALTH);
 			val = updateVal(tempval);
 			if (val == IEV_EquipRemove)
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_STIMPACK, dropped);
 			break;
 		case Medikit:
-			if (player.health < 25)
+			if (player.health < player_t::QUARTER_HP)
 				msg = &GOTMEDINEED;
-			tempval = P_GiveBody(player, 25);
+			tempval = P_GiveBody(player, player_t::QUARTER_HP);
 			val = updateVal(tempval);
 			if (val == IEV_EquipRemove)
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_MEDKIT, dropped);
@@ -2692,8 +2694,8 @@ void P_DamageMobj(AActor *target, const AActor *inflictor, AActor *source, int d
 		player->attacker = source ? source->ptr() : AActor::AActorPtr();
 		player->damagecount += damage; // add damage after armor / invuln
 
-		 // teleport stomp does 10k points...
-		player->damagecount = std::min(player->damagecount, 100);
+		// teleport stomp does 10k points...
+		player->damagecount = std::min(player->damagecount, player_t::MAX_DAMAGE_COUNT);
 
 		SV_SendDamagePlayer(player, inflictor, damage, armorDamage);
 	}

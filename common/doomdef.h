@@ -458,7 +458,7 @@ enum class ItemEquipVal
 {
 	IEV_NotEquipped, //was not equipped, item should stay
 	IEV_EquipStay, //equipped, item should stay
-	IEV_EquipRemove //equipped, item should be removed
+	IEV_EquipRemove, //equipped, item should be removed
 };
 
 using enum ItemEquipVal;

@@ -381,6 +381,7 @@ bool PIT_FindTarget(AActor& mo, AActor& actor, bool allaround)
 	// If the monster is already engaged in a one-on-one attack
 	// with a healthy friend, don't attack around 60% the time
 	const AActor* targ = mo.target;
+	// NOLINTNEXTLINE(readability-magic-numbers) -- not very nameable and not used elsewhere
 	if (targ and targ->target == &mo and P_Random() > 100 and
 		not P_IsFriendlyThing(targ, &mo) and
 		targ->health * 2 >= targ->info->spawnhealth)
