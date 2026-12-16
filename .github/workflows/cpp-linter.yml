@@ -31,6 +31,7 @@ jobs:
             libsdl2-mixer-dev \
             libcurl3-openssl-dev \
             libpng-dev \
+            libfreetype-dev \
             libwxgtk3.2-dev \
             zlib1g-dev \
             libzstd-dev \
