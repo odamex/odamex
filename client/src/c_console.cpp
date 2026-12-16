@@ -144,8 +144,8 @@ class ConsoleLine
 {
 public:
 	ConsoleLine();
-	ConsoleLine(std::string _text, std::string _color_code = "\034-",	// TEXTCOLOR_ESCAPE
-			printlevel_t _print_level = PRINT_HIGH);
+	explicit ConsoleLine(std::string _text, std::string _color_code = "\034-", // TEXTCOLOR_ESCAPE
+	                     printlevel_t _print_level = PRINT_HIGH);
 
 	void join(const ConsoleLine& other);
 	ConsoleLine split(size_t max_width);
@@ -1309,7 +1309,7 @@ size_t C_PrintString(printlevel_t printlevel, const char* color_code, const char
 	if (printlevel == PRINT_FILTERCHAT)
 		printlevel = PRINT_CHAT;
 
-	if (printlevel == PRINT_FILTERHIGH || printlevel == PRINT_SHOWALWAYS)
+	if (printlevel == PRINT_FILTERHIGH or printlevel == PRINT_SHOWALWAYS)
 		printlevel = PRINT_HIGH;
 
 	const char* line_start = outline;

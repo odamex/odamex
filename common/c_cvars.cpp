@@ -52,7 +52,7 @@ public:
 	}
 } ad;
 
-cvar_t* GetFirstCvar(void)
+cvar_t* GetFirstCvar()
 {
 	return ad.GetCVars();
 }
@@ -130,7 +130,7 @@ cvar_t::~cvar_t ()
 	{
 		cvar_t* dummy = nullptr;
 
-		cvar_t* var = FindCVar (m_Name.c_str(), &dummy);
+		const cvar_t* var = FindCVar(m_Name, &dummy);
 
 		if (var == this)
 		{
@@ -452,7 +452,7 @@ void cvar_t::C_BackupCVars (unsigned int bitflag)
 	numbackedup = backup - CVarBackups;
 }
 
-void cvar_t::C_RestoreCVars (void)
+void cvar_t::C_RestoreCVars()
 {
 	struct backup_s *backup = CVarBackups;
 	int i;
@@ -474,16 +474,18 @@ cvar_t *cvar_t::FindCVar(std::string_view var_name, cvar_t** prev)
 		return nullptr;
 
 	var = ad.GetCVars();
+	*prev = nullptr;
 	while (var)
 	{
 		if (iequals(var->m_Name, var_name))
 			break;
+		*prev = var;
 		var = var->m_Next;
 	}
 	return var;
 }
 
-void cvar_t::UnlatchCVars (void)
+void cvar_t::UnlatchCVars()
 {
 	cvar_t *var;
 

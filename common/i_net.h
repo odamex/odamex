@@ -550,7 +550,7 @@ public:
 	{
 		if (not c.empty())
 		{
-			size_t l = c.length();
+			const size_t l = c.length();
 			byte *buf = SZ_GetSpace(l + 1);
 
 			if(!overflowed)
