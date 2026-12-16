@@ -35,6 +35,7 @@ Checks: |
   cppcoreguidelines-pro-type-reinterpret-cast,
   cppcoreguidelines-rvalue-reference-param-not-moved,
   cppcoreguidelines-virtual-class-destructor,
+  google-build-using-namespace,
   google-default-arguments,
   google-runtime-int,
   readability-*,
