@@ -200,23 +200,6 @@ ISDL20VideoCapabilities::ISDL20VideoCapabilities() :
 // ============================================================================
 
 //
-// PrefixSDLError
-//
-// Adds context to the front of the message SDL_GetError() returns.
-// Reused in a few places so it deserves its own function.
-//
-// TODO: When we implement SDL3, we can refactor this since SDL3 allows
-// SDL_GetError() to be passed directly to SDL_SetError().
-//
-void PrefixSDLError(const char* prefix)
-{
-	std::array<char, 512> error{};
-	SDL_strlcpy(error.data(), SDL_GetError(), error.size());
-	SDL_SetError("%s%s", prefix, error.data());
-}
-
-
-//
 // ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager
 //
 ISDL20TextureWindowSurfaceManager::ISDL20TextureWindowSurfaceManager(
@@ -382,9 +365,13 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 	assert(mSDLRenderer == nullptr and mSDLTexture == nullptr);
 
 	mSDLRenderer = createRenderer(mVSync);
+	// SDL2's SDL_SetError writes into the buffer SDL_GetError() returns, so the
+	// message is copied before being reformatted.
+	// TODO: SDL3 allows SDL_GetError() to be passed directly to SDL_SetError().
 	if (mSDLRenderer == nullptr)
 	{
-		PrefixSDLError("unable to create SDL2 renderer: ");
+		const std::string error = SDL_GetError();
+		SDL_SetError("unable to create SDL2 renderer: %s", error.c_str());
 		return false;
 	}
 
@@ -397,7 +384,9 @@ bool ISDL20TextureWindowSurfaceManager::createRendererAndTexture()
 
 	if (not createTexture())
 	{
+		const std::string error = SDL_GetError();
 		destroyRendererAndTexture();
+		SDL_SetError("%s", error.c_str());
 		return false;
 	}
 
@@ -432,7 +421,8 @@ bool ISDL20TextureWindowSurfaceManager::createTexture()
 
 	if (mSDLTexture == nullptr)
 	{
-		PrefixSDLError("unable to create SDL2 texture: ");
+		const std::string error = SDL_GetError();
+		SDL_SetError("unable to create SDL2 texture: %s", error.c_str());
 		return false;
 	}
 	return true;
