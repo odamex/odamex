@@ -50,7 +50,17 @@
 // Changed NetID system to not "give back" NetID's.  This was causing issues
 // when resetting the level too many times.
 
+#include "fmt/format.h"
+
+#include "doomdata.h"
+#include "doomtype.h"
 #include "i_system.h"
+#include "tables.h"
+#include "teamdef.h"
+
+class AActor;
+struct mobjinfo_t;
+enum mobjtype_t : int32_t;
 
 #define MAX_NETID 0xFFFFFFFF
 
