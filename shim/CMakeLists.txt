@@ -63,10 +63,13 @@ elseif(APPLE)
   set_target_properties(
     dsdk_lib_import PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/discord_game_sdk.dylib )
 else()
+  # The SDK's .so has no SONAME, so give it one.
+  set(DISCORD_SO_NAME "libdiscord_game_sdk.so")
   configure_file(
-    ${DISCORD_LIB_DIR}/discord_game_sdk.so ${CMAKE_CURRENT_BINARY_DIR}/discord_game_sdk.so COPYONLY )
+    ${DISCORD_LIB_DIR}/discord_game_sdk.so ${CMAKE_CURRENT_BINARY_DIR}/${DISCORD_SO_NAME} COPYONLY )
   set_target_properties(
-    dsdk_lib_import PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/discord_game_sdk.so )
+    dsdk_lib_import PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/${DISCORD_SO_NAME}
+                               IMPORTED_NO_SONAME TRUE )
 endif()
 
 set(DISCORD_SOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/discord/cpp)
@@ -85,6 +88,13 @@ source_group("Shim" FILES ${SHIM_SOURCES})
 source_group("Win32" FILES ${SHIM_WIN32_SOURCES})
 source_group("Discord" FILES ${SHIM_DISCORD_SOURCES})
 
+# The Discord SDK's C++ wrapper uses std::int64_t and friends without
+# including <cstdint>, which only happens to work with MSVC's headers.
+if(NOT MSVC)
+  set_source_files_properties(${SHIM_DISCORD_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "-include;cstdint")
+endif()
+
 if(WIN32 AND NOT MSVC)
   add_definitions(-DWINVER=0x0500)
 endif()
@@ -101,6 +111,17 @@ if(WIN32)
 endif()
 
 target_link_libraries(odashim dsdk_lib_import asio::asio)
+
+# Odamex launches odashim from its own directory, so look for the Discord SDK
+# next to the binary, or in the lib directory when installed.
+if(UNIX AND NOT APPLE)
+  set_target_properties(odashim PROPERTIES
+    BUILD_RPATH "$ORIGIN"
+    INSTALL_RPATH "$ORIGIN:$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+  add_custom_command(TARGET odashim POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_CURRENT_BINARY_DIR}/${DISCORD_SO_NAME}" $<TARGET_FILE_DIR:odashim> VERBATIM)
+endif()
 if(WIN32)
   target_compile_definitions(odashim PRIVATE _WIN32_WINNT=0x0601)
 endif()
@@ -132,6 +153,9 @@ elseif(WIN32)
 else()
   install(TARGETS odashim
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    COMPONENT shim)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${DISCORD_SO_NAME}"
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}
     COMPONENT shim)
 endif()
 
