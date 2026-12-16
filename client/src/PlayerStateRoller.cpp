@@ -352,9 +352,13 @@ bool PlayerStateRoller::RollbackLives(HistoryTableType::iterator i_historyIter, 
 {
 	if (const int livesDelta = i_lives - i_historyIter->second.lives)
 	{
-		Roll(i_historyIter->first, [& livesDelta] (auto& rollingState)
+		Roll(i_historyIter->first, [& i_lives] (auto& rollingState)
 		{
-			rollingState.lives += livesDelta;
+			// Simply overwrite lives history with the server-supplied value.  There is a combination
+			// of server messages where doing a delta could cause the client to get stuck with one
+			// less life than the server says they have, which is really bad if the server says they have 1.
+			// Therefore we simply assign the input value rather than apply the delta.
+			rollingState.lives = i_lives;
 		});
 		return true;
 	}

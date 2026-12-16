@@ -68,6 +68,7 @@ EXTERN_CVAR(co_friend_helpertype)
 EXTERN_CVAR(co_friend_playerhelpers)
 EXTERN_CVAR(co_archvilefirefix)
 EXTERN_CVAR(co_zdoomfriendtargeting)
+EXTERN_CVAR(co_realactorheight)
 
 #ifdef CLIENT_APP
 EXTERN_CVAR(cl_showfriends)
@@ -425,10 +426,14 @@ bool P_Move (AActor *actor, int dropoff = 0)
 	if (actor->movedir == DI_NODIR)
 		return false;
 
+	const bool allowMonsterFall = co_zdoomphys or co_realactorheight;
+
 	// [RH] Instead of yanking non-floating monsters to the ground,
 	// let gravity drop them down, unless they're moving down a step.
-	if (co_zdoomphys && !(actor->flags & MF_NOGRAVITY) && actor->z > actor->floorz
-		&& !(actor->flags2 & MF2_ONMOBJ))
+	if (allowMonsterFall
+	     and not (actor->flags & MF_NOGRAVITY)
+	     and actor->z > actor->floorz
+	     and not (actor->flags2 & MF2_ONMOBJ))
 	{
 		if (actor->z > actor->floorz + 24*FRACUNIT)
 		{
@@ -488,7 +493,7 @@ bool P_Move (AActor *actor, int dropoff = 0)
 				actor->z -= FLOATSPEED;
 
 			// [RH] Check to make sure there's nothing in the way of the float
-			if (P_TestMobjZ(actor))
+			if (not P_TestMobjZ(actor))
 			{
 				actor->flags |= MF_INFLOAT;
 				return true;
@@ -521,7 +526,9 @@ bool P_Move (AActor *actor, int dropoff = 0)
 		actor->flags &= ~MF_INFLOAT;
 	}
 
-	if (!(actor->flags & MF_FLOAT) && !felldown && !co_zdoomphys)
+	if (not (actor->flags & MF_FLOAT)
+	    and not felldown
+	    and not allowMonsterFall)
 		actor->z = actor->floorz;
 
 	return true;

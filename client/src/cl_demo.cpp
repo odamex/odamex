@@ -1614,6 +1614,8 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 {
 	const byte cid = cmdstate.GetConsolePlayerId();
 	const byte did = cmdstate.GetDisplayPlayerId();
+	const byte fid = cmdstate.GetFreecamId();
+	const bool wasFreecam = cmdstate.IsFreecam();
 
 	for (auto& freecam : freecams)
 	{
@@ -1744,7 +1746,6 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	G_SerializeSnapshots(arc);
 
 	G_InitNew(mapname);
-	cmdstate.SetConsolePlayerId(1);
 	savegamerestore = false;
 
 	// Read the level time AFTER G_InitNew, which would wipe it out otherwise.
@@ -1761,15 +1762,16 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	if (check != 0x1d)
 		fatalError("Bad snapshot");
 
-	cmdstate.SetConsolePlayerId(cid);
+	cmdstate.SetPlayerIds(cid);
 
 	// try to restore display player
 	const player_t *disp = &idplayer(did);
 
-	if (not cmdstate.IsFreecam() and validplayer(*disp) and disp->ingame() and not disp->spectator)
+	if (validplayer(*disp) and disp->ingame() and not disp->spectator)
 		cmdstate.SetDisplayPlayerId(did);
-	else if (not cmdstate.IsFreecam())
-		cmdstate.SetDisplayPlayerId(cid);
+
+	if (wasFreecam)
+		cmdstate.SetFreecamId(fid);
 
 	// Link the CTF flag actors to CTFdata[i].actor
 	TThinkerIterator<AActor> flagiterator;

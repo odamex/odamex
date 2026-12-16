@@ -705,7 +705,7 @@ namespace
 				auto iter = m_deadEndMessengers.find(address);
 				if (iter != m_deadEndMessengers.end())
 				{
-					const MessageResultEnum receiveResult = iter->second.messenger->Receive(packetBuffer);
+					const MessageResultEnum receiveResult = iter->second.messenger->Receive(gametic, packetBuffer);
 
 					if (receiveResult != MessageResultEnum::ABORT)
 					{
@@ -991,7 +991,7 @@ void SV_GetPackets()
 		}
 		else
 		{
-			const MessageResultEnum receiveResult = player.client.messenger->Receive(::net_message);
+			const MessageResultEnum receiveResult = player.client.messenger->Receive(gametic, ::net_message);
 			if (receiveResult != MessageResultEnum::ABORT)
 			{
 				player.client.last_received = gametic;
@@ -3551,8 +3551,8 @@ void SV_SendPackets()
 		if (result == MessageResultEnum::ABORT)
 		{
 			player_t& player = future.playerRef.get();
-			PrintFmt(PRINT_WARNING, "Client at {} exceeded critical max send size\n", NET_AdrToString(player.client.address));
-			SV_DropClientUngracefully(player, "timed out");
+			DPrintFmt("Client at {} exceeded critical max send size: Flushing...\n", NET_AdrToString(player.client.address));
+			player.client.isFlushing = true;
 		}
 	}
 }
@@ -3640,7 +3640,7 @@ static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int part
 	{
 		if (thinker->IsKindOf(RUNTIME_CLASS(AActor)))
 		{
-			auto* actor = static_cast<AActor*>(thinker);            // NOLINT (misc-const-correctness) - sortedMobjs and its subsequent uses demand it be non-const.
+			auto* actor = static_cast<AActor*>(thinker);
 			if (player.requestedNetIdUpdates.contains(actor->netid))
 			{
 				player.onDemandMobjs.push_back(actor);

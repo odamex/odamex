@@ -22,7 +22,6 @@
 
 #include "odamex.h"
 
-#include <stdarg.h>
 #include <cmath>
 
 #include "m_alloc.h"
@@ -1223,6 +1222,10 @@ void C_AddNotifyString(int printlevel, const char* color_code, const char* sourc
 		return;
 
 	const int width = I_GetSurfaceWidth() / V_TextScaleXAmount();
+
+	// No surface to wrap against, such as in the middle of a video mode change.
+	if (width <= 0)
+		return;
 
 	if (addtype == APPENDLINE && NotifyStrings[NUMNOTIFIES-1].printlevel == printlevel)
 	{

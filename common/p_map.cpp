@@ -88,7 +88,6 @@ line_t			*BlockingLine;
 // but don't process them until the move is proven valid
 std::vector<line_t*> spechit;
 
-AActor *onmobj; // generic global onmobj...used for landing on pods/players
 AActor *BlockingMobj;
 
 // Temporary holder for thing_sectorlist threads
@@ -1272,7 +1271,7 @@ bool Check_Sides(const AActor* actor, int x, int y)
 //
 //---------------------------------------------------------------------------
 
-bool PIT_CheckOnmobjZ (AActor& thing)
+bool PIT_CheckOnmobjZ (AActor& thing, AActor*& io_onmobj)
 {
 	if (!(thing.flags & MF_SOLID))
 		return true;
@@ -1311,10 +1310,12 @@ bool PIT_CheckOnmobjZ (AActor& thing)
 
 	const fixed_t blockdist = thing.radius+tmthing->radius;
 	if (abs(thing.x - tmx) >= blockdist || abs(thing.y - tmy) >= blockdist)
-		return true;		// Didn't hit thing
+		return true;        // Didn't hit thing
 
-	onmobj = &thing;
-	return false;
+	if (not io_onmobj or (io_onmobj->z + io_onmobj->height < thing.z + thing.height))
+		io_onmobj = &thing;
+
+	return true;
 }
 
 //
@@ -1522,28 +1523,27 @@ bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 // Checks if the new Z position is legal
 //
 
-AActor *P_CheckOnmobj (AActor *thing)
+AActor* P_CheckOnmobj (AActor* thing)
 {
 	const fixed_t oldz = thing->z;
 	if (thing->flags2 & MF2_FLOATBOB)
 		thing->z = thing->floorz + thing->special1; // test from the bob center
 	P_FakeZMovement (thing);
-	const bool good = P_TestMobjZ (thing);
+	AActor* onmobj = P_TestMobjZ (thing);
 	thing->z = oldz;
-
-	return good ? nullptr : onmobj;
+	return onmobj;
 }
 
-bool P_TestMobjZ (AActor *actor)
+AActor* P_TestMobjZ (AActor* actor)
 {
 	fixed_t x, y;
 
 	if (actor->flags & MF_NOCLIP)
-		return true;
+		return nullptr;
 
 	if (!(actor->flags & MF_SOLID) &&
 	    !((actor->flags & MF_SPECIAL) && (actor->flags2 & MF2_FLOATBOB)))
-		return true;
+		return nullptr;
 
 	tmx = x = actor->x;
 	tmy = y = actor->y;
@@ -1563,12 +1563,12 @@ bool P_TestMobjZ (AActor *actor)
 	const int yl = (tmbbox[BOXBOTTOM] - blockmap.originy() - MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS)>>MAPBLOCKSHIFT;
 
+	AActor* onmobj = nullptr;
 	for (int bx = xl; bx <= xh; bx++)
 		for (int by = yl; by <= yh; by++)
-			if (!P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr))
-				return false;
+			P_BlockThingsIterator(bx, by, PIT_CheckOnmobjZ, nullptr, onmobj);
 
-	return true;
+	return onmobj;
 }
 
 
@@ -1723,9 +1723,9 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 				// [RH] Check to make sure there's nothing in the way for the step up
 				fixed_t savedz = thing->z;
 				thing->z = tmfloorz;
-				bool good = P_TestMobjZ(thing);
+				const AActor* onmobj = P_TestMobjZ(thing);
 				thing->z = savedz;
-				if (!good)
+				if (onmobj)
 				{
 					P_CheckPushLines(thing);
 					return false;
@@ -1984,8 +1984,45 @@ void P_ApplyTorque (AActor *mo)
 // the z will be set to the lowest value
 // and false will be returned.
 //
+// prevz is only touched if the clip actually moves the thing.
+// A single tic can clip the same thing more than once (e.g. an elevator moves its
+// floor and then its ceiling, each calling P_ChangeSector), and unconditionally
+// writing prevz on a later no-op clip would make prevz == z, killing render interpolation
+// for that tic and making things riding the mover visibly jitter.
+//
 
 extern bool predicting;
+
+namespace
+{
+
+// Record the interpolation start point for a thing a sector mover is about to move.
+void SetPrevZBeforeHeightClip(AActor& thing)
+{
+	if (predicting)
+		return;
+
+	// The start-of-tic position has already been recorded this tic (by RunThink, or on the
+	// online client by CL_ResetSectors before its rollback).  Leave it alone so the thing
+	// interpolates from where it was last drawn, in step with the floor.
+	if (thing.prevCaptureTic == gametic)
+		return;
+
+	// Where sector movers run as ordinary thinkers (offline, server), a mover that is
+	// earlier in the thinker list than this thing - e.g. a lift that was already moving
+	// when the thing was spawned - reaches it before its own RunThink.  Capture the whole
+	// start-of-tic state now so that RunThink doesn't overwrite prevz with the post-move z.
+	const bool isRealPlayer = thing.player and not P_IsVoodooDoll(&thing);
+	if (serverside and not isRealPlayer)
+	{
+		thing.CapturePrevPosition();
+		return;
+	}
+
+	thing.prevz = thing.z;
+}
+
+} // namespace
 
 bool P_ThingHeightClip (AActor& thing)
 {
@@ -2020,9 +2057,9 @@ bool P_ThingHeightClip (AActor& thing)
 			//      only unset this flag for players.
 			thing.oflags |= MFO_NOSNAPZ;
 		}
-		if (not predicting)
+		if (thing.z != newz)
 		{
-			thing.prevz = thing.z;
+			SetPrevZBeforeHeightClip(thing);
 		}
 		thing.z = newz;
 
@@ -2035,10 +2072,7 @@ bool P_ThingHeightClip (AActor& thing)
 		// don't adjust a floating monster unless forced to
 		if (thing.z + thing.height > thing.ceilingz)
 		{
-			if (not predicting)
-			{
-				thing.prevz = thing.z;
-			}
+			SetPrevZBeforeHeightClip(thing);
 			thing.z = thing.ceilingz - thing.height;
 		}
 	}
@@ -2300,9 +2334,9 @@ bool PTR_SlideTraverse(const intercept_t& in)
 		// [RH] Check to make sure there's nothing in the way for the step up
 		fixed_t savedz = slidemo->z;
 		slidemo->z = openbottom;
-		bool good = P_TestMobjZ (slidemo);
+		const AActor* onmobj = P_TestMobjZ (slidemo);
 		slidemo->z = savedz;
-		if (!good)
+		if (onmobj)
 			goto isblocking;
 	}
 
@@ -3388,8 +3422,6 @@ void P_UseLines (player_t& player)
 		return;
 
 	AActor* usething = player.mo;
-	// clang-tidy has a false positive here
-	// NOLINTNEXTLINE(misc-const-correctness)
 	bool foundline = false;
 
 	//Added by MC: Check if bot and use special activating (spin round) if it is.
@@ -3828,9 +3860,9 @@ void P_VisitAllTouchingThings(sector_t& sector, Callable callable, ArgTypes&&...
 }
 
 
-void P_HeightClipAllSectorThings(sector_t& sector)
+void P_ForEachThingTouchingSector(sector_t& sector, const std::function<void(AActor&)>& func)
 {
-	P_VisitAllTouchingThings(sector, P_ThingHeightClip);
+	P_VisitAllTouchingThings(sector, [&func](AActor& thing) { func(thing); return true; });
 }
 
 //

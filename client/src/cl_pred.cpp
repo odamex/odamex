@@ -40,7 +40,6 @@ extern NetGraph netgraph;
 
 void P_MovePlayer (player_t& player);
 void P_CalcHeight (player_t& player);
-void P_HeightClipAllSectorThings(sector_t& sector);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
@@ -177,8 +176,20 @@ bool CL_PrepareSectorSnapshots(int snapBasisServerTic, const player_t& player, A
 //
 // Moves the given predicting sectors to the given server snapshot tic.
 // Assumes that there was a previous, successful call to CL_PrepareSectorSnapshots.
+//
 void CL_ResetSectors(int snapBasisServerTic, ActivePredictingSectorsVector& io_predictingSectors)
 {
+	// Capture in a separate pass so a thing touching two predicting sectors isn't captured
+	// after the first one has already moved it.
+	const AActor* consoleMobj = consoleplayer().mo;
+	for (auto& iter : io_predictingSectors)
+	{
+		P_ForEachThingTouchingSector(*iter->sector, [consoleMobj](AActor& thing) {
+			if (thing.type != MT_FREECAM and &thing != consoleMobj)
+				thing.CapturePrevPosition();
+		});
+	}
+
 	for (auto& iter : io_predictingSectors)
 	{
 		// We've already vetted the manager and snapshot in the preparation phase.
@@ -210,11 +221,12 @@ void CL_PredictSector(const player_t& player, const movingsector_t& movsector)
 	// potentially more attributes) left at an earlier state, causing visible, temporary glitches.  We avoid
 	// this by detecting if a predicted sector is actually NOT in motion and then if so, re-clip its things.
 	// A sector that IS in motion makes its own P_ThingHeightClip call in P_ChangeSector.
+	// (prevz itself is protected by the capture in CL_ResetSectors, which runs before the rollback.)
 	if (sector
 	    and originalFloorHeight   == P_FloorHeight(sector)
 	    and originalCeilingHeight == P_CeilingHeight(sector))
 	{
-		P_HeightClipAllSectorThings(*sector);
+		P_ForEachThingTouchingSector(*sector, [](AActor& thing) { P_ThingHeightClip(thing); });
 	}
 
 	if (player.mo->z != originalPlayerZ)
@@ -296,28 +308,25 @@ void CL_PredictRemotePlayers()
 }
 
 //
-// CL_PredictFreecam
+// CL_PredictFreecams
 //
 //
-void CL_PredictFreecam()
+void CL_PredictFreecams()
 {
-	freecam_t* freecam = freecam_t::getfreecam(cmdstate.GetFreecamId());
-
-	if (not freecam or not cmdstate.IsFreecam())
-		return;
-
-	if (freecam->mo)
+	for (auto& freecam : freecams)
 	{
-		freecam->mo->prevx = freecam->mo->x;
-		freecam->mo->prevy = freecam->mo->y;
-		freecam->mo->prevz = freecam->mo->z;
-		freecam->mo->prevangle = freecam->mo->angle;
-		freecam->mo->prevpitch = freecam->mo->pitch;
-		freecam->mo->prevviewz = freecam->mo->viewz;
+		if (freecam.mo)
+		{
+			freecam.mo->prevx = freecam.mo->x;
+			freecam.mo->prevy = freecam.mo->y;
+			freecam.mo->prevz = freecam.mo->z;
+			freecam.mo->prevangle = freecam.mo->angle;
+			freecam.mo->prevpitch = freecam.mo->pitch;
+			freecam.mo->prevviewz = freecam.mo->viewz;
+		}
+
+		P_FreecamThink(freecam);
 	}
-
-	P_FreecamThink(*freecam);
-
 }
 
 //
@@ -453,7 +462,7 @@ bool CL_PredictWorld()
 
 	if (netdemo.isPaused() and cmdstate.IsFreecam())
 	{
-		CL_PredictFreecam();
+		CL_PredictFreecams();
 		return false;
 	}
 
@@ -465,8 +474,7 @@ bool CL_PredictWorld()
 	// tenatively tell the netgraph that our prediction was successful
 	netgraph.setMisprediction(false);
 
-	if (cmdstate.IsFreecam())
-		CL_PredictFreecam();
+	CL_PredictFreecams();
 
 	if (cmdstate.IsSpying())
 		CL_PredictSpying();

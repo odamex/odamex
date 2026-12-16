@@ -339,6 +339,7 @@ void CL_ResyncWorldIndex()
 	world_index = CL_CalculateWorldIndexSync();
 	world_index_accum = 0.0f;
 
+	D_DiscardElapsedTime();
 	CL_ResetWorldPrediction();
 }
 
@@ -485,7 +486,7 @@ static void CL_GracefulClientInitiatedDisconnect()
 		++fakeTics;
 		while (NET_GetPacket())
 		{
-			if (messenger.Receive(::net_message) == MessageResultEnum::ACCEPT)
+			if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ACCEPT)
 			{
 				// If we see ACCEPT, it means we have acks that have to be handled immediately.
 				messenger.NextReceivedPacket(::net_message);
@@ -743,7 +744,7 @@ bool CL_SpyPlayerIfAble(player_t& player)
 
 		if (demoplayback)
 		{
-			cmdstate.SetConsolePlayerId(player.id);
+			cmdstate.SetPlayerIds(player.id);
 			ST_ForceRefresh();
 		}
 
@@ -798,12 +799,14 @@ void CL_SpyCycleFreecams(bool forward)
 //
 AActor::AActorPtr& CL_GetDisplayCamera()
 {
-	if (cmdstate.IsPlayer())
-		return displayplayer().camera;
-	if (cmdstate.IsFreecam())
-		return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
-
-	return displayplayer().camera;
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().camera;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
 }
 
 // CL_GetDisplayMobj
@@ -813,23 +816,14 @@ AActor::AActorPtr& CL_GetDisplayCamera()
 //
 AActor::AActorPtr& CL_GetDisplayMobj()
 {
-	if (cmdstate.IsPlayer())
-		return displayplayer().mo;
-	if (cmdstate.IsFreecam())
-		return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
-
-	return displayplayer().mo;
-}
-
-commandingMobj_e CL_ActiveCommandingMobj()
-{
-	if (cmdstate.IsPlayer())
-		return commandingMobj_e::PLAYER;
-	if (cmdstate.IsFreecam())
-		return commandingMobj_e::FREECAM;
-
-	// this should never happen
-	return commandingMobj_e::UNKNOWN;
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().mo;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
 }
 
 void D_ProcessEvents();
@@ -844,19 +838,14 @@ void NetUpdate (void)
 	I_StartTic ();
 	D_ProcessEvents ();
 
-	switch (CL_ActiveCommandingMobj())
+	switch (cmdstate.whoIsDisplaying())
 	{
-		case commandingMobj_e::PLAYER:
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
 			G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
-	    case commandingMobj_e::FREECAM:
+		case DisplayingMobj::FREECAM:
 		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
-		    break;
-	    case commandingMobj_e::UNKNOWN:
-		    PrintFmt("Warning - unknown commanding mobj, resetting to consoleplayer\n");
-		    cmdstate.ResetDisplayPlayer();
-		    CL_CheckDisplayPlayer();
-		    G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
 	}		
 }
@@ -2257,7 +2246,7 @@ bool CL_Connect()
 	// the messenger do its thing.
 	::net_message.SeekRead(0, buf_t::BT_START);
 
-	if (messenger.Receive(::net_message) == MessageResultEnum::ABORT)
+	if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ABORT)
 	{
 		CL_QuitNetGame(NQ_PROTO);
 	}
@@ -2416,7 +2405,7 @@ void CL_ClearSectorSnapshots()
 MessageResultEnum CL_ReadPacketHeader()
 {
 	::netgraph.addTrafficIn(::net_message.size());
-	return ::messenger.Receive(::net_message);
+	return ::messenger.Receive(gametic, ::net_message);
 }
 
 // Returns true if all is good, false if we need to bail out of further processing.
@@ -2556,22 +2545,20 @@ void CL_SendCmd(void)
 		OdaMessenger::Sender guard(messenger, gametic, serveraddr);
 
 		guard.SendHighPriority();
-		if (guard.SendStandard() == MessageResultEnum::ABORT)
-		{
-			CL_QuitNetGame(NQ_SERVER_DROP);
-		}
-		else
-		{
-			const size_t retransmittedByteCount = guard.SendRetransmissions();
+		guard.SendStandard();           // We do not check for ABORT because the client has the last_received
+		                                // safety checks (see defs of and calls to CL_PacketLossHaltIsInEffect() and
+		                                // CL_NetworkErrorIsIndicated()), and we want the client to try to stay
+		                                // connected as long as possible, unless dictated by the user or the server.
 
-			const int currentSendSize    = messenger.GetLastSendSize();
-			const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+		const size_t retransmittedByteCount = guard.SendRetransmissions();
 
-			netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
-			netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
-			netgraph.addTrafficOut(totalSentByteCount);
-			outrate += totalSentByteCount;
-		}
+		const int currentSendSize    = messenger.GetLastSendSize();
+		const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+
+		netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
+		netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
+		netgraph.addTrafficOut(totalSentByteCount);
+		outrate += totalSentByteCount;
 	}
 }
 
@@ -2800,15 +2787,32 @@ void CL_SimulatePlayers(int serverTic)
 			if (snap.isContinuous())
 			{
 				// [SL] Save the position prior to the new update so it can be
-				// used for rendering interpolation
-				player.mo->prevx = player.mo->x;
-				player.mo->prevy = player.mo->y;
-				player.mo->prevz = player.mo->z;
+				// used for rendering interpolation.
+				// 
+				// Skip the position if CL_ResetSectors already captured it this
+				// tic, before rolling the sector under them back (and with it,
+				// this player's z).
+				if (player.mo->prevCaptureTic != gametic)
+				{
+					player.mo->prevx = player.mo->x;
+					player.mo->prevy = player.mo->y;
+					player.mo->prevz = player.mo->z;
+				}
 				player.mo->prevangle = player.mo->angle;
 				player.mo->prevpitch = player.mo->pitch;
 
 				v3fixed_t offset = CurrentDeltaFromSnapshot(player,
 				                                            player.snapshots.getSnapshot(serverTic - 1));
+
+				// A player standing on the floor has their z dictated by the sector beneath them.
+				// When that sector is moving, the rollback has just placed them at this tic's
+				// floor height while the previous snapshot is one tic of sector motion away, so
+				// the z difference is not an extrapolation error.
+				//
+				// Correcting for it would push them off the floor every tic (presenting as a short
+				// "jitter" when the lift reaches the top and stops.
+				if (player.mo->z <= player.mo->floorz)
+					offset.z = 0;
 
 				// The following block is there to "jailbreak" a remote player whose predicted mobj
 				// movement resulted in a substantial disagreement with the server for a relatively

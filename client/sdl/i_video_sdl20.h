@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "i_sdl.h"
 #include "i_video.h"
 
@@ -85,10 +87,10 @@ public:
 	virtual ~ISDL20TextureWindowSurfaceManager();
 
 	virtual IWindowSurface* getWindowSurface()
-	{	return mSurface;	}
+	{	return mSurface.get();	}
 
 	virtual const IWindowSurface* getWindowSurface() const
-	{	return mSurface;	}
+	{	return mSurface.get();	}
 
 	virtual void lockSurface();
 	virtual void unlockSurface();
@@ -98,20 +100,42 @@ public:
 
 	virtual bool windowToSurfaceCoords(int window_x, int window_y, int& surface_x, int& surface_y) const;
 
+	bool reconfigure(uint16_t width, uint16_t height, const PixelFormat* format, bool vsync,
+			const char* render_scale_quality);
+
+	void requestRendererReset()
+	{	mRendererResetPending = true;	}
+
 private:
 	ISDL20Window*			mWindow;
 	SDL_Renderer*			mSDLRenderer;
 	SDL_Texture*			mSDLTexture;
 
-	IWindowSurface*			mSurface;
-	IWindowSurface*			m8bppTo32BppSurface;
+	std::unique_ptr<IWindowSurface>	mSurface;
+	std::unique_ptr<IWindowSurface>	m8bppTo32BppSurface;
 
 	uint16_t				mWidth;
 	uint16_t				mHeight;
 
 	PixelFormat				mFormat;
 
+	bool					mVSync;
+
+	bool					mRendererResetPending;
+	dtime_t					mNextRendererResetTime;
+	int						mRendererResetAttempts;
+	std::string				mLastRendererError;
+	bool					mRenderFailing;
+	dtime_t					mRenderFailingSince;
+
 	SDL_Renderer* createRenderer(bool vsync) const;
+	bool createRendererAndTexture();
+	bool createTexture();
+	static void applyScaleQuality(const char* render_scale_quality);
+	void createSurfaces();
+	void destroySurfaces();
+	void destroyRendererAndTexture();
+	void recordRenderResult(int result);
 };
 
 
@@ -214,9 +238,6 @@ private:
 
 	void discoverNativePixelFormat();
 	PixelFormat buildSurfacePixelFormat(uint8_t bpp);
-	void setRendererDriver();
-	bool isRendererDriverAvailable(const char* driver) const;
-	const char* getRendererDriver() const;
 	void getEvents();
 
 	uint16_t getCurrentWidth() const;
@@ -225,7 +246,7 @@ private:
 
 	SDL_Window*			mSDLWindow;
 
-	IWindowSurfaceManager* mSurfaceManager;
+	std::unique_ptr<ISDL20TextureWindowSurfaceManager> mSurfaceManager;
 
 	IVideoMode			mVideoMode;
 	PixelFormat			mPixelFormat;
