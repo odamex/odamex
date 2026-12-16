@@ -22,7 +22,6 @@
 
 #include "odamex.h"
 
-#include <stdarg.h>
 #include <cmath>
 
 #include "m_alloc.h"

@@ -747,7 +747,7 @@ bool CL_SpyPlayerIfAble(player_t& player)
 
 		if (demoplayback)
 		{
-			cmdstate.SetConsolePlayerId(player.id);
+			cmdstate.SetPlayerIds(player.id);
 			ST_ForceRefresh();
 		}
 
@@ -802,12 +802,14 @@ void CL_SpyCycleFreecams(bool forward)
 //
 AActor::AActorPtr& CL_GetDisplayCamera()
 {
-	if (cmdstate.IsPlayer())
-		return displayplayer().camera;
-	if (cmdstate.IsFreecam())
-		return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
-
-	return displayplayer().camera;
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().camera;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
 }
 
 // CL_GetDisplayMobj
@@ -817,23 +819,14 @@ AActor::AActorPtr& CL_GetDisplayCamera()
 //
 AActor::AActorPtr& CL_GetDisplayMobj()
 {
-	if (cmdstate.IsPlayer())
-		return displayplayer().mo;
-	if (cmdstate.IsFreecam())
-		return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
-
-	return displayplayer().mo;
-}
-
-commandingMobj_e CL_ActiveCommandingMobj()
-{
-	if (cmdstate.IsPlayer())
-		return commandingMobj_e::PLAYER;
-	if (cmdstate.IsFreecam())
-		return commandingMobj_e::FREECAM;
-
-	// this should never happen
-	return commandingMobj_e::UNKNOWN;
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().mo;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
 }
 
 void D_ProcessEvents();
@@ -848,19 +841,14 @@ void NetUpdate (void)
 	I_StartTic ();
 	D_ProcessEvents ();
 
-	switch (CL_ActiveCommandingMobj())
+	switch (cmdstate.whoIsDisplaying())
 	{
-		case commandingMobj_e::PLAYER:
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
 			G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
-	    case commandingMobj_e::FREECAM:
+		case DisplayingMobj::FREECAM:
 		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
-		    break;
-	    case commandingMobj_e::UNKNOWN:
-		    PrintFmt("Warning - unknown commanding mobj, resetting to consoleplayer\n");
-		    cmdstate.ResetDisplayPlayer();
-		    CL_CheckDisplayPlayer();
-		    G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
 		    break;
 	}		
 }

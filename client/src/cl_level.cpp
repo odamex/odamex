@@ -190,8 +190,7 @@ void G_DoNewGame (void)
 	players.emplace_back();
 	players.front().doreborn = true;
 	players.back().id = 1;
-	cmdstate.SetConsolePlayerId(1);
-	cmdstate.SetDisplayPlayerId(1);
+	cmdstate.SetPlayerIds(1);
 
 	G_InitNew(d_mapname);
 	gameaction = ga_nothing;
