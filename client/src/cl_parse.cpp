@@ -1784,7 +1784,7 @@ void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 //
 void CL_Print(const odaproto::svc::Print* msg)
 {
-	byte level = msg->level();
+	const auto level = static_cast<printlevel_t>(msg->level());
 	const std::string& str = msg->message();
 
 	// Disallow getting NORCON messages
