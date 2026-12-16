@@ -78,6 +78,8 @@ macOS DMGs are built as universal binaries and include `Odamex.app`, `odalaunch.
 Contributing to the project
 ---------------------------
 
+Please read [AGENTS.md](./AGENTS.md) for the AI policy and directions.
+
 Please report any oddity, physics inaccuracies, bugs or game-breaking glitches to our [issues page][2]. You can also submit patches as a Pull Request.
 
 [2]: https://github.com/odamex/odamex/issues
