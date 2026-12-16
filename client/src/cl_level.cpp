@@ -216,7 +216,7 @@ std::string G_GetPlayerState()
 		return "In Queue";
 	}
 
-	if (G_IsLivesGame() && consoleplayer().lives == 0)
+	if (G_IsLivesGame() and consoleplayer().lives == 0)
 	{
 		return "Dead";
 	}
@@ -226,40 +226,40 @@ std::string G_GetPlayerState()
 
 int64_t G_GetRoundStartTime()
 {
-	if (!multiplayer || demoplayback || sv_timelimit <= 0 ||
-	    ::levelstate.getState() == LevelState::WARMUP ||
-	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN ||
+	if (not multiplayer or demoplayback or sv_timelimit <= 0 or
+	    ::levelstate.getState() == LevelState::WARMUP or
+	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN or
 	    ::levelstate.getState() == LevelState::WARMUP_FORCED_COUNTDOWN)
 		return instanceLaunchTime;
 
-	return static_cast<int64_t>(std::time(0)) - (::level.time / TICRATE);
+	return static_cast<int64_t>(std::time(nullptr)) - (::level.time / TICRATE);
 }
 
 int64_t G_GetRoundEndTime()
 {
-	if (!multiplayer || demoplayback || sv_timelimit <= 0 ||
-	    ::levelstate.getState() == LevelState::WARMUP ||
-	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN ||
+	if (not multiplayer or demoplayback or sv_timelimit <= 0 or
+	    ::levelstate.getState() == LevelState::WARMUP or
+	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN or
 	    ::levelstate.getState() == LevelState::WARMUP_FORCED_COUNTDOWN)
 		return 0;
 
-	int64_t time = 
-		static_cast<int64_t>(std::time(0)) - 
-		(::level.time / TICRATE) + 
+	int64_t const time =
+		static_cast<int64_t>(std::time(nullptr)) -
+		(::level.time / TICRATE) +
 		(G_GetEndingTic() / TICRATE);
 
 	return time;
 }
 
-const StatusUpdate G_GameStatusUpdate(void)
+StatusUpdate G_GameStatusUpdate()
 {
 	StatusUpdate update = {};
-	std::string wadlevelstr = G_GetWadMapSummary();
-	std::string mode = G_GetGameMode();
-	std::string state = G_GetPlayerState();
-	std::string stats = "";
+	std::string const wadlevelstr = G_GetWadMapSummary();
+	std::string const mode = G_GetGameMode();
+	std::string const state = G_GetPlayerState();
+	std::string stats;
 
-	if (state == "In Game" || state == "Dead")
+	if (state == "In Game" or state == "Dead")
 	{
 		stats = G_GetPlayerStatLineForMode();
 	}

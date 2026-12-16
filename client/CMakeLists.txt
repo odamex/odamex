@@ -149,6 +149,10 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
   target_link_libraries(odamex odacommon)
   target_include_directories(odamex PRIVATE src sdl)
   target_compile_definitions(odamex PRIVATE CLIENT_APP)
+  if(WIN32)
+    # Windows 7 minimum -- asio warns when this is left undefined.
+    target_compile_definitions(odamex PRIVATE _WIN32_WINNT=0x0601)
+  endif()
 
   if(USE_DEFAULT_SIMD)
     if(ODAMEX_TARGET_ARCH STREQUAL "amd64")

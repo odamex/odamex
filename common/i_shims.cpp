@@ -3,7 +3,7 @@
 //
 // $Id$
 //
-// Copyright (C) 2006-2020 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -25,52 +25,743 @@
 // This is so Odamex doesn't have to link against any non-GPL libraries.
 // Instead, the libraries are linked against the shim process, which is licensed as MIT
 //
-// Odamex runs this shim executable as a child process, sets up pipe communication to it,
-// and then transmits events that their respective library subscribes to, and takes action
-// when that message applies to them.
+// Odamex opens a loopback TCP listener on an ephemeral port, runs the shim
+// executable as a child process and hands it the port and a one-time token
+// through the a process-scoped environment variable.
 //
-// If this service isn't running, Odamex will check for it 5 times at certain intervals.
-// If the child process cannot process the pipes, it finally backs off and warns to
-// console.
-// 
-// This class also handles communication with bootstrappers, as in external programs
-// that launch Odamex as a child process, like the Steam Bootstrapper or the
-// Epic Games bootstrapper.
+// The shim connects back, authenticates with the token, and from then on
+// both sides exchange simple messages in the shape of:
+//
+//  - [uint16 length]
+//  - [uint8 command/event]
+//  - [payload...]
+//
+// All networking is done with asio, polled from the game loop, so
+// nothing here ever blocks a frame.
+//
+// If the shim stops talking for 45 seconds, Odamex restarts it.
+//
+// If the shim can't be launched at all, Odamex backs off and warns to console.
 //
 //-----------------------------------------------------------------------------
 
 #include "odamex.h"
 
-#include <string>
-
+#include <array>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <random>
 #include <sstream>
-#include <locale>
-#include <ctime>
+#include <string>
+#include <string_view>
+#include <vector>
 
-#include "i_shims.h"
-
-#define DEBUGPIPE 0
-
-std::string M_GetBinaryDir();
-
-OShim::OShim()
-{
-	PParentRead = NULLPIPE;
-	PParentWrite = NULLPIPE;
-	BParentRead = NULLPIPE;
-	BParentWrite = NULLPIPE;
-
-	backoff = false;
-	lastWriteTime = 0;
-	lastHelloTime = 0;
-	lastStatusTime = 0;
+#include <asio.hpp>
 
 #ifdef _WIN32
-	shimPid = {0, 0, 0, 0};
+#include <windows.h>
 #else
-	shimPid = 0;
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
+
+#include "i_shims.h"
+#include "m_fileio.h"
+
+using asio::ip::tcp;
+
+namespace
+{
+
+// Send a hello this often so the shim knows we're still here.
+constexpr time_t SHIM_HELLO_INTERVAL = 5;
+
+// If the shim hasn't said anything for this long, restart it.
+constexpr time_t SHIM_TIMEOUT = 45;
+
+// Minimum time between launch attempts.
+constexpr time_t SHIM_RESTART_DELAY = 5;
+
+// Give up after this many launches in a row that never connected.
+constexpr int SHIM_MAX_LAUNCH_ATTEMPTS = 5;
+
+// Don't let writes pile up without bound if the shim stops reading.
+constexpr size_t SHIM_MAX_QUEUED_WRITES = 64;
+
+// How long to wait for the shim to exit on its own before killing it.
+constexpr int SHIM_EXIT_WAIT_MS = 2000;
+
+constexpr size_t SHIM_TOKEN_BYTES = 16;
+
+std::string FrameMessage(const uint8_t type, const std::string& payload = std::string())
+{
+	const size_t length = payload.size() + 1;
+	if (length > UINT16_MAX)
+		return {};
+
+	const auto length16 = static_cast<uint16_t>(length);
+	std::array<char, sizeof(length16)> header{};
+	memcpy(header.data(), &length16, sizeof(length16));
+
+	std::string frame;
+	frame.reserve(header.size() + length);
+	frame.append(header.data(), header.size());
+	frame.push_back(static_cast<char>(type));
+	frame.append(payload);
+	return frame;
+}
+
+std::string GenerateToken()
+{
+	static constexpr std::string_view hex = "0123456789abcdef";
+	constexpr unsigned int nibbleBits = 4;
+	constexpr unsigned int nibbleMask = 0xFU;
+
+	std::random_device rd;
+	std::uniform_int_distribution<unsigned int> byteDist(0, UINT8_MAX);
+	std::string token;
+	token.reserve(SHIM_TOKEN_BYTES * 2);
+	for (size_t i = 0; i < SHIM_TOKEN_BYTES; i++)
+	{
+		const unsigned int byte = byteDist(rd);
+		token.push_back(hex[byte >> nibbleBits]);
+		token.push_back(hex[byte & nibbleMask]);
+	}
+	return token;
+}
+
+bool SetEnvVar(const char* key, const std::string& val)
+{
+#ifdef _WIN32
+	return SetEnvironmentVariableA(key, val.c_str()) != 0;
+#else
+	return setenv(key, val.c_str(), 1) == 0;
 #endif
 }
+
+#ifdef _WIN32
+std::wstring WidenUtf8(const std::string& str)
+{
+	std::wstring out;
+	const int wlen = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, nullptr, 0);
+	if (wlen > 0)
+	{
+		out.resize(wlen - 1);
+		MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, out.data(), wlen);
+	}
+	return out;
+}
+#endif
+
+void ShimWarning(const std::string& err)
+{
+	PrintFmt(PRINT_WARNING, "I_Shim: Cannot run shim -- {}\n", err);
+	PrintFmt(PRINT_WARNING,
+	         "This generally happens because odashim isn't in the same directory as "
+	         "Odamex!\n");
+}
+
+} // namespace
+
+//
+// ShimSession
+//
+// One connection from the shim.
+//
+// Handlers hold a shared_ptr to the session, so its socket and buffers
+// stay valid until every outstanding operation has completed, even after
+// the session has been closed.
+//
+class ShimSession : public std::enable_shared_from_this<ShimSession>
+{
+  public:
+	using FrameHandler = std::function<void(const uint8_t*, size_t)>;
+	using CloseHandler = std::function<void(const asio::error_code&)>;
+
+	ShimSession(tcp::socket socket, FrameHandler onFrame, CloseHandler onClose)
+	    : m_socket(std::move(socket)), m_onFrame(std::move(onFrame)),
+	      m_onClose(std::move(onClose))
+	{
+	}
+
+	void start()
+	{
+		asio::error_code ignored;
+		m_socket.set_option(tcp::no_delay(true), ignored);
+		readHeader();
+	}
+
+	bool isOpen() const { return not m_closed; }
+	bool writeQueueEmpty() const { return m_writeQueue.empty(); }
+
+	void send(std::string frame)
+	{
+		if (m_closed or frame.empty() or m_writeQueue.size() >= SHIM_MAX_QUEUED_WRITES)
+			return;
+
+		m_writeQueue.push_back(std::move(frame));
+		if (m_writeQueue.size() == 1)
+			writeNext();
+	}
+
+	// Write a frame immediately, but only if no asynchronous write is in
+	// flight, so the two can't interleave on the wire.
+	void sendNow(const std::string& frame)
+	{
+		if (m_closed or not m_writeQueue.empty())
+			return;
+
+		asio::error_code ignored;
+		asio::write(m_socket, asio::buffer(frame), ignored);
+	}
+
+	void close()
+	{
+		if (m_closed)
+			return;
+
+		m_closed = true;
+		asio::error_code ignored;
+		m_socket.shutdown(tcp::socket::shutdown_both, ignored);
+		m_socket.close(ignored);
+	}
+
+  private:
+	tcp::socket m_socket;
+	std::array<uint8_t, 2> m_header = {};
+	std::vector<uint8_t> m_body;
+	std::deque<std::string> m_writeQueue;
+	FrameHandler m_onFrame;
+	CloseHandler m_onClose;
+	bool m_closed = false;
+
+	void fail(const asio::error_code& ec)
+	{
+		if (m_closed)
+			return;
+
+		close();
+		m_onClose(ec);
+	}
+
+	void readHeader()
+	{
+		std::shared_ptr<ShimSession> const self = shared_from_this();
+		asio::async_read(m_socket, asio::buffer(m_header),
+		                 [self](const asio::error_code& ec, size_t) {
+			                 if (ec)
+			                 {
+				                 self->fail(ec);
+				                 return;
+			                 }
+
+			                 uint16_t length;
+			                 memcpy(&length, self->m_header.data(), sizeof(length));
+			                 if (length == 0)
+			                 {
+				                 self->readHeader();
+				                 return;
+			                 }
+
+			                 self->m_body.resize(length);
+			                 self->readBody();
+		                 });
+	}
+
+	void readBody()
+	{
+		std::shared_ptr<ShimSession> const self = shared_from_this();
+		asio::async_read(m_socket, asio::buffer(m_body),
+		                 [self](const asio::error_code& ec, size_t) {
+			                 if (ec)
+			                 {
+				                 self->fail(ec);
+				                 return;
+			                 }
+
+			                 self->m_onFrame(self->m_body.data(), self->m_body.size());
+
+			                 if (not self->m_closed)
+				                 self->readHeader();
+		                 });
+	}
+
+	void writeNext()
+	{
+		std::shared_ptr<ShimSession> const self = shared_from_this();
+		asio::async_write(m_socket, asio::buffer(m_writeQueue.front()),
+		                  [self](const asio::error_code& ec, size_t) {
+			                  if (ec)
+			                  {
+				                  self->fail(ec);
+				                  return;
+			                  }
+
+			                  self->m_writeQueue.pop_front();
+			                  if (not self->m_writeQueue.empty())
+				                  self->writeNext();
+		                  });
+	}
+};
+
+struct OShim::Impl
+{
+	explicit Impl(OShim& owner) : owner(owner), acceptor(io) { }
+
+	~Impl()
+	{
+		try
+		{
+			stop(false);
+		}
+		catch (...)
+		{
+			// Can't let this escape a destructor; just note it.
+			std::fputs("I_Shim: Error while shutting down the shim.\n", stderr);
+		}
+	}
+
+	OShim& owner;
+
+	asio::io_context io;
+	tcp::acceptor acceptor;
+	std::shared_ptr<ShimSession> session;
+	bool authenticated = false;
+	std::string token;
+
+	// Never launch again (missing executable, or it keeps failing)
+	bool backoff = false;
+	int launchAttempts = 0;
+
+	time_t lastLaunchTime = 0;
+	time_t lastRecvTime = 0;
+	time_t lastHelloTime = 0;
+
+	ShimEvent event = {};
+	const ShimEvent* lastEvent = nullptr;
+
+#ifdef _WIN32
+	PROCESS_INFORMATION child = {};
+#else
+	pid_t child = -1;
+#endif
+
+	[[nodiscard]] bool isRunning() const { return acceptor.is_open() or (session and session->isOpen()); }
+
+	void poll()
+	{
+		if (io.stopped())
+			io.restart();
+
+		try
+		{
+			io.poll();
+		}
+		catch (const std::exception& e)
+		{
+			PrintFmt(PRINT_WARNING, "I_Shim: Event loop failed: {}\n", e.what());
+		}
+	}
+
+	void send(const uint8_t type, const std::string& payload = std::string()) const
+	{
+		if (session and authenticated)
+			session->send(FrameMessage(type, payload));
+	}
+
+	//
+	// start
+	//
+	// Open the listener, launch the shim and wait for it to connect.
+	//
+	void start()
+	{
+		if (backoff)
+			return;
+
+		stop(false);
+
+		lastLaunchTime = std::time(nullptr);
+
+		if (++launchAttempts > SHIM_MAX_LAUNCH_ATTEMPTS)
+		{
+			PrintFmt(PRINT_WARNING,
+			         "I_Shim: Shim failed to start {} times in a row, giving up.\n",
+			         SHIM_MAX_LAUNCH_ATTEMPTS);
+			backoff = true;
+			return;
+		}
+
+		asio::error_code ec;
+		const tcp::endpoint endpoint(asio::ip::address_v4::loopback(), 0);
+
+		acceptor.open(endpoint.protocol(), ec);
+		if (not ec)
+		{
+#ifndef _WIN32
+			// The shim doesn't need our listening socket.
+			fcntl(acceptor.native_handle(), F_SETFD, FD_CLOEXEC);
+#endif
+			acceptor.bind(endpoint, ec);
+		}
+		if (not ec)
+			acceptor.listen(1, ec);
+
+		tcp::endpoint local;
+		if (not ec)
+			local = acceptor.local_endpoint(ec);
+
+		if (ec)
+		{
+			ShimWarning(fmt::format("failed to open loopback listener: {}", ec.message()));
+			closeAcceptor();
+			return;
+		}
+
+		token = GenerateToken();
+		if (not SetEnvVar("SHIM_PORT", std::to_string(local.port())) or
+		    not SetEnvVar("SHIM_TOKEN", token))
+		{
+			ShimWarning("failed to set environment variables");
+			closeAcceptor();
+			return;
+		}
+
+		int launchError = 0;
+		if (not launchChild(launchError))
+		{
+			// The executable isn't there or can't run; retrying won't help.
+			ShimWarning(fmt::format("shim launch error code {}", launchError));
+			closeAcceptor();
+			backoff = true;
+			return;
+		}
+
+		lastRecvTime = lastHelloTime = lastLaunchTime;
+		startAccept();
+	}
+
+	//
+	// stop
+	//
+	// Close the connection and the listener, then reap the shim process.
+	//
+	void stop(const bool sayBye)
+	{
+		if (session)
+		{
+			if (sayBye and authenticated)
+				session->sendNow(FrameMessage(SHIMCMD_BYE));
+			session->close();
+			session.reset();
+		}
+		authenticated = false;
+
+		closeAcceptor();
+
+		// Let the aborted handlers run so they release their sessions.
+		poll();
+
+		reapChild(SHIM_EXIT_WAIT_MS);
+	}
+
+	void tick()
+	{
+		if (backoff)
+			return;
+
+		poll();
+
+		const time_t now = std::time(nullptr);
+
+		if (childExited() and not authenticated and isRunning())
+		{
+			// It died before connecting.
+			DPrintFmt("I_Shim: Shim exited before connecting.\n");
+			stop(false);
+		}
+
+		if (not isRunning())
+		{
+			if (now - lastLaunchTime >= SHIM_RESTART_DELAY)
+				start();
+			return;
+		}
+
+		if (not authenticated)
+		{
+			if (now - lastLaunchTime >= SHIM_TIMEOUT)
+			{
+				PrintFmt(PRINT_WARNING,
+				         "I_Shim: Shim did not connect within {} seconds, restarting it.\n",
+				         static_cast<int64_t>(SHIM_TIMEOUT));
+				stop(false);
+			}
+			return;
+		}
+
+		if (now - lastHelloTime >= SHIM_HELLO_INTERVAL)
+		{
+			lastHelloTime = now;
+			send(SHIMCMD_HELLO);
+		}
+
+		if (now - lastRecvTime >= SHIM_TIMEOUT)
+		{
+			PrintFmt(PRINT_WARNING,
+			         "I_Shim: Communication with shim last happened {} seconds ago.\n",
+			         static_cast<int64_t>(now - lastRecvTime));
+			PrintFmt(PRINT_HIGH, "I_Shim: Attempting to clean up and restart shim.\n");
+			stop(true);
+			start();
+		}
+	}
+
+	const ShimEvent* pump()
+	{
+		lastEvent = nullptr;
+		poll();
+
+		// Ask the shim to run its library callbacks, but don't queue another
+		// request while the last one is still on its way.
+		if (session and authenticated and session->writeQueueEmpty())
+			send(SHIMCMD_PUMP);
+
+		return lastEvent;
+	}
+
+  private:
+	void closeAcceptor()
+	{
+		asio::error_code ignored;
+		acceptor.close(ignored);
+	}
+
+	void startAccept()
+	{
+		acceptor.async_accept([this](const asio::error_code& ec, tcp::socket peer) {
+			if (ec == asio::error::operation_aborted or not acceptor.is_open())
+				return;
+
+			if (ec)
+			{
+				// Transient failure; keep waiting for the shim.
+				startAccept();
+				return;
+			}
+
+			if (session and session->isOpen())
+			{
+				// Already talking to someone who hasn't authenticated yet.
+				asio::error_code ignored;
+				peer.close(ignored);
+				startAccept();
+				return;
+			}
+
+			authenticated = false;
+			session = std::make_shared<ShimSession>(
+			    std::move(peer),
+			    [this](const uint8_t* buf, size_t len) { onFrame(buf, len); },
+			    [this](const asio::error_code& ec) { onSessionClosed(ec); });
+			session->start();
+		});
+	}
+
+	void onSessionClosed(const asio::error_code& ec)
+	{
+		if (ec == asio::error::operation_aborted)
+			return;
+
+		if (authenticated)
+		{
+			PrintFmt(PRINT_WARNING, "I_Shim: Lost connection to shim ({}).\n",
+			         ec.message());
+			authenticated = false;
+			session.reset();
+			closeAcceptor();
+			// tick() relaunches it after SHIM_RESTART_DELAY.
+			lastLaunchTime = std::time(nullptr);
+		}
+		else if (acceptor.is_open())
+		{
+			// An unauthenticated connection went away; wait for another.
+			session.reset();
+			startAccept();
+		}
+	}
+
+	void onFrame(const uint8_t* buf, size_t len)
+	{
+		if (len == 0)
+			return;
+
+		const auto type = static_cast<ShimEventType>(buf[0]);
+		buf++;
+		len--;
+
+		if (not authenticated)
+		{
+			const std::string presented(buf, buf + len);
+			if (type != SHIMEVENT_HELLO or presented != token)
+			{
+				DPrintFmt("I_Shim: Rejected a connection that didn't present the token.\n");
+				session->close();
+				session.reset();
+				startAccept();
+				return;
+			}
+
+			authenticated = true;
+			launchAttempts = 0;
+			closeAcceptor();
+			lastRecvTime = std::time(nullptr);
+			DPrintFmt("I_Shim: Shim connected.\n");
+
+			// A restarted shim knows nothing; bring it up to date.
+			if (owner.lastStatusTime != 0)
+			{
+				std::ostringstream status;
+				owner.lastStatus.status_update_serialize(status);
+				send(SHIMCMD_SETSTATUS, status.str());
+			}
+			return;
+		}
+
+		lastRecvTime = std::time(nullptr);
+
+		switch (type)
+		{
+		case SHIMEVENT_BYE:
+			PrintFmt(PRINT_WARNING,
+			         "I_Shim: Shim sent BYE event, this may indicate it has exited.\n");
+			break;
+		case SHIMEVENT_HELLO:
+			// Do nothing but record the time
+			break;
+		default: // uh oh
+			return;
+		}
+
+		event = {};
+		event.type = type;
+		event.okay = 1;
+		lastEvent = &event;
+	}
+
+#ifdef _WIN32
+
+	bool launchChild(int& error)
+	{
+		const std::wstring exe = WidenUtf8(M_GetBinaryDir() + "\\odashim.exe");
+		std::wstring cmdline = L"\"" + exe + L"\"";
+
+		STARTUPINFOW si;
+		memset(&si, 0, sizeof(si));
+		si.cb = sizeof(si);
+		si.dwFlags = STARTF_USESHOWWINDOW;
+		si.wShowWindow = SW_HIDE;
+
+		memset(&child, 0, sizeof(child));
+		if (not CreateProcessW(exe.c_str(), cmdline.data(), nullptr, nullptr, FALSE,
+		                    CREATE_NO_WINDOW, nullptr, nullptr, &si, &child))
+		{
+			error = static_cast<int>(GetLastError());
+			memset(&child, 0, sizeof(child));
+			return false;
+		}
+		return true;
+	}
+
+	[[nodiscard]] bool childExited() const
+	{
+		return child.hProcess != nullptr and
+		       WaitForSingleObject(child.hProcess, 0) == WAIT_OBJECT_0;
+	}
+
+	void reapChild(const int waitMs)
+	{
+		if (child.hProcess == nullptr)
+			return;
+
+		if (WaitForSingleObject(child.hProcess, waitMs) != WAIT_OBJECT_0)
+		{
+			TerminateProcess(child.hProcess, 1);
+			WaitForSingleObject(child.hProcess, waitMs);
+		}
+
+		CloseHandle(child.hProcess);
+		CloseHandle(child.hThread);
+		memset(&child, 0, sizeof(child));
+	}
+
+#else
+
+	bool launchChild(int& error)
+	{
+		std::string exe = M_GetBinaryDir() + "/odashim";
+		char* const argv[] = {&exe[0], NULL};
+
+		pid_t pid;
+		error = posix_spawn(&pid, exe.c_str(), NULL, NULL, argv, environ);
+		if (error != 0)
+			return false;
+
+		child = pid;
+		return true;
+	}
+
+	bool childExited()
+	{
+		if (child <= 0)
+			return false;
+
+		int status;
+		pid_t rc;
+		while ((rc = waitpid(child, &status, WNOHANG)) == -1 && errno == EINTR)
+		{
+		}
+
+		if (rc == child || (rc == -1 && errno == ECHILD))
+		{
+			child = -1;
+			return true;
+		}
+		return false;
+	}
+
+	void reapChild(const int waitMs)
+	{
+		if (child <= 0)
+			return;
+
+		for (int waited = 0; waited < waitMs; waited += 10)
+		{
+			if (childExited())
+				return;
+			usleep(10 * 1000);
+		}
+
+		kill(child, SIGKILL);
+		while (waitpid(child, NULL, 0) == -1 && errno == EINTR)
+		{
+		}
+		child = -1;
+	}
+
+#endif
+};
+
+OShim::OShim() : impl(new Impl(*this)) { }
+
+OShim::~OShim() = default;
 
 OShim& OShim::getInstance()
 {
@@ -78,553 +769,62 @@ OShim& OShim::getInstance()
 	return instance;
 }
 
-void OShim::Shim_tick(void)
+void OShim::Shim_initialize()
 {
-	if (backoff)
-		return;
-
-	if (isDead(PParentRead) && isDead(PParentWrite))
-	{
-		Shim_initialize();
-		return;
-	}
-
-	time_t curtime = std::time(0);
-	time_t timediff = curtime - lastWriteTime;
-
-	if (timediff <= 0)
-		return;
-
-	if (timediff % 5 == 0 && lastHelloTime != curtime)
-	{
-		// Every 5+ seconds of no communication, send a hello
-		writeHello(PParentWrite);
-	}
-
-	if (timediff % 45 == 0)
-	{
-		// After 45 seconds of no communication,
-		// We can assume the shim is no longer active.
-		// Relaunch it, the shim this interacts with
-		// SHOULD self terminate
-		PrintFmt(PRINT_WARNING, "I_Shim: Communication with shim last happened {} seconds ago.\n", static_cast<int64_t>(timediff));
-		PrintFmt(PRINT_HIGH, "I_Shim: Attempting to clean up and restart shim.\n");
-		writeBye(PParentWrite);
-		Shim_deinitialize();
-		Shim_initialize();
-	}
+	impl->start();
 }
 
-bool OShim::setEnvironmentVars(PipeType pipeChildRead, PipeType pipeChildWrite)
+void OShim::Shim_deinitialize()
 {
-	char buf[64];
-	snprintf(buf, sizeof(buf), "%llu", (unsigned long long)pipeChildRead);
-	if (!setEnvVar("SHIM_READHANDLE", buf))
-		return false;
-
-	snprintf(buf, sizeof(buf), "%llu", (unsigned long long)pipeChildWrite);
-	if (!setEnvVar("SHIM_WRITEHANDLE", buf))
-		return false;
-
-	return true;
+	impl->stop(true);
 }
 
-bool OShim::write1ByteCmd(PipeType fd, const uint8_t b1)
+void OShim::Shim_tick()
 {
-	uint16_t length = 1;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1};
-	return writePipe(fd, buf, sizeof(buf));
-}
-
-bool OShim::write2ByteCmd(PipeType fd, const uint8_t b1, const uint8_t b2)
-{
-	uint16_t length = 2;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1, b2};
-	return writePipe(fd, buf, sizeof(buf));
-}
-
-bool OShim::write3ByteCmd(PipeType fd, const uint8_t b1, const uint8_t b2,
-                             const uint8_t b3)
-{
-	uint16_t length = 3;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1, b2, b3};
-	return writePipe(fd, buf, sizeof(buf));
-}
-
-int OShim::writeBye(PipeType fd)
-{
-	//Printf(PRINT_HIGH, "I_Shim: Sending SHIMCMD_BYE() to shim.\n");
-	return write1ByteCmd(fd, SHIMCMD_BYE);
-}
-
-int OShim::writeHello(PipeType fd)
-{
-	//Printf(PRINT_HIGH, "I_Shim: Sending SHIMCMD_HELLO() to shim.\n");
-	lastHelloTime = std::time(0);
-	return write1ByteCmd(fd, SHIMCMD_HELLO);
-}
-
-int OShim::isAlive(PipeType fd)
-{
-	return (fd != NULLPIPE);
-}
-
-int OShim::isDead(PipeType fd)
-{
-	return !isAlive(fd);
-}
-
-void OShim::fail(const char* err)
-{
-	PrintFmt(PRINT_WARNING,
-	         "I_Shim: Cannot run shim -- attempt to run exited with error: {}\n", err);
-	PrintFmt(PRINT_WARNING,
-	         "This generally happens because odashim isn't in the same directory as Odamex!\n");
-}
-
-int OShim::initBootstrapperPipes(void)
-{
-	char buf[64];
-	unsigned long long val;
-
-	if (!getEnvVar("BOOTSTRAPPER_READHANDLE", buf, sizeof(buf)))
-		return 0;
-	else if (sscanf(buf, "%llu", &val) != 1)
-		return 0;
-	else
-		BParentRead = (PipeType)val;
-
-	if (!getEnvVar("BOOTSTRAPPER_WRITEHANDLE", buf, sizeof(buf)))
-		return 0;
-	else if (sscanf(buf, "%llu", &val) != 1)
-		return 0;
-	else
-		BParentWrite = (PipeType)val;
-
-	return ((BParentRead != NULLPIPE) && (BParentWrite != NULLPIPE));
-}
-
-
-void OShim::sendStatusUpdate(const StatusUpdate& update)
-{
-	if (isDead(PParentRead) || isDead(PParentWrite))
-		return;
-
-	//Printf("Parent sending SHIMCMD_SETSTATUS.\n");
-
-	std::ostringstream status;
-
-	update.status_update_serialize(status);
-
-	std::string serialized = status.str();
-
-	std::ostringstream data_stream;
-
-	data_stream << (uint8_t)SHIMCMD_SETSTATUS << serialized;
-
-	std::ostringstream data_stream_shim;
-
-	uint16_t length = data_stream.str().length();
-	data_stream_shim.write(reinterpret_cast<const char*>(&length), sizeof(length));
-	data_stream_shim << data_stream.str();
-
-	std::string buffer = data_stream_shim.str();
-	writePipe(PParentWrite, buffer.data(), buffer.length());
-}
-
-#ifdef _WIN32
-
-
-static LPWSTR LpCmdLine = NULL;
-
-int OShim::pipeReady(PipeType fd)
-{
-	DWORD avail = 0;
-	return (PeekNamedPipe(fd, NULL, 0, NULL, &avail, NULL) && (avail > 0));
-}
-
-bool OShim::writePipe(PipeType fd, const void* buf, const unsigned int _len)
-{
-	const DWORD len = (DWORD)_len;
-	DWORD bw = 0;
-	return ((WriteFile(fd, buf, len, &bw, NULL) != 0) && (bw == len));
-}
-
-int OShim::readPipe(PipeType fd, void* buf, const unsigned int _len)
-{
-	const DWORD len = (DWORD)_len;
-	DWORD br = 0;
-	return ReadFile(fd, buf, len, &br, NULL) ? (int)br : -1;
-}
-
-bool OShim::createPipes(PipeType* pPipeParentRead, PipeType* pPipeParentWrite,
-                        PipeType* pPipeChildRead, PipeType* pPipeChildWrite)
-{
-	SECURITY_ATTRIBUTES pipeAttr;
-
-	pipeAttr.nLength = sizeof(pipeAttr);
-	pipeAttr.lpSecurityDescriptor = NULL;
-	pipeAttr.bInheritHandle = TRUE;
-	if (!CreatePipe(pPipeParentRead, pPipeChildWrite, &pipeAttr, 0))
-		return 0;
-
-	pipeAttr.nLength = sizeof(pipeAttr);
-	pipeAttr.lpSecurityDescriptor = NULL;
-	pipeAttr.bInheritHandle = TRUE;
-	if (!CreatePipe(pPipeChildRead, pPipeParentWrite, &pipeAttr, 0))
-	{
-		CloseHandle(*pPipeParentRead);
-		CloseHandle(*pPipeChildWrite);
-		return 0;
-	}
-
-	return 1;
-}
-
-void OShim::closePipe(PipeType fd)
-{
-	CloseHandle(fd);
-}
-
-bool OShim::setEnvVar(const char* key, const char* val)
-{
-	return (SetEnvironmentVariableA(key, val) != 0);
-}
-
-bool OShim::launchChildShim(ProcessType* pid)
-{
-	STARTUPINFOW si;
-	memset(&si, 0, sizeof(si));
-#if !DEBUGPIPE
-	si.dwFlags = STARTF_USESHOWWINDOW;
-	si.wShowWindow = SW_HIDE;
-#endif
-	const std::string exeUtf8 = M_GetBinaryDir() + "\\odashim.exe";
-	std::wstring exe;
-	const int wlen = MultiByteToWideChar(CP_UTF8, 0, exeUtf8.c_str(), -1, NULL, 0);
-	if (wlen > 0)
-	{
-		exe.resize(wlen - 1);
-		MultiByteToWideChar(CP_UTF8, 0, exeUtf8.c_str(), -1, &exe[0], wlen);
-	}
-
-	std::wstring args =
-	    L"\"" + exe + L"\" " +
-	    (LpCmdLine ? LpCmdLine : L"");
-
-	return (CreateProcessW(&exe[0], &args[0], NULL, NULL, TRUE, 0, NULL,
-	                       NULL, &si, pid) != 0);
-}
-
-int OShim::closeChildProcess(ProcessType* pid)
-{
-	CloseHandle(pid->hProcess);
-	CloseHandle(pid->hThread);
-	return 0;
-}
-
-char* OShim::getEnvVar(const char* key, char* buf, const size_t _buflen)
-{
-	const DWORD buflen = (DWORD)_buflen;
-	const DWORD rc = GetEnvironmentVariableA(key, buf, buflen);
-	// rc doesn't count null char, hence "<".
-	return ((rc > 0) && (rc < buflen)) ? buf : NULL;
-}
-
-#else
-
-#if !defined(POLLIN)
-
-#define POLLIN 0x01
-#define POLLPRI 0x02
-#define POLLOUT 0x04
-#define POLLERR 0x08
-#define POLLHUP 0x10
-#define POLLNVAL 0x20
-
-struct pollfd
-{
-	PipeType fd;
-	short events;
-	short revents;
-};
-
-#endif
-
-int OShim::pipeReady(PipeType fd)
-{
-	int rc;
-	struct pollfd pfd = {fd, POLLIN | POLLERR | POLLHUP, 0};
-	while (((rc = poll(&pfd, 1, 0)) == -1) && (errno == EINTR))
-	{
-	}
-	return (rc == 1);
-}
-
-bool OShim::writePipe(PipeType fd, const void* buf, const unsigned int _len)
-{
-	const ssize_t len = (ssize_t)_len;
-	ssize_t bw;
-	while (((bw = write(fd, buf, len)) == -1) && (errno == EINTR))
-	{
-	}
-	return (bw == len);
-}
-
-int OShim::readPipe(PipeType fd, void* buf, const unsigned int _len)
-{
-	const ssize_t len = (ssize_t)_len;
-	ssize_t br;
-	while (((br = read(fd, buf, len)) == -1) && (errno == EINTR))
-	{
-	}
-	return (int)br;
-}
-
-bool OShim::createPipes(PipeType* pPipeParentRead, PipeType* pPipeParentWrite,
-                        PipeType* pPipeChildRead, PipeType* pPipeChildWrite)
-{
-	int fds[2];
-	if (pipe(fds) == -1)
-		return 0;
-	*pPipeParentRead = fds[0];
-	*pPipeChildWrite = fds[1];
-
-	if (pipe(fds) == -1)
-	{
-		close(*pPipeParentRead);
-		close(*pPipeChildWrite);
-		return 0;
-	} // if
-
-	*pPipeChildRead = fds[0];
-	*pPipeParentWrite = fds[1];
-
-	return 1;
-} // createPipes
-
-void OShim::closePipe(PipeType fd)
-{
-	close(fd);
-} // closePipe
-
-bool OShim::setEnvVar(const char* key, const char* val)
-{
-	return (setenv(key, val, 1) != -1);
-} // setEnvVar
-
-static int GArgc = 0;
-static char** GArgv = NULL;
-
-bool OShim::launchChildShim(ProcessType* pid)
-{
-	*pid = fork();
-	if (*pid == -1) // failed
-		return false;
-	else if (*pid != 0) // we're the parent
-		return true;    // we'll let the pipe fail if this didn't work.
-
-		// i'm the baby!
-#ifdef __APPLE__
-	std::string app = M_GetBinaryDir() + "\\odashim.app";
-#else
-	std::string app = M_GetBinaryDir() + "\\odashim";
-#endif
-
-	GArgv[0] = strdup(M_GetBinaryDir().c_str());
-	execvp(GArgv[0], GArgv);
-	_exit(1);
-}
-
-int OShim::closeChildProcess(ProcessType* pid)
-{
-	int rc = 0;
-	while ((waitpid(*pid, &rc, 0) == -1) && (errno == EINTR))
-	{
-	}
-	if (!WIFEXITED(rc))
-		return 1;
-	return WEXITSTATUS(rc);
-}
-
-char* OShim::getEnvVar(const char* key, char* buf, const size_t buflen)
-{
-	const char* envr = getenv(key);
-	if (!envr || (strlen(envr) >= buflen))
-		return NULL;
-	strcpy(buf, envr);
-	return buf;
-}
-
-#endif
-
-const ShimEvent* OShim::processEvent(const uint8_t* buf, size_t buflen)
-{
-	static ShimEvent event;
-	const ShimEventType type = (ShimEventType) * (buf++);
-	buflen--;
-
-	memset(&event, '\0', sizeof(event));
-	event.type = type;
-	event.okay = 1;
-
-#if DEBUGPIPE
-	if (0)
-	{
-	}
-#define PRINTGOTEVENT(x) else if (type == x) printf("I_Shim: Client got " #x ".\n")
-	PRINTGOTEVENT(SHIMEVENT_BYE);
-	PRINTGOTEVENT(SHIMEVENT_HELLO);
-#undef PRINTGOTEVENT
-	else printf("I_Shim: Client got unknown shimeventtype %d.\n", (int)type);
-#endif
-
-	lastWriteTime = std::time(0);
-
-	switch (type)
-	{
-	case SHIMEVENT_BYE:
-		PrintFmt(PRINT_WARNING, "I_Shim: Shim sent BYE event, this may indicate it has exited.\n");
-		break;
-	case SHIMEVENT_HELLO:
-			// Do nothing but record the time
-		break;
-
-	default: /* uh oh */
-		return NULL;
-	}
-
-	return &event;
+	impl->tick();
 }
 
 //
-// Shim_Pump
+// Shim_pump
 //
-// Pump events that the shim is attempting to tell the client.
-// Run this until null or error per frame.
+// Run any pending network handlers and ask the shim to pump its libraries.
+// Returns the last event the shim sent during this call, if any.
 //
-
-const ShimEvent* OShim::Shim_pump(void)
+const ShimEvent* OShim::Shim_pump()
 {
-	static uint8_t buf[65536];
-	static int br = 0;
-	int evlen = (br > 1) ? *reinterpret_cast<uint16_t*>(buf) : 0;
-
-	if (isDead(PParentRead) || isDead(PParentWrite) || backoff)
-		return NULL;
-
-	if (br - 2 < evlen) // we have an incomplete commmand. try to read more.
-	{
-		if (pipeReady(PParentRead))
-		{
-			const int morebr = readPipe(PParentRead, buf + br, sizeof(buf) - br);
-			if (morebr > 0)
-				br += morebr;
-			else /* uh oh */
-			{
-				PrintFmt("I_Shim: Client readPipe failed! Shutting down.\n");
-				I_ShutdownShim();
-			}
-		}
-	}
-
-	if (evlen && (br - 2 >= evlen))
-	{
-		const ShimEvent* retval = processEvent(buf + 2, evlen);
-		br -= evlen + 2;
-		if (br > 0)
-			memmove(buf, buf + evlen + 2, br);
-		return retval;
-	}
-
-	// run callback event loop.
-	if (br == 0)
-	{
-		//dbgpipe("Parent sending SHIMCMD_PUMP().\n");
-		write1ByteCmd(PParentWrite, SHIMCMD_PUMP);
-	}
-
-	return NULL;
-}
-
-void OShim::Shim_initialize(void)
-{
-	if (backoff)
-	{
-		fail("Backoff issued");
-		return;
-	}
-	PipeType PChildRead;
-	PipeType PChildWrite;
-
-	if (!createPipes(&PParentRead, &PParentWrite, &PChildRead, &PChildWrite))
-		fail("Failed to create application pipes");
-	else if (!setEnvironmentVars(PChildRead, PChildWrite))
-		fail("Failed to set environment variables");
-	else if (!launchChildShim(&shimPid))
-	{
-#ifdef _WIN32
-		int error = GetLastError();
-#else
-		int error = errno;
-#endif
-		char str[100];
-		snprintf(str, 100, "shim launch error code %d", error);
-		fail(str);
-		backoff = true;
-	}
-
-	// Close the ends of the pipes that the child will use; we don't need them.
-	closePipe(PChildRead);
-	closePipe(PChildWrite);
-	PChildRead = PChildWrite = NULLPIPE;
-	lastWriteTime = std::time(0); // Even though we haven't contacted yet, start the timer
+	return impl->pump();
 }
 
 void OShim::Shim_sendStatusUpdate(const StatusUpdate& update)
 {
-	sendStatusUpdate(update);
+	std::ostringstream status;
+	update.status_update_serialize(status);
+	impl->send(SHIMCMD_SETSTATUS, status.str());
+
 	lastStatus = update;
-	lastStatusTime = std::time(0);
+	lastStatusTime = std::time(nullptr);
 }
 
-const StatusUpdate& OShim::GetLastStatus(void)
+const StatusUpdate& OShim::GetLastStatus()
 {
 	return lastStatus;
 }
 
-time_t OShim::GetLastStatusTime(void)
+time_t OShim::GetLastStatusTime() const
 {
 	return lastStatusTime;
-}
-
-void OShim::Shim_deinitialize(void)
-{
-	// Close our ends of the pipes.
-	writeBye(PParentWrite);
-	closePipe(PParentRead);
-	closePipe(PParentWrite);
-
-	// Wait for the child to terminate, close the child process handles.
-	const int retval = closeChildProcess(&shimPid);
 }
 
 //
 // I_InitShim
 //
-// Initializes the shim pipes, sets the process envvars,
-// and launches the child shim process.
+// Opens the loopback listener and launches the child shim process.
 //
-void I_InitShim(void)
+void I_InitShim()
 {
 	PrintFmt("I_InitShim: Initialize Commercial Shims.\n");
 
 	OShim::getInstance().Shim_initialize();
-
-	PrintFmt("I_InitShim: Shim spawning successful!\n");
 }
 
 //
@@ -634,7 +834,7 @@ void I_InitShim(void)
 //
 void I_GameStatusTicker(const StatusUpdate& update)
 {
-	time_t curtime = std::time(0);
+	time_t const curtime = std::time(nullptr);
 
 	if (OShim::getInstance().GetLastStatusTime() == curtime)
 	{
@@ -649,11 +849,10 @@ void I_GameStatusTicker(const StatusUpdate& update)
 	}
 }
 
-
 //
 // I_ShutdownShim
 //
-// Sends a goodbye to the shim, waits for it to shutdown, and returns the exit code.
+// Sends a goodbye to the shim, closes the connection and waits for it to exit.
 //
 void I_ShutdownShim()
 {

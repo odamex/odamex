@@ -374,6 +374,7 @@ CVAR(				mute_spectators, "0", "Mute spectators chat.",
 CVAR(				mute_enemies, "0", "Mute enemy players chat.",
 					CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) - same as every cvar
 CVAR(				cl_shim, "1", "Determines if the client should launch a shim for interfacing with commercial software (Discord)",
 					CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 

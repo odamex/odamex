@@ -18,7 +18,7 @@
 // or
 // substantial portions of the Software.
 //
-// THE SOFTWARE IS PROVIDED “AS IS”,
+// THE SOFTWARE IS PROVIDED "AS IS",
 // WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
 // INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
@@ -36,39 +36,66 @@
 //
 //-----------------------------------------------------------------------------
 
-#include <string>
+// asio must come before anything that might pull in <windows.h>.
+#include <asio.hpp>
+
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
-#include <thread>
+#include <string>
+#include <system_error>
 
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN 1 // we don't need the gui
 #include <windows.h>
-typedef PROCESS_INFORMATION ProcessType;
-typedef HANDLE PipeType;
-#define NULLPIPE NULL
 #else
-#include <errno.h>
 #include <signal.h>
-#include <stdio.h>
-#include <string.h>
-#include <sys/wait.h>
-#include <poll.h>
 #include <unistd.h>
-typedef pid_t ProcessType;
-typedef int PipeType;
-#define NULLPIPE -1
 #endif
 
 #include "shimapp.h"
 #include "discordlib.h"
 
-OShimApp::OShimApp()
+using asio::ip::tcp;
+
+// If Odamex hasn't said anything for this long, assume it's gone.
+static constexpr time_t SHIM_PARENT_TIMEOUT = 30;
+
+// Don't let writes pile up without bound if Odamex stops reading.
+static constexpr size_t SHIM_MAX_QUEUED_WRITES = 64;
+
+// How often the debug build reports how many PUMPs it got.
+static constexpr time_t SHIM_PUMP_REPORT_INTERVAL = 5;
+
+namespace
 {
-	GPipeRead = NULLPIPE;
-	GPipeWrite = NULLPIPE;
-	lastParentCommTime = 0;
-	pumpcount = 0;
-	pumpNotifySec = 0;
+
+std::string FrameMessage(const uint8_t type, const std::string& payload)
+{
+	const size_t length = payload.size() + 1;
+	if (length > UINT16_MAX)
+		return {};
+
+	const auto length16 = static_cast<uint16_t>(length);
+	std::array<char, sizeof(length16)> header{};
+	memcpy(header.data(), &length16, sizeof(length16));
+
+	std::string frame;
+	frame.reserve(header.size() + length);
+	frame.append(header.data(), header.size());
+	frame.push_back(static_cast<char>(type));
+	frame.append(payload);
+	return frame;
+}
+
+} // namespace
+
+OShimApp::OShimApp()
+    : socket(io), watchdog(io)
+{
 }
 
 OShimApp& OShimApp::getInstance()
@@ -77,119 +104,15 @@ OShimApp& OShimApp::getInstance()
 	return instance;
 }
 
-int OShimApp::write1ByteCmd(const uint8_t b1)
-{
-	uint16_t length = 1;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1};
-	return writePipe(buf, sizeof(buf));
-}
-
-int OShimApp::write2ByteCmd(const uint8_t b1, const uint8_t b2)
-{
-	uint16_t length = 2;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1, b2};
-	return writePipe(buf, sizeof(buf));
-}
-
-int OShimApp::write3ByteCmd(const uint8_t b1, const uint8_t b2, const uint8_t b3)
-{
-	uint16_t length = 3;
-	uint8_t* length_bytes = (uint8_t*)&length;
-	const uint8_t buf[] = {length_bytes[0], length_bytes[1], b1, b2};
-	return writePipe(buf, sizeof(buf));
-}
-
-bool OShimApp::writeBye()
-{
-	dbgpipe("Child sending SHIMEVENT_BYE().\n");
-	return write1ByteCmd(SHIMEVENT_BYE);
-}
-
-bool OShimApp::writeHello()
-{
-	dbgpipe("Child sending SHIMEVENT_HELLO().\n");
-	return write1ByteCmd(SHIMEVENT_HELLO);
-}
-
 #ifdef _WIN32
-
-int OShimApp::pipeReady(PipeType fd)
-{
-	DWORD avail = 0;
-	return (PeekNamedPipe(fd, NULL, 0, NULL, &avail, NULL) && (avail > 0));
-}
 
 void OShimApp::fail(const char* err)
 {
-	MessageBoxA(NULL, err, "ERROR", MB_ICONERROR | MB_OK);
+	MessageBoxA(nullptr, err, "ERROR", MB_ICONERROR | MB_OK);
 	ExitProcess(1);
 }
 
-bool OShimApp::writePipe(const void* buf, const unsigned int _len)
-{
-	const DWORD len = (DWORD)_len;
-	DWORD bw = 0;
-	return ((WriteFile(GPipeWrite, buf, len, &bw, NULL) != 0) && (bw == len));
-}
-
-int OShimApp::readPipe(void* buf, const unsigned int _len)
-{
-	const DWORD len = (DWORD)_len;
-	DWORD br = 0;
-	return ReadFile(GPipeRead, buf, len, &br, NULL) ? (int)br : -1;
-}
-
-void OShimApp::closePipe(PipeType fd)
-{
-	CloseHandle(fd);
-}
-
-int OShimApp::closeProcess(ProcessType* pid)
-{
-	CloseHandle(pid->hProcess);
-	CloseHandle(pid->hThread);
-	return 0;
-}
-
-char* OShimApp::getEnvVar(const char* key, char* buf, const size_t _buflen)
-{
-	const DWORD buflen = (DWORD)_buflen;
-	const DWORD rc = GetEnvironmentVariableA(key, buf, buflen);
-	// rc doesn't count null char, hence "<".
-	return ((rc > 0) && (rc < buflen)) ? buf : NULL;
-}
-
 #else
-
-#if !defined(POLLIN)
-
-#define POLLIN 0x01
-#define POLLPRI 0x02
-#define POLLOUT 0x04
-#define POLLERR 0x08
-#define POLLHUP 0x10
-#define POLLNVAL 0x20
-
-struct pollfd
-{
-	PipeType fd;
-	short events;
-	short revents;
-};
-
-#endif
-
-int OShimApp::pipeReady(PipeType fd)
-{
-	int rc;
-	struct pollfd pfd = {fd, POLLIN | POLLERR | POLLHUP, 0};
-	while (((rc = poll(&pfd, 1, 0)) == -1) && (errno == EINTR))
-	{
-	}
-	return (rc == 1);
-}
 
 void OShimApp::fail(const char* err)
 {
@@ -197,106 +120,170 @@ void OShimApp::fail(const char* err)
 	_exit(1);
 }
 
-bool OShimApp::writePipe(const void* buf, const unsigned int _len)
-{
-	const ssize_t len = (ssize_t)_len;
-	ssize_t bw;
-	while (((bw = write(GPipeWrite, buf, len)) == -1) && (errno == EINTR))
-	{
-	}
-	return (bw == len);
-}
-
-int OShimApp::readPipe(void* buf, const unsigned int _len)
-{
-	const ssize_t len = (ssize_t)_len;
-	ssize_t br;
-	while (((br = read(GPipeRead, buf, len)) == -1) && (errno == EINTR))
-	{
-	}
-	return (int)br;
-}
-
-void OShimApp::closePipe(PipeType fd)
-{
-	close(fd);
-}
-
-int OShimApp::closeProcess(ProcessType* pid)
-{
-	int rc = 0;
-	while ((waitpid(*pid, &rc, 0) == -1) && (errno == EINTR))
-	{
-	}
-	if (!WIFEXITED(rc))
-		return 1; // oh well.
-	return WEXITSTATUS(rc);
-}
-
-char* OShimApp::getEnvVar(const char* key, char* buf, const size_t buflen)
-{
-	const char* envr = getenv(key);
-	if (!envr || (strlen(envr) >= buflen))
-		return NULL;
-	strcpy(buf, envr);
-	return buf;
-}
-
 #endif
 
-
-int OShimApp::initPipes(void)
+//
+// connectToParent
+//
+// Connect to the port Odamex is listening on and identify ourselves with the
+// token it gave us.
+//
+bool OShimApp::connectToParent()
 {
-	char buf[64];
-	unsigned long long val;
-
-	if (!getEnvVar("SHIM_READHANDLE", buf, sizeof(buf)))
-		return 0;
-	else if (sscanf(buf, "%llu", &val) != 1)
-		return 0;
-	else
-		GPipeRead = (PipeType)val;
-
-	if (!getEnvVar("SHIM_WRITEHANDLE", buf, sizeof(buf)))
-		return 0;
-	else if (sscanf(buf, "%llu", &val) != 1)
-		return 0;
-	else
-		GPipeWrite = (PipeType)val;
-
-	return ((GPipeRead != NULLPIPE) && (GPipeWrite != NULLPIPE));
-}
-
-int OShimApp::Shim_init(void)
-{
-	dbgpipe("Child shim init start.\n");
-	if (!initPipes())
+	const char* portStr = std::getenv("SHIM_PORT");
+	const char* token = std::getenv("SHIM_TOKEN");
+	if (portStr == nullptr or token == nullptr)
 	{
-		dbgpipe("Child shim init failed.\n");
-		return 0;
+		dbgpipe("OdaShim: SHIM_PORT or SHIM_TOKEN is not set.\n");
+		return false;
 	}
 
-	// signal(SIGPIPE, SIG_IGN);
-
-	dbgpipe("Child shim init success!\n");
-	return 1;
-}
-
-void OShimApp::Shim_deinit(void)
-{
-	dbgpipe("Child deinit.\n");
-	if (GPipeWrite != NULLPIPE)
+	uint16_t port = 0;
+	const char* portEnd = portStr + strlen(portStr);
+	const auto [parsedTo, parseErr] = std::from_chars(portStr, portEnd, port);
+	if (parseErr != std::errc() or parsedTo != portEnd or port == 0)
 	{
-		writeBye();
-		closePipe(GPipeWrite);
+		dbgpipe("OdaShim: SHIM_PORT is not a valid port.\n");
+		return false;
 	}
 
-	if (GPipeRead != NULLPIPE)
-		closePipe(GPipeRead);
+	asio::error_code ec;
+	socket.connect(tcp::endpoint(asio::ip::address_v4::loopback(), port), ec);
+	if (ec)
+	{
+		dbgpipe("OdaShim: Could not connect to Odamex: %s\n", ec.message().c_str());
+		return false;
+	}
 
-	GPipeRead = GPipeWrite = NULLPIPE;
+	socket.set_option(tcp::no_delay(true), ec);
 
-	// signal(SIGPIPE, SIG_DFL);
+	dbgpipe("Child sending SHIMEVENT_HELLO(token).\n");
+	asio::write(socket, asio::buffer(FrameMessage(SHIMEVENT_HELLO, token)), ec);
+	if (ec)
+	{
+		dbgpipe("OdaShim: Could not say hello to Odamex: %s\n", ec.message().c_str());
+		return false;
+	}
+
+	return true;
+}
+
+void OShimApp::send(const uint8_t type, const std::string& payload)
+{
+	if (quitting or writeQueue.size() >= SHIM_MAX_QUEUED_WRITES)
+		return;
+
+	std::string frame = FrameMessage(type, payload);
+	if (frame.empty())
+		return;
+
+	writeQueue.push_back(std::move(frame));
+	if (writeQueue.size() == 1)
+		writeNext();
+}
+
+void OShimApp::writeNext()
+{
+	asio::async_write(socket, asio::buffer(writeQueue.front()),
+	                  [this](const asio::error_code& ec, size_t) {
+		                  if (ec)
+		                  {
+			                  quit();
+			                  return;
+		                  }
+
+		                  writeQueue.pop_front();
+		                  if (not writeQueue.empty())
+			                  writeNext();
+	                  });
+}
+
+//
+// quit
+//
+// Say goodbye if we can, then drop the connection and stop the event loop.
+//
+void OShimApp::quit()
+{
+	if (quitting)
+		return;
+	quitting = true;
+
+	asio::error_code ignored;
+	if (writeQueue.empty() and socket.is_open())
+	{
+		dbgpipe("Child sending SHIMEVENT_BYE().\n");
+		asio::write(socket, asio::buffer(FrameMessage(SHIMEVENT_BYE, std::string())),
+		            ignored);
+	}
+
+	socket.shutdown(tcp::socket::shutdown_both, ignored);
+	socket.close(ignored);
+	watchdog.cancel();
+	io.stop();
+}
+
+void OShimApp::startWatchdog()
+{
+	watchdog.expires_after(std::chrono::seconds(1));
+	watchdog.async_wait([this](const asio::error_code& ec) {
+		if (ec or quitting)
+			return;
+
+		if (std::time(nullptr) - lastParentCommTime >= SHIM_PARENT_TIMEOUT)
+		{
+			dbgpipe("OdaShim: Exiting due to no communication for %d seconds.\n",
+			        static_cast<int>(SHIM_PARENT_TIMEOUT));
+			quit();
+			return;
+		}
+
+		startWatchdog();
+	});
+}
+
+void OShimApp::readHeader()
+{
+	asio::async_read(socket, asio::buffer(header), [this](const asio::error_code& ec, size_t) {
+		if (ec)
+		{
+			// Odamex closed the connection or went away.
+			dbgpipe("OdaShim: Connection closed: %s\n", ec.message().c_str());
+			quit();
+			return;
+		}
+
+		uint16_t length;
+		memcpy(&length, header.data(), sizeof(length));
+		if (length == 0)
+		{
+			readHeader();
+			return;
+		}
+
+		body.resize(length);
+		readBody();
+	});
+}
+
+void OShimApp::readBody()
+{
+	asio::async_read(socket, asio::buffer(body), [this](const asio::error_code& ec, size_t) {
+		if (ec)
+		{
+			dbgpipe("OdaShim: Connection closed: %s\n", ec.message().c_str());
+			quit();
+			return;
+		}
+
+		if (not processCommand(body.data(), static_cast<unsigned int>(body.size())))
+		{
+			quit();
+			return;
+		}
+
+		readHeader();
+	});
 }
 
 bool OShimApp::processCommand(const uint8_t* buf, unsigned int buflen)
@@ -304,33 +291,39 @@ bool OShimApp::processCommand(const uint8_t* buf, unsigned int buflen)
 	if (buflen == 0)
 		return true;
 
-	const ShimCmd cmd = (ShimCmd) * (buf++);
+	const auto cmd = static_cast<ShimCmd>(*(buf++));
 	buflen--;
 
 #if DEBUGPIPE
-	if (false)
+	switch (cmd)
 	{
-	}
-#define PRINTGOTCMD(x) else if (cmd == x) printf("Child got " #x ".\n")
-	PRINTGOTCMD(SHIMCMD_BYE);
-	PRINTGOTCMD(SHIMCMD_HELLO);
-	//PRINTGOTCMD(SHIMCMD_PUMP);
-	else if (cmd == SHIMCMD_PUMP)
-	{
-		time_t cur = std::time(0);
-		if (cur % 5 == 0 && pumpNotifySec != cur)
+	case SHIMCMD_BYE:
+		printf("Child got SHIMCMD_BYE.\n");
+		break;
+	case SHIMCMD_HELLO:
+		printf("Child got SHIMCMD_HELLO.\n");
+		break;
+	case SHIMCMD_PUMP: {
+		const time_t cur = std::time(nullptr);
+		if (cur % SHIM_PUMP_REPORT_INTERVAL == 0 and pumpNotifySec != cur)
 		{
-			printf("Child got %d SHIMCMD_PUMPCOUNT in 5 seconds.\n", pumpcount);
+			printf("Child got %d SHIMCMD_PUMPCOUNT in %d seconds.\n", pumpcount,
+			       static_cast<int>(SHIM_PUMP_REPORT_INTERVAL));
 			pumpcount = 0;
 			pumpNotifySec = cur;
 		}
+		break;
 	}
-	PRINTGOTCMD(SHIMCMD_SETSTATUS);
-#undef PRINTGOTCMD
-	else printf("Child got unknown shimcmd %d.\n", (int)cmd);
+	case SHIMCMD_SETSTATUS:
+		printf("Child got SHIMCMD_SETSTATUS.\n");
+		break;
+	default:
+		printf("Child got unknown shimcmd %d.\n", static_cast<int>(cmd));
+		break;
+	}
 #endif
 
-	lastParentCommTime = std::time(0);
+	lastParentCommTime = std::time(nullptr);
 
 	switch (cmd)
 	{
@@ -341,13 +334,13 @@ bool OShimApp::processCommand(const uint8_t* buf, unsigned int buflen)
 
 	case SHIMCMD_HELLO:
 		// send back a hello event
-		writeHello();
+		dbgpipe("Child sending SHIMEVENT_HELLO().\n");
+		send(SHIMEVENT_HELLO);
 		break;
 
 	case SHIMCMD_BYE:
 		// Terminate
 		return false;
-	break;
 
 	case SHIMCMD_SETSTATUS:
 		if (buflen)
@@ -357,107 +350,61 @@ bool OShimApp::processCommand(const uint8_t* buf, unsigned int buflen)
 
 			ODiscordLib::getInstance().Update_RichPresence(item);
 		}
-	break;
+		break;
 	}
 
 	return true;
 }
 
-bool OShimApp::checkCommunication()
+void OShimApp::Shim_ProcessLoop()
 {
-	time_t curTime = std::time(0);
-	time_t secSinceLast = curTime - lastParentCommTime;
-
-	if (secSinceLast > 0 && secSinceLast % 30 == 0)
-	{
-		dbgpipe("OdaShim: Exiting due to no communication for 30 seconds.\n");
-		return false;
-	}
-
-	return true;
-}
-
-void OShimApp::processCommands()
-{
-	bool quit = false;
-	static uint8_t buf[65536];
-	int br;
-
-	// this read blocks.
-	while (!quit)
-	{
-		if (!checkCommunication())
-		{
-			quit = true;
-			break;
-		}
-
-		std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
-		if (!pipeReady(GPipeRead))
-		{
-			continue;
-		}
-
-		br = readPipe(buf, sizeof(buf));
-
-		while (br > 0)
-		{
-			int cmdlen;
-			const int rawdatalength = br - 2;
-
-			if (rawdatalength >= 0 &&
-			    rawdatalength >= (cmdlen = *reinterpret_cast<uint16_t*>(buf)))
-			{
-				if (!processCommand(buf + 2, cmdlen))
-				{
-					quit = true;
-					break;
-				}
-
-				br -= cmdlen + 2;
-				if (br > 0)
-					memmove(buf, buf + cmdlen + 2, br);
-			}
-			else // get more data.
-			{
-				const int morebr = readPipe(buf + br, sizeof(buf) - br);
-				if (morebr <= 0)
-				{
-					quit = true; // uhoh.
-					break;
-				}
-				br += morebr;
-			}
-		}
-	}
-}
-
-void OShimApp::Shim_ProcessLoop(void)
-{
-	if (!Shim_init())
+	dbgpipe("Child shim init start.\n");
+	if (not connectToParent())
 	{
 		dbgpipe("OdaShim: Something went wrong with initializing the shim!\n");
+		return;
 	}
-	dbgpipe("OdaShim: Entering command loop.\n");
+	dbgpipe("Child shim init success!\n");
 
-	lastParentCommTime = std::time(0);
+	lastParentCommTime = std::time(nullptr);
 
 	ODiscordLib::getInstance().Init_DiscordSdk();
 
-	processCommands();
+	dbgpipe("OdaShim: Entering command loop.\n");
+	startWatchdog();
+	readHeader();
 
-	Shim_deinit();
+	try
+	{
+		io.run();
+	}
+	catch (const std::exception& e)
+	{
+		dbgpipe("OdaShim: Event loop failed: %s\n", e.what());
+	}
+
+	dbgpipe("Child deinit.\n");
 }
 
-void I_ShimLoop(void)
+void I_ShimLoop()
 {
-	OShimApp::getInstance().Shim_ProcessLoop();
+	try
+	{
+		OShimApp::getInstance().Shim_ProcessLoop();
+	}
+	catch (const std::exception& e)
+	{
+		dbgpipe("OdaShim: Unhandled exception: %s\n", e.what());
+	}
+	catch (...)
+	{
+		dbgpipe("OdaShim: Unhandled exception.\n");
+	}
 }
 
 #ifdef _WIN32
 
-int __cdecl main(int argc, char* argv[])
+int __cdecl main()
 {
 	I_ShimLoop();
 	ExitProcess(0);
@@ -466,14 +413,10 @@ int __cdecl main(int argc, char* argv[])
 
 #else
 
-static int GArgc = 0;
-static char** GArgv = NULL;
-
-int main(int argc, char** argv)
+int main()
 {
+	// Writes to a closed socket should fail, not kill us.
 	signal(SIGPIPE, SIG_IGN);
-	GArgc = argc;
-	GArgv = argv;
 	I_ShimLoop();
 	return 0;
 }

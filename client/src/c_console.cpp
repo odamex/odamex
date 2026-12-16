@@ -1674,9 +1674,9 @@ void C_NewModeAdjust()
 	C_AdjustBottom();
 }
 
-const StatusUpdate C_PlayerInConsoleUpdate(void)
+StatusUpdate C_PlayerInConsoleUpdate()
 {
-	std::string wadstr = G_GetWadSummary();
+	std::string const wadstr = G_GetWadSummary();
 	StatusUpdate update = {};
 
 	update.current_size = 0;

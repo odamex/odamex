@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 0d51c406f901eb1f4785d386fb9392c1fc1f8855 $
 //
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2021 by The Odamex Team.
@@ -25,4 +25,4 @@
 #include <string>
 
 std::string G_GetPlayerState();
-const StatusUpdate G_GameStatusUpdate(void);
+StatusUpdate G_GameStatusUpdate();

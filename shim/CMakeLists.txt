@@ -100,7 +100,10 @@ if(WIN32)
     "${DISCORD_LIB_DIR}/discord_game_sdk.dll" $<TARGET_FILE_DIR:odashim> VERBATIM)
 endif()
 
-target_link_libraries(odashim dsdk_lib_import)
+target_link_libraries(odashim dsdk_lib_import asio::asio)
+if(WIN32)
+  target_compile_definitions(odashim PRIVATE _WIN32_WINNT=0x0601)
+endif()
 
 target_include_directories(odashim PRIVATE src)
 target_include_directories(odashim PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/discord/cpp)

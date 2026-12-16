@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 7dad9e147373c6ba395d9424b884ca022c3ef499 $
 //
 // Copyright (C) 2006-2024 by The Odamex Team.
 //
@@ -36,6 +36,8 @@
 
 #pragma once
 
+#include <array>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <sstream>
@@ -70,12 +72,20 @@ struct StatusUpdate
 
 	void status_update_deserialize(const uint8_t* buf, unsigned int buflen)
 	{
-		std::istringstream iss(std::string((const char*)buf, buflen));
-		iss.read(reinterpret_cast<char*>(&current_size), sizeof(current_size));
-		iss.read(reinterpret_cast<char*>(&max_size), sizeof(max_size));
-		iss.read(reinterpret_cast<char*>(&start), sizeof(start));
-		iss.read(reinterpret_cast<char*>(&end), sizeof(end));
-		iss.read(reinterpret_cast<char*>(&privacy), sizeof(privacy));
+		std::istringstream iss(std::string(buf, buf + buflen));
+
+		// Copy each value's bytes in as is -- Odamex writes them the same way.
+		const auto raw = [&iss](auto& value) {
+			std::array<char, sizeof(value)> bytes{};
+			iss.read(bytes.data(), bytes.size());
+			memcpy(&value, bytes.data(), sizeof(value));
+		};
+
+		raw(current_size);
+		raw(max_size);
+		raw(start);
+		raw(end);
+		raw(privacy);
 		std::getline(iss, details, '\0');
 		std::getline(iss, state, '\0');
 		std::getline(iss, large_image, '\0');
@@ -92,14 +102,14 @@ class ODiscordLib
   public:
 	static ODiscordLib& getInstance(); // returns the instantiated ODiscordLib
 	                                   // object
-	void Init_DiscordSdk(void);
+	void Init_DiscordSdk();
 	void Update_RichPresence(const StatusUpdate& update);
-	void Run_Callbacks(void);
+	void Run_Callbacks();
 
   private:
 	std::unique_ptr<discord::Core> core;
 
-	void initializeDiscordSdk(void);
+	void initializeDiscordSdk();
 	void updateRichPresence(const StatusUpdate& update);
-	void runCallbacks(void);
+	void runCallbacks();
 };

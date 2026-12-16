@@ -18,7 +18,7 @@
 // or
 // substantial portions of the Software.
 //
-// THE SOFTWARE IS PROVIDED “AS IS”,
+// THE SOFTWARE IS PROVIDED "AS IS",
 // WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
 // INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
@@ -38,7 +38,14 @@
 
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <ctime>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include <asio.hpp>
 
 #define DEBUGPIPE 1
 #if DEBUGPIPE
@@ -47,65 +54,69 @@
 static inline void dbgpipe(const char* fmt, ...) { }
 #endif
 
-typedef enum ShimCmd
+using ShimCmd = enum ShimCmd
 {
 	SHIMCMD_BYE,
 	SHIMCMD_HELLO,
 	SHIMCMD_PUMP,
-	SHIMCMD_SETSTATUS
-} ShimCmd;
+	SHIMCMD_SETSTATUS,
+};
 
-typedef enum ShimEventType
+using ShimEvent = enum ShimEventType
 {
 	SHIMEVENT_BYE,
 	SHIMEVENT_HELLO,
-} ShimEvent;
+};
 
+//
+// OShimApp
+//
+// Connects back to Odamex over loopback TCP (the port and an auth token come
+// from the SHIM_PORT and SHIM_TOKEN environment variables) and services its
+// commands.
+//
+// The first message we send is SHIMEVENT_HELLO carrying the token.
+//
 class OShimApp
 {
   public:
-	static OShimApp& getInstance(void); // returns the instantiated OShimApp
-	                                // object
-	void Shim_ProcessLoop(void);
+	static OShimApp& getInstance(); // returns the instantiated OShimApp
+	                                    // object
+	void Shim_ProcessLoop();
+
   private:
 	OShimApp();
 
-	int pumpcount;
-	time_t pumpNotifySec;
+	asio::io_context io;
+	asio::ip::tcp::socket socket;
+	asio::steady_timer watchdog;
 
-	PipeType GPipeRead;
-	PipeType GPipeWrite;
+	std::array<uint8_t, 2> header{};
+	std::vector<uint8_t> body;
+	std::deque<std::string> writeQueue;
+
+	bool quitting{false};
+
+	int pumpcount{0};
+	time_t pumpNotifySec{0};
 
 	// Last communication time.
 	// If no communication within 30 seconds
 	// Exit the process
-	time_t lastParentCommTime;
+	time_t lastParentCommTime{0};
 
-	// Cross platform implementations
-	int write1ByteCmd(const uint8_t b1);
-	int write2ByteCmd(const uint8_t b1, const uint8_t b2);
-	int write3ByteCmd(const uint8_t b1, const uint8_t b2, const uint8_t b3);
-
-	bool writeBye();
-	bool writeHello();
-
-	int initPipes(void);
-	void processCommands(void);
+	bool connectToParent();
+	void startWatchdog();
+	void readHeader();
+	void readBody();
 	bool processCommand(const uint8_t* buf, unsigned int buflen);
-	bool checkCommunication(void);
 
-	void Shim_deinit(void);
-	int Shim_init(void);
+	void send(const uint8_t type, const std::string& payload = std::string());
+	void writeNext();
+	void quit();
 
-	// Windows and Unix implementations differ
-	void fail(const char* err);
-	bool writePipe(const void* buf, const unsigned int _len);
-	int readPipe(void* buf, const unsigned int _len);
-	int pipeReady(PipeType fd);
-	void closePipe(PipeType fd);
-	int closeProcess(ProcessType* pid);
-	char* getEnvVar(const char* key, char* buf, const size_t buflen);
+	static void fail(const char* err);
 };
 
 // Shim process control
-void I_ShimLoop(void);
+void I_ShimLoop();

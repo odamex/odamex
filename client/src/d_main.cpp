@@ -454,9 +454,9 @@ void D_PageDrawer()
 	}
 }
 
-const StatusUpdate D_PlayerInMainMenuUpdate(void)
+StatusUpdate D_PlayerInMainMenuUpdate()
 {
-	std::string wadstr = G_GetWadSummary();
+	std::string const wadstr = G_GetWadSummary();
 	StatusUpdate update = {};
 
 	update.current_size = 0;
@@ -1200,6 +1200,6 @@ void D_DoomMain()
 			AddCommandString("menu_main");
     }
 
-	instanceLaunchTime = std::time(0);
+	instanceLaunchTime = std::time(nullptr);
 	D_DoomLoop();		// never returns
 }

@@ -729,8 +729,8 @@ std::string G_GetWadMapSummary()
 	if (::wadfiles.empty())
 		return "";
 
-	std::string wadlevelstr = "";
-	StatusUpdate update = {};
+	std::string wadlevelstr;
+	StatusUpdate const update = {};
 
 	if (::modifiedgame)
 	{
@@ -748,21 +748,21 @@ std::string G_GetWadMapSummary()
 
 	if (level.levelnum > 0)
 	{
-		wadlevelstr +=  fmt::format(" | {} - {}", level.mapname, level.level_name);
+		wadlevelstr += fmt::format(" | {} - {}", level.mapname, level.level_name);
 	}
 	return wadlevelstr;
 }
 
 int G_GetCurrentPlayerCount()
 {
-	if (!multiplayer || demoplayback)
+	if (not multiplayer or demoplayback)
 		return 0;
 
 	int playercount = 0;
 
-	for (Players::iterator it = players.begin(); it != players.end(); ++it)
+	for (const auto& player : players)
 	{
-			if (it->ingame() && it->spectator == false)
+			if (player.ingame() and player.spectator == false)
 			{
 			    playercount++;
 			}
@@ -773,7 +773,7 @@ int G_GetCurrentPlayerCount()
 
 int G_GetMaxServerPlayerCount()
 {
-	if (!multiplayer || demoplayback)
+	if (not multiplayer or demoplayback)
 		return 0;
 
 	return sv_maxplayers.asInt();
@@ -784,8 +784,8 @@ std::string G_GetWadSummary()
 	if (::wadfiles.empty())
 		return "";
 
-	std::string wadlevelstr = "";
-	StatusUpdate update = {};
+	std::string wadlevelstr;
+	StatusUpdate const update = {};
 
 	if (::modifiedgame)
 	{

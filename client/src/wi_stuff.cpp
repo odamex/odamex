@@ -1762,10 +1762,10 @@ void WI_Drawer()
 }
 
 
-const StatusUpdate WI_IntermissionStatusUpdate(void)
+StatusUpdate WI_IntermissionStatusUpdate()
 {
 	StatusUpdate update = {};
-	std::string wadlevelstr = G_GetWadMapSummary();
+	std::string const wadlevelstr = G_GetWadMapSummary();
 
 	update.current_size = G_GetCurrentPlayerCount();
 	update.max_size = G_GetMaxServerPlayerCount();

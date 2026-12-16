@@ -102,31 +102,31 @@ const std::string& G_GametypeName()
 const std::string& G_ShortGametypeName()
 {
 	static std::string name;
-	if (!g_gametypename.str().empty())
+	if (not g_gametypename.str().empty())
 		name = g_gametypename.str();
-	else if (G_IsHordeMode() && g_lives)
+	else if (G_IsHordeMode() and g_lives)
 		name = "Survival Horde";
 	else if (G_IsHordeMode())
 		name = "Horde";
-	else if (sv_gametype == GM_COOP && g_lives)
+	else if (sv_gametype == GM_COOP and g_lives)
 		name = "Survival";
-	else if (sv_gametype == GM_COOP && ::multiplayer)
+	else if (sv_gametype == GM_COOP and ::multiplayer)
 		name = "Coop";
 	else if (sv_gametype == GM_COOP)
 		name = "Single-player";
-	else if (sv_gametype == GM_DM && g_lives)
+	else if (sv_gametype == GM_DM and g_lives)
 		name = "LMS";
-	else if (sv_gametype == GM_DM && sv_maxplayers <= 2)
+	else if (sv_gametype == GM_DM and sv_maxplayers <= 2)
 		name = "Duel";
 	else if (sv_gametype == GM_DM)
 		name = "DM";
-	else if (sv_gametype == GM_TEAMDM && g_lives)
+	else if (sv_gametype == GM_TEAMDM and g_lives)
 		name = "Team LMS";
 	else if (sv_gametype == GM_TEAMDM)
 		name = "Team DM";
-	else if (sv_gametype == GM_CTF && g_sides)
+	else if (sv_gametype == GM_CTF and g_sides)
 		name = "A & D CTF";
-	else if (sv_gametype == GM_CTF && g_lives)
+	else if (sv_gametype == GM_CTF and g_lives)
 		name = "LMS CTF";
 	else if (sv_gametype == GM_CTF)
 		name = "CTF";
@@ -747,7 +747,7 @@ void G_TimeCheckEndGame()
 
 std::string G_GetScoreForModes()
 {
-	std::string score = "";
+	std::string score;
 
 	if (G_IsHordeMode())
 	{
@@ -762,7 +762,7 @@ std::string G_GetScoreForModes()
 			score = fmt::format(" | Wave: {}", info.wave);
 		}
 	}
-	else if (G_IsDuelGame() || G_IsFFAGame())
+	else if (G_IsDuelGame() or G_IsFFAGame())
 	{
 		if (sv_fraglimit.asInt() > 0)
 		{
@@ -789,7 +789,7 @@ std::string G_GetScoreForModes()
 		}
 	}
 
-	if (G_IsRoundsGame() && g_roundlimit.asInt() > 1 && !G_IsCoopGame())
+	if (G_IsRoundsGame() and g_roundlimit.asInt() > 1 and not G_IsCoopGame())
 	{
 		const std::string rounds = fmt::format(" | Round: {} / {}", ::levelstate.getRound(), g_roundlimit.asInt());
 		score += rounds;
@@ -800,7 +800,7 @@ std::string G_GetScoreForModes()
 
 std::string G_GetPlayerStatLineForMode()
 {
-	std::string statline = "";
+	std::string statline;
 
 	if (G_IsCoopGame())
 	{
@@ -848,95 +848,47 @@ std::string G_GetPlayerStatLineForMode()
 		statline = fmt::format("{} {}", deaths, deaths == 1 ? "Death" : "Deaths");
 	}
 
-	if (G_IsLivesGame())
+	if (G_IsLivesGame() and consoleplayer().lives > 0)
 	{
-		if (consoleplayer().lives > 0)
-		{
-			const int lives = consoleplayer().lives;
-			const std::string livesleft = fmt::format(" / {} {} Left", lives, lives == 1 ? "Life" : "Lives");
-			statline += livesleft;
-		}
+		const int lives = consoleplayer().lives;
+		statline += fmt::format(" / {} {} Left", lives, lives == 1 ? "Life" : "Lives");
 	}
 
 	return statline;
 }
 
-std::string G_GetMainIconForMode()
+std::string_view G_GetMainIconForMode()
 {
 	if (demoplayback)
-	{
 		return "odamex_icon_demo";
-	}
+
 	return "odamex_icon_main";
 }
 
-std::string G_GetSmallIconForMode()
+std::string_view G_GetSmallIconForMode()
 {
 	if (G_IsCoopGame())
 	{
 		if (G_IsLivesGame())
-		{
-		    if (G_IsHordeMode())
-		    {
-			    return "odamex_survival_horde";
-		    }
-		    else
-		    {
-			    return "odamex_survival";
-		    }
-		}
-		else
-		{
-			if (G_IsHordeMode())
-			{
-				return "odamex_horde";
-			}
-			else
-			{
-				return "odamex_singleplayer";
-			}
-		}
+			return G_IsHordeMode() ? "odamex_survival_horde" : "odamex_survival";
+
+		return G_IsHordeMode() ? "odamex_horde" : "odamex_singleplayer";
 	}
-	else if (G_IsDuelGame())
-	{
-		if (G_IsMatchDuelGame())
-		{
-			return "odamex_matchduel";
-		}
-		else
-		{
-			return "odamex_duel";
-		}
-	}
-	else if (G_IsTeamGame())
+
+	if (G_IsDuelGame())
+		return G_IsMatchDuelGame() ? "odamex_matchduel" : "odamex_duel";
+
+	if (G_IsTeamGame())
 	{
 		if (sv_gametype == GM_TEAMDM)
-		{
-			if (sv_teamsinplay == 3)
-			{
-				return "odamex_3teamdm";
-			}
-			else
-			{
-				return "odamex_teamdm";
-			}
-		}
-		else // CTF
-		{
-			if (sv_teamsinplay == 3)
-			{
-				return "odamex_3wayctf";
-			}
-			else
-			{
-				return "odamex_ctf";
-			}
-		}
+			return sv_teamsinplay == 3 ? "odamex_3teamdm" : "odamex_teamdm";
+
+		// CTF
+		return sv_teamsinplay == 3 ? "odamex_3wayctf" : "odamex_ctf";
 	}
-	else if (G_IsFFAGame())
-	{
+
+	if (G_IsFFAGame())
 		return "odamex_ffa";
-	}
 
 	return "odamex_singleplayer"; // Fallback
 }

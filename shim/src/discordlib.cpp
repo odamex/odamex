@@ -1,9 +1,9 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 3c6c268b81eaa5788d8963ce64906dcf85dd2fde $
 //
-// Copyright (C) 2006-2024 by The Odamex Team.
+// Copyright (C) 2006-2026 by The Odamex Team.
 //
 // Permission is hereby granted, free of charge,
 // to any person obtaining a copy of this software and associated documentation
@@ -18,7 +18,7 @@
 // or
 // substantial portions of the Software.
 //
-// THE SOFTWARE IS PROVIDED �AS IS�,
+// THE SOFTWARE IS PROVIDED "AS IS",
 // WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
 // INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
@@ -41,14 +41,16 @@
 ODiscordLib& ODiscordLib::getInstance()
 {
 	static ODiscordLib instance;
-	if (!instance.core)
+	if (not instance.core)
 		instance.initializeDiscordSdk();
 	return instance;
 }
 
-void ODiscordLib::Init_DiscordSdk(void)
+void ODiscordLib::Init_DiscordSdk()
 {
-	initializeDiscordSdk();
+	// getInstance() may already have created the core.
+	if (not core)
+		initializeDiscordSdk();
 }
 
 void ODiscordLib::Update_RichPresence(const StatusUpdate& update)
@@ -56,38 +58,38 @@ void ODiscordLib::Update_RichPresence(const StatusUpdate& update)
 	updateRichPresence(update);
 }
 
-void ODiscordLib::Run_Callbacks(void)
+void ODiscordLib::Run_Callbacks()
 {
 	runCallbacks();
 }
 
-void ODiscordLib::initializeDiscordSdk(void)
+void ODiscordLib::initializeDiscordSdk()
 {
 	discord::Core* newcore{};
-	auto result = discord::Core::Create(OdamexDiscordAppId, DiscordCreateFlags_NoRequireDiscord, &newcore);
+	auto const result = discord::Core::Create(OdamexDiscordAppId, DiscordCreateFlags_NoRequireDiscord, &newcore);
 	core.reset(newcore);
-	if (!core)
+	if (not core)
 	{
 		printf("Failed to instantiate discord core! (error %d)\n", static_cast<int>(result));
 		return;
 	}
 
-	core->SetLogHook(discord::LogLevel::Debug, [](discord::LogLevel level, const char* message)
+	core->SetLogHook(discord::LogLevel::Debug, [](discord::LogLevel  /*level*/, const char* message)
 	{
 		printf("Debug: %s)\n", message);
 	});
 
-	core->SetLogHook(discord::LogLevel::Info, [](discord::LogLevel level, const char* message)
+	core->SetLogHook(discord::LogLevel::Info, [](discord::LogLevel  /*level*/, const char* message)
 	{
 		printf("Info: %s)\n", message);
 	});
 
-	core->SetLogHook(discord::LogLevel::Warn, [](discord::LogLevel level, const char* message)
+	core->SetLogHook(discord::LogLevel::Warn, [](discord::LogLevel  /*level*/, const char* message)
 	{
 		printf("Warn: %s)\n", message);
 	});
 
-	core->SetLogHook(discord::LogLevel::Error, [](discord::LogLevel level, const char* message)
+	core->SetLogHook(discord::LogLevel::Error, [](discord::LogLevel  /*level*/, const char* message)
 	{
 		printf("Error: %s)\n", message);
 	});
@@ -97,7 +99,7 @@ void ODiscordLib::initializeDiscordSdk(void)
 
 void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 {
-	if (!core)
+	if (not core)
 		return;
 
 	discord::Activity activity{};
@@ -117,7 +119,7 @@ void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 	if (update.current_size > 0)
 		activity.GetParty().GetSize().SetCurrentSize(update.current_size);
 
-	if (update.max_size > 0 && update.current_size > 0)
+	if (update.max_size > 0 and update.current_size > 0)
 		activity.GetParty().GetSize().SetMaxSize(update.max_size);
 
 	// Set activity start/end
@@ -132,9 +134,9 @@ void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 	activity.GetParty().SetId(update.party_id.c_str());
 	activity.GetSecrets().SetJoin(update.join_secret.c_str());
 
-	if (!update.party_id.empty())
+	if (not update.party_id.empty())
 	{
-		std::string joinpath = "odamex://";
+		std::string const joinpath = "odamex://";
 		core->ActivityManager().RegisterCommand(joinpath.c_str());
 	}
 
@@ -149,11 +151,11 @@ void ODiscordLib::updateRichPresence(const StatusUpdate& update)
 	});
 }
 
-void ODiscordLib::runCallbacks(void)
+void ODiscordLib::runCallbacks()
 {
 	if (core)
 	{
-		auto result = core->RunCallbacks();
+		auto const result = core->RunCallbacks();
 		if (result == discord::Result::NotRunning)
 			initializeDiscordSdk();
 	}
