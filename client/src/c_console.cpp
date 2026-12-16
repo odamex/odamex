@@ -157,6 +157,10 @@ public:
 	bool			wrapped;
 	int				print_level;
 	int				timeout;
+
+	// Printed in a message color, so untranslated text takes the colors the
+	// message font has untranslated, as it did on the HUD.
+	bool			message_colors = false;
 };
 
 
@@ -236,6 +240,7 @@ ConsoleLine ConsoleLine::split(size_t max_width)
 			new_line.print_level = print_level;
 			new_line.timeout = timeout;
 			new_line.color_code = color_code;
+			new_line.message_colors = message_colors;
 
 			text = text.substr(0, break_pos);
 			wrapped = true;
@@ -1377,11 +1382,13 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 	// [SL] the user's message color preference overrides the given color_code
 	// ...unless it's supposed to be formatted bold.
 	static char printlevel_color_code[3];
+	bool message_colors = false;
 
 	if (color_code && color_code[1] != '+' && printlevel >= 0 && printlevel < PRINTLEVELS)
 	{
 		snprintf(printlevel_color_code, sizeof(printlevel_color_code), "\034%c", 'a' + PrintColors[printlevel]);
 		color_code = printlevel_color_code;
+		message_colors = true;
 	}
 
 	while (*line_start)
@@ -1400,6 +1407,7 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 
 		const bool wrap_new_line = *line_end != '\n';
 		ConsoleLine new_line(str, color_code, wrap_new_line);
+		new_line.message_colors = message_colors;
 
 		// Add a new line to ConsoleLineList if the last line in ConsoleLineList
 		// ends in \n, or add onto the last line if does not.
@@ -2118,7 +2126,8 @@ void C_DrawConsole()
 			const char* str = current_line_it->text.c_str();
 			std::string_view color_code = current_line_it->color_code;
 			int color = color_code[0] != '\0' ? V_GetTextColor(color_code) : CR_GRAY;
-			screen->PrintStr(left, offset + lines * CONPX(8), str, color, true, ConScale);
+			screen->PrintStr(left, offset + (lines * CONPX(8)), str, color, true, ConScale,
+			                 current_line_it->message_colors);
 		}
 
 		if (ConBottom >= CONPX(20))

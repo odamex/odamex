@@ -24,6 +24,7 @@
 
 #include <ctype.h>
 
+#include <algorithm>
 #include <array>
 #include <map>
 
@@ -70,6 +71,8 @@ void OFontColors::reset(size_t glyphs)
 {
 	m_glyph_source.assign(glyphs, -1);
 	m_sets.clear();
+	m_counts.clear();
+	m_matched.clear();
 }
 
 void OFontColors::addSource(const std::vector<size_t>& glyphs, const colorcounts_t& counts)
@@ -85,6 +88,9 @@ void OFontColors::addSource(const std::vector<size_t>& glyphs, const colorcounts
 			R_BuildTranslationLuminance(colors[color], counts, bright, dark);
 	}
 
+	m_counts.push_back(counts);
+	R_ClearTranslation(m_matched.emplace_back());
+
 	const int source = static_cast<int>(m_sets.size()) - 1;
 
 	for (const size_t glyph : glyphs)
@@ -93,6 +99,19 @@ void OFontColors::addSource(const std::vector<size_t>& glyphs, const colorcounts
 			m_glyph_source[glyph] = source;
 	}
 }
+
+namespace
+{
+const translationtable_t& UntranslatedTable()
+{
+	static const translationtable_t untranslated = [] {
+		translationtable_t tlate;
+		R_ClearTranslation(tlate);
+		return tlate;
+	}();
+	return untranslated;
+}
+} // namespace
 
 translationref_t OFontColors::get(size_t glyph, int color) const
 {
@@ -103,16 +122,43 @@ translationref_t OFontColors::get(size_t glyph, int color) const
 
 	// a stand-in for a glyph no resource supplied has no art to color
 	if (source == -1)
-	{
-		static const translationtable_t untranslated = [] {
-			translationtable_t tlate;
-			R_ClearTranslation(tlate);
-			return tlate;
-		}();
-		return untranslated.ref();
-	}
+		return UntranslatedTable().ref();
 
 	return m_sets[source][color].ref();
+}
+
+colorcounts_t OFontColors::mainColors() const
+{
+	std::vector<size_t> glyphs(m_sets.size(), 0);
+	for (const int source : m_glyph_source)
+	{
+		if (source != -1)
+			glyphs[source]++;
+	}
+
+	const auto most = std::ranges::max_element(glyphs);
+	if (most == glyphs.end())
+		return {};
+
+	return m_counts[std::distance(glyphs.begin(), most)];
+}
+
+void OFontColors::matchColors(const colorcounts_t& target)
+{
+	for (size_t source = 0; source < m_matched.size(); source++)
+	{
+		R_ClearTranslation(m_matched[source]);
+		R_BuildTranslationMatch(m_matched[source], m_counts[source], target);
+	}
+}
+
+translationref_t OFontColors::getMatched(size_t glyph) const
+{
+	const int source = glyph < m_glyph_source.size() ? m_glyph_source[glyph] : -1;
+	if (source == -1)
+		return UntranslatedTable().ref();
+
+	return m_matched[source].ref();
 }
 
 //
@@ -225,6 +271,10 @@ void V_TextInit()
 	V_BuildFontColors(::hu_bigfont_colors, bigfont_lumps);
 	V_BuildFontColors(::hu_smallfont_colors, smallfont_lumps);
 	V_BuildFontColors(::hu_digfont_colors, digfont_lumps);
+
+	// Messages are drawn in the small font, and copied to the console, where
+	// untranslated ones should still look the way they did.
+	::ConCharsColors.matchColors(::hu_smallfont_colors.mainColors());
 
 	// Default font is SMALLFONT.
 	V_SetFont("SMALLFONT");
@@ -360,7 +410,7 @@ int V_GetTextColor(std::string_view str)
 // V_PrintStr
 // Print a line of text using the console font
 //
-void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool use_color_codes, int scale) const
+void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool use_color_codes, int scale, bool message_colors) const
 {
 	// Don't try and print a string without conchars loaded.
 	if (::ConChars.empty())
@@ -416,7 +466,9 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 		int c = static_cast<byte>(*str);
 
 		// each glyph can come from a different sheet, with colors of its own
-		const translationref_t trans = ::ConCharsColors.get(c, color);
+		const translationref_t trans = message_colors and color == CR_UNTRANSLATED
+		                                   ? ::ConCharsColors.getMatched(c)
+		                                   : ::ConCharsColors.get(c, color);
 
 		if (mSurface->getBitsPerPixel() == 8)
 		{

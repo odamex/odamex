@@ -56,11 +56,25 @@ class OFontColors
 	// The translation to draw one glyph in color with.
 	[[nodiscard]] translationref_t get(size_t glyph, int color) const;
 
+	// The colors used by the source that supplied the most glyphs, which is
+	// what the font looks like when it is drawn untranslated.
+	[[nodiscard]] colorcounts_t mainColors() const;
+
+	// Builds translations that draw each source in the colors given, matched
+	// by luminance, so the font can look like another drawn untranslated.
+	void matchColors(const colorcounts_t& target);
+
+	// The translation to draw one glyph in the colors matchColors was given.
+	// Until it is called, glyphs are drawn as they are.
+	[[nodiscard]] translationref_t getMatched(size_t glyph) const;
+
   private:
 	using colorset_t = std::array<translationtable_t, NUM_TEXT_COLORS>;
 
-	std::vector<int>        m_glyph_source{}; // per glyph: index into m_sets, or -1
-	std::vector<colorset_t> m_sets{};         // per source
+	std::vector<int>                m_glyph_source{}; // per glyph: index into m_sets, or -1
+	std::vector<colorset_t>         m_sets{};         // per source
+	std::vector<colorcounts_t>      m_counts{};       // per source: the colors its art uses
+	std::vector<translationtable_t> m_matched{};      // per source: see matchColors
 };
 
 // The console font: 256 glyphs of 8 rows, each row 8 color bytes followed by 8

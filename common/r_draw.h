@@ -313,6 +313,12 @@ void R_CountPatchColors(const patch_t* patch, colorcounts_t& counts);
 void R_BuildTranslationLuminance(translationtable_t& tlate, const colorcounts_t& counts,
                                  argb_t bright, argb_t dark, bool stretch = true);
 
+// Recolors every index counts uses with the colors target uses, matched by
+// luminance, so art drawn in one ramp takes on the shades of another. The
+// darkest and brightest colors of each line up, and shades between are blended.
+void R_BuildTranslationMatch(translationtable_t& tlate, const colorcounts_t& counts,
+                             const colorcounts_t& target);
+
 // The colors a text color runs between.  False for CR_UNTRANSLATED and anything
 // that is not a text color.
 bool R_GetFontColorRange(int color, argb_t& bright, argb_t& dark);

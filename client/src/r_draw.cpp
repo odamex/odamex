@@ -730,6 +730,82 @@ void R_BuildTranslationLuminance(translationtable_t& tlate, const colorcounts_t&
 	}
 }
 
+void R_BuildTranslationMatch(translationtable_t& tlate, const colorcounts_t& counts,
+                             const colorcounts_t& target)
+{
+	const palette_t* pal = V_GetDefaultPalette();
+
+	// the target's colors, darkest first
+	std::vector<std::pair<float, argb_t>> ramp;
+	for (size_t i = 0; i < target.size(); i++)
+	{
+		if (target[i] != 0)
+			ramp.emplace_back(V_Luminance(pal->basecolors[i]), pal->basecolors[i]);
+	}
+	if (ramp.empty())
+		return;
+
+	std::ranges::sort(ramp, {}, &std::pair<float, argb_t>::first);
+
+	float darkest = 1.0f;
+	float brightest = 0.0f;
+	for (size_t i = 0; i < counts.size(); i++)
+	{
+		if (counts[i] == 0)
+			continue;
+
+		const float lum = V_Luminance(pal->basecolors[i]);
+		darkest = std::min(lum, darkest);
+		brightest = std::max(lum, brightest);
+	}
+
+	const float spread = brightest - darkest;
+	const float ramp_dark = ramp.front().first;
+	const float ramp_spread = ramp.back().first - ramp_dark;
+
+	const auto blend = [](uint8_t from, uint8_t to, float t) {
+		const float span = static_cast<float>(to) - static_cast<float>(from);
+		return static_cast<uint8_t>(std::lround(static_cast<float>(from) + (span * t)));
+	};
+
+	for (size_t i = 0; i < counts.size(); i++)
+	{
+		if (counts[i] == 0)
+			continue;
+
+		// a glyph in a single shade has nothing to place, so it takes the bright end
+		const float t =
+		    spread > 0.0f ? (V_Luminance(pal->basecolors[i]) - darkest) / spread : 1.0f;
+		const float want = ramp_dark + (t * ramp_spread);
+
+		// the first of the target's colors that's at least as bright, and the one before
+		const auto upper =
+		    std::ranges::lower_bound(ramp, want, {}, &std::pair<float, argb_t>::first);
+
+		argb_t color;
+		if (upper == ramp.begin())
+		{
+			color = upper->second;
+		}
+		else if (upper == ramp.end())
+		{
+			color = ramp.back().second;
+		}
+		else
+		{
+			const auto lower = std::prev(upper);
+			const float gap = upper->first - lower->first;
+			const float u = gap > 0.0f ? (want - lower->first) / gap : 0.0f;
+			color = argb_t(blend(lower->second.getr(), upper->second.getr(), u),
+			               blend(lower->second.getg(), upper->second.getg(), u),
+			               blend(lower->second.getb(), upper->second.getb(), u));
+		}
+
+		tlate.rgb[i] = color;
+		tlate.remap[i] = V_BestColor(pal->basecolors, color);
+	}
+}
+
 //
 // Shared translations
 //
