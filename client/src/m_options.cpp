@@ -1862,7 +1862,7 @@ void M_OptDrawer (void)
 				if (v == vals)
 				{
 					if (item->a.cvar == &vid_maxfps) {
-						std::string fps = fmt::format("{}fps", item->a.cvar->value());
+						const std::string fps = fmt::format("{}fps", item->a.cvar->value());
 						screen->DrawTextCleanMove(CR_GREY, CurrentMenu->indent + 14, y, fps.c_str());
 					} else {
 						screen->DrawTextCleanMove(CR_GREY, CurrentMenu->indent + 14, y, "Unknown");
