@@ -1496,7 +1496,18 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_MEDKIT, dropped);
 			break;
 		case Soulsphere:
+			val = updateVal(IEV_EquipRemove);
+			player.health += static_cast<int>(static_cast<float>(deh.SoulsphereHealth) * G_GetCurrentSkill().health_factor);
+			player.health = std::min(player.health, deh.MaxSoulsphere);
+			player.mo->health = player.health;
+			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_SOULSPHERE, dropped);
+			break;
 		case Megasphere:
+			player.health = static_cast<int>(static_cast<float>(deh.MegasphereHealth) * G_GetCurrentSkill().health_factor);
+			player.mo->health = player.health;
+			P_GiveArmor(player,deh.BlueAC);
+			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_MEGASPHERE, dropped);
+			break;
 		case ArmorBonus:
 			val = updateVal(IEV_EquipRemove);
 			player.armorpoints += static_cast<int>(G_GetCurrentSkill().armor_factor); // can go over 100%
@@ -1508,7 +1519,15 @@ ItemEquipVal P_GiveSpecialID24(player_t& player, AActor& special)
 			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_ARMORBONUS, dropped);
 			break;
 		case GreenArmor:
+			val = updateVal(P_GiveArmor(player, deh.GreenAC));
+			if (val == IEV_EquipRemove)
+				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_GREENARMOR, dropped);
+			break;
 		case BlueArmor:
+			val = updateVal(P_GiveArmor(player, deh.BlueAC));
+			if (val == IEV_EquipRemove)
+				M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_BLUEARMOR, dropped);
+			break;
 		case ComputerMap:
 			val = updateVal(P_GivePower(player, pw_allmap));
 			M_LogWDLPickupEvent(&player, &special, WDL_PICKUP_COMPUTERMAP, dropped);
