@@ -113,19 +113,22 @@ CVARS (console variables)
 #define CVAR_NOSEND BIT(14)
 
 // Hints for network code optimization
-typedef enum
+enum class cvartype_t
 {
-     CVARTYPE_NONE = 0 // Used for no sends
+    CVARTYPE_NONE = 0, // Used for no sends
 
-    ,CVARTYPE_BOOL
-    ,CVARTYPE_BYTE
-    ,CVARTYPE_WORD
-    ,CVARTYPE_INT
-    ,CVARTYPE_FLOAT
-    ,CVARTYPE_STRING
+    CVARTYPE_BOOL,
+    CVARTYPE_BYTE,
+    CVARTYPE_WORD,
+    CVARTYPE_INT,
+    CVARTYPE_FLOAT,
+    CVARTYPE_STRING,
 
-    ,CVARTYPE_MAX = 255
-} cvartype_t;
+    CVARTYPE_MAX = 255,
+};
+
+using enum cvartype_t;
+
 // TODO: make cvar_t an abstract class with subclasses for string/float/integral type
 class cvar_t
 {

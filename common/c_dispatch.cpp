@@ -587,7 +587,7 @@ BEGIN_COMMAND (if)
 			return;
 		}
 	}
-	else if (var->m_Flags & (CVARTYPE_BYTE | CVARTYPE_WORD | CVARTYPE_INT))
+	else if (var->type() == CVARTYPE_BYTE or var->type() == CVARTYPE_WORD or var->type() == CVARTYPE_INT)
 	{
 		const auto compval = ParseNum<int32_t>(argv[3]);
 		if (not compval.has_value())
