@@ -239,7 +239,7 @@ struct fontcolor_t
 };
 
 // NOLINTBEGIN(readability-magic-numbers)
-constexpr std::array<fontcolor_t, NUM_TEXT_COLORS - 1> fontcolors = {{
+constexpr auto fontcolors = std::to_array<fontcolor_t>({
 	{.color = CR_BRICK,     .bright = {0xFF, 0xB8, 0xB8}, .dark = {0x47, 0x00, 0x00}},
 	{.color = CR_TAN,       .bright = {0xFF, 0xEB, 0xDF}, .dark = {0x33, 0x2B, 0x13}},
 	{.color = CR_GRAY,      .bright = {0xEF, 0xEF, 0xEF}, .dark = {0x27, 0x27, 0x27}},
@@ -261,8 +261,11 @@ constexpr std::array<fontcolor_t, NUM_TEXT_COLORS - 1> fontcolors = {{
 	{.color = CR_PURPLE,    .bright = {0xCF, 0x00, 0xCF}, .dark = {0x23, 0x00, 0x23}},
 	{.color = CR_DARKGRAY,  .bright = {0x8B, 0x8B, 0x8B}, .dark = {0x23, 0x23, 0x23}},
 	{.color = CR_CYAN,      .bright = {0x00, 0xF0, 0xF0}, .dark = {0x00, 0x1F, 0x1F}},
-}};
+});
 // NOLINTEND(readability-magic-numbers)
+
+// every text color but CR_UNTRANSLATED
+static_assert(fontcolors.size() == NUM_TEXT_COLORS - 1);
 } // namespace
 
 bool R_GetFontColorRange(int color, argb_t& bright, argb_t& dark)
@@ -705,7 +708,8 @@ void R_BuildTranslationLuminance(translationtable_t& tlate, const colorcounts_t&
 	const float spread = brightest - darkest;
 
 	const auto blend = [](uint8_t from, uint8_t to, float t) {
-		return static_cast<uint8_t>(std::lround(from + ((to - from) * t)));
+		const float span = static_cast<float>(to) - static_cast<float>(from);
+		return static_cast<uint8_t>(std::lround(static_cast<float>(from) + (span * t)));
 	};
 
 	for (int i = 0; i < 256; i++)
@@ -880,57 +884,69 @@ translationref_t R_GetTranslation(translationlife_t life, const translationrecip
 translationref_t R_GetRampTranslation(translationlife_t life, palindex_t start, palindex_t end,
                                       argb_t color)
 {
-	return R_GetTranslation(life, {.kind = TRANSLATE_RAMP,
-	                               .start = start,
-	                               .end = end,
-	                               .color = color,
-	                               .endcolor = 0,
-	                               .team = TEAM_NONE,
-	                               .isself = false,
-	                               .lumps = {},
-	                               .exclude = {}});
+	const translationrecipe_t recipe = {
+	    .kind = TRANSLATE_RAMP,
+	    .start = start,
+	    .end = end,
+	    .color = color,
+	    .endcolor = 0,
+	    .team = TEAM_NONE,
+	    .isself = false,
+	    .lumps = {},
+	    .exclude = {},
+	};
+	return R_GetTranslation(life, recipe);
 }
 
 translationref_t R_GetPlayerTranslation(translationlife_t life, argb_t user_color, team_t team,
                                         bool isconsoleplayer)
 {
-	return R_GetTranslation(life, {.kind = TRANSLATE_PLAYER,
-	                               .start = PLAYER_COLOR_START,
-	                               .end = PLAYER_COLOR_END,
-	                               .color = user_color,
-	                               .endcolor = 0,
-	                               .team = team,
-	                               .isself = isconsoleplayer,
-	                               .lumps = {},
-	                               .exclude = {}});
+	const translationrecipe_t recipe = {
+	    .kind = TRANSLATE_PLAYER,
+	    .start = PLAYER_COLOR_START,
+	    .end = PLAYER_COLOR_END,
+	    .color = user_color,
+	    .endcolor = 0,
+	    .team = team,
+	    .isself = isconsoleplayer,
+	    .lumps = {},
+	    .exclude = {},
+	};
+	return R_GetTranslation(life, recipe);
 }
 
 translationref_t R_GetGradientTranslation(translationlife_t life, palindex_t start,
                                           palindex_t end, argb_t start_color, argb_t end_color)
 {
-	return R_GetTranslation(life, {.kind = TRANSLATE_GRADIENT,
-	                               .start = start,
-	                               .end = end,
-	                               .color = start_color,
-	                               .endcolor = end_color,
-	                               .team = TEAM_NONE,
-	                               .isself = false,
-	                               .lumps = {},
-	                               .exclude = {}});
+	const translationrecipe_t recipe = {
+	    .kind = TRANSLATE_GRADIENT,
+	    .start = start,
+	    .end = end,
+	    .color = start_color,
+	    .endcolor = end_color,
+	    .team = TEAM_NONE,
+	    .isself = false,
+	    .lumps = {},
+	    .exclude = {},
+	};
+	return R_GetTranslation(life, recipe);
 }
 
 translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps, int color,
                                          const std::vector<int>& exclude)
 {
-	return R_GetTranslation(TRANSLIFE_WAD, {.kind = TRANSLATE_GRAPHIC,
-	                                        .start = 0,
-	                                        .end = 0,
-	                                        .color = static_cast<uint32_t>(color),
-	                                        .endcolor = 0,
-	                                        .team = TEAM_NONE,
-	                                        .isself = false,
-	                                        .lumps = lumps,
-	                                        .exclude = exclude});
+	const translationrecipe_t recipe = {
+	    .kind = TRANSLATE_GRAPHIC,
+	    .start = 0,
+	    .end = 0,
+	    .color = static_cast<uint32_t>(color),
+	    .endcolor = 0,
+	    .team = TEAM_NONE,
+	    .isself = false,
+	    .lumps = lumps,
+	    .exclude = exclude,
+	};
+	return R_GetTranslation(TRANSLIFE_WAD, recipe);
 }
 
 void R_ExpireTranslations(translationlife_t life)

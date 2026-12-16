@@ -211,25 +211,34 @@ void ST_initNew()
 // The bar in a text color.
 // Its pieces share one translation so that their shades line up.
 // Only the fill takes color: the outline and empty track, which
-// the empty bar pieces share, so they are drawn as they are.
+// the empty bar pieces share, are drawn as they are.
 translationref_t ST_BarColor(int color)
 {
-	return R_GetGraphicTranslation(
-	    {W_HandleToLump(::line_leftfull), W_HandleToLump(::line_centerleft),
-	     W_HandleToLump(::line_centerright), W_HandleToLump(::line_centerfull),
-	     W_HandleToLump(::line_rightfull)},
-	    color,
-	    {W_HandleToLump(::line_leftempty), W_HandleToLump(::line_centerempty),
-	     W_HandleToLump(::line_rightempty)});
+	const std::vector<int> filled = {
+	    W_HandleToLump(::line_leftfull),
+	    W_HandleToLump(::line_centerleft),
+	    W_HandleToLump(::line_centerright),
+	    W_HandleToLump(::line_centerfull),
+	    W_HandleToLump(::line_rightfull),
+	};
+	const std::vector<int> empty = {
+	    W_HandleToLump(::line_leftempty),
+	    W_HandleToLump(::line_centerempty),
+	    W_HandleToLump(::line_rightempty),
+	};
+	return R_GetGraphicTranslation(filled, color, empty);
 }
 
 // The spree toast in a text color.
 translationref_t ST_SpreeColor(int color)
 {
-	return R_GetGraphicTranslation(
-	    {W_HandleToLump(::ToastSpreeArrow), W_HandleToLump(::ToastSpreeR),
-	     W_HandleToLump(::ToastSpreeM), W_HandleToLump(::ToastSpreeL)},
-	    color);
+	const std::vector<int> pieces = {
+	    W_HandleToLump(::ToastSpreeArrow),
+	    W_HandleToLump(::ToastSpreeR),
+	    W_HandleToLump(::ToastSpreeM),
+	    W_HandleToLump(::ToastSpreeL),
+	};
+	return R_GetGraphicTranslation(pieces, color);
 }
 
 void ST_DrawNum (int x, int y, DCanvas *scrn, int num)
