@@ -76,6 +76,7 @@
 #include "CanarySocket.h"
 #include "PlayerStateRoller.h"
 
+#include <algorithm>
 #include <bitset>
 #include <chrono>
 #include <memory_resource>
@@ -847,7 +848,7 @@ void NetUpdate (void)
 		case DisplayingMobj::FREECAM:
 		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
 		    break;
-	}		
+	}
 }
 
 extern bool advancedemo;
@@ -1123,8 +1124,7 @@ BEGIN_COMMAND (serverinfo)
         {
             size_t FieldLength = Cvar->name().length();
 
-            if (FieldLength > MaxFieldLength)
-                MaxFieldLength = FieldLength;
+            MaxFieldLength = std::max(FieldLength, MaxFieldLength);
 
 			// store this cvar name in our vector to be sorted later
 			server_cvars.push_back(Cvar->name());
@@ -1134,7 +1134,7 @@ BEGIN_COMMAND (serverinfo)
     }
 
 	// sort the list of cvars
-	std::sort(server_cvars.begin(), server_cvars.end());
+	std::ranges::sort(server_cvars);
 
     // Heading
     PrintFmt("\n{1:>{0}} - Value\n", MaxFieldLength, "Name");
@@ -1142,8 +1142,7 @@ BEGIN_COMMAND (serverinfo)
     // Data
 	for (const auto& varname : server_cvars)
 	{
-		cvar_t *dummy;
-		Cvar = cvar_t::FindCVar(varname.c_str(), &dummy);
+		Cvar = cvar_t::FindCVar(varname);
 
 		PrintFmt("{1:>{0}} - {2}\n",
 			     MaxFieldLength,
@@ -2788,7 +2787,7 @@ void CL_SimulatePlayers(int serverTic)
 			{
 				// [SL] Save the position prior to the new update so it can be
 				// used for rendering interpolation.
-				// 
+				//
 				// Skip the position if CL_ResetSectors already captured it this
 				// tic, before rolling the sector under them back (and with it,
 				// this player's z).

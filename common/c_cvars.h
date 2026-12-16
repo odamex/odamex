@@ -139,6 +139,9 @@ public:
 			uint32_t flags, void (*callback)(cvar_t &), float minval = -FLT_MAX, float maxval = FLT_MAX);
 	virtual ~cvar_t ();
 
+	cvar_t(const cvar_t &) = delete;
+	cvar_t(cvar_t&&) = delete;
+
 	[[nodiscard]] const char *cstring() const {return m_String.c_str(); }
 	[[nodiscard]] const std::string& str() const { return m_String; }
 	[[nodiscard]] const std::string& name() const { return m_Name; }
@@ -211,13 +214,16 @@ public:
 
 	// Restore demo cvars. Called after demo playback to restore all cvars
 	// that might possibly have been changed during the course of demo playback.
-	static void C_RestoreCVars (void);
+	static void C_RestoreCVars();
 
 	// Finds a named cvar
-	static cvar_t *FindCVar (std::string_view var_name, cvar_t **prev);
+	static cvar_t *FindCVar(std::string_view var_name) {
+		cvar_t* dummy;
+		return FindCVar(var_name, &dummy);
+	}
 
 	// Called from G_InitNew()
-	static void UnlatchCVars (void);
+	static void UnlatchCVars();
 
 	// archive cvars to FILE f
 	static void C_ArchiveCVars (void *f);
@@ -245,8 +251,7 @@ public:
 	cvar_t *GetNext() { return m_Next; }
 
 private:
-
-	cvar_t(const cvar_t &var) { }
+	static cvar_t *FindCVar (std::string_view var_name, cvar_t** prev);
 
 	void InitSelf(const char* name, const char* def, const char* help, cvartype_t,
 				uint32_t flags, void (*callback)(cvar_t &), float minval = -FLT_MAX, float maxval = FLT_MAX);
@@ -264,8 +269,8 @@ private:
 
 	std::string m_LatchedString, m_Default;
 
-	static bool m_UseCallback;
-	static bool m_DoNoSet;
+	static inline bool m_UseCallback = false;
+	static inline bool m_DoNoSet = false;
 
  protected:
 
@@ -275,7 +280,7 @@ private:
 	 { }
 };
 
-cvar_t* GetFirstCvar(void);
+cvar_t* GetFirstCvar();
 
 // Maximum number of cvars that can be saved.
 #define MAX_BACKUPCVARS 512
