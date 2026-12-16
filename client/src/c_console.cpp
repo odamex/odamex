@@ -2126,7 +2126,8 @@ void C_DrawConsole()
 			const char* str = current_line_it->text.c_str();
 			std::string_view color_code = current_line_it->color_code;
 			int color = color_code[0] != '\0' ? V_GetTextColor(color_code) : CR_GRAY;
-			screen->PrintStr(left, offset + (lines * CONPX(8)), str, color, true, ConScale,
+			const int scale = static_cast<int>(ConScale);
+			screen->PrintStr(left, offset + (lines * 8 * scale), str, color, true, scale,
 			                 current_line_it->message_colors);
 		}
 
