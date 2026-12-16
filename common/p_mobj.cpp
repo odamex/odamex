@@ -3808,14 +3808,18 @@ void P_SpawnMapThing (mapthing2_t& mthing, int position)
 		else
 			spawn_mask = MTF_SINGLE;
 	}
-	// should this also include CTF?
-	else if (sv_gametype == GM_DM || sv_gametype == GM_TEAMDM)
+	else if (sv_gametype == GM_DM or sv_gametype == GM_TEAMDM)
 	{
 		spawn_mask = MTF_DEATHMATCH;
 	}
 	else if (G_IsCoopGame())
 	{
 		spawn_mask = MTF_COOPERATIVE;
+	}
+	else
+	{
+		// TODO: CTF ends up here, but it looks like in Zandronum it just uses MTF_SINGLE
+		spawn_mask = MTF_SINGLE | MTF_COOPERATIVE | MTF_DEATHMATCH;
 	}
 
 	if (not (mthing.flags & combo(spawn_mask)))
