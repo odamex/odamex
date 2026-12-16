@@ -144,7 +144,7 @@ class ConsoleLine
 {
 public:
 	ConsoleLine();
-	ConsoleLine(const std::string& _text, const std::string& _color_code = "\034-",	// TEXTCOLOR_ESCAPE
+	ConsoleLine(std::string _text, std::string _color_code = "\034-",	// TEXTCOLOR_ESCAPE
 			printlevel_t _print_level = PRINT_HIGH);
 
 	void join(const ConsoleLine& other);
@@ -152,9 +152,9 @@ public:
 	[[nodiscard]] bool expired() const;
 
 	std::string  text;
-	std::string  color_code;
-	bool         wrapped;
-	printlevel_t print_level;
+	std::string  color_code  ="\034-";
+	bool         wrapped     = false;
+	printlevel_t print_level = PRINT_HIGH;
 	int          timeout;
 };
 
@@ -166,15 +166,14 @@ public:
 // ============================================================================
 
 ConsoleLine::ConsoleLine()
-    : color_code("\034-"), wrapped(false), print_level(PRINT_HIGH),
-      timeout(gametic + int(con_notifytime * TICRATE))
+    : timeout(gametic + static_cast<int>(con_notifytime * TICRATE))
 {
 }
 
-ConsoleLine::ConsoleLine(const std::string& _text, const std::string& _color_code,
+ConsoleLine::ConsoleLine(std::string _text, std::string _color_code,
                          printlevel_t _print_level)
-    : text(_text), color_code(_color_code), wrapped(false), print_level(_print_level),
-      timeout(gametic + int(con_notifytime * TICRATE))
+    : text(std::move(_text)), color_code(std::move(_color_code)), print_level(_print_level),
+      timeout(gametic + static_cast<int>(con_notifytime * TICRATE))
 {
 }
 
@@ -740,16 +739,16 @@ static ConsoleCompletions CmdCompletions;
 
 /****** Tab completion code ******/
 
-typedef std::map<std::string, size_t> tabcommand_map_t; // name, use count
+using tabcommand_map_t = std::map<std::string, size_t>; // name, use count
 tabcommand_map_t& TabCommands()
 {
-	static tabcommand_map_t _TabCommands;
-	return _TabCommands;
+	static tabcommand_map_t _tabCommands;
+	return _tabCommands;
 }
 
 void C_AddTabCommand(const char* name)
 {
-	const tabcommand_map_t::iterator it = TabCommands().find(StdStringToLower(name));
+	const auto it = TabCommands().find(StdStringToLower(name));
 
 	if (it != TabCommands().end())
 		TabCommands()[name]++;
@@ -759,10 +758,10 @@ void C_AddTabCommand(const char* name)
 
 void C_RemoveTabCommand(const char* name)
 {
-	const tabcommand_map_t::iterator it = TabCommands().find(StdStringToLower(name));
+	const auto it = TabCommands().find(StdStringToLower(name));
 
 	if (it != TabCommands().end())
-		if (!--it->second)
+		if (not --it->second)
 			TabCommands().erase(it);
 }
 
@@ -1195,7 +1194,7 @@ static void C_SetConsoleDimensions(int width, int height)
 // Prioritise messages on top of screen
 // Break up the lines so that they wrap around the screen boundary
 //
-void C_AddNotifyString(printlevel_t printlevel, const char* color_code, const char* source)
+void C_AddNotifyString(printlevel_t printlevel, const char* /* color_code */, const char* source)
 {
 	static enum
 	{
@@ -1269,13 +1268,16 @@ void C_AddNotifyString(printlevel_t printlevel, const char* color_code, const ch
 	}
 }
 
+namespace
+{
+
 //
 // C_PrintStringStdOut
 //
 // Prints the given string to stdout, stripping away any color markup
 // escape codes.
 //
-static size_t C_PrintStringStdOut(std::string str)
+size_t C_PrintStringStdOut(std::string str)
 {
 	StripColorCodes(str);
 
@@ -1292,7 +1294,7 @@ static size_t C_PrintStringStdOut(std::string str)
 // Provide our own Printf() that is sensitive of the
 // console status (in or out of game).
 //
-static size_t C_PrintString(printlevel_t printlevel, const char* color_code, const char* outline)
+size_t C_PrintString(printlevel_t printlevel, const char* color_code, const char* outline)
 {
 	if (I_VideoInitialized() && !midprinting)
 	{
@@ -1370,9 +1372,6 @@ static size_t C_PrintString(printlevel_t printlevel, const char* color_code, con
 
 	return strlen(outline);
 }
-
-namespace
-{
 
 // struct tm counts years from 1900.
 constexpr int TM_YEAR_BASE = 1900;
@@ -2284,8 +2283,8 @@ static bool C_HandleKey(const event_t& ev)
 			History.addString(CmdLine.text);
 			History.resetPosition();
 
-			PrintFmt(PRINT_HIGH, "]{}\n", CmdLine.text.c_str());
-			AddCommandString(CmdLine.text.c_str());
+			PrintFmt(PRINT_HIGH, "]{}\n", CmdLine.text);
+			AddCommandString(CmdLine.text);
 			CmdLine.clear();
 			CmdCompletions.clear();
 
@@ -2480,7 +2479,7 @@ void C_DrawMid()
 		for (int i = 0; i < MidLines; i++, y += line_height)
 		{
 			screen->DrawTextStretched(PrintColors.back(),
-					x - xscale * (MidMsg[i].width / 2),
+					x - (xscale * (MidMsg[i].width / 2)),
 					y, reinterpret_cast<byte*>(MidMsg[i].string), xscale, yscale);
 		}
 
