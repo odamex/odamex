@@ -11,6 +11,8 @@ Checks: |
   bugprone-*,
   # we have too many of these that this will just end up noise
   -bugprone-easily-swappable-parameters,
+  # See https://github.com/llvm/llvm-project/issues/253296
+  -bugprone-signed-bitwise,
   performance-*,
   # this is just a little silly
   -performance-enum-size
