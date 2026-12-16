@@ -49,6 +49,7 @@
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -57,6 +58,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <asio.hpp>
@@ -69,7 +71,10 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+// macOS doesn't declare this in unistd.h.
 extern char** environ;
+#endif
 #endif
 
 #include "i_shims.h"
@@ -501,7 +506,7 @@ struct OShim::Impl
 			{
 				PrintFmt(PRINT_WARNING,
 				         "I_Shim: Shim did not connect within {} seconds, restarting it.\n",
-				         static_cast<int64_t>(SHIM_TIMEOUT));
+				         SHIM_TIMEOUT);
 				stop(false);
 			}
 			return;
@@ -517,7 +522,7 @@ struct OShim::Impl
 		{
 			PrintFmt(PRINT_WARNING,
 			         "I_Shim: Communication with shim last happened {} seconds ago.\n",
-			         static_cast<int64_t>(now - lastRecvTime));
+			         now - lastRecvTime);
 			PrintFmt(PRINT_HIGH, "I_Shim: Attempting to clean up and restart shim.\n");
 			stop(true);
 			start();
@@ -707,10 +712,10 @@ struct OShim::Impl
 	bool launchChild(int& error)
 	{
 		std::string exe = M_GetBinaryDir() + "/odashim";
-		char* const argv[] = {&exe[0], NULL};
+		const std::array<char*, 2> argv = {exe.data(), nullptr};
 
-		pid_t pid;
-		error = posix_spawn(&pid, exe.c_str(), NULL, NULL, argv, environ);
+		pid_t pid = 0;
+		error = posix_spawn(&pid, exe.c_str(), nullptr, nullptr, argv.data(), environ);
 		if (error != 0)
 			return false;
 
@@ -723,13 +728,13 @@ struct OShim::Impl
 		if (child <= 0)
 			return false;
 
-		int status;
-		pid_t rc;
-		while ((rc = waitpid(child, &status, WNOHANG)) == -1 && errno == EINTR)
+		int status = 0;
+		pid_t rc = 0;
+		while ((rc = waitpid(child, &status, WNOHANG)) == -1 and errno == EINTR)
 		{
 		}
 
-		if (rc == child || (rc == -1 && errno == ECHILD))
+		if (rc == child or (rc == -1 and errno == ECHILD))
 		{
 			child = -1;
 			return true;
@@ -742,15 +747,18 @@ struct OShim::Impl
 		if (child <= 0)
 			return;
 
-		for (int waited = 0; waited < waitMs; waited += 10)
+		// How often to check whether it has exited while waiting.
+		constexpr int pollMs = 10;
+
+		for (int waited = 0; waited < waitMs; waited += pollMs)
 		{
 			if (childExited())
 				return;
-			usleep(10 * 1000);
+			std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
 		}
 
 		kill(child, SIGKILL);
-		while (waitpid(child, NULL, 0) == -1 && errno == EINTR)
+		while (waitpid(child, nullptr, 0) == -1 and errno == EINTR)
 		{
 		}
 		child = -1;

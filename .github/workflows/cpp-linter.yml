@@ -52,6 +52,7 @@ jobs:
             -DBUILD_LAUNCHER=1 \
             -DBUILD_TESTS=1 \
             -DBUILD_MASTER=1 \
+            -DBUILD_SHIM=1 \
             -DUSE_INTERNAL_GTEST=0 \
             -DUSE_INTERNAL_JSONCPP=0 \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
