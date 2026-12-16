@@ -343,12 +343,12 @@ translationref_t R_GetGradientTranslation(translationlife_t life, palindex_t sta
 // own art uses. Neutral colors frame or outline a graphic and are left as drawn,
 // unless the art has no other colors. Pieces of one graphic should share a
 // translation so their shades line up.
-// Colors that also appear in the except lumps are left as drawn too, which picks
-// out the part of a graphic thatchanges between its versions, such as a bar's fill.
+// Colors that also appear in the exclude lumps are left as drawn too, which picks
+// out the part of a graphic that changes between its versions, such as a bar's fill.
 // Lumps of -1 are skipped. Lasts until the resource set changes.
 translationref_t R_GetGraphicTranslation(const std::vector<int>& lumps,
                                          int color,
-                                         const std::vector<int>& except = {});
+                                         const std::vector<int>& exclude = {});
 
 // Drops every shared translation that does not outlive the specified lifetime.
 void R_ExpireTranslations(translationlife_t life);
