@@ -254,16 +254,17 @@ private:
 	void InitSelf(const char* name, const char* def, const char* help, cvartype_t,
 				uint32_t flags, void (*callback)(cvar_t &), float minval = -FLT_MAX, float maxval = FLT_MAX);
 
-	void (*m_Callback)(cvar_t &);
-	cvar_t *m_Next;
+	void (*m_Callback)(cvar_t &) = nullptr;
+	cvar_t *m_Next = nullptr;
 
-    cvartype_t m_Type;
+    cvartype_t m_Type = CVARTYPE_NONE;
 
 	std::string m_Name, m_String;
 	std::string m_HelpText;
 
-	float m_Value;
-	float m_MinValue, m_MaxValue;
+	float m_Value = 0.0f;
+	float m_MinValue = -FLT_MAX;
+	float m_MaxValue = FLT_MAX;
 
 	std::string m_LatchedString, m_Default;
 
@@ -271,11 +272,7 @@ private:
 	static inline bool m_DoNoSet = false;
 
  protected:
-
-	cvar_t () :
-			m_Flags(0), m_Callback(NULL), m_Next(NULL), m_Type(CVARTYPE_NONE), m_Value(0.f),
-			m_MinValue(-FLT_MAX), m_MaxValue(FLT_MAX)
-	 { }
+	cvar_t() = default;
 };
 
 cvar_t* GetFirstCvar();
