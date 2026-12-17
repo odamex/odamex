@@ -696,7 +696,7 @@ BEGIN_COMMAND (addmap) {
 	maplist_entry_t maplist_entry;
 
 	std::string lastmap = argv[argc-1];
-	if (lastmap.rfind("lastmap=", 0) == 0)
+	if (lastmap.starts_with("lastmap="))
 	{
 		auto lastmap_result = maplist_lastmaps_t::parse(lastmap.substr(8));
 		if (!lastmap_result) {
@@ -829,7 +829,7 @@ BEGIN_COMMAND(insertmap) {
 	maplist_entry_t maplist_entry;
 
 	std::string lastmap = argv[argc-1];
-	if (lastmap.rfind("lastmap=", 0) == 0)
+	if (lastmap.starts_with("lastmap="))
 	{
 		auto lastmap_result = maplist_lastmaps_t::parse(lastmap.substr(8));
 		if (!lastmap_result) {

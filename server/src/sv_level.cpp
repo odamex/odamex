@@ -157,7 +157,7 @@ BEGIN_COMMAND (wad) // denis - changes wads
 
 	std::string lastmap = argv[argc-1];
 	maplist_lastmaps_t lastmaps;
-	if (lastmap.rfind("lastmap=", 0) == 0)
+	if (lastmap.starts_with("lastmap="))
 	{
 		auto lastmap_result = maplist_lastmaps_t::parse(lastmap.substr(8));
 		if (!lastmap_result) {
