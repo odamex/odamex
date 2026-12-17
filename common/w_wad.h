@@ -22,5 +22,9 @@
 
 #pragma once
 
+#include "doomtype.h"
+
+struct fhfprint_t;
+
 unsigned	W_ReadChunk (const char *file, unsigned offs, unsigned len, void *dest, unsigned &filelen);
 fhfprint_t  W_FarmHash128(const byte* lumpdata, int length);

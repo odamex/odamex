@@ -22,8 +22,14 @@
 
 #pragma once
 
+#include <string>
+
+#include "doomtype.h"
+#include "m_doomobjcontainer.h"
 #include "m_resfile.h"
 #include "resources/res_main.h"
+
+enum mobjtype_t : int32_t;
 
 // Sound equivalences. When a patch tries to change a sound,
 // use these sound names.

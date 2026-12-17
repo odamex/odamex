@@ -19,6 +19,7 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+#include "olumpname.h"
 #include "resources/res_main.h"
 
 void ParseUMapInfoLump(const ResourceId res_id, const OLumpName& lumpname);

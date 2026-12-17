@@ -25,6 +25,8 @@
 
 #include <fstream>
 #include <functional>
+#include <nonstd/bit.hpp>
+#include "doomtype.h"
 #include "m_ostring.h"
 
 extern std::ofstream LOG;

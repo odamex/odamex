@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <map>
+
 #include "m_fixed.h"
 
 #include "resources/res_main.h"

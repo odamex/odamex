@@ -21,6 +21,11 @@
 
 #pragma once
 
+#include "c_cvars.h"
+#include "m_fixed.h"
+
+struct sector_t;
+
 extern const fixed_t NEARCLIP;
 
 extern bool			skymap;

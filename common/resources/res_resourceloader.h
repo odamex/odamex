@@ -26,6 +26,7 @@
 #include <memory>
 
 #include "resources/res_resourceid.h"
+#include "resources/res_texture.h"
 
 class RawResourceAccessor;
 

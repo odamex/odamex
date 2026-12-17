@@ -21,6 +21,8 @@
 
 #pragma once
 
+class IWindowSurface;
+
 //
 // Background and foreground screen numbers
 //

@@ -28,6 +28,7 @@
 class OString;
 class ResourceId;
 struct line_t;
+struct side_t;
 
 // NOT called by W_Ticker. Fixme.
 //
