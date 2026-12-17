@@ -70,10 +70,10 @@ jobs:
           lines-changed-only: true
           database: build
           style: ''  # No clang-format yet. TODO: Change to 'style: file' to use our .clang-format once we've cleaned up more
-          tidy-checks: ''
+          # these are turned off in clang-tidy.yml but for some reason persist
+          tidy-checks: '-readability-implicit-bool-conversion,-bugprone-narrowing-conversions'
           ignore: 'libraries'
           summary-output-file: ${{ runner.temp }}/cpp-linter-comment/comment.md
-          extra-args: '--config-file=ci/clang-tidy.yml'
 
       - name: Save the pull request number
         env:
