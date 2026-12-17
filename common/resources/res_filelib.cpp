@@ -53,11 +53,16 @@ OMD5Hash Res_MD5(const std::string& filename)
 	md5_state_t state;
 	md5_init(&state);
 
-	size_t n = 0;
 	unsigned char buf[file_chunk_size];
 
-	while ((n = fread(buf, 1, sizeof(buf), fp.get())))
-		md5_append(&state, static_cast<byte*>(buf), n);
+	// a short read is the end of the file, or an error
+	size_t n = sizeof(buf);
+	while (n == sizeof(buf))
+	{
+		n = fread(buf, 1, sizeof(buf), fp.get());
+		if (n > 0)
+			md5_append(&state, static_cast<byte*>(buf), static_cast<int>(n));
+	}
 
 	md5_byte_t digest[16];
 	md5_finish(&state, digest);
@@ -87,13 +92,16 @@ OCRC32Sum Res_CRC32(const std::string& filename)
 	if (not fp)
 		return rvo;
 
-	size_t n = 0;
 	unsigned char buf[file_chunk_size];
 	uint32_t crc = 0;
 
-	while ((n = fread(buf, 1, sizeof(buf), fp.get())))
+	// a short read is the end of the file, or an error
+	size_t n = sizeof(buf);
+	while (n == sizeof(buf))
 	{
-		crc = crc32_fast(buf, n, crc);
+		n = fread(buf, 1, sizeof(buf), fp.get());
+		if (n > 0)
+			crc = crc32_fast(buf, n, crc);
 	}
 
 	std::string hashStr;

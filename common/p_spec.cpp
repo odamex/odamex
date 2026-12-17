@@ -552,8 +552,8 @@ sector_t *P_NextSpecialSector (sector_t *sec, int type, sector_t *nogood)
 	{
 		line_t *ln = sec->lines[i];
 
-		if (not (ln->flags & ML_TWOSIDED) or
-			not (tsec = ln->frontsector))
+		tsec = ln->frontsector;
+		if (not (ln->flags & ML_TWOSIDED) or not tsec)
 			continue;
 
 		if (sec == tsec)

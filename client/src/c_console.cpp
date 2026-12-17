@@ -49,6 +49,7 @@
 
 #include <list>
 #include <algorithm>
+#include <utility>
 #include <mutex>
 
 #ifdef __SWITCH__
@@ -1641,7 +1642,7 @@ void C_Ticker()
 			else
 				RowAdjust++;
 
-			if (RowAdjust > ConRows - C_VisibleRows())
+			if (std::cmp_greater(RowAdjust, ConRows - C_VisibleRows()))
 				RowAdjust = ConRows - C_VisibleRows();
 		}
 		else if (ScrollState == SCROLLDN)
@@ -2563,7 +2564,8 @@ void C_MidPrint(const char *msg, player_t *p, int msgtime)
 		PrintFmt(PRINT_HIGH, "{}\n", newmsg);
 		midprinting = false;
 
-		if ( (MidMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg))) )
+		MidMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg));
+		if (MidMsg)
 		{
 			MidTicker = static_cast<int>(fmsgtime * TICRATE) + gametic;
 
@@ -2644,7 +2646,8 @@ void C_GMidPrint(const char* msg, int color, int msgtime)
 
 		char *newmsg = strdup(str.c_str());
 
-		if ((GameMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg))))
+		GameMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg));
+		if (GameMsg)
 		{
 			GameTicker = static_cast<int>(fmsgtime * TICRATE) + gametic;
 

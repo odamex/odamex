@@ -254,8 +254,11 @@ static visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
 		check->bottom = check->top + width + 2;
 	}
 	else
-		if (not (ctx.plane.freetail = ctx.plane.freetail->next))
+	{
+		ctx.plane.freetail = ctx.plane.freetail->next;
+		if (not ctx.plane.freetail)
 			ctx.plane.freehead = &ctx.plane.freetail;
+	}
 
 	check->next = ctx.plane.visplanes[hash];
 	ctx.plane.visplanes[hash] = check;

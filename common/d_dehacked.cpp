@@ -726,8 +726,8 @@ public:
 
 	struct ParsedState
 	{
-		size_t textOffsetIdx;
-		bool includenotext;
+		size_t textOffsetIdx = 0;
+		bool includenotext = false;
 		std::vector<int32_t> droppedItems;
 		std::vector<std::pair<const char**, int>> soundMapIndices;
 		std::vector<std::pair<int32_t, const CodePtr*>> codePtrs;

@@ -46,6 +46,8 @@
 	#include "m_memio.h"		// used for MEMFILE
 #endif	// USE_PNG
 
+#if CLIENT_APP
+
 //
 // Res_TransposeImage
 //
@@ -153,6 +155,7 @@ static void Res_DrawPatchIntoTexture(
 	}
 }
 
+#endif	// CLIENT_APP
 
 //
 // BaseTextureLoader::calculateTextureSize
@@ -238,7 +241,9 @@ uint16_t FlatTextureLoader::getWidth() const
 {
 	uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
 
-	if (size == sizeof(palindex_t) * 64 * 64)
+	if (size == sizeof(palindex_t) * 64 * 64 or
+	    size == sizeof(palindex_t) * 64 * 65 or		// Hexen scrolling flat
+	    size == sizeof(palindex_t) * 64 * 128)		// Hexen scrolling flat
 		return 64;
 	else if (size == sizeof(palindex_t) * 128 * 128)
 		return 128;
@@ -250,10 +255,6 @@ uint16_t FlatTextureLoader::getWidth() const
 		return 16;
 	else if (size == sizeof(palindex_t) * 32 * 32)
 		return 32;
-	else if (size == sizeof(palindex_t) * 64 * 65)		// Hexen scrolling flat
-		return 64;
-	else if (size == sizeof(palindex_t) * 64 * 128)		// Hexen scrolling flat
-		return 64;
 	else if (size > 0)
 		return static_cast<uint16_t>(sqrt(static_cast<double>(size)) / sizeof(palindex_t));
 	return 0;
@@ -651,6 +652,8 @@ uint32_t PngTextureLoader::size() const
 }
 
 
+#if defined(USE_PNG) && defined(CLIENT_APP)
+
 //
 // Res_DitherAlphaThreshold
 //
@@ -674,6 +677,8 @@ static forceinline int Res_DitherAlphaThreshold(int x, int y)
 	// transparent and alpha 255 is always opaque
 	return (bayer4x4[y & 3][x & 3] * 16) + 8;
 }
+
+#endif	// USE_PNG && CLIENT_APP
 
 
 //

@@ -29,6 +29,8 @@
 
 #include "odamex.h"
 
+#include <utility>
+
 #include "r_context.h"
 
 #include "m_fixed.h"
@@ -259,7 +261,8 @@ static void R_InitXToViewAngle()
 
 	if (viewwidth != last_viewwidth || FocalLengthX != last_focx)
 	{
-		if (centerx > 0)
+		// The tables are filled from 0 to viewwidth, mirrored about centerx.
+		if (centerx > 0 and centerx <= viewwidth and FocalLengthX > 0)
 		{
 			const fixed_t hitan = finetangent[FINEANGLES/4+CorrectFieldOfView/2];
 			const int t = std::min<int>((FocalLengthX >> FRACBITS) + centerx, viewwidth);
@@ -869,7 +872,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 	{
 		// MBF's linedef-controlled skies
 		uint32_t linenum = (pl->sky_transfer & ~PL_SKYFLAT) - 1;
-		if (linenum >= numlines)
+		if (std::cmp_greater_equal(linenum, numlines))
 			linenum = 0;
 		const line_t* line = &lines[linenum];
 

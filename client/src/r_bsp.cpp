@@ -688,12 +688,12 @@ static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 
 	// A column wider on each side than a seg would round to, so no seg inside
 	// the box can project outside the range tested.
-	int x1 = R_ProjectPointX64(t1.x, t1.y) - 1;
-	int x2 = R_ProjectPointX64(t2.x, t2.y);
-	if (not R_CheckProjectionX(x1, x2))
+	int sx1 = R_ProjectPointX64(t1.x, t1.y) - 1;
+	int sx2 = R_ProjectPointX64(t2.x, t2.y);
+	if (not R_CheckProjectionX(sx1, sx2))
 		return bboxview_t::offscreen;
 
-	if (memchr(ctx.bsp.solidcol + x1, 0, x2 - x1 + 1) != nullptr)
+	if (memchr(ctx.bsp.solidcol + sx1, 0, sx2 - sx1 + 1) != nullptr)
 		return bboxview_t::open;
 
 	return bboxview_t::closed;

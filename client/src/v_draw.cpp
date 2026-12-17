@@ -341,7 +341,7 @@ void DCanvas::DrawTlatedLucentPatchSP (const byte *source, const byte *mask, byt
 // Colored patch drawer
 //
 // Fills the texture's opaque pixels with V_ColorFill.
-void DCanvas::DrawColoredPatchP (const byte *source, const byte *mask, byte *dest, int count, int pitch)
+void DCanvas::DrawColoredPatchP (const byte* /*source*/, const byte *mask, byte *dest, int count, int pitch)
 {
 	if (count <= 0)
 		return;
@@ -354,7 +354,6 @@ void DCanvas::DrawColoredPatchP (const byte *source, const byte *mask, byte *des
 		{
 			*dest = fill;
 		}
-		source++;
 		if (mask)
 			mask++;
 		dest += pitch;
@@ -656,7 +655,7 @@ void DCanvas::DrawTlatedLucentPatchSD (const byte *source, const byte *mask, byt
 //
 // This routine is the same for the stretched version since we don't
 // care about the patch's actual contents, just it's outline.
-void DCanvas::DrawColoredPatchD (const byte *source, const byte *mask, byte *dest, int count, int pitch)
+void DCanvas::DrawColoredPatchD (const byte* /*source*/, const byte *mask, byte *dest, int count, int pitch)
 {
 	if (count <= 0)
 		return;
@@ -668,7 +667,6 @@ void DCanvas::DrawColoredPatchD (const byte *source, const byte *mask, byte *des
 		{
 			*(reinterpret_cast<argb_t*>(dest)) = color;
 		}
-		source++;
 		if (mask)
 			mask++;
 		dest += pitch;

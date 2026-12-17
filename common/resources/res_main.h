@@ -173,7 +173,7 @@ public:
 
 	const ResourceIdList getAllResourceIds() const;
 
-	const ResourcePathList listResourceDirectory(const ResourcePath& path) const;
+	const ResourcePathList listResourceDirectory(const ResourcePath& directory) const;
 
 	const ResourcePath& getResourcePath(const ResourceId res_id) const
 	{
@@ -383,7 +383,7 @@ const OString& Res_GetResourceName(const ResourceId res_id);
 
 const ResourcePath& Res_GetResourcePath(const ResourceId res_id);
 
-const ResourceKey Res_GetResourceKey(const ResourceId res_id);
+ResourceKey Res_GetResourceKey(const ResourceId res_id);
 
 const ResourceId Res_GetResourceIdByKey(const ResourceKey key);
 

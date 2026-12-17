@@ -24,6 +24,7 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <ctime>
 
@@ -1105,14 +1106,6 @@ void M_VerifyNightmare(int ch)
 	}
 
 	M_StartGame(skillchoice);
-}
-
-
-static const std::string nerve_filename("NERVE.WAD");
-
-static bool IsResourceFilenameForNoRestForTheLiving(const std::string& filename)
-{
-	return Res_CleanseFilename(filename) == nerve_filename;
 }
 
 
@@ -2339,8 +2332,8 @@ bool M_Responder(const event_t& ev)
 			ch = ev.data3;	// [RH] Use user keymap
 			if (ch >= 32 && ch <= 127 &&
 				saveCharIndex < genStringLen &&
-				V_FontStringWidthClean(::menu_font, savegamestrings[saveSlot]) <
-				(genStringLen - 1) * 8)
+				std::cmp_less(V_FontStringWidthClean(::menu_font, savegamestrings[saveSlot]),
+				              (genStringLen - 1) * 8))
 			{
 				savegamestrings[saveSlot][saveCharIndex++] = ch;
 				savegamestrings[saveSlot][saveCharIndex] = 0;

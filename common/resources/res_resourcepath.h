@@ -70,6 +70,9 @@ public:
 
 	ResourcePath& operator=(const ResourcePath& other)
 	{
+		if (this == &other)
+			return *this;
+
 		mAbsolute = other.mAbsolute;
 		mItemCount = other.mItemCount;
 		for (size_t i = 0; i < other.mItemCount; i++)

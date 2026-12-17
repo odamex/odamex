@@ -354,6 +354,9 @@ void R_BalanceSlices(int nslices)
 	static int boundgroups = 0;
 	static bool learned = false;
 
+	if (nslices <= 0)
+		return;
+
 	// The number of 16-pixel column groups in the view.
 	const int ngroups = viewwidth >> 4;
 

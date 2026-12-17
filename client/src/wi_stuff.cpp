@@ -164,10 +164,8 @@ const Texture*		timepatch;
 const Texture*		par;
 const Texture*		sucks;
 
-// "Total", your face, your dead face
-const Texture*		total;
+// your face
 const Texture*		star;
-const Texture*		bstar;
 
 const Texture*		p; // [RH] Only one
 
@@ -551,8 +549,6 @@ int WI_BigNameHeight()
 
 int WI_DrawName (const char *str, int x, int y)
 {
-	char charname[9];
-
 	::V_ColorMap = translationref_t(::Ranges + CR_GREY * 256);
 	while (*str)
 	{
@@ -706,7 +702,7 @@ void WI_drawLF()
 
 	// draw "Finished!"
 	//if (!multiplayer || sv_maxplayers <= 1)
-		screen->DrawTextureClean(finished, (320 - finished->mWidth)/2, y);  // (Removed) Dan - Causes GUI Issues |FIX-ME|
+	screen->DrawTextureClean(finished, (320 - finished->mWidth)/2, y);  // (Removed) Dan - Causes GUI Issues |FIX-ME|
 }
 
 
@@ -755,7 +751,6 @@ void WI_drawAnimatedBack()
 int WI_drawNum(int n, int x, int y, int digits)
 {
     int		fontwidth = num[0]->mWidth;
-    int		temp;
 
 	if (digits < 0)
 	{
@@ -1112,7 +1107,7 @@ void WI_drawNetgameStats()
 {
 	unsigned int nbPlayers = 0;
 
-	unsigned int x, y;
+	unsigned int y;
 	const short pwidth = percent->mWidth;
 
 	// draw animated background
@@ -1467,7 +1462,6 @@ void WI_Ticker()
 static int WI_CalcWidth(const char *str)
 {
 	int w = 0;
-	char lump_name[9];
 
 	if (!str)
 		return 0;
@@ -1635,14 +1629,8 @@ void WI_loadData()
     // "par"
     par = Res_CacheTexture("WIPAR", PATCH, PU_STATIC);
 
-	// "total"
-	total = Res_CacheTexture("WIMSTT", PATCH, PU_STATIC);
-
 	// your face
 	star = Res_CacheTexture("STFST01", PATCH, PU_STATIC);
-
-	// dead face
-	bstar = Res_CacheTexture("STFDEAD0", PATCH, PU_STATIC);
 
 	p = Res_CacheTexture("STPBANY", GRAPHICS, PU_STATIC);
 
@@ -1698,7 +1686,6 @@ void WI_unloadData()
 	timepatch = nullptr;
 	sucks = nullptr;
 	par = nullptr;
-	total = nullptr;
 	p = nullptr;
 
 	for (int i = 0; i < 4; i++)

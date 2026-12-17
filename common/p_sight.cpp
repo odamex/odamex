@@ -230,6 +230,12 @@ bool P_SightTraverseIntercepts()
 				in = &intercept;
 			}
 
+		// no intercept is left to cross
+		// lets not deref a null pointer
+		// TODO: make sure a null ptr isn't needed for some demo out there
+		if (in == nullptr)
+			break;
+
 		if (!PTR_SightTraverse(in))
 			return false;					// don't bother going farther
 

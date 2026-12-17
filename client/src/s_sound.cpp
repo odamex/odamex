@@ -198,8 +198,7 @@ void S_NoiseDebug()
 			const int color = Channel[i].loop ? CR_BROWN : CR_GREY;
 
 			const OString& lump_name(Res_GetResourcePath(Channel[i].sfxinfo->res_id).last());
-			strcpy(temp, lump_name.c_str());
-			screen->DrawFontText (font, color, 0, y, temp);
+			screen->DrawFontText (font, color, 0, y, lump_name.c_str());
 
 			snprintf(temp, 16, "%d", ox / FRACUNIT);
 			screen->DrawFontText (font, color, 70, y, temp);

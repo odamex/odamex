@@ -1064,7 +1064,6 @@ EXTERN_CVAR(r_thingsectorlight)
 //
 void R_DrawPlayerSprites(rendercontext_t& ctx)
 {
-	pspdef_t*	psp;
 	static sector_t tempsec;
 	int			floorlight, ceilinglight;
 

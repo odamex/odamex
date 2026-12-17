@@ -378,10 +378,10 @@ void F_TextWrite ()
 	std::string visible;
 	for ( ; count; count-- )
 	{
-		const int c = *ch++;
-		if (!c)
+		const char c = *ch++;
+		if (c == '\0')
 			break;
-		visible += static_cast<char>(c);
+		visible += c;
 	}
 
 	screen->DrawFontTextCleanMove(::menu_font, CR_RED, cx, cy, visible.c_str());

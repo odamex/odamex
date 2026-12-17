@@ -193,11 +193,15 @@ uint32_t Texture::calculateARGBPlaneSize(int width, int height)
 //
 void Texture::placeARGBPlane()
 {
-	const uint8_t* plane_start = mMask ? mMask + calculateMaskPlaneSize(mWidth, mHeight)
-	                                   : mData + (sizeof(palindex_t) * mWidth * mHeight);
-	uintptr_t plane_addr = reinterpret_cast<uintptr_t>(plane_start);
-	plane_addr = (plane_addr + sizeof(argb_t) - 1) & ~static_cast<uintptr_t>(sizeof(argb_t) - 1);
-	mARGBData = reinterpret_cast<argb_t*>(plane_addr);
+	uint8_t* plane_start = mMask ? mMask + calculateMaskPlaneSize(mWidth, mHeight)
+	                             : mData + (sizeof(palindex_t) * mWidth * mHeight);
+
+	// round up to the pixel's alignment, keeping the pointer a pointer
+	const size_t misalignment = reinterpret_cast<uintptr_t>(plane_start) % sizeof(argb_t);
+	if (misalignment != 0)
+		plane_start += sizeof(argb_t) - misalignment;
+
+	mARGBData = reinterpret_cast<argb_t*>(plane_start);
 }
 
 
@@ -437,11 +441,8 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 
 		if (is_png)
 			loader = new PngTextureLoader(accessor, raw_res_id);
-		else if (dir == patches_directory_name)
-			loader = new PatchTextureLoader(accessor, raw_res_id);
-		else if (dir == sprites_directory_name)
-			loader = new PatchTextureLoader(accessor, raw_res_id);
-		else if (dir == graphics_directory_name)
+		else if (dir == patches_directory_name or dir == sprites_directory_name or
+		         dir == graphics_directory_name)
 			loader = new PatchTextureLoader(accessor, raw_res_id);
 		else if (dir == textures_directory_name)
 			loader = Res_CreateTexturesDirectoryLoader(accessor, raw_res_id, path);
@@ -742,6 +743,11 @@ void AnimatedTextureManager::copyTexture(Texture* destination_texture, const Tex
 {
 	uint16_t width = source_texture->mWidth, height = source_texture->mHeight;
 	destination_texture->init(width, height);
+
+	// a server's textures have no pixel data
+	if (destination_texture->mData == nullptr or source_texture->mData == nullptr)
+		return;
+
 	memcpy(destination_texture->mData, source_texture->mData, sizeof(palindex_t) * width * height);
 
 	// The mask and ARGB planes too, where there are: the allocation must have
@@ -1197,14 +1203,13 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 					{
 						// warp2's different wave isn't implemented, so it warps like warp.
 						os.mustScan();
-						TextureSearchOrdering search_ordering = FLOOR;
-						if (os.compareTokenNoCase("texture"))
-							search_ordering = WALL;
-						else if (not os.compareTokenNoCase("flat"))
+						const bool is_wall = os.compareTokenNoCase("texture");
+						if (not is_wall and not os.compareTokenNoCase("flat"))
 							os.error("Unknown error reading in ANIMDEFS");
 
 						os.mustScan();
 						#if CLIENT_APP
+						const TextureSearchOrdering search_ordering = is_wall ? WALL : FLOOR;
 						const OString texture_name = OStringToUpper(os.getToken());
 						addWarpedTexture(Res_GetTextureResourceId(texture_name, search_ordering, false));
 						#endif

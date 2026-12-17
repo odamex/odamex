@@ -24,6 +24,7 @@
 #include "odamex.h"
 
 #include <stdlib.h>
+#include <utility>
 #include <math.h>
 #include <set>
 #include <zlib.h>
@@ -364,14 +365,14 @@ void P_LoadSegs(const ResourceId lump)
 		const MapSegType& ml = data[i];
 		auto v = OUtil::to_unsigned(LESWAP(ml.v1));
 
-		if(v >= numvertexes)
+		if (std::cmp_greater_equal(v, numvertexes))
 			I_Error("P_LoadSegs: invalid vertex {}", v);
 		else
 			li->v1 = &vertexes[v];
 
 		v = LESWAP(ml.v2);
 
-		if(v >= numvertexes)
+		if (std::cmp_greater_equal(v, numvertexes))
 			I_Error("P_LoadSegs: invalid vertex {}", v);
 		else
 			li->v2 = &vertexes[v];

@@ -1996,9 +1996,6 @@ void SpectatorHUD()
 {
 	int iy = 4;
 
-	int xPos = 20;
-	int yPos = 2;
-
 	// Draw warmup state or timer
 	if (::hud_timer)
 	{

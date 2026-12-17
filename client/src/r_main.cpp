@@ -1662,7 +1662,7 @@ BEGIN_COMMAND(r_benchmark)
 
 	int frames = 200;
 	if (argc > 1)
-		frames = std::clamp(atoi(argv[1]), 10, 20000);
+		frames = std::clamp(ParseNum<int>(argv[1]).value_or(frames), 10, 20000);
 
 	cvar_t* swept = nullptr;
 	std::string value_a, value_b, restore;

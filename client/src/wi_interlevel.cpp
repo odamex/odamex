@@ -269,7 +269,9 @@ void WI_ParseZDoomAnim(OScanner& os, std::vector<interlevelanim_t>& anims, inter
 		}
 		OLumpName framename = os.getToken();
 		ResourceId frameresourceid = Res_GetTextureResourceId(OStringToUpper(framename.c_str()), GRAPHICS);
+		// frametype_t is a set of flags, so a combination is not one of its enumerators
 		interlevelframe_t::frametype_t type = (i == 0 ?
+			// NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
 			static_cast<interlevelframe_t::frametype_t>(interlevelframe_t::DurationFixed | interlevelframe_t::RandomStart) :
 			interlevelframe_t::DurationFixed);
 		anim.frames.emplace_back(framename, frameresourceid, "", ResourceId::INVALID_ID, type, duration, 0);

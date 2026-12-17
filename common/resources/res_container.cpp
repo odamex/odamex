@@ -178,7 +178,7 @@ static std::string Res_TransformResourcePath(const std::string& path,
 			// Trim the filename extension
 			size_t extension_start = new_path.find_first_of('.', start_of_lump_name);
 			if (extension_start != std::string::npos)
-				new_path.replace(extension_start, std::string::npos, "");
+				new_path.erase(extension_start);
 
 			// Capitalize the lump name
 			std::transform(new_path.begin(), new_path.end(), new_path.begin(), toupper);

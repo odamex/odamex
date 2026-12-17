@@ -545,7 +545,7 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	R_RenderColumnRange(ctx, x1, x2, negonearray, viewheightarray, ds->midposts, MaskedColumnBlaster, true, 0);
 
 	// Mark these columns as having been drawn by setting the midpost ptr to NULL for each column
-	memset(ds->midposts + x1, 0, (x2 - x1 + 1) * sizeof(ds->midposts));
+	std::fill_n(ds->midposts + x1, x2 - x1 + 1, nullptr);
 }
 
 

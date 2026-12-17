@@ -945,7 +945,8 @@ static forceinline void R_DrawColumnGeneric(PIXEL_T* dest, const drawcolumn_t& d
 		{
 			colorfunc(source[frac >> FRACBITS], dest);
 			dest += pitch;
-			if ((frac += fracstep) >= texheight)
+			frac += fracstep;
+			if (frac >= texheight)
 				frac -= texheight;
 		}
 	}
@@ -1060,7 +1061,8 @@ static forceinline void R_DrawColumnGenericARGB(argb_t* dest, const drawcolumn_t
 		{
 			colorfunc(source[frac >> FRACBITS], dest);
 			dest += pitch;
-			if ((frac += fracstep) >= texheight)
+			frac += fracstep;
+			if (frac >= texheight)
 				frac -= texheight;
 		}
 	}

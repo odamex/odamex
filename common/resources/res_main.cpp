@@ -298,7 +298,7 @@ void ResourceManager::closeAllResourceContainers()
 // 
 // 0 is no resource.
 //
-const ResourceKey Res_MakeResourceKey(const ResourcePath& path)
+ResourceKey Res_MakeResourceKey(const ResourcePath& path)
 {
 	ResourceKey key = 0xcbf29ce484222325ULL;
 	for (const char* p = path.c_str(); *p != '\0'; p++)
@@ -369,15 +369,15 @@ const ResourceIdList ResourceManager::getAllResourceIds() const
 //
 // ResourceManager::listResourceDirectory
 //
-// Lists the path of all resources which reside in the provided path.
+// Lists the path of all resources which reside in the provided directory.
 //
-const ResourcePathList ResourceManager::listResourceDirectory(const ResourcePath& path) const
+const ResourcePathList ResourceManager::listResourceDirectory(const ResourcePath& directory) const
 {
 	ResourcePathList path_list;
 	for (size_t i = 0; i < mResources.size(); i++)
 	{
 		const ResourcePath& this_path = mResources[i].mPath;
-		if (Res_DoesPathStartWithBase(path, this_path))
+		if (Res_DoesPathStartWithBase(directory, this_path))
 			path_list.push_back(this_path);
 	}
 	return path_list;
@@ -726,7 +726,7 @@ const ResourcePath& Res_GetResourcePath(const ResourceId res_id)
 //
 // Res_GetResourceKey
 //
-const ResourceKey Res_GetResourceKey(const ResourceId res_id)
+ResourceKey Res_GetResourceKey(const ResourceId res_id)
 {
 	return resource_manager.getResourceKey(res_id);
 }
