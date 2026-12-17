@@ -445,9 +445,9 @@ static vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* se
 	const int64_t topscreen = centeryfrac - FixedMulWide(gzt - viewz, yscale);
 	const int64_t bottomscreen = topscreen + FixedMulWide(height, yscale);
 	int y1 = static_cast<int>(
-	    std::clamp<int64_t>((topscreen + FRACUNIT / 2 - 1) >> FRACBITS, -1, viewheight));
+	    std::clamp<int64_t>((topscreen + (FRACUNIT / 2) - 1) >> FRACBITS, -1, viewheight));
 	int y2 = static_cast<int>(
-	    std::clamp<int64_t>(((bottomscreen + FRACUNIT / 2 - 1) >> FRACBITS) - 1, -1, viewheight));
+	    std::clamp<int64_t>(((bottomscreen + (FRACUNIT / 2) - 1) >> FRACBITS) - 1, -1, viewheight));
 	if (!R_CheckProjectionY(y1, y2))
 	{
 		visible = false;
@@ -1246,8 +1246,7 @@ void R_BuildClipSegs(rendercontext_t& ctx)
 		if (not (ds->silhouette & SIL_BOTH) and not ds->midposts)
 			continue;
 
-		const clipextent_t extent = { static_cast<int16_t>(ds->x1),
-		                              static_cast<int16_t>(ds->x2) };
+		const clipextent_t extent = { static_cast<int16_t>(ds->x1), static_cast<int16_t>(ds->x2) };
 		clipseg_extents.push_back(extent);
 		clipseg_drawsegs.push_back(ds);
 	}
@@ -1348,7 +1347,8 @@ void R_DrawSprite (rendercontext_t& ctx, vissprite_t *shared)
 	const clipextent_t* const extents = clipseg_extents.data();
 	drawseg_t* const* const clipdrawsegs = clipseg_drawsegs.data();
 
-	const int sprx1 = spr->x1, sprx2 = spr->x2;
+	const int sprx1 = spr->x1;
+	const int sprx2 = spr->x2;
 
 	spriteclip_stats.scanned += clipsegcount;
 

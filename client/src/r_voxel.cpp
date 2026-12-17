@@ -1454,13 +1454,15 @@ bool VX_ProjectVoxel(rendercontext_t& ctx, const AActor* thing, const int frame,
 		return false;
 
 	std::deque<voxelvis_t>& voxels = g_visibleVoxels[ctx.index];
-	voxels.push_back({.model = v,
-	                  .angle = angle,
-	                  .topLeftX = TL_x,
-	                  .topLeftY = TL_y,
-	                  .cosine = c,
-	                  .sine = s,
-	                  .pitchSlope = pitchSlope});
+	voxels.push_back({
+		.model = v,
+		.angle = angle,
+		.topLeftX = TL_x,
+		.topLeftY = TL_y,
+		.cosine = c,
+		.sine = s,
+		.pitchSlope = pitchSlope,
+	});
 	vis->voxel = &voxels.back();
 	vis->x1 = x1;
 	vis->x2 = x2;
@@ -1497,8 +1499,10 @@ void VX_DrawVoxel(rendercontext_t& ctx, vissprite_t* spr)
 	const fixed_t delta_x = viewx - spr->gx;
 	const fixed_t delta_y = viewy - spr->gy;
 
-	const VoxelEye eye = {v->x_pivot + FixedMul(delta_x, c) + FixedMul(delta_y, s),
-	                      v->y_pivot + FixedMul(delta_x, s) - FixedMul(delta_y, c)};
+	const VoxelEye eye = {
+		.x = v->x_pivot + FixedMul(delta_x, c) + FixedMul(delta_y, s),
+		.y = v->y_pivot + FixedMul(delta_x, s) - FixedMul(delta_y, c),
+	};
 
 	// The slabs are runs of palette indices, drawn whole, and have no mask
 	// or true-color plane.

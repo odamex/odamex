@@ -367,7 +367,8 @@ void F_TextWrite ()
 	V_MarkRect(x, y, width, height);
 
 	// draw some of the text onto the screen
-	const int cx = gameinfo.textScreenX, cy = gameinfo.textScreenY;
+	const int cx = gameinfo.textScreenX;
+	const int cy = gameinfo.textScreenY;
 	const char* ch = finaletext.c_str();
 
 	if (finalecount < gameinfo.textScreenY + 1)

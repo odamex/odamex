@@ -505,7 +505,7 @@ private:
 			ANIM_FORWARD,
 			ANIM_OSCILLATE_UP,
 			ANIM_OSCILLATE_DOWN,
-			ANIM_RANDOM
+			ANIM_RANDOM,
 		};
 
 		ResourceId basepic;

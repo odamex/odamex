@@ -66,7 +66,7 @@ int R_OrthogonalLightnumAdjustment(rendercontext_t& ctx)
 	{
 		if (ctx.bsp.curline->linedef->slopetype == ST_HORIZONTAL)
 			return -1;
-		else if (ctx.bsp.curline->linedef->slopetype == ST_VERTICAL)
+		if (ctx.bsp.curline->linedef->slopetype == ST_VERTICAL)
 			return 1;
 	}
 
@@ -508,8 +508,7 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	int lightnum = (R_FakeFlat(ctx, ctx.bsp.frontsector, &tempsec, nullptr, nullptr, false)->lightlevel >> LIGHTSEGSHIFT) + (ctx.bsp.foggy ? 0 : extralight);
 	lightnum += R_OrthogonalLightnumAdjustment(ctx);
 
-	ctx.seg.walllights = lightnum >= LIGHTLEVELS ? scalelight[LIGHTLEVELS-1] :
-		lightnum <  0 ? scalelight[0] : scalelight[lightnum];
+	ctx.seg.walllights = scalelight[std::clamp(lightnum, 0, LIGHTLEVELS - 1)];
 
 	ctx.seg.masked_midposts = ds->midposts;
 	ctx.seg.masked_midscales = ds->midscales;
@@ -602,9 +601,14 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 	fixed_t segoffs = R_LineLength(v1->x, v1->y, px1, py1) + ctx.bsp.curline->sidedef->textureoffset;
 
 	// clipped lineseg endpoints in camera space
-	const double cx1 = static_cast<double>(tx1) / FRACUNIT, cy1 = static_cast<double>(ty1) / FRACUNIT;
-	const double cx2 = static_cast<double>(tx2) / FRACUNIT, cy2 = static_cast<double>(ty2) / FRACUNIT;
-	const double wdx = cx2 - cx1, wdy = cy2 - cy1;
+	const double cx1 = static_cast<double>(tx1) / FRACUNIT;
+	const double cy1 = static_cast<double>(ty1) / FRACUNIT;
+
+	const double cx2 = static_cast<double>(tx2) / FRACUNIT;
+	const double cy2 = static_cast<double>(ty2) / FRACUNIT;
+
+	const double wdx = cx2 - cx1;
+	const double wdy = cy2 - cy1;
 
 	// camera space is a rigid rotation of world space, so this is also the
 	// world-space length of the clipped seg
@@ -738,7 +742,7 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 //
 static inline void R_MarkLineMapped(line_t* line)
 {
-#if defined(__cpp_lib_atomic_ref)
+#ifdef __cpp_lib_atomic_ref
 	std::atomic_ref<unsigned int>(line->flags).fetch_or(ML_MAPPED, std::memory_order_relaxed);
 #else
 	__atomic_fetch_or(&line->flags, ML_MAPPED, __ATOMIC_RELAXED);
@@ -1002,24 +1006,21 @@ void R_StoreWallRange(rendercontext_t& ctx, int start, int stop)
 	}
 
 	ctx.seg.segtextured = (static_cast<bool>(ctx.seg.midtexture) | static_cast<bool>(ctx.seg.toptexture)) |
-	              ((static_cast<bool>(ctx.seg.bottomtexture) | static_cast<bool>(ctx.seg.maskedtexture)));
+	              (static_cast<bool>(ctx.seg.bottomtexture) | static_cast<bool>(ctx.seg.maskedtexture));
 
-	if (ctx.seg.segtextured)
+	// calculate light table
+	//	use different light tables
+	//	for horizontal / vertical / diagonal
+	// OPTIMIZE: get rid of LIGHTSEGSHIFT globally
+	if (ctx.seg.segtextured and not fixedcolormap.isValid())
 	{
-		// calculate light table
-		//	use different light tables
-		//	for horizontal / vertical / diagonal
-		// OPTIMIZE: get rid of LIGHTSEGSHIFT globally
-		if (!fixedcolormap.isValid())
-		{
-			int lightnum = (ctx.bsp.frontsector->lightlevel >> LIGHTSEGSHIFT)
-					+ (ctx.bsp.foggy ? 0 : extralight);
+		int lightnum = (ctx.bsp.frontsector->lightlevel >> LIGHTSEGSHIFT)
+				+ (ctx.bsp.foggy ? 0 : extralight);
 
-			lightnum += R_OrthogonalLightnumAdjustment(ctx);
+		lightnum += R_OrthogonalLightnumAdjustment(ctx);
 
-			lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
-			ctx.seg.walllights = scalelight[lightnum];
-		}
+		lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
+		ctx.seg.walllights = scalelight[lightnum];
 	}
 
 	// if a floor / ceiling plane is on the wrong side

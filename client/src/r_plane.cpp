@@ -651,7 +651,8 @@ void R_DrawLevelPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
 {
 	// The plane's own row range, so the lighting table costs O(rows covered)
 	// rather than O(viewheight) per plane.
-	int miny = viewheight, maxy = -1;
+	int miny = viewheight;
+	int maxy = -1;
 
 	for (int x = pl->minx; x <= pl->maxx; x++)
 	{
@@ -733,7 +734,8 @@ static thread_local std::vector<int> group_last;
 //
 void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 {
-	int miny = viewheight, maxy = -1;
+	int miny = viewheight;
+	int maxy = -1;
 
 	for (int x = pl->minx; x <= pl->maxx; x++)
 	{
@@ -784,7 +786,8 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 		group_last.resize(viewwidth);
 	}
 
-	int gmin = viewheight, gmax = -1;
+	int gmin = viewheight;
+	int gmax = -1;
 
 	// ---- pass 1: group bounds per column, and the fringe rows scalar
 	for (int x = pl->minx; x <= pl->maxx; x++)
@@ -904,7 +907,8 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 		ctx.plane.group_runstart[g] = -1;
 
 	// The previous column's interval, empty so the first column opens cleanly.
-	int pg0 = 0, pg1 = -1;
+	int pg0 = 0;
+	int pg1 = -1;
 
 	for (int x = pl->minx; x <= pl->maxx + 1; x++)
 	{
@@ -1034,7 +1038,17 @@ void R_DrawSlopedPlane(rendercontext_t& ctx, visplane_t *pl)
 	const double scaledflatheight = flatheight / (yscale != 0.0 ? yscale : 1.0);
 
 	// world-space points on the plane (x, z horizontal, y = height)
-	double px, py, pz, tx, ty, tz, sx, sy, sz;
+	double px;
+	double py;
+	double pz;
+
+	double tx;
+	double ty;
+	double tz;
+
+	double sx;
+	double sy;
+	double sz;
 
 	// [SL] optimize when the texture rotation angle is zero (most of the time)
 	if (pl->angle == 0)
@@ -1163,7 +1177,8 @@ void R_DrawLevelPlane(rendercontext_t& ctx, visplane_t *pl)
 	}
 
 	// viewx/viewy rotated by the texture rotation angle
-	double pl_viewx, pl_viewy;
+	double pl_viewx;
+	double pl_viewy;
 
 	// texture scaling factor
 	ctx.plane.pl_xscale = FIXED2DOUBLE(pl->xscale);

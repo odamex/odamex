@@ -542,7 +542,7 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 					line_length, line_count, palette);
 			return;
 		}
-		else if (srcbits == 8 and destbits == 32 and palette != nullptr)
+		if (srcbits == 8 and destbits == 32 and palette != nullptr)
 		{
 			BlitStoredLines(reinterpret_cast<argb_t*>(getBuffer()),
 					static_cast<const palindex_t*>(source_surface->getBuffer()),
@@ -550,7 +550,7 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 					line_length, line_count, palette);
 			return;
 		}
-		else if (srcbits == 32 and destbits == 32)
+		if (srcbits == 32 and destbits == 32)
 		{
 			BlitStoredLines(reinterpret_cast<argb_t*>(getBuffer()),
 					reinterpret_cast<const argb_t*>(source_surface->getBuffer()),

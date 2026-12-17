@@ -319,7 +319,8 @@ void DrawTextMono(int x, int y, const float scale,
 		return;
 
 	// Turn our scaled coordinates into real coordinates.
-	int x_scale = 1, y_scale = 1;
+	int x_scale = 1;
+	int y_scale = 1;
 	calculateOrigin(x, y, 0, 0, scale, x_scale, y_scale, x_align, y_align, x_origin, y_origin);
 
 	const OFont* font = V_GetFaceFont(face, x_scale);
@@ -357,7 +358,8 @@ void DrawText(int x, int y, const float scale,
 		return;
 
 	// Turn our scaled coordinates into real coordinates.
-	int x_scale = 1, y_scale = 1;
+	int x_scale = 1;
+	int y_scale = 1;
 	calculateOrigin(x, y, 0, 0, scale, x_scale, y_scale, x_align, y_align, x_origin, y_origin);
 
 	// Calculate width and height of string
@@ -462,8 +464,8 @@ void DrawTextureStretched(int x, int y,
 	if (!use_patch_offsets)
 	{
 		// Negate scaled patch offsets.
-		x += (roundToShort(texture->leftoffset() * (static_cast<float>(w) / texture->width()))) * x_scale;
-		y += (roundToShort(texture->topoffset() * (static_cast<float>(h) / texture->height()))) * y_scale;
+		x += roundToShort(texture->leftoffset() * (static_cast<float>(w) / texture->width())) * x_scale;
+		y += roundToShort(texture->topoffset() * (static_cast<float>(h) / texture->height())) * y_scale;
 	}
 
 	if (force_opaque)

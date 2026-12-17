@@ -322,8 +322,7 @@ protected:
 	{
 		if (lump_name.find("_START") != std::string::npos)
 			return START_MARKER;
-		else
-			return END_MARKER;
+		return END_MARKER;
 	}
 
 	void buildMarkerRecords();
@@ -467,7 +466,7 @@ private:
         METHOD_DEFLATE = 8,
         METHOD_BZIP2   = 12,
         METHOD_LZMA    = 14,
-        METHOD_PPMD    = 98
+        METHOD_PPMD    = 98,
     };
 
     FileAccessor*  mFile;

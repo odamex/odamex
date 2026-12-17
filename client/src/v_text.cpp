@@ -770,7 +770,8 @@ static bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
 	// bytes, where a mask byte of 0 means the pixel is drawn.
 	const byte* glyph = ::ConChars.data() + (static_cast<int>(c) * 128);
 
-	int first_row = -1, last_row = -1;
+	int first_row = -1;
+	int last_row = -1;
 	palindex_t color_index = 0;
 
 	for (int row = 0; row < 8; row++)
@@ -1015,7 +1016,9 @@ brokenlines_t* V_BreakLinesFontPixels(const OFont* font, int maxwidth_px, const 
 	const byte* space = NULL;
 	const byte* start = str;
 	bool lastWasSpace = false;
-	int i = 0, w = 0, nw = 0;
+	int i = 0;
+	int w = 0;
+	int nw = 0;
 
 	char color_code_str[4] = { 0 };
 

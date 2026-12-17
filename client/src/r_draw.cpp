@@ -1282,10 +1282,14 @@ static forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanec
 	const fixed_t* ys = yslope.get() + d.yl;
 	const uint16_t* off = CONSTLIGHT ? nullptr : d.lightoff + d.yl;	// lightoff is NULL for CONSTLIGHT
 
-	const double ubase = d.ubase, vbase = d.vbase;
-	const double eu = d.eu, ev = d.ev;
-	const int umask = d.umask, vmask = d.vmask;
-	const int ushift = d.ushift, vshift = d.vshift;
+	const double ubase = d.ubase;
+	const double vbase = d.vbase;
+	const double eu = d.eu;
+	const double ev = d.ev;
+	const int umask = d.umask;
+	const int vmask = d.vmask;
+	const int ushift = d.ushift;
+	const int vshift = d.vshift;
 
 	COLORFUNC colorfunc(d);
 
@@ -1315,7 +1319,7 @@ static forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanec
 // Set by R_InitVectorizedDrawers when r_optimize selects a vector stepper.
 static bool have_vector_slopes = false;
 
-#if defined(__SSE2__)
+#ifdef __SSE2__
 template<bool SLOPELIGHT> using SlopeColumnVector = SlopeColumnSSE2<SLOPELIGHT>;
 #define R_HAVE_SLOPE_COLUMN_VECTOR
 #elif defined(__ALTIVEC__)
@@ -1365,11 +1369,17 @@ static forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanec
 	}
 #endif
 
-	const float iu = d.iu, iv = d.iv, id = d.id;
-	const float ius = d.iustep, ivs = d.ivstep, ids = d.idstep;
+	const float iu = d.iu;
+	const float iv = d.iv;
+	const float id = d.id;
+	const float ius = d.iustep;
+	const float ivs = d.ivstep;
+	const float ids = d.idstep;
 
-	const int umask = d.umask, vmask = d.vmask;
-	const int ushift = d.ushift, vshift = d.vshift;
+	const int umask = d.umask;
+	const int vmask = d.vmask;
+	const int ushift = d.ushift;
+	const int vshift = d.vshift;
 
 	// Wrapping, as the integer add down the column would.
 	uint32_t lmap = static_cast<uint32_t>(d.lmap);
@@ -2103,9 +2113,13 @@ void R_DrawColumnD(rendercontext_t& ctx)
 	// It is not: the quad form issues ONE 16-byte store where the scalar issues four,
 	// and this loop is limited by store-port throughput rather than by issue rate.
 	else if (R_ColumnWantsQuad(R_DrawColumnQuadD, dcol))
+	{
 		R_DrawColumnQuadD(ctx);
+	}
 	else
+	{
 		R_DrawColumnGeneric<argb_t, DirectColormapFunc>(FB_COLDEST_D, dcol);
+	}
 }
 
 //
@@ -2149,9 +2163,13 @@ void R_DrawTranslucentColumnD(rendercontext_t& ctx)
 			R_DrawColumnGenericARGB<DirectARGBTranslucentColormapFunc>(FB_COLDEST_D, dcol);
 	}
 	else if (R_ColumnWantsQuad(R_DrawTranslucentColumnQuadD, dcol))
+	{
 		R_DrawTranslucentColumnQuadD(ctx);
+	}
 	else
+	{
 		R_DrawColumnGeneric<argb_t, DirectTranslucentColormapFunc>(FB_COLDEST_D, dcol);
+	}
 }
 
 //
@@ -2383,7 +2401,7 @@ enum r_optimize_kind {
 	OPTIMIZE_SSE2,
 	OPTIMIZE_MMX,
 	OPTIMIZE_ALTIVEC,
-	OPTIMIZE_NEON
+	OPTIMIZE_NEON,
 };
 
 static r_optimize_kind optimize_kind = OPTIMIZE_NONE;
@@ -2478,18 +2496,30 @@ CVAR_FUNC_IMPL(r_optimize)
 
 	// Set the optimization based on availability:
 	if (stricmp(val, "none") == 0)
+	{
 		optimize_kind = OPTIMIZE_NONE;
-	else if (stricmp(val, "sse2") == 0 && R_IsOptimizationAvailable(OPTIMIZE_SSE2))
+	}
+	else if (stricmp(val, "sse2") == 0 and R_IsOptimizationAvailable(OPTIMIZE_SSE2))
+	{
 		optimize_kind = OPTIMIZE_SSE2;
-	else if (stricmp(val, "mmx") == 0 && R_IsOptimizationAvailable(OPTIMIZE_MMX))
+	}
+	else if (stricmp(val, "mmx") == 0 and R_IsOptimizationAvailable(OPTIMIZE_MMX))
+	{
 		optimize_kind = OPTIMIZE_MMX;
-	else if (stricmp(val, "altivec") == 0 && R_IsOptimizationAvailable(OPTIMIZE_ALTIVEC))
+	}
+	else if (stricmp(val, "altivec") == 0 and R_IsOptimizationAvailable(OPTIMIZE_ALTIVEC))
+	{
 		optimize_kind = OPTIMIZE_ALTIVEC;
+	}
 	else if (stricmp(val, "neon") == 0 and R_IsOptimizationAvailable(OPTIMIZE_NEON))
+	{
 		optimize_kind = OPTIMIZE_NEON;
+	}
 	else if (stricmp(val, "detect") == 0)
+	{
 		// Default to the most preferred:
 		optimize_kind = optimizations_available.back();
+	}
 	else
 	{
 		PrintFmt(PRINT_HIGH, "Invalid value for r_optimize. Available options are \"{}, detect\"\n",
@@ -2649,8 +2679,10 @@ void R_BindViewBuffer(rendercontext_t& ctx, IWindowSurface* surface)
 //
 void R_ClearViewBuffer(IWindowSurface* surface, argb_t color)
 {
-	const int x1 = viewwindowx, y1 = viewwindowy;
-	const int x2 = viewwindowx + viewwidth - 1, y2 = viewwindowy + viewheight - 1;
+	const int x1 = viewwindowx;
+	const int y1 = viewwindowy;
+	const int x2 = viewwindowx + viewwidth - 1;
+	const int y2 = viewwindowy + viewheight - 1;
 
 	surface->getDefaultCanvas()->Clear(x1, y1, x2, y2, color);
 }
@@ -2702,9 +2734,13 @@ void R_DrawLevelColumnD(rendercontext_t& ctx)
 			R_DrawLevelColumnGeneric<false, argb_t, DirectARGBLevelFunc, argb_t>(FB_LEVELDEST_D, dpcol);
 	}
 	else if (dpcol.lightoff == nullptr)
+	{
 		R_DrawLevelColumnGeneric<true, argb_t, DirectLevelFunc>(FB_LEVELDEST_D, dpcol);
+	}
 	else
+	{
 		R_DrawLevelColumnGeneric<false, argb_t, DirectLevelFunc>(FB_LEVELDEST_D, dpcol);
+	}
 }
 
 void R_DrawTranslucentLevelColumnD(rendercontext_t& ctx)
@@ -2755,9 +2791,13 @@ void R_DrawSlopeColumnD(rendercontext_t& ctx)
 			R_DrawSlopeColumnGeneric<false, argb_t, DirectARGBLevelFunc, argb_t>(FB_LEVELDEST_D, dpcol);
 	}
 	else if (dpcol.slopelight)
+	{
 		R_DrawSlopeColumnGeneric<true, argb_t, DirectLevelFunc>(FB_LEVELDEST_D, dpcol);
+	}
 	else
+	{
 		R_DrawSlopeColumnGeneric<false, argb_t, DirectLevelFunc>(FB_LEVELDEST_D, dpcol);
+	}
 }
 
 void R_DrawTranslucentSlopeColumnD(rendercontext_t& ctx)
@@ -2790,11 +2830,20 @@ void R_DrawLevelGroupD_c(rendercontext_t& ctx)
 	const argb_t* const s2 = g.shade[2];
 	const argb_t* const s3 = g.shade[3];
 
-	const int umask = g.umask, vmask = g.vmask;
-	const int ushift = g.ushift, vshift = g.vshift;
+	const int umask = g.umask;
+	const int vmask = g.vmask;
+	const int ushift = g.ushift;
+	const int vshift = g.vshift;
 
-	dsfixed_t u0 = g.ufrac[0], u1 = g.ufrac[1], u2 = g.ufrac[2], u3 = g.ufrac[3];
-	dsfixed_t v0 = g.vfrac[0], v1 = g.vfrac[1], v2 = g.vfrac[2], v3 = g.vfrac[3];
+	dsfixed_t u0 = g.ufrac[0];
+	dsfixed_t u1 = g.ufrac[1];
+	dsfixed_t u2 = g.ufrac[2];
+	dsfixed_t u3 = g.ufrac[3];
+
+	dsfixed_t v0 = g.vfrac[0];
+	dsfixed_t v1 = g.vfrac[1];
+	dsfixed_t v2 = g.vfrac[2];
+	dsfixed_t v3 = g.vfrac[3];
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
 			(ptrdiff_t(g.xa) * g.colstep) + g.y0;
@@ -2833,11 +2882,20 @@ void R_DrawLevelGroupARGBD_c(rendercontext_t& ctx)
 	const ARGBShader s2 = g.argbshade[g.argbband[2]];
 	const ARGBShader s3 = g.argbshade[g.argbband[3]];
 
-	const int umask = g.umask, vmask = g.vmask;
-	const int ushift = g.ushift, vshift = g.vshift;
+	const int umask = g.umask;
+	const int vmask = g.vmask;
+	const int ushift = g.ushift;
+	const int vshift = g.vshift;
 
-	dsfixed_t u0 = g.ufrac[0], u1 = g.ufrac[1], u2 = g.ufrac[2], u3 = g.ufrac[3];
-	dsfixed_t v0 = g.vfrac[0], v1 = g.vfrac[1], v2 = g.vfrac[2], v3 = g.vfrac[3];
+	dsfixed_t u0 = g.ufrac[0];
+	dsfixed_t u1 = g.ufrac[1];
+	dsfixed_t u2 = g.ufrac[2];
+	dsfixed_t u3 = g.ufrac[3];
+
+	dsfixed_t v0 = g.vfrac[0];
+	dsfixed_t v1 = g.vfrac[1];
+	dsfixed_t v2 = g.vfrac[2];
+	dsfixed_t v3 = g.vfrac[3];
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
 			(ptrdiff_t(g.xa) * g.colstep) + g.y0;

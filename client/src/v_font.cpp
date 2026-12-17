@@ -516,8 +516,7 @@ int OFont::getTextHeight(char c) const
 
 	if (texture)
 		return texture->mHeight - texture->mOffsetY + getAdvanceY(c);
-	else
-		return 0;
+	return 0;
 }
 
 int OFont::getTextHeight(const char* str) const
@@ -832,7 +831,8 @@ static void V_ApplyFontVariations(FT_Library library, FT_Face face,
 		{
 			const char tag[5] = {
 				static_cast<char>((axis.tag >> 24) & 0xFF), static_cast<char>((axis.tag >> 16) & 0xFF),
-				static_cast<char>((axis.tag >> 8) & 0xFF),  static_cast<char>(axis.tag & 0xFF), '\0' };
+				static_cast<char>((axis.tag >> 8) & 0xFF),  static_cast<char>(axis.tag & 0xFF), '\0',
+			};
 			PrintFmt(PRINT_HIGH, "font {} axis '{}': min={:.1f} def={:.1f} max={:.1f} -> {:.1f}\n",
 			         lumpname, tag, axis.minimum / 65536.0f, axis.def / 65536.0f,
 			         axis.maximum / 65536.0f, coords[i] / 65536.0f);

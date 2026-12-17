@@ -499,7 +499,7 @@ void Res_AddPlatformSearchDirs(std::vector<std::string>& search_dirs)
 	                 missing_dir_policy_t::DEV_WARN);
 	#endif
 	// Search the maintainer-directed data directory for WADs
-	#if defined(ODAMEX_INSTALL_DATADIR)
+	#ifdef ODAMEX_INSTALL_DATADIR
 	Res_AddSearchDir(search_dirs, ODAMEX_INSTALL_DATADIR, missing_dir_policy_t::DEV_WARN);
 	#endif
 

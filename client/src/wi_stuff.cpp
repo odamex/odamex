@@ -73,7 +73,7 @@ constexpr int SP_TIMEY = 168;
 // NET GAME STUFF
 constexpr int NG_STATSY = 50;
 
-#define NG_STATSX				(32 + star->mWidth / 2 + 32*not dofrags)
+#define NG_STATSX				(32 + (star->mWidth / 2) + (32 * not dofrags))
 
 constexpr int NG_SPACINGX = 64;
 

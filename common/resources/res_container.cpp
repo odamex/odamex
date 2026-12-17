@@ -552,9 +552,8 @@ const ResourcePath& WadResourceContainer::assignPathBasedOnMarkers(LumpId lump_i
 //
 bool WadResourceContainer::isLumpMapMarker(LumpId lump_id) const
 {
-	if (mDirectory.validate(lump_id))
-		if (Res_IsMapLumpName(mDirectory.getEntry(lump_id)->path))
-			return false;
+	if (mDirectory.validate(lump_id) and Res_IsMapLumpName(mDirectory.getEntry(lump_id)->path))
+		return false;
 
 	LumpId next_lump_id = lump_id + 1;
 	if (mDirectory.validate(next_lump_id))
@@ -1345,14 +1344,12 @@ uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* ent
     uint32_t offset = INVALID_OFFSET;
     uint8_t* buffer = new uint8_t[ZIP_LOCAL_FILE_SIZE];
 
-    if (mFile->seek(entry->local_offset) and mFile->read(buffer, ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE)
+    if (mFile->seek(entry->local_offset) and mFile->read(buffer, ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE and
+        memcmp(buffer + 0, "PK\x03\x04", 4) == 0)
     {
-		if (memcmp(buffer + 0, "PK\x03\x04", 4) == 0)
-        {
-            uint16_t name_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 26));
-            uint16_t extra_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 28));
-            offset = entry->local_offset + ZIP_LOCAL_FILE_SIZE + name_length + extra_length;
-        }
+        uint16_t name_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 26));
+        uint16_t extra_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 28));
+        offset = entry->local_offset + ZIP_LOCAL_FILE_SIZE + name_length + extra_length;
     }
 
     delete [] buffer;

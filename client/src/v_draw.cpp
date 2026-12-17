@@ -143,7 +143,10 @@ void DCanvas::DrawLucentPatchP (const byte *source, const byte *mask, byte *dest
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawPatchP(source, mask, dest, count, pitch);
+	{
+		DrawPatchP(source, mask, dest, count, pitch);
+		return;
+	}
 
 	argb_t *fg2rgb, *bg2rgb;
 
@@ -183,7 +186,10 @@ void DCanvas::DrawLucentPatchSP (const byte *source, const byte *mask, byte *des
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawPatchSP(source, mask, dest, count, pitch, yinc);
+	{
+		DrawPatchSP(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	argb_t *fg2rgb, *bg2rgb;
 	int c = 0;
@@ -264,7 +270,10 @@ void DCanvas::DrawTlatedLucentPatchP (const byte *source, const byte *mask, byte
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawTranslatedPatchP(source, mask, dest, count, pitch);
+	{
+		DrawTranslatedPatchP(source, mask, dest, count, pitch);
+		return;
+	}
 
 	argb_t *fg2rgb, *bg2rgb;
 
@@ -304,7 +313,10 @@ void DCanvas::DrawTlatedLucentPatchSP (const byte *source, const byte *mask, byt
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawTranslatedPatchSP(source, mask, dest, count, pitch, yinc);
+	{
+		DrawTranslatedPatchSP(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	int c = 0;
 	argb_t *fg2rgb, *bg2rgb;
@@ -391,7 +403,10 @@ void DCanvas::DrawColorLucentPatchP (const byte *source, const byte *mask, byte 
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawColoredPatchP(source, mask, dest, count, pitch);
+	{
+		DrawColoredPatchP(source, mask, dest, count, pitch);
+		return;
+	}
 
 	argb_t *bg2rgb;
 
@@ -425,12 +440,17 @@ void DCanvas::DrawColorLucentPatchSP(const byte *source, const byte *mask, byte 
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawColoredPatchSP(source, mask, dest, count, pitch, yinc);
+	{
+		DrawColoredPatchSP(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	argb_t *bg2rgb;
 
 	{
-		fixed_t fglevel, bglevel, translevel;
+		fixed_t fglevel;
+		fixed_t bglevel;
+		fixed_t translevel;
 
 		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
 		fglevel = translevel & ~0x3ff;
@@ -506,7 +526,10 @@ void DCanvas::DrawLucentPatchD (const byte *source, const byte *mask, byte *dest
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawPatchD(source, mask, dest, count, pitch);
+	{
+		DrawPatchD(source, mask, dest, count, pitch);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -533,7 +556,10 @@ void DCanvas::DrawLucentPatchSD (const byte *source, const byte *mask, byte *des
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawPatchSD(source, mask, dest, count, pitch, yinc);
+	{
+		DrawPatchSD(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -602,7 +628,10 @@ void DCanvas::DrawTlatedLucentPatchD (const byte *source, const byte *mask, byte
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawTranslatedPatchD(source, mask, dest, count, pitch);
+	{
+		DrawTranslatedPatchD(source, mask, dest, count, pitch);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -629,7 +658,10 @@ void DCanvas::DrawTlatedLucentPatchSD (const byte *source, const byte *mask, byt
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawTranslatedPatchSD(source, mask, dest, count, pitch, yinc);
+	{
+		DrawTranslatedPatchSD(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -704,7 +736,10 @@ void DCanvas::DrawColorLucentPatchD (const byte *source, const byte *mask, byte 
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawColoredPatchD(source, mask, dest, count, pitch);
+	{
+		DrawColoredPatchD(source, mask, dest, count, pitch);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -731,7 +766,10 @@ void DCanvas::DrawColorLucentPatchSD(const byte *source, const byte *mask, byte 
 		return;
 
 	if (::hud_transparency >= 1.0)
-		return DrawColoredPatchSD(source, mask, dest, count, pitch, yinc);
+	{
+		DrawColoredPatchSD(source, mask, dest, count, pitch, yinc);
+		return;
+	}
 
 	int alpha = static_cast<int>(hud_transparency * 255);
 	int invAlpha = 255 - alpha;
@@ -854,7 +892,7 @@ void DCanvas::DrawGlyphClipped(EWrapperCode drawer, const Texture* glyph, int x,
 	if (mSurface == I_GetPrimarySurface())
 		V_MarkRect(x1, y1, x2 - x1, y2 - y1);
 
-	byte* dest = mSurface->getBuffer() + y1 * surface_pitch + x1 * colstep;
+	byte* dest = mSurface->getBuffer() + (y1 * surface_pitch) + (x1 * colstep);
 	for (int col = x1; col < x2; col++, dest += colstep)
 	{
 		const uint8_t* mask = glyph->getMaskColumn(col - x);

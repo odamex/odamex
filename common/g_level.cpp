@@ -497,7 +497,8 @@ std::string G_MissingMapMessage(const std::string& mapname)
 //
 void G_WarnHiddenUDMFMap(const std::string& mapname)
 {
-	std::string udmf_file, map_file;
+	std::string udmf_file;
+	std::string map_file;
 	if (Res_FindHiddenUDMFMap(OString(StdStringToUpper(mapname)), udmf_file, map_file))
 	{
 		PrintFmt(PRINT_WARNING,

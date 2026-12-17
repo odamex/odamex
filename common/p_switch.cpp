@@ -183,9 +183,9 @@ void P_InitSwitchList(void)
 	const ResourceId res_id = Res_GetResourceId("SWITCHES", NS_GLOBAL);
 	const byte *alphSwitchList = Res_LoadResource<byte>(res_id, PU_STATIC);
 
-	for (const byte* list_p = alphSwitchList; list_p[18] || list_p[19]; list_p += 20)
+	for (const byte* list_p = alphSwitchList; list_p[18] or list_p[19]; list_p += 20)
 	{
-		if (((gameinfo.maxSwitch & 15) >= (list_p[18] & 15)) &&
+		if (((gameinfo.maxSwitch & 15) >= (list_p[18] & 15)) and
 			((gameinfo.maxSwitch & ~15) == (list_p[18] & ~15)))
 		{
 			// [RH] Skip this switch if it can't be found.
@@ -194,7 +194,8 @@ void P_InitSwitchList(void)
 
 			if (Res_CheckResource(texture1) and Res_CheckResource(texture2))
 			{
-				switchdef_t on, off;
+				switchdef_t on;
+				switchdef_t off;
 				on.pretexture = texture1;
 				on.frames.push_back({texture2, 0, 0});
 				off.pretexture = texture2;
@@ -308,9 +309,12 @@ void P_ProcessSwitchDef(OScanner& os)
 	const OString name = OStringToUpper(os.getToken());
 	const ResourceId pretexture = Res_GetTextureResourceId(name, WALL, false);
 
-	switchdef_t on, off;
+	switchdef_t on;
+	switchdef_t off;
 	on.pretexture = pretexture;
-	bool has_on = false, has_off = false, frames_exist = true;
+	bool has_on = false;
+	bool has_off = false;
+	bool frames_exist = true;
 
 	while (os.scan())
 	{
@@ -319,7 +323,7 @@ void P_ProcessSwitchDef(OScanner& os)
 			// Strife's quest panels don't exist here.
 			continue;
 		}
-		else if (os.compareTokenNoCase("on"))
+		if (os.compareTokenNoCase("on"))
 		{
 			if (has_on)
 				os.error("Switch already has an on state");

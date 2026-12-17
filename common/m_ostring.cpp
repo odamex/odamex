@@ -678,10 +678,8 @@ static OString OStringConverter(const char* s, size_t length)
 		delete [] dyn_buf;
 		return result;
 	}
-	else
-	{
-		return OString(fixed_buf);
-	}
+
+	return OString(fixed_buf);
 }
 
 OString OStringToUpper(std::string_view s)

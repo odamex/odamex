@@ -395,15 +395,12 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted, resolve_policy_
 	const bool open_as_given = (policy == resolve_policy_t::OPEN_AS_GIVEN);
 
 	// A directory can be loaded as a resource container directly.  If the
-	// want carries a content digest, the directory's contents must match it.
-	if (open_as_given and M_IsDirectory(wanted_path))
+	// want carries a content digest, the directory's contents must match it,
+	// and with the wrong contents we keep trying.
+	if (open_as_given and M_IsDirectory(wanted_path) and
+	    (want_digest.empty() or Res_ContentDigest(wanted.getWantedPath()) == want_digest))
 	{
-		if (want_digest.empty() or Res_ContentDigest(wanted.getWantedPath()) == want_digest)
-		{
-			return OResFile::makeDirectory(out, wanted.getWantedPath());
-		}
-
-		// Wrong contents, keep trying.
+		return OResFile::makeDirectory(out, wanted.getWantedPath());
 	}
 
 	// If someone goes through the effort of pointing directly to a file

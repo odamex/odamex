@@ -450,7 +450,8 @@ forceinline argb_t alphablend2a(const argb_t from, const int froma, const argb_t
 
 	assert(froma >= 0 and toa >= 0 and froma + toa <= 256);
 
-	const uint32_t f = from, t = to;
+	const uint32_t f = from;
+	const uint32_t t = to;
 
 	const uint32_t even = ((((f & LANE) * froma) + ((t & LANE) * toa)) >> 8) & LANE;
 	const uint32_t odd = (((((f >> 8) & LANE) * froma) + (((t >> 8) & LANE) * toa)) >> 8) & LANE;

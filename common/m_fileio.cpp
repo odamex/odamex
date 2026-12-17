@@ -47,7 +47,7 @@
   #include <dirent.h>
 #endif
 
-#if defined(_WIN32)
+#ifdef _WIN32
 #include <direct.h> // getcwd
 #else
 #include <unistd.h> // getcwd
@@ -779,7 +779,7 @@ std::vector<std::string> M_ListDirectoryContents(const std::string& base_path, s
 	std::vector<std::string> files;
 	if (max_depth > 0)
 	{
-	#if defined(_WIN32)
+	#ifdef _WIN32
 	    std::string path = base_path + PATHSEPCHAR + '*';
 
 		WIN32_FIND_DATA find_data;

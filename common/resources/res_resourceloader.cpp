@@ -245,17 +245,17 @@ uint16_t FlatTextureLoader::getWidth() const
 	    size == sizeof(palindex_t) * 64 * 65 or		// Hexen scrolling flat
 	    size == sizeof(palindex_t) * 64 * 128)		// Hexen scrolling flat
 		return 64;
-	else if (size == sizeof(palindex_t) * 128 * 128)
+	if (size == sizeof(palindex_t) * 128 * 128)
 		return 128;
-	else if (size == sizeof(palindex_t) * 256 * 256)
+	if (size == sizeof(palindex_t) * 256 * 256)
 		return 256;
-	else if (size == sizeof(palindex_t) * 8 * 8)
+	if (size == sizeof(palindex_t) * 8 * 8)
 		return 8;
-	else if (size == sizeof(palindex_t) * 16 * 16)
+	if (size == sizeof(palindex_t) * 16 * 16)
 		return 16;
-	else if (size == sizeof(palindex_t) * 32 * 32)
+	if (size == sizeof(palindex_t) * 32 * 32)
 		return 32;
-	else if (size > 0)
+	if (size > 0)
 		return static_cast<uint16_t>(sqrt(static_cast<double>(size)) / sizeof(palindex_t));
 	return 0;
 }
@@ -334,7 +334,11 @@ void PatchTextureLoader::load(uint8_t* data) const
 	uint8_t* patch_data = new uint8_t[patch_size];
 	mRawResourceAccessor->loadResource(mResId, patch_data, patch_size);
 
-	int16_t width = 0, height = 0, offsetx = 0, offsety = 0;
+	int16_t width = 0;
+	int16_t height = 0;
+
+	int16_t offsetx = 0;
+	int16_t offsety = 0;
 	if (Res_ValidatePatchData(patch_data, patch_size))
 	{
 		width = LESHORT(*reinterpret_cast<int16_t*>(patch_data + 0));
@@ -670,7 +674,7 @@ static forceinline int Res_DitherAlphaThreshold(int x, int y)
 		{  0,  8,  2, 10 },
 		{ 12,  4, 14,  6 },
 		{  3, 11,  1,  9 },
-		{ 15,  7, 13,  5 }
+		{ 15,  7, 13,  5 },
 	};
 
 	// spread the 16 dither levels across 8..248 so alpha 0 is always
@@ -713,7 +717,8 @@ void PngTextureLoader::load(uint8_t* data) const
 	}
 
 	// Doom engines store patch offsets for PNG graphics in a grAb chunk.
-	int16_t grab_xoffs, grab_yoffs;
+	int16_t grab_xoffs;
+	int16_t grab_yoffs;
 	if (Res_ReadPNGGrabChunk(raw_data, raw_size, grab_xoffs, grab_yoffs))
 	{
 		texture->mOffsetX = grab_xoffs;
@@ -743,8 +748,10 @@ void PngTextureLoader::load(uint8_t* data) const
 	png_read_info(png_ptr, info_ptr);
 
 	// read the png header
-	png_uint_32 width = 0, height = 0;
-	int bitsperpixel = 0, colortype = -1;
+	png_uint_32 width = 0;
+	png_uint_32 height = 0;
+	int bitsperpixel = 0;
+	int colortype = -1;
 	png_uint_32 ret = png_get_IHDR(png_ptr, info_ptr, &width, &height, &bitsperpixel, &colortype, nullptr, nullptr, nullptr);
 
 	if (ret != 1)
@@ -890,7 +897,7 @@ void PngTextureLoader::load(uint8_t* data) const
 			for (int x = 0; x < mWidth; x++)
 			{
 				const int i = (mHeight * x) + y;
-				const png_byte* ptr = &(row[x << 2]);
+				const png_byte* ptr = &row[x << 2];
 				const argb_t color(ptr[3], ptr[0], ptr[1], ptr[2]);
 				const bool drawn = color.geta() >= Res_DitherAlphaThreshold(x, y);
 				texture->mData[i] = drawn ? best_color(color) : 0;

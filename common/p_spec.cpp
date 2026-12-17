@@ -969,8 +969,7 @@ static fixed_t P_GetDefaultTextureHeight()
 	const Texture* texture = Res_CacheTexture(texture_name, WALL);
 	if (texture)
 		return texture->mHeight << FRACBITS;
-	else
-		return limits::MAXINT;
+	return limits::MAXINT;
 }
 
 

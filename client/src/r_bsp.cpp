@@ -295,16 +295,14 @@ sector_t *R_FakeFlat(rendercontext_t& ctx, sector_t *sec, sector_t *tempsec,
 		fixed_t fcz1 = P_CeilingHeight(ctx.bsp.curline->v1->x, ctx.bsp.curline->v1->y, ctx.bsp.frontsector);
 		fixed_t fcz2 = P_CeilingHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, ctx.bsp.frontsector);
 
+		// will any columns of this window be visible or will they be blocked
+		// by 1s lines and closed doors?
 		if (fcz1 <= P_FloorHeight(ctx.bsp.curline->v1->x, ctx.bsp.curline->v1->y, s) and
-			fcz2 <= P_FloorHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, s))
+			fcz2 <= P_FloorHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, s) and
+			memchr(ctx.bsp.solidcol + ctx.seg.rw_start, 0, ctx.seg.rw_stop - ctx.seg.rw_start + 1) != nullptr)
 		{
-			// will any columns of this window be visible or will they be blocked
-			// by 1s lines and closed doors?
-			if (memchr(ctx.bsp.solidcol + ctx.seg.rw_start, 0, ctx.seg.rw_stop - ctx.seg.rw_start + 1) != nullptr)
-			{
-				doorunderwater = true;
-				ctx.bsp.r_fakingunderwater = true;
-			}
+			doorunderwater = true;
+			ctx.bsp.r_fakingunderwater = true;
 		}
 	}
 
@@ -535,7 +533,8 @@ void R_AddLine (rendercontext_t& ctx, const seg_t *line)
 	ctx.bsp.backsector = line->backsector ? R_FakeFlat(ctx, line->backsector, &tempsec, nullptr, nullptr, true) : nullptr;
 
 	// Only the columns still open can be drawn.
-	int first = x1, last = x2;
+	int first = x1;
+	int last = x2;
 	while (first <= last and ctx.bsp.solidcol[first])
 		first++;
 	while (last >= first and ctx.bsp.solidcol[last])
@@ -649,7 +648,7 @@ enum class bboxview_t
 {
 	open,		// some column it projects to is still open in the slice
 	closed,		// it projects into the view, but only onto closed columns
-	offscreen	// it projects nowhere in the view
+	offscreen,	// it projects nowhere in the view
 };
 
 static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
@@ -671,7 +670,8 @@ static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 	// if we scale it down here, don't let it cull any bsp subtrees
 	// rewritten to use  64-bit calculation to avoid overflow on large maps, causing
 	// a lack of culling on huge maps with corners beyond 16,384 map units away
-	v2fixed64_t t1, t2;
+	v2fixed64_t t1;
+	v2fixed64_t t2;
 	R_RotateToView64(static_cast<int64_t>(xl) - viewx, static_cast<int64_t>(yl) - viewy, t1.x, t1.y);
 	R_RotateToView64(static_cast<int64_t>(xh) - viewx, static_cast<int64_t>(yh) - viewy, t2.x, t2.y);
 
@@ -680,7 +680,8 @@ static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 	    static_cast<double>(t1.y) * static_cast<double>(t2.x))
 		return bboxview_t::open;
 
-	int32_t lclip, rclip;
+	int32_t lclip;
+	int32_t rclip;
 	if (not R_ClipLineToFrustum64(t1, t2, 0, lclip, rclip))
 		return bboxview_t::offscreen;
 

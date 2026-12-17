@@ -403,7 +403,7 @@ menu_t OptionMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Options"
+	.titletext   = "Options",
 };
 
 namespace
@@ -529,7 +529,7 @@ menu_t ControlsMenu = {
 	.scrolltop   = 2,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Customize Controls"
+	.titletext   = "Customize Controls",
 };
 
 // -------------------------------------------------------
@@ -582,7 +582,7 @@ menu_t MouseMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Mouse Options"
+	.titletext   = "Mouse Options",
 };
 
 namespace
@@ -627,7 +627,7 @@ menu_t JoystickMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Joystick Setup"
+	.titletext   = "Joystick Setup",
 };
 
 namespace
@@ -765,7 +765,7 @@ menu_t AdvMidiMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Advanced MIDI Options"
+	.titletext   = "Advanced MIDI Options",
 };
 
 menu_t LibAdlMidiMenu = {
@@ -776,7 +776,7 @@ menu_t LibAdlMidiMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "libADLMIDI Options"
+	.titletext   = "libADLMIDI Options",
 };
 
 menu_t SoundMenu = {
@@ -787,7 +787,7 @@ menu_t SoundMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Sound Options"
+	.titletext   = "Sound Options",
 };
 
 namespace
@@ -844,7 +844,7 @@ menu_t CompatMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Compatibility Options"
+	.titletext   = "Compatibility Options",
 };
 
 namespace
@@ -889,7 +889,7 @@ menu_t NetworkMenu = {
 	.scrolltop   = 1,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Network Options"
+	.titletext   = "Network Options",
 };
 
 namespace
@@ -951,7 +951,7 @@ menu_t WeaponMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Weapon Preferences"
+	.titletext   = "Weapon Preferences",
 };
 namespace
 {
@@ -1123,7 +1123,7 @@ menu_t VideoMenu = {
 	.scrolltop   = 4,
 	.scrollpos   = 0,
 	.refreshfunc = &M_UpdateDisplayOptions,
-	.titletext   = "Display Options"
+	.titletext   = "Display Options",
 };
 
 namespace
@@ -1324,7 +1324,7 @@ menu_t MessagesMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Messages"
+	.titletext   = "Messages",
 };
 
 /*=======================================
@@ -1342,15 +1342,15 @@ namespace
 // NOLINTBEGIN(readability-magic-numbers) - the numbers are the data
 std::array<value_t, 2> FontTypes = {{
 	{ .value = FONT_BITMAP, .name = "Bitmap" },
-	{ .value = FONT_TTF,    .name = "TrueType" }
-}};
+	{ .value = FONT_TTF,    .name = "TrueType" },
+},};
 
 std::array<menuitem_t, 4> FontItems = {{
 	{ .type = discrete,	.label = "Menu font",		.a = {.cvar = &ui_font_menu},		.b = {.leftval = FontTypes.size()}, .c = {.rightval = 0.0},	.d = {.step = 0.0}, .e = {.values = FontTypes.data()} },
 	{ .type = discrete,	.label = "Message font",	.a = {.cvar = &ui_font_messages},	.b = {.leftval = FontTypes.size()}, .c = {.rightval = 0.0},	.d = {.step = 0.0}, .e = {.values = FontTypes.data()} },
 	{ .type = discrete,	.label = "HUD font",		.a = {.cvar = &ui_font_hud},		.b = {.leftval = FontTypes.size()}, .c = {.rightval = 0.0},	.d = {.step = 0.0}, .e = {.values = FontTypes.data()} },
 	{ .type = discrete,	.label = "Console font",	.a = {.cvar = &ui_font_console},	.b = {.leftval = FontTypes.size()}, .c = {.rightval = 0.0},	.d = {.step = 0.0}, .e = {.values = FontTypes.data()} },
-}};
+},};
 // NOLINTEND(readability-magic-numbers)
 } // namespace
 
@@ -1362,7 +1362,7 @@ menu_t FontMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Fonts"
+	.titletext   = "Fonts",
 };
 
 namespace
@@ -1446,7 +1446,7 @@ menu_t AutomapMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Automap Options"
+	.titletext   = "Automap Options",
 };
 
 
@@ -1587,7 +1587,7 @@ menu_t ModesMenu = {
 	.scrolltop   = 0,
 	.scrollpos   = 0,
 	.refreshfunc = nullptr,
-	.titletext   = "Set Video Mode"
+	.titletext   = "Set Video Mode",
 };
 
 namespace
@@ -1915,8 +1915,11 @@ static int M_OptValueExtent(const menuitem_t* item)
 		int w = 0;
 		if (item->d.step != 0.0f)
 		{
-			const char* f = (item->d.step >= 1.0f) ? "%.0f"
-			              : (item->d.step >= 0.1f) ? "%.1f" : "%.2f";
+			const char* f = "%.2f";
+			if (item->d.step >= 1.0f)
+				f = "%.0f";
+			else if (item->d.step >= 0.1f)
+				f = "%.1f";
 			std::string lo = fmt::sprintf(f, item->b.leftval);
 			std::string hi = fmt::sprintf(f, item->c.rightval);
 			w = std::max(V_FontStringWidthClean(::menu_font, lo.c_str()),

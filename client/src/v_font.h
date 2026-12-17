@@ -253,7 +253,7 @@ public:
 		TTF_GRADIENT		= 0x01,
 		TTF_TEXTURE			= 0x02,
 		TTF_OUTLINE			= 0x04,
-		TTF_SHADOW			= 0x08
+		TTF_SHADOW			= 0x08,
 	};
 
 	TrueTypeFont(const char* lumpname, int size, unsigned int stylemask,

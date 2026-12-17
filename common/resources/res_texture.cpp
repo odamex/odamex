@@ -80,7 +80,8 @@ static void Res_WarpPixels(PIXEL* dest, const PIXEL* source, const int width, co
 //
 static void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 {
-	const int width = source_texture->mWidth, height = source_texture->mHeight;
+	const int width = source_texture->mWidth;
+	const int height = source_texture->mHeight;
 	if (width <= 0 or height <= 0)
 		return;
 
@@ -741,7 +742,8 @@ void AnimatedTextureManager::clear()
 //
 void AnimatedTextureManager::copyTexture(Texture* destination_texture, const Texture* source_texture) const
 {
-	uint16_t width = source_texture->mWidth, height = source_texture->mHeight;
+	const uint16_t width = source_texture->mWidth;
+	const uint16_t height = source_texture->mHeight;
 	destination_texture->init(width, height);
 
 	// a server's textures have no pixel data
@@ -1035,7 +1037,7 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 			// Decals don't exist here.
 			continue;
 		}
-		else if (os.compareTokenNoCase("oscillate"))
+		if (os.compareTokenNoCase("oscillate"))
 		{
 			if (anim.type == AnimatedTextureManager::anim_t::ANIM_RANDOM)
 				os.error("An animation can't be both random and oscillate");
@@ -1078,7 +1080,9 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 				                           : ResourceId::INVALID_ID;
 			}
 			else
+			{
 				frame_res_id = Res_GetTextureResourceId(OStringToUpper(os.getToken()), search_ordering, false);
+			}
 
 			Res_ParseAnimDuration(os, anim.speedmin[anim.numframes], anim.speedmax[anim.numframes]);
 			anim.framepic[anim.numframes] = frame_res_id;
@@ -1300,7 +1304,7 @@ void AnimatedTextureManager::updateAnimatedTextures()
 				break;
 			}
 
-			int speedframe = (anim->uniqueframes) ? anim->curframe : 0;
+			int speedframe = anim->uniqueframes ? anim->curframe : 0;
 
 			if (anim->speedmin[speedframe] == anim->speedmax[speedframe])
 				anim->countdown = anim->speedmin[speedframe];

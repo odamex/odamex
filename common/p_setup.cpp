@@ -1403,7 +1403,7 @@ void P_GenerateUniqueMapFingerPrint(const OString& mapname)
 	LevelLumps levellumps;
 
 	static const char* const fingerprint_lumps[] = {
-		"THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS", "SECTORS"
+		"THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS", "SECTORS",
 	};
 
 	for (const char* lumpname : fingerprint_lumps)

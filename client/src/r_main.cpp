@@ -312,7 +312,8 @@ void R_RotatePoint(fixed_t x, fixed_t y, angle_t ang, fixed_t &tx, fixed_t &ty)
 
 	// This will be the same all frame, so cache the sucker per thread.
 	static thread_local angle_t cached_ang;
-	static thread_local double cached_sin, cached_cos = 1.0;
+	static thread_local double cached_sin;
+	static thread_local double cached_cos = 1.0;
 
 	if (ang != cached_ang)
 	{
@@ -1665,7 +1666,9 @@ BEGIN_COMMAND(r_benchmark)
 		frames = std::clamp(ParseNum<int>(argv[1]).value_or(frames), 10, 20000);
 
 	cvar_t* swept = nullptr;
-	std::string value_a, value_b, restore;
+	std::string value_a;
+	std::string value_b;
+	std::string restore;
 
 	if (argc > 4)
 	{
@@ -1718,7 +1721,8 @@ BEGIN_COMMAND(r_benchmark)
 		}
 	}
 
-	std::vector<double> a, b;
+	std::vector<double> a;
+	std::vector<double> b;
 	a.reserve(frames);
 	b.reserve(frames);
 

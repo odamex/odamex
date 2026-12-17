@@ -709,7 +709,8 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 			(mWidth - mHeight) / 2,
 			(mHeight - mWidth) / 2,
 			mHeight,
-			mWidth };
+			mWidth,
+		};
 
 		result = SDL_RenderCopyEx(mSDLRenderer, mSDLTexture, nullptr, &dest,
 						90.0, nullptr, SDL_FLIP_VERTICAL);

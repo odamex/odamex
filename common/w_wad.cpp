@@ -72,7 +72,10 @@ unsigned W_ReadChunk(const char* file, unsigned offs, unsigned len, void* dest, 
 		read = fread(dest, 1, len, fp);
 		fclose(fp);
 	}
-	else filelen = 0;
+	else
+	{
+		filelen = 0;
+	}
 
 	return read;
 }
