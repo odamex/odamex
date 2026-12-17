@@ -110,13 +110,13 @@ void G_DeferedInitNew (const OLumpName& mapname)
 		    mapname[7] == '4' ||
 			mapname[7] == 'C')
 		{
-			if (!Maplist::instance().empty())
+			if (not Maplist::instance().empty())
 			{
 				G_ChangeMap();
 			}
 			else
 			{
-				G_NextMap();
+				d_mapname = G_NextMap();
 			}
 		}
 	}
