@@ -1316,7 +1316,7 @@ void M_PlayerSetup(int choice)
 
 	// [Nes] Intialize the player preview color.
 	const argb_t player_color = CL_GetPlayerColor(consoleplayer());
-	int colorpreset = D_ColorPreset(cl_colorpreset.str());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 	R_BuildPlayerTranslation(menuplayer_id, player_color, colorpreset);
 }
 
@@ -1410,7 +1410,7 @@ static void M_PlayerSetupDrawer()
 	const int x2 = (I_GetSurfaceWidth() / 2) + (160 * CleanXfac);
 	const int y2 = (I_GetSurfaceHeight() / 2) + (100 * CleanYfac);
 
-	int colorpreset = D_ColorPreset(cl_colorpreset.str());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 
 	// Background effect
 	OdamexEffect(x1,y1,x2,y2);
@@ -1772,7 +1772,7 @@ static void M_PlayerTeamChanged (int choice)
 
 static void SendNewColor(int red, int green, int blue)
 {
-	int colorpreset = D_ColorPreset(cl_colorpreset.str());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 
 	cl_color.ForceSet(fmt::format("{:02x} {:02x} {:02x}", red, green, blue));
 	if (colorpreset == COLOR_CUSTOM)

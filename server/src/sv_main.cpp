@@ -92,7 +92,7 @@ extern void G_DeferedInitNew (const OLumpName& mapname);
 extern level_locals_t level;
 
 constexpr int MAX_HIDDEN_MOBJ_UPDATES = 160;
-
+constexpr int MOTD_SECS = 6;
 
 // Unnatural Level Progression.  True if we've used 'map' or another command
 // to switch to a specific map out of order, otherwise false.
@@ -2464,7 +2464,7 @@ void SV_ConnectClient2(player_t& player)
 	SV_SendPlayerQueuePositions(&player, true);
 
 	// Send out the server's MOTD.
-	SV_MidPrint(sv_motd.str(), &player, 6);
+	SV_MidPrint(sv_motd.str(), &player, MOTD_SECS);
 }
 
 
@@ -4498,7 +4498,7 @@ static void ReadyCmd(player_t &player)
  */
 void MOTDCmd(player_t& player)
 {
-	SV_MidPrint(sv_motd.str(), &player, 6);
+	SV_MidPrint(sv_motd.str(), &player, MOTD_SECS);
 }
 
 /**

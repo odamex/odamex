@@ -174,7 +174,7 @@ bool M_ReadJSON(Json::Value &json, const std::string& filename)
 
 // Writes a file in JSON format.  Third param is true if the output
 // should be pretty-printed.
-bool M_WriteJSON(const std::string& filename, Json::Value &value, bool styled)
+bool M_WriteJSON(const std::string& filename, const Json::Value &value, bool styled)
 {
 	std::ofstream out_file;
 	Json::FastWriter fast_writer;

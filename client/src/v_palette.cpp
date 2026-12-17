@@ -473,6 +473,9 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 	}
 }
 
+namespace
+{
+
 //
 // V_GetColorStringByName
 //
@@ -480,7 +483,7 @@ void V_ClosestColors(const argb_t* palette_colors, palindex_t& color1, palindex_
 // V_GetColorFromString. A given colorname is looked up in the X11R6RGB lump
 // and its value is returned.
 //
-static std::string V_GetColorStringByName(std::string_view name)
+std::string V_GetColorStringByName(std::string_view name)
 {
 	int lumpnum = W_CheckNumForName("X11R6RGB");
 
@@ -530,6 +533,7 @@ static std::string V_GetColorStringByName(std::string_view name)
 	return "";
 }
 
+}
 
 //
 // V_GetColorFromString
