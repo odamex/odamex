@@ -239,6 +239,10 @@ void G_ChangeMap()
 {
 	unnatural_level_progression = false;
 
+	// run script at the end of each map
+	// must run before loading a new wad
+	C_RunCVarScriptHook(sv_endmapscript);
+
 	// Skip the maplist to go to the desired level in case of a lobby map.
 	if (level.flags & LEVEL_LOBBYSPECIAL && level.nextmap[0])
 	{
@@ -273,29 +277,27 @@ void G_ChangeMap()
 				Maplist::instance().set_index(next_index);
 			}
 		}
-
-		// run script at the end of each map
-		C_RunCVarScriptHook(sv_endmapscript);
 	}
 }
 
 // Change to a map based on a maplist index.
 void G_ChangeMap(size_t index) {
 	maplist_entry_t maplist_entry;
-	if (!Maplist::instance().get_map_by_index(index, maplist_entry)) {
+	if (not Maplist::instance().get_map_by_index(index, maplist_entry)) {
 		// That maplist index doesn't actually exist
 		PrintFmt(PRINT_HIGH, "{}\n", Maplist::instance().get_error());
 		return;
 	}
+
+	// run script at the end of each map
+	// must run before loading a new wad
+	C_RunCVarScriptHook(sv_endmapscript);
 
 	std::string wadstr = C_EscapeWadList(maplist_entry.wads);
 	G_LoadWadString(wadstr, maplist_entry.map, maplist_entry.lastmaps);
 
 	// Set the new map as the current map
 	Maplist::instance().set_index(index);
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Determine first map to load on startup
