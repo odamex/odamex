@@ -333,9 +333,6 @@ void G_ChangeMapStartup()
 			Maplist::instance().set_index(this_index);
 		}
 	}
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Restart the current map.
