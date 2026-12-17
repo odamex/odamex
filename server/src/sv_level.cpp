@@ -188,10 +188,10 @@ EXTERN_CVAR(sv_shufflemaplist)
 bool isLastMap()
 {
 	const auto& next = secretexit ? level.secretmap : level.nextmap;
-	return std::any_of(
-			forcedlastmaps.entries.begin(), forcedlastmaps.entries.end(),
+	return std::ranges::any_of(
+			forcedlastmaps.entries,
 			[&](const auto& entry) {
-				return entry.first == level.mapname && (entry.second.empty() || entry.second == next);
+				return entry.first == level.mapname and (entry.second.empty() or entry.second == next);
 		});
 }
 

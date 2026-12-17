@@ -375,30 +375,27 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 
 		// [SL] Stop any playing/recording demos before D_DoomWadReboot wipes out
 		// the zone memory heap and takes the demo data with it.
-#ifdef CLIENT_APP
-		{
-			G_CheckDemoStatus();
-		}
-#endif
+		CLIENT_ONLY(G_CheckDemoStatus());
+
 		D_DoomWadReboot(newwadfiles, newpatchfiles);
-		if (!missingfiles.empty())
+		if (not missingfiles.empty())
 		{
 			G_DeferedInitNew(startmap);
 			return false;
 		}
 	}
 
-	if (mapname.length())
+	if (not mapname.empty())
 	{
 		if (W_CheckNumForName(mapname) != -1)
 		{
 			G_DeferedInitNew(mapname);
 		}
-        else
-        {
-            PrintFmt_Bold("map {} not found, loading start map instead", mapname);
+		else
+		{
+			PrintFmt_Bold("map {} not found, loading start map instead", mapname);
 			G_DeferedInitNew(startmap);
-        }
+		}
 	}
 	else
 		G_DeferedInitNew(startmap);
