@@ -647,7 +647,7 @@ public:
 	static AActor* FirstEffectsActor() { return s_effectshead; }
 
 private:
-	static inline AActor* s_effectshead;
+	static inline AActor* s_effectshead = nullptr;
 
 	void LinkEffectsList();
 	void UnlinkEffectsList();
