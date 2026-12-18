@@ -113,19 +113,20 @@ CVARS (console variables)
 #define CVAR_NOSEND BIT(14)
 
 // Hints for network code optimization
-typedef enum
+enum class cvartype_t
 {
-     CVARTYPE_NONE = 0 // Used for no sends
+    CVARTYPE_NONE = 0,
 
-    ,CVARTYPE_BOOL
-    ,CVARTYPE_BYTE
-    ,CVARTYPE_WORD
-    ,CVARTYPE_INT
-    ,CVARTYPE_FLOAT
-    ,CVARTYPE_STRING
+    CVARTYPE_BOOL,
+    CVARTYPE_BYTE,
+    CVARTYPE_WORD,
+    CVARTYPE_INT,
+    CVARTYPE_FLOAT,
+    CVARTYPE_STRING,
+};
 
-    ,CVARTYPE_MAX = 255
-} cvartype_t;
+using enum cvartype_t;
+
 // TODO: make cvar_t an abstract class with subclasses for string/float/integral type
 class cvar_t
 {
@@ -135,6 +136,9 @@ public:
 	cvar_t(const char* name, const char* def, const char* help, cvartype_t,
 			uint32_t flags, void (*callback)(cvar_t &), float minval = -FLT_MAX, float maxval = FLT_MAX);
 	virtual ~cvar_t ();
+
+	cvar_t(const cvar_t &) = delete;
+	cvar_t(cvar_t&&) = delete;
 
 	[[nodiscard]] const char *cstring() const {return m_String.c_str(); }
 	[[nodiscard]] const std::string& str() const { return m_String; }
@@ -159,7 +163,7 @@ public:
 	[[nodiscard]] E asEnum() const { return static_cast<E>(asInt()); }
 
 	template <typename E>
-		requires std::is_enum_v<E> || std::is_integral_v<E>
+		requires std::is_enum_v<E> or std::is_integral_v<E>
 	[[nodiscard]] auto operator<=>(E e) const
 	{
 		return static_cast<E>(asInt()) <=> e;
@@ -167,7 +171,7 @@ public:
 
 
 	template <typename E>
-		requires std::is_enum_v<E> || std::is_integral_v<E>
+		requires std::is_enum_v<E> or std::is_integral_v<E>
 	[[nodiscard]] bool operator==(E e) const
 	{
 		return static_cast<E>(asInt()) == e;
@@ -175,7 +179,7 @@ public:
 
 	[[nodiscard]] explicit operator bool () const { return asBool(); }
 
-	inline void Callback (){ if (m_Callback) m_Callback (*this); }
+	void Callback (){ if (m_Callback) m_Callback (*this); }
 
 	void SetDefault (const char *value);
 	void RestoreDefault ();
@@ -184,12 +188,10 @@ public:
 	void ForceSet (std::string_view value);
 	void ForceSet (float value);
 
-	static void Transfer(const char *fromname, const char *toname);
-
 	static void EnableNoSet ();		// enable the honoring of CVAR_NOSET
 	static void EnableCallbacks ();
 
-	unsigned int m_Flags;
+	unsigned int m_Flags = 0;
 
 	// Writes all cvars that could effect demo sync to *demo_p. These are
 	// cvars that have either CVAR_SERVERINFO or CVAR_DEMOSAVE set.
@@ -208,13 +210,16 @@ public:
 
 	// Restore demo cvars. Called after demo playback to restore all cvars
 	// that might possibly have been changed during the course of demo playback.
-	static void C_RestoreCVars (void);
+	static void C_RestoreCVars();
 
 	// Finds a named cvar
-	static cvar_t *FindCVar (std::string_view var_name, cvar_t **prev);
+	static cvar_t *FindCVar(std::string_view var_name) {
+		cvar_t* dummy;
+		return FindCVar(var_name, &dummy);
+	}
 
 	// Called from G_InitNew()
-	static void UnlatchCVars (void);
+	static void UnlatchCVars();
 
 	// archive cvars to FILE f
 	static void C_ArchiveCVars (void *f);
@@ -242,37 +247,33 @@ public:
 	cvar_t *GetNext() { return m_Next; }
 
 private:
-
-	cvar_t(const cvar_t &var) { }
+	static cvar_t *FindCVar (std::string_view var_name, cvar_t** prev);
 
 	void InitSelf(const char* name, const char* def, const char* help, cvartype_t,
 				uint32_t flags, void (*callback)(cvar_t &), float minval = -FLT_MAX, float maxval = FLT_MAX);
 
-	void (*m_Callback)(cvar_t &);
-	cvar_t *m_Next;
+	void (*m_Callback)(cvar_t &) = nullptr;
+	cvar_t *m_Next = nullptr;
 
-    cvartype_t m_Type;
+    cvartype_t m_Type = CVARTYPE_NONE;
 
 	std::string m_Name, m_String;
 	std::string m_HelpText;
 
-	float m_Value;
-	float m_MinValue, m_MaxValue;
+	float m_Value = 0.0f;
+	float m_MinValue = -FLT_MAX;
+	float m_MaxValue = FLT_MAX;
 
 	std::string m_LatchedString, m_Default;
 
-	static bool m_UseCallback;
-	static bool m_DoNoSet;
+	static inline bool m_UseCallback = false;
+	static inline bool m_DoNoSet = false;
 
  protected:
-
-	cvar_t () :
-			m_Flags(0), m_Callback(NULL), m_Next(NULL), m_Type(CVARTYPE_NONE), m_Value(0.f),
-			m_MinValue(-FLT_MAX), m_MaxValue(FLT_MAX)
-	 { }
+	cvar_t() = default;
 };
 
-cvar_t* GetFirstCvar(void);
+cvar_t* GetFirstCvar();
 
 // Maximum number of cvars that can be saved.
 #define MAX_BACKUPCVARS 512

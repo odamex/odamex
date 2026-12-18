@@ -274,9 +274,7 @@ void C_DoCommand(std::string_view cmd, uint32_t key)
 	else
 	{
 		// Check for any CVars that match the command
-		cvar_t *var, *dummy;
-
-		if ((var = cvar_t::FindCVar(argv[0], &dummy)))
+		if (cvar_t::FindCVar(argv[0]))
 		{
 			if (argc >= 2)
 			{
@@ -530,8 +528,7 @@ BEGIN_COMMAND (if)
 	if (argc < 4)
 		return;
 
-	cvar_t *dummy;
-	const cvar_t* var = cvar_t::FindCVar (argv[1], &dummy);
+	const cvar_t* var = cvar_t::FindCVar(argv[1]);
 
 	if (!var)
 	{
@@ -587,7 +584,7 @@ BEGIN_COMMAND (if)
 			return;
 		}
 	}
-	else if (var->m_Flags & (CVARTYPE_BYTE | CVARTYPE_WORD | CVARTYPE_INT))
+	else if (var->type() == CVARTYPE_BYTE or var->type() == CVARTYPE_WORD or var->type() == CVARTYPE_INT)
 	{
 		const auto compval = ParseNum<int32_t>(argv[3]);
 		if (not compval.has_value())
@@ -675,11 +672,11 @@ BEGIN_COMMAND (if)
 		// so let's not give them until we have a reason
 		if (op == "eq")
 		{
-			if_command_result = (strcmp(var->cstring(), argv[3]) == 0);
+			if_command_result = (var->str() == argv[3]);
 		}
 		else if (op == "ne")
 		{
-			if_command_result = ((strcmp(var->cstring(), argv[3])) != 0);
+			if_command_result = (var->str() != argv[3]);
 		}
 		else
 		{
@@ -794,9 +791,8 @@ std::function<parse_string_result_t()> ParseString(std::string_view data, bool e
 		if (!result || result.token->empty() || result.token->at(0) != '$')
 			return result;
 
-		cvar_t *dummy;
-		if (const cvar_t* var = cvar_t::FindCVar(std::string_view(*result.token).substr(1), &dummy))
-			return {std::optional(var->str()), result.rest};
+		if (const cvar_t* var = cvar_t::FindCVar(std::string_view(*result.token).substr(1)))
+			return {.token = std::optional(var->str()), .rest = result.rest};
 
 		return result;
 	};

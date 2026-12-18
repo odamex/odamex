@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: 5a636da2ba8c41a09b8009d446b30528b6d343b5 $
 //
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -782,7 +782,6 @@ void AGOL_MainWindow::UpdateServInfoList(int serverNdx)
 				break;
 
 				case CVARTYPE_NONE:
-				case CVARTYPE_MAX:
 				default:
 					rowStream.str("");
 					break;

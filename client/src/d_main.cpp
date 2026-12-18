@@ -843,7 +843,7 @@ void D_Shutdown()
 
 void C_DoCommand(std::string_view cmd, uint32_t key);
 
-colorpreset_t D_ColorPreset (const char *colorpreset);
+colorpreset_t D_ColorPreset(std::string_view colorpreset);
 
 //
 // D_DoomMain
@@ -1047,8 +1047,8 @@ void D_DoomMain()
 	// NOTE(jsd): Set up local player color
 	EXTERN_CVAR(cl_colorpreset);
 	EXTERN_CVAR(cl_color);
-	R_BuildPlayerTranslation(menuplayer_id, V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
-	R_BuildPlayerTranslation(cmdstate.GetConsolePlayerId(), V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.cstring()));
+	R_BuildPlayerTranslation(menuplayer_id, V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.str()));
+	R_BuildPlayerTranslation(cmdstate.GetConsolePlayerId(), V_GetColorFromString(cl_color), D_ColorPreset(cl_colorpreset.str()));
 
 	I_FinishClockCalibration();
 
