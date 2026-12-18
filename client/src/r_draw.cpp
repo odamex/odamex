@@ -223,7 +223,7 @@ argb_t translationRGB[MAXPLAYERS+1][16];
 byte *Ranges;
 struct alignas(256) TranslationTables {
 	// 1 player setup menu + 255 players + 3 classic translations + 21 font translations
-    byte data[256 * (1 + MAXPLAYERS + 3 + 21)];
+    byte data[TRANSLATIONTABLES_SIZE];
 };
 static std::unique_ptr<TranslationTables> translationtablesmem = nullptr;
 
