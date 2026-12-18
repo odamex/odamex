@@ -102,8 +102,9 @@ void DObject::BeginFrame ()
 
 void DObject::EndFrame ()
 {
-	for (DObject* obj : ToDestroy)
+	for (size_t i = 0; i < ToDestroy.size(); i++)
 	{
+		DObject* obj = ToDestroy[i];
 		if (obj)
 		{
 			obj->ObjectFlags |= OF_Cleanup;
