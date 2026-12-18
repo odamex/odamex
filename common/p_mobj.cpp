@@ -1357,8 +1357,10 @@ void P_ResolveMobjToMobjPointers()
 
 void AActor::Serialize (FArchive &arc)
 {
-	static constexpr uint32_t TLATE_NONE = 0xFFFFFFFF;
-	static constexpr uint32_t TLATE_BOSS = 0xFFFFFFFE;
+	static constexpr uint32_t TLATE_NONE   = 0xFFFFFFFF;
+	static constexpr uint32_t TLATE_BOSS   = 0xFFFFFFFE;
+	static constexpr uint32_t TLATE_FRIEND = 0xFFFFFFFD;
+	static constexpr uint32_t TLATE_CORPSE = 0xFFFFFFFC;
 
 	Super::Serialize (arc);
 	if (arc.IsStoring ())
@@ -1424,16 +1426,23 @@ void AActor::Serialize (FArchive &arc)
 
 		// NOTE(jsd): This is pretty awful right here:
 		//       [AM] I am now part of the problem.
-		if (translation)
+		const byte* table = translation ? translation.getTable() : nullptr;
+		if (table == ::bosstable)
 		{
-			if (translation.getTable() == ::bosstable)
-			{
-				arc << TLATE_BOSS;
-			}
-			else
-			{
-				arc << static_cast<uint32_t>(translation.getTable() - ::translationtables);
-			}
+			arc << TLATE_BOSS;
+		}
+		else if (table == ::friendtable)
+		{
+			arc << TLATE_FRIEND;
+		}
+		else if (::translationtables != nullptr and table >= ::translationtables and
+		         table < ::translationtables + TRANSLATIONTABLES_SIZE)
+		{
+			arc << static_cast<uint32_t>(table - ::translationtables);
+		}
+		else if (table != nullptr and corpse_color != 0)
+		{
+			arc << TLATE_CORPSE << corpse_color << corpse_team << corpse_isself;
 		}
 		else
 		{
@@ -1523,24 +1532,35 @@ void AActor::Serialize (FArchive &arc)
 
 		uint32_t trans;
 		arc >> trans;
-		if (trans == TLATE_NONE)
-		{
-			translation = translationref_t();
-		}
-		else if (trans == TLATE_BOSS)
+		if (trans == TLATE_BOSS)
 		{
 			translation = translationref_t(::bosstable);
 		}
+		else if (trans == TLATE_FRIEND)
+		{
+			translation = translationref_t(::friendtable);
+		}
+		else if (trans == TLATE_CORPSE)
+		{
+			arc >> corpse_color >> corpse_team >> corpse_isself;
+#ifdef CLIENT_APP
+			translation = R_GetCorpseTranslation(corpse_color, corpse_team, corpse_isself);
+#else
+			translation = translationref_t();
+#endif
+		}
+		else if (trans == TLATE_NONE or ::translationtables == nullptr or
+		         trans >= TRANSLATIONTABLES_SIZE)
+		{
+			translation = translationref_t();
+		}
+		else if ((trans / 256) <= MAXPLAYERS)
+		{
+			translation = translationref_t(::translationtables + trans, static_cast<int>(trans / 256));
+		}
 		else
 		{
-			if ((trans / 256) <= MAXPLAYERS)
-			{
-				translation = translationref_t(::translationtables + trans, trans / 256);
-			}
-			else
-			{
-				translation = translationref_t(::translationtables + trans);
-			}
+			translation = translationref_t(::translationtables + trans);
 		}
 		spawnpoint.Serialize (arc);
 		baseline.Serialize(arc);
