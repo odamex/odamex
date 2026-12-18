@@ -647,7 +647,7 @@ public:
 	static AActor* FirstEffectsActor() { return s_effectshead; }
 
 private:
-	static AActor* s_effectshead;
+	static inline AActor* s_effectshead;
 
 	void LinkEffectsList();
 	void UnlinkEffectsList();
@@ -657,12 +657,12 @@ private:
 
 	// Actor lists to make friendly/unfriendly targeting
 	// a little less taxing...
-	static ActorClassList s_friendlies;
-	static ActorClassList s_hostiles;
+	static inline ActorClassList s_friendlies;
+	static inline ActorClassList s_hostiles;
 
 	// intrusive list of every AActor in existence
-	static AActor* s_allhead;
-	static AActor* s_alltail;
+	static inline AActor* s_allhead;
+	static inline AActor* s_alltail;
 
 	void LinkAllActorsList();
 	void UnlinkAllActorsList();
