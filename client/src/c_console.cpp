@@ -157,6 +157,10 @@ public:
 	bool			wrapped;
 	int				print_level;
 	int				timeout;
+
+	// Printed in a message color, so untranslated text takes the colors the
+	// message font has untranslated, as it did on the HUD.
+	bool			message_colors = false;
 };
 
 
@@ -236,6 +240,7 @@ ConsoleLine ConsoleLine::split(size_t max_width)
 			new_line.print_level = print_level;
 			new_line.timeout = timeout;
 			new_line.color_code = color_code;
+			new_line.message_colors = message_colors;
 
 			text = text.substr(0, break_pos);
 			wrapped = true;
@@ -935,14 +940,29 @@ static constexpr int CONCHARS_GLYPH_BYTES = CONCHARS_GLYPH_DIM * CONCHARS_ROW_BY
 static constexpr size_t CONCHARS_BYTES = static_cast<size_t>(CONCHARS_COUNT) * CONCHARS_GLYPH_BYTES;
 static constexpr palindex_t CONCHARS_TRANSCOLOR = 0xF7;
 
+static constexpr int CONCHARS_TEXT_FIRST = '!';
+static constexpr int CONCHARS_TEXT_LAST = '~';
+
+// The download bar
+static constexpr int CONCHARS_BAR_FIRST = '\27';
+static constexpr int CONCHARS_BAR_LEFT = 0;
+static constexpr int CONCHARS_BAR_MIDDLE = 1;
+static constexpr int CONCHARS_BAR_RIGHT = 2;
+static constexpr int CONCHARS_BAR_PIECES = 3;
+static constexpr int CONCHARS_BAR_FULL_FIRST = CONCHARS_BAR_FIRST + CONCHARS_BAR_PIECES;
+static constexpr int CONCHARS_BAR_LAST = CONCHARS_BAR_FULL_FIRST + CONCHARS_BAR_PIECES - 1;
+
 //
 // C_BlendConCharsSheet
 //
 // Converts one CONCHARS lump into the format used by the console and writes it
-// over the characters the sheet covers, leaving the rest of the font alone.
+// over the characters the sheet draws, leaving the rest of the font alone.
+// 
+// Empty cells count as not drawn, so they keep whatever an earlier sheet had.
+// 
 // We attempt to support all CONCHAR lumps with all ports here.
 // Odamex's own is 16x16 and supplies all 256 chars (with support chars), while
-// sheets written for other ports are usually 32x4 and only cover only ASCII chars.
+// sheets written for other ports are usually 32x4 and only cover ASCII chars.
 //
 // Returns false if the lump isn't a usable sheet.
 //
@@ -977,12 +997,36 @@ bool C_BlendConCharsSheet(int lumpnum)
 	const DCanvas* canvas = temp_surface->getDefaultCanvas();
 	canvas->DrawPatch(patch, 0, 0);
 
+	colorcounts_t text_counts{};
+	colorcounts_t bar_full_counts{};
+	colorcounts_t bar_empty_counts{};
+	std::vector<size_t> glyphs;
+	std::vector<size_t> bar_glyphs;
+
 	for (ptrdiff_t i = 0; i < glyph_count; i++)
 	{
+		const bool is_text = i >= CONCHARS_TEXT_FIRST and i <= CONCHARS_TEXT_LAST;
+		const bool is_bar = i >= CONCHARS_BAR_FIRST and i <= CONCHARS_BAR_LAST;
+		const bool is_bar_full = is_bar and i >= CONCHARS_BAR_FULL_FIRST;
+
 		byte* dest = ConChars.data() + (i * CONCHARS_GLYPH_BYTES);
 		const byte* source = temp_surface->getBuffer() +
 		                     ((i / cols) * CONCHARS_GLYPH_DIM * pitch) +
 		                     ((i % cols) * CONCHARS_GLYPH_DIM);
+
+		// An empty cell leaves the glyph an earlier sheet supplied.
+		bool empty = true;
+		for (int z = 0; z < CONCHARS_GLYPH_DIM and empty; z++)
+		{
+			const byte* row = source + (z * pitch);
+			empty = std::all_of(row, row + CONCHARS_GLYPH_DIM,
+			                    [](byte val) { return val == CONCHARS_TRANSCOLOR; });
+		}
+
+		if (empty)
+			continue;
+
+		(is_bar ? bar_glyphs : glyphs).push_back(static_cast<size_t>(i));
 
 		for (int z = 0; z < CONCHARS_GLYPH_DIM; z++)
 		{
@@ -998,6 +1042,13 @@ bool C_BlendConCharsSheet(int lumpnum)
 				{
 					dest[a] = val;
 					dest[a + CONCHARS_GLYPH_DIM] = 0x00;
+
+					if (is_text)
+						text_counts[val]++;
+					else if (is_bar_full)
+						bar_full_counts[val]++;
+					else if (is_bar)
+						bar_empty_counts[val]++;
 				}
 			}
 
@@ -1008,6 +1059,21 @@ bool C_BlendConCharsSheet(int lumpnum)
 
 	temp_surface->unlock();
 	I_FreeSurface(temp_surface);
+
+	if (not glyphs.empty())
+		ConCharsColors.addSource(glyphs, text_counts);
+
+	// The bar takes color only where it fills in.
+	// Don't allow the bar's outline to be translated.
+	if (not bar_glyphs.empty())
+	{
+		for (size_t c = 0; c < bar_full_counts.size(); c++)
+		{
+			if (bar_empty_counts[c] != 0)
+				bar_full_counts[c] = 0;
+		}
+		ConCharsColors.addSource(bar_glyphs, bar_full_counts);
+	}
 	return true;
 }
 
@@ -1015,12 +1081,14 @@ bool C_BlendConCharsSheet(int lumpnum)
 // C_InitConCharsFont
 //
 // Builds the console font by layering every CONCHARS lump in load order. Each
-// sheet only replaces the characters it actually spans, so a PWAD sheet that
-// stops at ASCII keeps the glyphs an earlier sheet supplied above it.
+// sheet only replaces the characters it actually draws, so a PWAD sheet that
+// stops at ASCII, or leaves cells empty, keeps the glyphs an earlier sheet
+// supplied there.
 //
 void C_InitConCharsFont()
 {
 	ConChars.resize(CONCHARS_BYTES);
+	ConCharsColors.reset(CONCHARS_COUNT);
 
 	// characters that no sheet supplies stay fully transparent
 	for (ptrdiff_t i = 0; i < CONCHARS_COUNT; i++)
@@ -1314,11 +1382,13 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 	// [SL] the user's message color preference overrides the given color_code
 	// ...unless it's supposed to be formatted bold.
 	static char printlevel_color_code[3];
+	bool message_colors = false;
 
 	if (color_code && color_code[1] != '+' && printlevel >= 0 && printlevel < PRINTLEVELS)
 	{
 		snprintf(printlevel_color_code, sizeof(printlevel_color_code), "\034%c", 'a' + PrintColors[printlevel]);
 		color_code = printlevel_color_code;
+		message_colors = true;
 	}
 
 	while (*line_start)
@@ -1337,6 +1407,7 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 
 		const bool wrap_new_line = *line_end != '\n';
 		ConsoleLine new_line(str, color_code, wrap_new_line);
+		new_line.message_colors = message_colors;
 
 		// Add a new line to ConsoleLineList if the last line in ConsoleLineList
 		// ends in \n, or add onto the last line if does not.
@@ -1904,19 +1975,19 @@ void C_DrawConsole()
 				download.resize(chars);
 				for (size_t i = 0; i < barchars; i++)
 				{
-					char ch = '\30'; // empty middle
+					int piece = CONCHARS_BAR_MIDDLE;
 					if (i == 0)
-						ch = '\27'; // empty left
+						piece = CONCHARS_BAR_LEFT;
 					else if (i == barchars - 1)
-						ch = '\31'; // empty right
+						piece = CONCHARS_BAR_RIGHT;
 
 					double barpct = i / static_cast<double>(barchars);
 					double dlpct = progress.dlnow / static_cast<double>(progress.dltotal);
 
-					if (dlpct > barpct)
-						ch += 3; // full bar
+					const int first =
+					    dlpct > barpct ? CONCHARS_BAR_FULL_FIRST : CONCHARS_BAR_FIRST;
 
-					download.at(i + dltxtlen) = ch;
+					download.at(i + dltxtlen) = static_cast<char>(first + piece);
 				}
 			}
 
@@ -2055,7 +2126,9 @@ void C_DrawConsole()
 			const char* str = current_line_it->text.c_str();
 			std::string_view color_code = current_line_it->color_code;
 			int color = color_code[0] != '\0' ? V_GetTextColor(color_code) : CR_GRAY;
-			screen->PrintStr(left, offset + lines * CONPX(8), str, color, true, ConScale);
+			const int scale = static_cast<int>(ConScale);
+			screen->PrintStr(left, offset + (lines * 8 * scale), str, color, true, scale,
+			                 current_line_it->message_colors);
 		}
 
 		if (ConBottom >= CONPX(20))
