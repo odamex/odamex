@@ -67,6 +67,8 @@ END_DISABLE_WARNING_GNU
 #include "hu_mousegraph.h"
 #include "g_gametype.h"
 #include "p_horde.h"
+#include "i_shims.h"
+#include "cl_gamestatus.h"
 #include "g_musinfo.h"
 #include "g_spree.h"
 #include "g_multikill.h"
@@ -107,6 +109,8 @@ EXTERN_CVAR (co_nosilentspawns)
 EXTERN_CVAR (in_autosr50)
 
 EXTERN_CVAR (chasedemo)
+
+EXTERN_CVAR(cl_shim)
 
 gamestate_t 	gamestate = GS_STARTUP;
 
@@ -1280,6 +1284,8 @@ void G_Ticker (void)
 				}
 			}
 		}
+		if (cl_shim)
+			I_GameStatusTicker(G_GameStatusUpdate());
 		break;
 
 	case GS_INTERMISSION:
@@ -1959,7 +1965,6 @@ BEGIN_COMMAND(streamdemo)
 }
 END_COMMAND(streamdemo)
 
-
 //
 // G_DoPlayDemo
 //
@@ -2127,7 +2132,6 @@ void G_DoPlayDemo(bool justStreamInput)
 
 		if (!justStreamInput)
 			G_InitNew(mapname);
-
 	}
 	else
 	{

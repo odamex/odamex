@@ -44,6 +44,7 @@
 #include "v_video.h"
 #include "w_wad.h"
 #include "w_ident.h"
+#include "g_status.h"
 
 level_locals_t level;			// info about current level
 maplist_lastmaps_t forcedlastmaps;		// forced last map for the current wad
@@ -721,6 +722,86 @@ static void writeDefereds(FArchive &arc, level_pwad_info_t& info)
 {
 	arc.Write(info.mapname.c_str(), 8);
 	arc << info.defered;
+}
+
+std::string G_GetWadMapSummary()
+{
+	if (::wadfiles.empty())
+		return "";
+
+	std::string wadlevelstr;
+	StatusUpdate const update = {};
+
+	if (::modifiedgame)
+	{
+		for (size_t i = 2; i < wadfiles.size(); i++)
+		{
+			if (i > 2)
+				wadlevelstr += ", ";
+			wadlevelstr += wadfiles[i].getBasename();
+		}
+	}
+	else
+	{
+		wadlevelstr = ::wadfiles[1].getBasename();
+	}
+
+	if (level.levelnum > 0)
+	{
+		wadlevelstr += fmt::format(" | {} - {}", level.mapname, level.level_name);
+	}
+	return wadlevelstr;
+}
+
+int G_GetCurrentPlayerCount()
+{
+	if (not multiplayer or demoplayback)
+		return 0;
+
+	int playercount = 0;
+
+	for (const auto& player : players)
+	{
+			if (player.ingame() and player.spectator == false)
+			{
+			    playercount++;
+			}
+	}
+
+	return playercount;
+}
+
+int G_GetMaxServerPlayerCount()
+{
+	if (not multiplayer or demoplayback)
+		return 0;
+
+	return sv_maxplayers.asInt();
+}
+
+std::string G_GetWadSummary()
+{
+	if (::wadfiles.empty())
+		return "";
+
+	std::string wadlevelstr;
+	StatusUpdate const update = {};
+
+	if (::modifiedgame)
+	{
+		for (size_t i = 2; i < wadfiles.size(); i++)
+		{
+			if (i > 2)
+				wadlevelstr += ", ";
+			wadlevelstr += wadfiles[i].getBasename();
+		}
+	}
+	else
+	{
+		wadlevelstr = ::wadfiles[1].getBasename();
+	}
+
+	return wadlevelstr;
 }
 
 void P_SerializeACSDefereds(FArchive &arc)

@@ -757,6 +757,13 @@
          "type" : "boolean"
       },
       {
+         "default" : true,
+         "flags" : [ "CLIENTARCHIVE" ],
+         "helptext" : "Determines if the client should launch a shim for interfacing with commercial software (Discord)",
+         "name" : "cl_shim",
+         "type" : "boolean"
+      },
+      {
          "default" : false,
          "flags" : [ "CLIENTARCHIVE" ],
          "helptext" : "Show tenths of a second on all HUD timers, starting when the timer reaches cl_shotclocksecondsleft.",

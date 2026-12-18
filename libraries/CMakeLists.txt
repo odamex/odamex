@@ -168,3 +168,5 @@ include(wxWidgets-lib.cmake)
 include(libadlmidi-lib.cmake)
 
 include(cpptrace-lib.cmake)
+
+include(asio-lib.cmake)

@@ -86,6 +86,8 @@ END_DISABLE_WARNING_GNU
 #include "g_horde.h"
 #include "w_ident.h"
 #include "gui_boot.h"
+#include "g_status.h"
+#include "i_shims.h"
 #include "g_musinfo.h"
 #include "g_episode.h"
 #include "g_multikill.h"
@@ -105,6 +107,7 @@ extern bool gameisdead;
 extern bool M_DemoNoPlay;	// [RH] if true, then skip any demos in the loop
 extern DThinker ThinkerCap;
 extern dyncolormap_t NormalLight;
+time_t instanceLaunchTime;
 
 const char *D_DrawIcon;			// [RH] Patch name of icon to draw on next refresh
 static bool wiping_screen = false;
@@ -451,6 +454,28 @@ void D_PageDrawer()
 	}
 }
 
+StatusUpdate D_PlayerInMainMenuUpdate()
+{
+	std::string const wadstr = G_GetWadSummary();
+	StatusUpdate update = {};
+
+	update.current_size = 0;
+	update.max_size = 0;
+	update.join_secret = "";
+	update.party_id = "";
+	update.start = instanceLaunchTime;
+	update.end = 0;
+	update.privacy = Private;
+	update.small_image = "";
+	update.small_image_text = "";
+	update.large_image = "odamex_icon_main";
+	update.large_image_text = wadstr;
+	update.details = "In Main Menu";
+	update.state = "Idle";
+
+	return update;
+}
+
 //
 // D_AdvanceDemo
 // Called after each demo or intro demosequence finishes
@@ -573,6 +598,8 @@ void D_DoAdvanceDemo (void)
 			canvas->DrawPatch(patch, 0, 0);
 			page_surface->unlock();
 		}
+
+		OShim::getInstance().Shim_sendStatusUpdate(D_PlayerInMainMenuUpdate());
 	}
 }
 
@@ -964,6 +991,7 @@ void D_DoomMain()
 	atterm(I_ShutdownHardware);
 	I_Init();
 	I_InitInput();
+	I_InitShim();
 
 	// [SL] Call init routines that need to be reinitialized every time WAD changes
 	atterm(D_Shutdown);
@@ -971,6 +999,7 @@ void D_DoomMain()
 	D_Init();
 
 	atterm(I_Endoom);
+	atterm(I_ShutdownShim);
 
 	// Base systems have been inited; enable cvar callbacks
 	cvar_t::EnableCallbacks();
@@ -1170,5 +1199,6 @@ void D_DoomMain()
 			AddCommandString("menu_main");
     }
 
+	instanceLaunchTime = std::time(nullptr);
 	D_DoomLoop();		// never returns
 }
