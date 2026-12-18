@@ -143,7 +143,7 @@ int32_t MasterServer::Parse()
 		ipfmt << (int)ip1 << "." << (int)ip2 << "." << (int)ip3 << "." << (int)ip4;
 		address.ip = ipfmt.str();
 
-		// Finally add the server address to the list and clear out the string 
+		// Finally add the server address to the list and clear out the string
 		// stream object for further use in the next iteration
         AddServer(address);
 
@@ -280,7 +280,6 @@ bool Server::ReadCvars()
 		break;
 
 		case CVARTYPE_NONE:
-		case CVARTYPE_MAX:
 		default:
 			break;
 		}
@@ -348,7 +347,7 @@ void Server::ReadInformation()
 
 	// Revision number of server
     Socket->ReadString(Info.VersionRevStr);
-    
+
 	// Read cvar data
 	ReadCvars();
 

@@ -153,12 +153,11 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		case CVARTYPE_FLOAT:
 		case CVARTYPE_STRING:
 		{
-			MSG_WriteString(&ml_message, Cvar.Value.c_str());
+			MSG_WriteString(&ml_message, Cvar.Value);
 		}
 		break;
 
 		case CVARTYPE_NONE:
-		case CVARTYPE_MAX:
 		default:
 			break;
 		}

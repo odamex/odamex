@@ -115,7 +115,7 @@ CVARS (console variables)
 // Hints for network code optimization
 enum class cvartype_t
 {
-    CVARTYPE_NONE = 0, // Used for no sends
+    CVARTYPE_NONE = 0,
 
     CVARTYPE_BOOL,
     CVARTYPE_BYTE,
@@ -123,8 +123,6 @@ enum class cvartype_t
     CVARTYPE_INT,
     CVARTYPE_FLOAT,
     CVARTYPE_STRING,
-
-    CVARTYPE_MAX = 255,
 };
 
 using enum cvartype_t;
@@ -165,7 +163,7 @@ public:
 	[[nodiscard]] E asEnum() const { return static_cast<E>(asInt()); }
 
 	template <typename E>
-		requires std::is_enum_v<E> || std::is_integral_v<E>
+		requires std::is_enum_v<E> or std::is_integral_v<E>
 	[[nodiscard]] auto operator<=>(E e) const
 	{
 		return static_cast<E>(asInt()) <=> e;
@@ -173,7 +171,7 @@ public:
 
 
 	template <typename E>
-		requires std::is_enum_v<E> || std::is_integral_v<E>
+		requires std::is_enum_v<E> or std::is_integral_v<E>
 	[[nodiscard]] bool operator==(E e) const
 	{
 		return static_cast<E>(asInt()) == e;
@@ -181,7 +179,7 @@ public:
 
 	[[nodiscard]] explicit operator bool () const { return asBool(); }
 
-	inline void Callback (){ if (m_Callback) m_Callback (*this); }
+	void Callback (){ if (m_Callback) m_Callback (*this); }
 
 	void SetDefault (const char *value);
 	void RestoreDefault ();
@@ -193,7 +191,7 @@ public:
 	static void EnableNoSet ();		// enable the honoring of CVAR_NOSET
 	static void EnableCallbacks ();
 
-	unsigned int m_Flags;
+	unsigned int m_Flags = 0;
 
 	// Writes all cvars that could effect demo sync to *demo_p. These are
 	// cvars that have either CVAR_SERVERINFO or CVAR_DEMOSAVE set.
