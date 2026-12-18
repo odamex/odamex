@@ -102,6 +102,7 @@ void DObject::BeginFrame ()
 
 void DObject::EndFrame ()
 {
+	// NOLINTNEXTLINE(modernize-loop-convert) - list may grow while iterating
 	for (size_t i = 0; i < ToDestroy.size(); i++)
 	{
 		DObject* obj = ToDestroy[i];
