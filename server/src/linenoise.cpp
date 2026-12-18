@@ -148,7 +148,7 @@ static char **history = NULL;
  *   1110xxxx -> 3 bytes
  *   11110xxx -> 4 bytes */
 static int utf8ByteLen(char c) {
-    unsigned char uc = (unsigned char)c;
+    auto uc = static_cast<unsigned char>(c);
     if ((uc & 0x80) == 0)    return 1;   /* 0xxxxxxx: ASCII */
     if ((uc & 0xE0) == 0xC0) return 2;   /* 110xxxxx: 2-byte seq */
     if ((uc & 0xF0) == 0xE0) return 3;   /* 1110xxxx: 3-byte seq */
@@ -159,7 +159,7 @@ static int utf8ByteLen(char c) {
 /* Decode a UTF-8 sequence starting at 's' into a Unicode codepoint.
  * Returns the codepoint value. Assumes valid UTF-8 encoding. */
 static uint32_t utf8DecodeChar(const char *s, size_t *len) {
-    unsigned char *p = (unsigned char *)s;
+    auto *p = reinterpret_cast<const unsigned char*>(s);
     uint32_t cp;
 
     if ((*p & 0x80) == 0) {
@@ -234,7 +234,7 @@ static uint32_t utf8DecodePrev(const char *buf, size_t pos, size_t *cplen) {
     size_t i = pos;
     do {
         i--;
-    } while (i > 0 && (pos - i) < 4 && ((unsigned char)buf[i] & 0xC0) == 0x80);
+    } while (i > 0 && (pos - i) < 4 && (static_cast<unsigned char>(buf[i]) & 0xC0) == 0x80);
     *cplen = pos - i;
     size_t dummy;
     return utf8DecodeChar(buf + i, &dummy);
@@ -418,9 +418,9 @@ static size_t ansiEscapeLen(const char *s, size_t len) {
     size_t i;
     if (len < 2 || s[1] != '[') return 0;
     i = 2;
-    while (i < len && (unsigned char)s[i] >= 0x30 && (unsigned char)s[i] <= 0x3f) i++;
-    while (i < len && (unsigned char)s[i] >= 0x20 && (unsigned char)s[i] <= 0x2f) i++;
-    if (i >= len || (unsigned char)s[i] < 0x40 || (unsigned char)s[i] > 0x7e) return 0;
+    while (i < len && static_cast<unsigned char>(s[i]) >= 0x30 && static_cast<unsigned char>(s[i]) <= 0x3f) i++;
+    while (i < len && static_cast<unsigned char>(s[i]) >= 0x20 && static_cast<unsigned char>(s[i]) <= 0x2f) i++;
+    if (i >= len || static_cast<unsigned char>(s[i]) < 0x40 || static_cast<unsigned char>(s[i]) > 0x7e) return 0;
     return i + 1;
 }
 
@@ -997,7 +997,7 @@ static void refreshSingleLine(linenoiseState *l, int flags) {
 
     if (flags & REFRESH_WRITE) {
         /* Move cursor to original position (using display column, not byte). */
-        snprintf(seq,sizeof(seq),"\r\x1b[%dC", (int)(poscol+pwidth));
+        snprintf(seq,sizeof(seq),"\r\x1b[%dC", static_cast<int>(poscol+pwidth));
         abAppend(&ab,seq,strlen(seq));
     }
 
