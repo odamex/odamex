@@ -100,7 +100,7 @@ static OLumpName d_mapname;
 [[nodiscard]]
 OLumpName G_NextMap();
 
-void G_DeferedInitNew (const OLumpName& mapname)
+void G_DeferedInitNew(const OLumpName& mapname, bool runscript)
 {
 	if (mapname.substr(0, 7) == "EndGame")
 	{
@@ -124,6 +124,14 @@ void G_DeferedInitNew (const OLumpName& mapname)
 	{
 		d_mapname = mapname;
 	}
+
+	// run script at the end of each map
+	// we only want to run it when this function
+	// is called from outside of G_LoadWad
+	// G_LoadWadString handles sv_endmapscript itself
+	// so that it runs before sv_startwadscript
+	if (runscript)
+		C_RunCVarScriptHook(sv_endmapscript);
 
 	gameaction = ga_newgame;
 
@@ -239,10 +247,6 @@ void G_ChangeMap()
 {
 	unnatural_level_progression = false;
 
-	// run script at the end of each map
-	// must run before loading a new wad
-	C_RunCVarScriptHook(sv_endmapscript);
-
 	// Skip the maplist to go to the desired level in case of a lobby map.
 	if (level.flags & LEVEL_LOBBYSPECIAL && level.nextmap[0])
 	{
@@ -289,10 +293,6 @@ void G_ChangeMap(size_t index) {
 		return;
 	}
 
-	// run script at the end of each map
-	// must run before loading a new wad
-	C_RunCVarScriptHook(sv_endmapscript);
-
 	std::string wadstr = C_EscapeWadList(maplist_entry.wads);
 	G_LoadWadString(wadstr, maplist_entry.map, maplist_entry.lastmaps);
 
@@ -317,7 +317,9 @@ void G_ChangeMapStartup()
 		if (Maplist::instance().empty())
 		{
 			// We don't have a maplist, so grab the next 'natural' map lump.
-			G_DeferedInitNew(G_NextMap());
+			// There is no previous map that we're leaving,
+			// so don't run sv_endmapscript
+			G_DeferedInitNew(G_NextMap(), false);
 		}
 		else
 		{
@@ -341,9 +343,6 @@ void G_ChangeMapStartup()
 void G_RestartMap() {
 	// Restart the current map.
 	G_DeferedInitNew(level.mapname);
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 BEGIN_COMMAND (nextmap) {

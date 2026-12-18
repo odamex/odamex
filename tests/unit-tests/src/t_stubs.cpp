@@ -165,7 +165,7 @@ void AM_SetBaseColorRaven() {}
 void AM_SetBaseColorStrife() {}
 
 void G_DoLoadLevel(int) {}
-void G_DeferedInitNew(const OLumpName&) {}
+void G_DeferedInitNew(const OLumpName&, bool) {}
 void G_DeferedFullReset() {}
 void G_DeferedReset() {}
 void G_ExitLevel(int,int,bool) {}
