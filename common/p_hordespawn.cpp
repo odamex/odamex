@@ -72,46 +72,42 @@ static AActor::AActorPtr SpawnMonster(hordeSpawn_t& spawn, const hordeRecipe_t& 
                                       const v2fixed_t offset, mobjCounts_t& monsterCounts)
 {
 	int count = monsterCounts[recipe.type];
-	AActor* mo = new AActor(spawn.mo->x + offset.x, spawn.mo->y + offset.y, spawn.mo->z,
+	auto* mo = new AActor(spawn.mo->x + offset.x, spawn.mo->y + offset.y, spawn.mo->z,
 	                        recipe.type);
-	if (mo)
+
+	if (P_TestMobjLocation(mo))
 	{
-		if (P_TestMobjLocation(mo))
+		// update current count
+		monsterCounts[recipe.type] = count + 1;
+
+		if (recipe.isBoss)
 		{
-			// update current count
-			monsterCounts[recipe.type] = count + 1;
+			// Heavy is the head that wears the crown.
+			mo->SetEffects(FX_YELLOWFOUNTAIN);
+			mo->translation = translationref_t(&bosstable[0]);
 
-			if (recipe.isBoss)
-			{
-				// Heavy is the head that wears the crown.
-				mo->SetEffects(FX_YELLOWFOUNTAIN);
-				mo->translation = translationref_t(&bosstable[0]);
+			// Set flags as a boss.
+			mo->oflags = MFO_INFIGHTINVUL | MFO_UNFLINCHING | MFO_ARMOR | MFO_QUICK |
+			             MFO_NORAISE | MFO_ISHORDEBOSS | MFO_FULLBRIGHT;
 
-				// Set flags as a boss.
-				mo->oflags = MFO_INFIGHTINVUL | MFO_UNFLINCHING | MFO_ARMOR | MFO_QUICK |
-				             MFO_NORAISE | MFO_ISHORDEBOSS | MFO_FULLBRIGHT;
-
-				mo->flags3 = MF3_FULLVOLSOUNDS | MF3_DMGIGNORED | MF3_NORADIUSDMG;
-			}
-			SV_SpawnMobj(mo);
-
-			// Spawn a teleport fog if it's not an ambush.
-			if (not (spawn.mo->flags & MF_AMBUSH))
-			{
-				auto* tele = new AActor(spawn.mo->x, spawn.mo->y, spawn.mo->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
-				SV_SpawnMobj(tele);
-				S_NetSound(tele, CHAN_VOICE, "misc/teleport", ATTN_NORM);
-			}
-			return mo->ptr();
+			mo->flags3 = MF3_FULLVOLSOUNDS | MF3_DMGIGNORED | MF3_NORADIUSDMG;
 		}
-		else
+		SV_SpawnMobj(mo);
+
+		// Spawn a teleport fog if it's not an ambush.
+		if (not (spawn.mo->flags & MF_AMBUSH))
 		{
-			// Spawn blocked.
-			mo->Destroy();
+			auto* tele = new AActor(spawn.mo->x, spawn.mo->y, spawn.mo->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG);
+			SV_SpawnMobj(tele);
+			S_NetSound(tele, CHAN_VOICE, "misc/teleport", ATTN_NORM);
 		}
+		return mo->ptr();
 	}
 
-	return AActor::AActorPtr();
+	// Spawn blocked.
+	mo->Destroy();
+
+	return {};
 }
 
 /**
