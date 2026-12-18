@@ -452,7 +452,7 @@ void LstOdaServerList::AddServerToList(const Server& s,
 	if(WadCount)
 	{
 		std::string iwad;
-		iwad = s.Info.Wads[1].Name.substr(0, s.Info.Wads[1].Name.find('.'));
+		iwad = s.Info.Wads[1].Name.substr(0, s.Info.Wads[1].Name.rfind('.'));
 
 		li.m_col = serverlist_field_iwad;
 		li.m_text = stdstr_towxstr(iwad);
