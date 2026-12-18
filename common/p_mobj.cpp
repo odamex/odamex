@@ -173,6 +173,9 @@ void AActor::operator delete(void* ptr, size_t size)
 	freeActorSlots = slot;
 }
 
+AActor::ActorClassList AActor::s_friendlies;
+AActor::ActorClassList AActor::s_hostiles;
+
 void AActor::LinkEffectsList()
 {
 	enext = s_effectshead;

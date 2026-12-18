@@ -657,12 +657,12 @@ private:
 
 	// Actor lists to make friendly/unfriendly targeting
 	// a little less taxing...
-	static inline ActorClassList s_friendlies;
-	static inline ActorClassList s_hostiles;
+	static ActorClassList s_friendlies;
+	static ActorClassList s_hostiles;
 
 	// intrusive list of every AActor in existence
-	static inline AActor* s_allhead;
-	static inline AActor* s_alltail;
+	static inline AActor* s_allhead = nullptr;
+	static inline AActor* s_alltail = nullptr;
 
 	void LinkAllActorsList();
 	void UnlinkAllActorsList();
