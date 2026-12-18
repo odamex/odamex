@@ -1427,11 +1427,7 @@ void AActor::Serialize (FArchive &arc)
 		// NOTE(jsd): This is pretty awful right here:
 		//       [AM] I am now part of the problem.
 		const byte* table = translation ? translation.getTable() : nullptr;
-		if (table == nullptr)
-		{
-			arc << TLATE_NONE;
-		}
-		else if (table == ::bosstable)
+		if (table == ::bosstable)
 		{
 			arc << TLATE_BOSS;
 		}
@@ -1439,12 +1435,12 @@ void AActor::Serialize (FArchive &arc)
 		{
 			arc << TLATE_FRIEND;
 		}
-		else if (::translationtables != nullptr && table >= ::translationtables &&
+		else if (::translationtables != nullptr and table >= ::translationtables and
 		         table < ::translationtables + TRANSLATIONTABLES_SIZE)
 		{
 			arc << static_cast<uint32_t>(table - ::translationtables);
 		}
-		else if (corpse_color != 0)
+		else if (table != nullptr and corpse_color != 0)
 		{
 			arc << TLATE_CORPSE << corpse_color << corpse_team << corpse_isself;
 		}
@@ -1536,11 +1532,7 @@ void AActor::Serialize (FArchive &arc)
 
 		uint32_t trans;
 		arc >> trans;
-		if (trans == TLATE_NONE)
-		{
-			translation = translationref_t();
-		}
-		else if (trans == TLATE_BOSS)
+		if (trans == TLATE_BOSS)
 		{
 			translation = translationref_t(::bosstable);
 		}
@@ -1557,13 +1549,14 @@ void AActor::Serialize (FArchive &arc)
 			translation = translationref_t();
 #endif
 		}
-		else if (::translationtables == nullptr or trans >= TRANSLATIONTABLES_SIZE)
+		else if (trans == TLATE_NONE or ::translationtables == nullptr or
+		         trans >= TRANSLATIONTABLES_SIZE)
 		{
 			translation = translationref_t();
 		}
 		else if ((trans / 256) <= MAXPLAYERS)
 		{
-			translation = translationref_t(::translationtables + trans, trans / 256);
+			translation = translationref_t(::translationtables + trans, static_cast<int>(trans / 256));
 		}
 		else
 		{

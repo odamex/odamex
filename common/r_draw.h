@@ -219,7 +219,7 @@ inline byte greentable[MAXPLAYERS+1][256];
 inline byte redtable[MAXPLAYERS + 1][256];
 inline byte*			translationtables;
 // 1 player setup menu + 255 players + 3 classic translations + 21 font translations
-inline constexpr size_t TRANSLATIONTABLES_SIZE = 256 * (1 + MAXPLAYERS + 3 + 21);
+inline constexpr size_t TRANSLATIONTABLES_SIZE = size_t{256} * (1 + MAXPLAYERS + 3 + 21);
 extern argb_t           translationRGB[MAXPLAYERS+1][16];
 
 enum
