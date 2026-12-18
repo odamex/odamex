@@ -681,7 +681,12 @@ BEGIN_COMMAND (set)
 			PrintFmt(PRINT_HIGH, "{} is write protected.\n", argv[1]);
 			return;
 		}
-		else if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
+		if (demoplayback and ((var->flags() & CVAR_SERVERINFO) or (var->flags() & CVAR_USERINFO)))
+		{
+			PrintFmt(PRINT_HIGH, "{} not allowed during lmp playback.\n", argv[1]);
+			return;
+		}
+		if (multiplayer and baseapp == client and (var->flags() & CVAR_SERVERINFO))
 		{
 			PrintFmt(PRINT_HIGH, "{} is under server control.\n", argv[1]);
 			return;
@@ -731,7 +736,11 @@ BEGIN_COMMAND (unset)
 			PrintFmt(PRINT_HIGH, "{} is not a variable.\n", argv[1]);
 			return;
 		}
-
+		if (demoplayback and ((var->flags() & CVAR_SERVERINFO) or (var->flags() & CVAR_USERINFO)))
+		{
+			PrintFmt(PRINT_HIGH, "{} cannot unset during lmp playback.\n", argv[1]);
+			return;
+		}
 		if (not (var->flags() & CVAR_UNSETTABLE))
 		{
 			PrintFmt(PRINT_HIGH, "{} cannot be unset.\n", argv[1]);
@@ -803,6 +812,11 @@ BEGIN_COMMAND (toggle)
 	else if (var->flags() & CVAR_NOSET)
 	{
 		PrintFmt(PRINT_HIGH, "{} is write protected.\n", argv[1]);
+		return;
+	}
+	else if (demoplayback and ((var->flags() & CVAR_SERVERINFO) or (var->flags() & CVAR_USERINFO)))
+	{
+		PrintFmt(PRINT_HIGH, "{} not allowed during lmp playback.\n", argv[1]);
 		return;
 	}
 	else if (multiplayer && baseapp == client && (var->flags() & CVAR_SERVERINFO))
