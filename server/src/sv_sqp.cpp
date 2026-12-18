@@ -125,7 +125,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// Write cvars
 	for (const auto & Cvar : Cvars)
 	{
-		MSG_WriteString(&ml_message, Cvar.Name.c_str());
+		MSG_WriteString(&ml_message, Cvar.Name);
 
 		// Type field
 		MSG_WriteByte(&ml_message, static_cast<byte>(Cvar.Type));
@@ -185,7 +185,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		for (int i = 0; i < teams; i++)
 		{
 			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
-			MSG_WriteString(&ml_message, teamInfo->ColorString.c_str());
+			MSG_WriteString(&ml_message, teamInfo->ColorString);
 			MSG_WriteLong(&ml_message, teamInfo->Color);
 			MSG_WriteShort(&ml_message, teamInfo->Points);
 		}
@@ -197,7 +197,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	for(size_t i = 0; i < patchfiles.size(); ++i)
 	{
 		MSG_WriteString(&ml_message,
-		                D_CleanseFileName(::patchfiles[i].getBasename()).c_str());
+		                D_CleanseFileName(::patchfiles[i].getBasename()));
 	}
 
 	// Wad files
@@ -206,8 +206,8 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	for(size_t i = 0; i < wadfiles.size(); ++i)
 	{
 		MSG_WriteString(&ml_message,
-		                D_CleanseFileName(::wadfiles[i].getBasename(), "wad").c_str());
-		MSG_WriteHexString(&ml_message, ::wadfiles[i].getMD5().getHexCStr());
+		                D_CleanseFileName(::wadfiles[i].getBasename(), "wad"));
+		MSG_WriteHexString(&ml_message, ::wadfiles[i].getMD5().getHexStr());
 	}
 
 	MSG_WriteByte(&ml_message, players.size());
@@ -215,7 +215,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// Player info
 	for(const auto& player : players)
 	{
-		MSG_WriteString(&ml_message, player.userinfo.netname.c_str());
+		MSG_WriteString(&ml_message, player.userinfo.netname);
 
 		MSG_WriteByte(&ml_message, player.userinfo.color.geta());
 		MSG_WriteByte(&ml_message, player.userinfo.color.getr());

@@ -2354,7 +2354,7 @@ void CL_TryToConnect(uint32_t server_token)
 
 		CL_SendUserInfo(netBuf); // send userinfo
 
-		MSG_WriteString(&netBuf, connectpasshash.c_str());
+		MSG_WriteString(&netBuf, connectpasshash);
 
 		NET_SendPacket(netBuf, serveraddr);
 	}

@@ -161,13 +161,12 @@ void SV_SendServerInfo()
 
 	MSG_WriteString(&ml_message, level.mapname.c_str());
 
-	size_t numwads = wadfiles.size();
-	if(numwads > 0xff)numwads = 0xff;
+	const size_t numwads = std::min<size_t>(wadfiles.size(), 0xff);
 
 	MSG_WriteByte(&ml_message, numwads - 1);
 
 	for (size_t i = 1; i < numwads; ++i)
-		MSG_WriteString(&ml_message, wadfiles[i].getBasename().c_str());
+		MSG_WriteString(&ml_message, wadfiles[i].getBasename());
 
 	MSG_WriteBool(&ml_message, (sv_gametype == GM_DM || sv_gametype == GM_TEAMDM));
 	MSG_WriteByte(&ml_message, sv_skill.asInt());
@@ -178,7 +177,7 @@ void SV_SendServerInfo()
 	{
 		if (player.ingame())
 		{
-			MSG_WriteString(&ml_message, player.userinfo.netname.c_str());
+			MSG_WriteString(&ml_message, player.userinfo.netname);
 			MSG_WriteShort(&ml_message, player.fragcount);
 			MSG_WriteLong(&ml_message, player.ping);
 
