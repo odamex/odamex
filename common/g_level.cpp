@@ -369,39 +369,46 @@ bool G_LoadWad(const OWantFiles& newwadfiles, const OWantFiles& newpatchfiles,
 		}
 	}
 
+	// Normally sv_endmapscript happens in G_DeferedInitNew
+	// but we need to make sure it happens at the end of
+	// the current map, rather than after loading the new wad
+	SERVER_ONLY(
+		EXTERN_CVAR(sv_endmapscript);
+		C_RunCVarScriptHook(sv_endmapscript);
+	);
+
 	if (Reboot)
 	{
 		unnatural_level_progression = true;
 
 		// [SL] Stop any playing/recording demos before D_DoomWadReboot wipes out
 		// the zone memory heap and takes the demo data with it.
-#ifdef CLIENT_APP
-		{
-			G_CheckDemoStatus();
-		}
-#endif
+		CLIENT_ONLY(G_CheckDemoStatus());
+
 		D_DoomWadReboot(newwadfiles, newpatchfiles);
-		if (!missingfiles.empty())
+		if (not missingfiles.empty())
 		{
-			G_DeferedInitNew(startmap);
+			G_DeferedInitNew(startmap, false);
 			return false;
 		}
 	}
 
-	if (mapname.length())
+	if (not mapname.empty())
 	{
 		if (W_CheckNumForName(mapname) != -1)
 		{
-			G_DeferedInitNew(mapname);
+			G_DeferedInitNew(mapname, false);
 		}
-        else
-        {
-            PrintFmt_Bold("map {} not found, loading start map instead", mapname);
-			G_DeferedInitNew(startmap);
-        }
+		else
+		{
+			PrintFmt_Bold("map {} not found, loading start map instead", mapname);
+			G_DeferedInitNew(startmap, false);
+		}
 	}
 	else
-		G_DeferedInitNew(startmap);
+	{
+		G_DeferedInitNew(startmap, false);
+	}
 
 	return true;
 }

@@ -279,21 +279,21 @@ cvar_t* GetFirstCvar();
 #define MAX_BACKUPCVARS 512
 
 #define CVAR(name,def,help,type,flags) \
-	cvar_t name(#name, def, help, type, flags);
+	cvar_t name(#name, def, help, type, flags); // NOLINT(bugprone-throwing-static-initialization) -- FIXME
 
 #define CVAR_RANGE(name,def,help,type,flags,minval,maxval) \
-	cvar_t name(#name, def, help, type, flags, minval, maxval);
+	cvar_t name(#name, def, help, type, flags, minval, maxval); // NOLINT(bugprone-throwing-static-initialization) -- FIXME
 
-#define EXTERN_CVAR(name) extern cvar_t name;
+#define EXTERN_CVAR(name) extern cvar_t name; // NOLINT(cppcoreguidelines-macro-usage) -- can't be anything but a macro
 
 #define CVAR_FUNC_DECL(name,def,help,type,flags) \
     extern void cvarfunc_##name(cvar_t &); \
-    cvar_t name (#name, def, help, type, flags, cvarfunc_##name);
+    cvar_t name (#name, def, help, type, flags, cvarfunc_##name); // NOLINT(bugprone-throwing-static-initialization) -- FIXME
 
 #define CVAR_RANGE_FUNC_DECL(name,def,help,type,flags,minval,maxval) \
     extern void cvarfunc_##name(cvar_t &); \
-    cvar_t name (#name, def, help, type, flags, cvarfunc_##name, minval, maxval);
+    cvar_t name (#name, def, help, type, flags, cvarfunc_##name, minval, maxval); // NOLINT(bugprone-throwing-static-initialization) -- FIXME
 
 #define CVAR_FUNC_IMPL(name) \
     EXTERN_CVAR(name) \
-    void cvarfunc_##name([[maybe_unused]]cvar_t& var)
+    void cvarfunc_##name([[maybe_unused]] cvar_t& var)
