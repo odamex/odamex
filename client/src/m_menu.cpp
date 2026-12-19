@@ -81,9 +81,9 @@ bool				messageNeedsInput;
 
 void	(*messageRoutine)(int response);
 void	M_ChangeTeam (int choice);
-team_t D_TeamByName (const char *team);
-gender_t D_GenderByName (const char *gender);
-colorpreset_t D_ColorPreset (const char *colorpreset);
+team_t D_TeamByName (std::string_view team);
+gender_t D_GenderByName (std::string_view gender);
+colorpreset_t D_ColorPreset (std::string_view colorpreset);
 
 #define SAVESTRINGSIZE	24
 
@@ -1316,7 +1316,7 @@ void M_PlayerSetup(int choice)
 
 	// [Nes] Intialize the player preview color.
 	const argb_t player_color = CL_GetPlayerColor(consoleplayer());
-	int colorpreset = D_ColorPreset(cl_colorpreset.cstring());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 	R_BuildPlayerTranslation(menuplayer_id, player_color, colorpreset);
 }
 
@@ -1410,7 +1410,7 @@ static void M_PlayerSetupDrawer()
 	const int x2 = (I_GetSurfaceWidth() / 2) + (160 * CleanXfac);
 	const int y2 = (I_GetSurfaceHeight() / 2) + (100 * CleanYfac);
 
-	int colorpreset = D_ColorPreset(cl_colorpreset.cstring());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 
 	// Background effect
 	OdamexEffect(x1,y1,x2,y2);
@@ -1572,7 +1572,7 @@ static void M_PlayerSetupDrawer()
 
 	// Draw team setting
 	{
-		const team_t team = D_TeamByName(cl_team.cstring());
+		const team_t team = D_TeamByName(cl_team.str());
 		const int x = V_StringWidth ("Preferred Team") + 8 + PSetupDef.x;
 		screen->DrawTextCleanMove (CR_RED, PSetupDef.x, PSetupDef.y + LINEHEIGHT, "Preferred Team");
 		screen->DrawTextCleanMove (CR_GREY, x, PSetupDef.y + LINEHEIGHT, team == TEAM_NONE ? "NONE" : GetTeamInfo(team)->ColorStringUpper.c_str());
@@ -1580,7 +1580,7 @@ static void M_PlayerSetupDrawer()
 
 	// Draw gender setting
 	{
-		const gender_t gender = D_GenderByName(cl_gender.cstring());
+		const gender_t gender = D_GenderByName(cl_gender.str());
 		const int x = V_StringWidth ("Gender") + 8 + PSetupDef.x;
 		screen->DrawTextCleanMove (CR_RED, PSetupDef.x, PSetupDef.y + LINEHEIGHT*2, "Gender");
 		screen->DrawTextCleanMove (CR_GREY, x, PSetupDef.y + LINEHEIGHT*2, genders[gender]);
@@ -1639,7 +1639,7 @@ static void M_PlayerSetupDrawer()
 
 void M_ChangeTeam (int choice) // [Toke - Teams]
 {
-	team_t team = D_TeamByName(cl_team.cstring());
+	team_t team = D_TeamByName(cl_team.str());
 
 	int iTeam = static_cast<int>(team);
 	if (choice)
@@ -1660,7 +1660,7 @@ void M_ChangeTeam (int choice) // [Toke - Teams]
 static void M_ChangeGender (int choice)
 {
 	static constexpr int MAX_GENDER = ARRAY_LENGTH(genders) - 1;
-	int gender = D_GenderByName(cl_gender.cstring());
+	int gender = D_GenderByName(cl_gender.str());
 
 	if (!choice)
 		gender = (gender == 0) ? MAX_GENDER : gender - 1;
@@ -1701,7 +1701,7 @@ static void M_ChangeAutoAim (int choice)
 static void M_ChangeColorPreset (int choice)
 {
 	static constexpr int MAX_PRESET = ARRAY_LENGTH(colorpresets) - 1;
-	int colorpreset = D_ColorPreset(cl_colorpreset.cstring());
+	int colorpreset = D_ColorPreset(cl_colorpreset.str());
 	argb_t customcolor = V_GetColorFromString(cl_customcolor);
 
 	if (!choice)
@@ -1772,12 +1772,12 @@ static void M_PlayerTeamChanged (int choice)
 
 static void SendNewColor(int red, int green, int blue)
 {
-	int colorpreset = D_ColorPreset(cl_colorpreset.cstring());
+	const int colorpreset = D_ColorPreset(cl_colorpreset.str());
 
-	cl_color.ForceSet(fmt::format("{:02x} {:02x} {:02x}", red, green, blue).c_str());
+	cl_color.ForceSet(fmt::format("{:02x} {:02x} {:02x}", red, green, blue));
 	if (colorpreset == COLOR_CUSTOM)
 	{
-		cl_customcolor.ForceSet(fmt::format("{:02x} {:02x} {:02x}", red, green, blue).c_str());
+		cl_customcolor.ForceSet(fmt::format("{:02x} {:02x} {:02x}", red, green, blue));
 	}
 
 	// [SL] not connected to a server so we don't have to wait for the server
