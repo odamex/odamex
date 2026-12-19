@@ -33,7 +33,6 @@
 
 #define STEEPSLOPE		46341	// [RH] Minimum floorplane.c value for walking
 
-#define MAXHEALTH		100
 #define VIEWHEIGHT		(41*FRACUNIT)
 
 constexpr fixed_t MAXBOB = 0x100000;	// 16 pixels of bob

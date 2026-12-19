@@ -90,7 +90,6 @@ using ActorFlags1 = OFlags<mobjflag_t>;
 
 enum class mobjflag2_t : uint32_t
 {
-
 	// --- mobj.flags2 ---
 	// Heretic flags
 	MF2_LOGRAV            =        0x1, // alternate gravity setting
@@ -101,7 +100,7 @@ enum class mobjflag2_t : uint32_t
 	MF2_FLY               =       0x10, // fly mode is active
 	MF2_FLOORCLIP         =       0x20, // if feet are allowed to be clipped
 	MF2_SPAWNFLOAT        =       0x40, // spawn random float z
-	MF2_NOTELEPORT        =       0x80, // does not teleport
+	MF2_NOTELEPORT        =       0x80, // does not teleport -- TODO: unimplemented
 
 	MF2_RIP               =      0x100, // missile rips through solid targets
 	MF2_PUSHABLE          =      0x200, // can be pushed by other moving mobjs
@@ -113,13 +112,13 @@ enum class mobjflag2_t : uint32_t
 	MF2_THRUGHOST         =     0x4000, // missile will pass through ghosts [RH] was 8
 	MF2_BOSS              =     0x8000, // mobj is a major boss
 
-	MF2_FIREDAMAGE        =    0x10000, // does fire damage
+	MF2_FIREDAMAGE        =    0x10000, // does fire damage -- TODO: unimplemented
 	MF2_NODMGTHRUST       =    0x20000, // does not thrust target when damaging
 	MF2_TELESTOMP         =    0x40000, // mobj can stomp another
 	MF2_FLOATBOB          =    0x80000, // use float bobbing z movement
 
 	MF2_DONTDRAW          =   0x100000, // don't generate a vissprite
-	MF2_IMPACT            =   0x200000, // an MF_MISSILE mobj can activate SPAC_IMPACT
+	MF2_IMPACT            =   0x200000, // an MF_MISSILE mobj can activate SPAC_IMPACT -- TODO: unimplemented
 	MF2_PUSHWALL          =   0x400000, // mobj can push walls
 	MF2_MCROSS            =   0x800000, // can activate monster cross lines
 
@@ -129,7 +128,7 @@ enum class mobjflag2_t : uint32_t
 	MF2_INVULNERABLE      =  0x8000000, // mobj is invulnerable
 
 	MF2_DORMANT           = 0x10000000, // thing is dormant
-	MF2_ICEDAMAGE         = 0x20000000, // does ice damage
+	MF2_ICEDAMAGE         = 0x20000000, // does ice damage -- TODO: unimplemented
 	MF2_SEEKERMISSILE     = 0x40000000, // is a seeker (for reflection)
 	MF2_REFLECTIVE        = 0x80000000, // reflects missiles
 	// if modifying this enum (which almost certainly shouldn't happen), make sure to update the
@@ -167,13 +166,33 @@ enum class mobjflag3_t : uint32_t
 	MF3_E4M8BOSS       =    0x10000, // is an E4M8 boss
 	MF3_RESERVED17     =    0x20000, // BIT 17 is MF2_RIP -- RESERVED
 	MF3_FULLVOLSOUNDS  =    0x40000, // full volume see / death sound
+
+	// ID24 flags
+	MF3_NORESPAWN       =   0x80000, // does not respawn with monster respawning enabled
+
+	MF3_SPECSTAYSSINGLE =  0x100000, // stays when picked up in singleplayer
+	MF3_SPECSTAYSCOOP   =  0x200000, // stays when picked up in coop
+	MF3_SPECSTAYSDM     =  0x400000, // stays when picked up in dm
 	// if modifying this enum, make sure to update the
 	// enable_bitflag_operators below to return the highest bit variant
 };
 
 using enum mobjflag3_t;
-constexpr mobjflag3_t enable_bitflag_operators(mobjflag3_t) { return MF3_FULLVOLSOUNDS; }
+constexpr mobjflag3_t enable_bitflag_operators(mobjflag3_t) { return MF3_SPECSTAYSDM; }
 using ActorFlags3 = OFlags<mobjflag3_t>;
+
+enum class mobjflag4_t : uint32_t
+{
+	// --- mobj.flags4 ---
+	// MBF2y flags
+	MF4_ISMONSTER = 0x1,
+	// if modifying this enum, make sure to update the
+	// enable_bitflag_operators below to return the highest bit variant
+};
+
+using enum mobjflag4_t;
+constexpr mobjflag4_t enable_bitflag_operators(mobjflag4_t) { return MF4_ISMONSTER; }
+using ActorFlags4 = OFlags<mobjflag4_t>;
 
 enum class mobjoflag_t : uint32_t
 {
