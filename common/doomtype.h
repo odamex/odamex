@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -124,25 +122,29 @@ constexpr uint32_t BIT_MASK(uint32_t a, uint32_t b)
 }
 
 // game print flags
-enum printlevel_t {
-	PRINT_PICKUP,		// Pickup messages
-	PRINT_OBITUARY,		// Death messages
-	PRINT_HIGH,			// Regular messages
+enum class printlevel_t {
+	PRINT_PICKUP,     // Pickup messages
+	PRINT_OBITUARY,   // Death messages
+	PRINT_HIGH,       // Regular messages
 
-	PRINT_CHAT,			// Chat messages
-	PRINT_TEAMCHAT,		// Chat messages from a teammate
-	PRINT_SERVERCHAT,	// Chat messages from the server
+	PRINT_CHAT,       // Chat messages
+	PRINT_TEAMCHAT,   // Chat messages from a teammate
+	PRINT_SERVERCHAT, // Chat messages from the server
 
-	PRINT_WARNING,		// Warning messages
-	PRINT_ERROR,		// Fatal error messages
+	PRINT_WARNING,    // Warning messages
+	PRINT_ERROR,      // Fatal error messages
 
-	PRINT_NORCON,		// Do NOT send the message to any rcon client.
+	PRINT_NORCON,     // Do NOT send the message to any rcon client.
 
-	PRINT_FILTERCHAT,	// Filter the message to not be displayed ingame, but only in the console (ugly hack)
-	PRINT_FILTERHIGH,	// Filter the message to not be displayed ingame, but only in the console (ugly hack)
+	PRINT_FILTERCHAT, // Filter the message to not be displayed ingame, but only in the console (ugly hack)
+	PRINT_FILTERHIGH, // Filter the message to not be displayed ingame, but only in the console (ugly hack)
 
-	PRINT_MAXPRINT
+	PRINT_SHOWALWAYS, // Same as PRINT_HIGH but always shown regardless of whether show_messages is enabled
+
+	PRINT_MAXPRINT,
 };
+
+using enum printlevel_t;
 
 //
 // MIN
@@ -354,18 +356,26 @@ class translationref_t
 {
 	const palindex_t *m_table;
 	int               m_player_id;
+	const argb_t     *m_rgb;
 
 public:
 	translationref_t();
 	translationref_t(const palindex_t *table);
 	translationref_t(const palindex_t *table, const int player_id);
+	translationref_t(const palindex_t *table, const argb_t *rgb);
 
-	palindex_t tlate(const byte c) const;
-	int getPlayerID() const;
-	const palindex_t *getTable() const;
+	[[nodiscard]] palindex_t tlate(const byte c) const;
+	[[nodiscard]] int getPlayerID() const;
+	[[nodiscard]] const palindex_t *getTable() const;
+	[[nodiscard]] const argb_t* getRGB() const;
 
-	operator bool() const;
+	explicit operator bool() const;
 };
+
+forceinline translationref_t::translationref_t(const palindex_t *table, const argb_t *rgb)
+	: m_table(table), m_player_id(-1), m_rgb(rgb)
+{
+}
 
 forceinline palindex_t translationref_t::tlate(const byte c) const
 {
@@ -384,6 +394,11 @@ forceinline int translationref_t::getPlayerID() const
 forceinline const byte *translationref_t::getTable() const
 {
 	return m_table;
+}
+
+forceinline const argb_t *translationref_t::getRGB() const
+{
+	return m_rgb;
 }
 
 forceinline translationref_t::operator bool() const

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -209,7 +207,7 @@ void upnp_add_redir (const char * addr, int port, const char* protocol)
 	const std::string port_str = fmt::format("{}", port);
 
 	// Set a description if none exists
-	if (!sv_upnp_description.cstring()[0])
+	if (sv_upnp_description.str().empty())
 	{
 		std::stringstream desc;
 
@@ -647,18 +645,14 @@ void MSG_WriteFloat(buf_t *b, float Float)
 	if (simulated_connection)
 		return;
 
-    std::stringstream StringStream;
-
-    StringStream << Float;
-
-	MSG_WriteString(b, StringStream.str().c_str());
+	MSG_WriteString(b, std::to_string(Float));
 }
 
 //
 // MSG_WriteString
 //
 // Write a string to a buffer and null terminate it
-void MSG_WriteString (buf_t *b, const char *s)
+void MSG_WriteString (buf_t *b, std::string_view s)
 {
 	if (simulated_connection)
 		return;
@@ -677,20 +671,20 @@ unsigned int toInt(char c)
 // MSG_WriteHexString
 //
 // Converts a hexidecimal string to its binary representation
-void MSG_WriteHexString(buf_t *b, const char *s)
+void MSG_WriteHexString(buf_t *b, std::string_view s)
 {
-    byte output[255];
+    std::array<byte, 255> output;
 
     // Nothing to write?
-    if (!(s && (*s)))
+    if (s.empty())
     {
         MSG_WriteByte(b, 0);
         return;
     }
 
-    const size_t numdigits = strlen(s) / 2;
+    const size_t numdigits = s.length() / 2;
 
-    if (numdigits > ARRAY_LENGTH(output))
+    if (numdigits > output.size())
     {
         PrintFmt(PRINT_HIGH, "MSG_WriteHexString: too many digits\n");
         return;
@@ -703,25 +697,25 @@ void MSG_WriteHexString(buf_t *b, const char *s)
 
     MSG_WriteByte(b, static_cast<byte>(numdigits));
 
-    MSG_WriteChunk(b, output, numdigits);
+    MSG_WriteChunk(b, output.data(), numdigits);
 }
 
-int MSG_BytesLeft(void)
+int MSG_BytesLeft()
 {
 	return net_message.BytesLeftToRead();
 }
 
-int MSG_ReadByte (void)
+int MSG_ReadByte()
 {
     return net_message.ReadByte();
 }
 
-int MSG_PeekByte (void)
+int MSG_PeekByte()
 {
 	return net_message.PeekByte();
 }
 
-void *MSG_ReadChunk (const size_t &size)
+void *MSG_ReadChunk(const size_t &size)
 {
 	return net_message.ReadChunk(size);
 }
@@ -875,6 +869,9 @@ static void InitNetMessageFormats()
 	// Server Messages.
 	MSG_INFO(msg_noop);
 	MSG_INFO(msg_header);
+    MSG_INFO(msg_largemessagestart);
+    MSG_INFO(msg_largemessagefragment);
+    MSG_INFO(msg_largemessageend);
 
 	MSG_INFO(svc_disconnect);
 	MSG_INFO(svc_playerinfo);
@@ -891,7 +888,7 @@ static void InitNetMessageFormats()
 	MSG_INFO(svc_removemobj);
 	MSG_INFO(svc_userinfo);
 	MSG_INFO(svc_updatemobj);
-	MSG_INFO(svc_updatemobjwithmode);
+	MSG_INFO(svc_teleportmobj);
 	MSG_INFO(svc_spawnplayer);
 	MSG_INFO(svc_damageplayer);
 	MSG_INFO(svc_killmobj);
@@ -955,6 +952,7 @@ static void InitNetMessageFormats()
 	MSG_INFO(svc_playerpsprites);
 	MSG_INFO(svc_configureavatar);
 	MSG_INFO(svc_wakeupmobj);
+	MSG_INFO(svc_sharekeys);
 
 	MSG_INFO(clc_playerinput);
 	MSG_INFO(clc_netdemocap);
@@ -1077,5 +1075,3 @@ void I_SetPort(netadr_t &addr, int port)
 {
    addr.port = htons(port);
 }
-
-VERSION_CONTROL (i_net_cpp, "$Id$")

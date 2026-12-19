@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -33,6 +31,7 @@
 #include "r_state.h"
 #include "m_random.h"
 #include "v_palette.h"
+#include "s_sound.h"
 
 //
 // P_ArchivePlayers
@@ -43,10 +42,7 @@ void P_SerializePlayers (FArchive &arc)
 	{
 		for (const auto& player : players)
 		{
-			if (not player.isFreecam) // dont serialize the freecam
-			{
-				arc << static_cast<int>(player.playerstate);
-			}
+			arc << static_cast<int>(player.playerstate);
 		}
 	}
 	else
@@ -83,10 +79,12 @@ void P_SerializeWorld (FArchive &arc)
 				<< sec.floorplane.b
 				<< sec.floorplane.c
 				<< sec.floorplane.d
+				<< sec.floorplane.invc
 				<< sec.ceilingplane.a
 				<< sec.ceilingplane.b
 				<< sec.ceilingplane.c
 				<< sec.ceilingplane.d
+				<< sec.ceilingplane.invc
 				<< sec.floorpic
 				<< sec.ceilingpic
 				<< sec.lightlevel
@@ -179,10 +177,12 @@ void P_SerializeWorld (FArchive &arc)
 				>> sec.floorplane.b
 				>> sec.floorplane.c
 				>> sec.floorplane.d
+				>> sec.floorplane.invc
 				>> sec.ceilingplane.a
 				>> sec.ceilingplane.b
 				>> sec.ceilingplane.c
 				>> sec.ceilingplane.d
+				>> sec.ceilingplane.invc
 				>> sec.floorpic
 				>> sec.ceilingpic
 				>> sec.lightlevel
@@ -240,9 +240,7 @@ void P_SerializeWorld (FArchive &arc)
 				>> SkyboxFloor
 				>> sec.MoreFlags;
 
-			sec.floorplane.invc = FixedDiv(FRACUNIT, sec.floorplane.c);
 			sec.floorplane.sector = &sec;
-			sec.ceilingplane.invc = FixedDiv(FRACUNIT, sec.ceilingplane.c);
 			sec.ceilingplane.sector = &sec;
 			sec.SecActTarget.init(SecActTarget);
 			sec.SkyboxCeiling.init(SkyboxCeiling);
@@ -288,7 +286,7 @@ void P_SerializeThinkers (FArchive &arc, bool hubLoad)
 //
 void P_SerializeSounds (FArchive &arc)
 {
-	// denis - todo
+	P_SerializeMusic(arc);
 }
 
 //
@@ -342,5 +340,3 @@ void P_SerializePolyobjs (FArchive &arc)
 		}
 	}
 }
-
-VERSION_CONTROL (p_saveg_cpp, "$Id$")

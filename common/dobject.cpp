@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -104,8 +102,10 @@ void DObject::BeginFrame ()
 
 void DObject::EndFrame ()
 {
-	for (DObject* obj : ToDestroy)
+	// NOLINTNEXTLINE(modernize-loop-convert) - list may grow while iterating
+	for (size_t i = 0; i < ToDestroy.size(); i++)
 	{
+		DObject* obj = ToDestroy[i];
 		if (obj)
 		{
 			obj->ObjectFlags |= OF_Cleanup;
@@ -122,6 +122,4 @@ void DObject::StaticShutdown ()
 	// denis - thinkers should be destroyed, but possibly not here?
 	DThinker::DestroyAllThinkers();
 }
-
-VERSION_CONTROL (dobject_cpp, "$Id$")
 

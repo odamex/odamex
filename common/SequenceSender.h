@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -21,10 +19,10 @@
 //-----------------------------------------------------------------------------
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <memory_resource>
 #include <unordered_map>
-#include <vector>
 
 #include "SequenceQueueEntryType.h"
 
@@ -47,15 +45,14 @@ class SequenceSender
 				SequenceQueueEntryType* Next();
 
 			protected:
-				SequenceSender*            m_sequencer;   // non-owning pointer.
-				std::vector<int>::iterator m_iter;
+				SequenceSender*           m_sequencer;  // non-owning pointer.
+				std::deque<int>::iterator m_iter;
 		};
 
 		enum SenderModeEnum
 		{
 			NORMAL,
 			RECOVERY,
-			CRITICAL_FAILURE,
 		};
 
 		struct ObtainResultType
@@ -102,7 +99,7 @@ class SequenceSender
 
 	protected:
 
-		std::vector<int> m_unackedSequences;
+		std::deque<int> m_unackedSequences;
 
 		std::pmr::unordered_map<int, SequenceQueueEntryType, std::identity> m_sendTable;
 

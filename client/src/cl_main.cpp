@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
@@ -70,7 +68,7 @@
 #include "g_gametype.h"
 #include "cl_parse.h"
 #include "cl_replay.h"
-#include "cl_freecam.h"
+#include "freecam.h"
 
 #include "m_consolecommandstream.h"
 
@@ -78,6 +76,7 @@
 #include "CanarySocket.h"
 #include "PlayerStateRoller.h"
 
+#include <algorithm>
 #include <bitset>
 #include <chrono>
 #include <memory_resource>
@@ -109,8 +108,7 @@ short version = 0;
 int gameversion = 0;				// GhostlyDeath -- Bigger Game Version
 int gameversiontosend = 0;		// If the server is 0.4, let's fake our client info
 
-bool      noservermsgs;
-int       last_received;
+int last_received;
 
 // [SL] 2012-03-17 - world_index is the gametic on the server that the client
 // is currently simulating.  world_index_accum is a continuous accumulator that
@@ -119,7 +117,7 @@ int       world_index = 0;
 float     world_index_accum = 0.0f;
 
 int       last_svgametic = 0;
-int       last_player_update = 0;
+int       lastEchoedClientTic = 0;
 
 bool      hasReceivedFullUpdate = false;
 bool      isReceivingFullUpdate = false;
@@ -171,6 +169,7 @@ EXTERN_CVAR (mute_spectators)
 EXTERN_CVAR (mute_enemies)
 
 EXTERN_CVAR (cl_autoaim)
+EXTERN_CVAR (cl_noclip_spectator)
 
 EXTERN_CVAR (cl_interp)
 EXTERN_CVAR (cl_serverdownload)
@@ -183,23 +182,19 @@ EXTERN_CVAR (r_forceteamcolor)
 EXTERN_CVAR (hud_revealsecrets)
 EXTERN_CVAR(debug_disconnect)
 
-static argb_t enemycolor, teamcolor;
-
 void P_PlayerLeavesGame(player_t* player);
 
-//
-// CL_ShadePlayerColor
-//
-// Shades base_color darker using the intensity of shade_color.
-//
-argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
-{
-	if (base_color == shade_color)
-		return base_color;
+constexpr int PACKET_LOSS_HALT_THRESHOLD_TICS   = (TICRATE * 2) - 5;  // Just shy of 2 seconds.
+constexpr int NETWORK_ERROR_ICON_THRESHOLD_TICS = TICRATE;            // 1 second.
 
-	fahsv_t color = V_RGBtoHSV(base_color);
-	color.setv(0.7f * color.getv() + 0.3f * V_RGBtoHSV(shade_color).getv());
-	return V_HSVtoRGB(color);
+bool CL_PacketLossHaltIsInEffect()
+{
+	return connected and gametic - last_received > PACKET_LOSS_HALT_THRESHOLD_TICS;
+}
+
+bool CL_NetworkErrorIsIndicated()
+{
+	return connected and gametic - last_received > NETWORK_ERROR_ICON_THRESHOLD_TICS;
 }
 
 //
@@ -210,34 +205,14 @@ argb_t CL_ShadePlayerColor(argb_t base_color, argb_t shade_color)
 //
 argb_t CL_GetPlayerColor(const player_t& player)
 {
-	argb_t base_color(255, player.userinfo.color.getr(),
-	                       player.userinfo.color.getg(),
-	                       player.userinfo.color.getb());
-	argb_t shade_color = base_color;
-
-	bool teammate = false;
-	if (G_IsCoopGame())
-		teammate = true;
-	if (G_IsFFAGame())
-		teammate = false;
-	if (G_IsTeamGame())
-	{
-		teammate = P_AreTeammates(consoleplayer(), player);
-		base_color = GetTeamInfo(player.userinfo.team)->Color;
-	}
-	if (player.id != consoleplayer_id && !consoleplayer().spectator)
-	{
-		if (r_forceteamcolor && teammate)
-			base_color = teamcolor;
-		else if (r_forceenemycolor && !teammate)
-			base_color = enemycolor;
-	}
-
-	return CL_ShadePlayerColor(base_color, shade_color);
+	return R_GetPlayerDrawColor(player.userinfo.color, player.userinfo.team,
+	                            player.id == cmdstate.GetConsolePlayerId());
 }
 
 static void CL_RebuildAllPlayerTranslations()
 {
+	R_RebuildTranslations();
+
 	// [SL] vanilla demo colors override
 	if (demoplayback)
 		return;
@@ -250,15 +225,11 @@ static void CL_RebuildAllPlayerTranslations()
 
 CVAR_FUNC_IMPL (r_enemycolor)
 {
-	// cache the color whenever the user changes it
-	enemycolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
 CVAR_FUNC_IMPL (r_teamcolor)
 {
-	// cache the color whenever the user changes it
-	teamcolor = V_GetColorFromString(var);
 	CL_RebuildAllPlayerTranslations();
 }
 
@@ -311,15 +282,14 @@ void D_DoAdvanceDemo(void);
 void M_Ticker(void);
 
 size_t P_NumPlayersInGame();
-void G_PlayerReborn (player_t &player);
 void P_KillMobj (AActor *source, AActor *target, const AActor *inflictor, bool joinkill, int mod);
 void P_SetPsprite (player_t& player, int position, int32_t stnum);
 void P_ExplodeMissile (AActor* mo);
 bool P_CheckMissileSpawn (AActor* th);
 
-void P_PlayerLookUpDown (player_t *p);
-team_t D_TeamByName (const char *team);
-gender_t D_GenderByName (const char *gender);
+void P_PlayerLookUpDown(player_t* p);
+team_t D_TeamByName(std::string_view team);
+gender_t D_GenderByName(std::string_view gender);
 void AM_Stop();
 
 //
@@ -369,6 +339,9 @@ void CL_ResyncWorldIndex()
 {
 	world_index = CL_CalculateWorldIndexSync();
 	world_index_accum = 0.0f;
+
+	D_DiscardElapsedTime();
+	CL_ResetWorldPrediction();
 }
 
 void Host_EndGame(const char *msg)
@@ -399,7 +372,6 @@ void CL_QuitNetGame(const netQuitReason_e reason)
 	}
 
 	serveraddr = {};
-	noservermsgs = false;
 	AM_Stop();
 
 	serverside = clientside = true;
@@ -424,6 +396,8 @@ void CL_QuitNetGame(const netQuitReason_e reason)
 
 		players.clear();
 	}
+
+	freecams.clear();
 
 	hasReceivedFullUpdate = false;
 
@@ -456,6 +430,9 @@ void CL_QuitNetGame(const netQuitReason_e reason)
 	case NQ_SERVER_DROP:
 		PrintFmt("Dropped by server\n");
 		break;
+	case NQ_SERVER_ABORT:
+		PrintFmt("Server terminated unexpectedly\n");
+		break;
 	}
 
 	if (::debug_disconnect)
@@ -469,7 +446,7 @@ static void CL_HandleDisconnectCompletionPacket()
 	// confirmation.
 	while (::net_message.BytesLeftToRead() > 0)
 	{
-		const ParseResultType result = CL_ParseCommand();
+		const ParseResultType result = CL_ParseCommand(::net_message);
 
 		switch (result.cmd)
 		{
@@ -510,7 +487,7 @@ static void CL_GracefulClientInitiatedDisconnect()
 		++fakeTics;
 		while (NET_GetPacket())
 		{
-			if (messenger.Receive(::net_message) == MessageResultEnum::ACCEPT)
+			if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ACCEPT)
 			{
 				// If we see ACCEPT, it means we have acks that have to be handled immediately.
 				messenger.NextReceivedPacket(::net_message);
@@ -569,24 +546,40 @@ void CL_CompleteDisconnect(netQuitReason_e reason)
 {
 	if (connected and not simulated_connection)
 	{
-		// The server instructed us to drop, so it's already walking us out the door - we only need to
-		// send the acknowledgements, nothing else.
-		if (reason == NQ_SERVER_DROP)
+		switch (reason)
 		{
-			messenger.SendAll(gametic, serveraddr);
-		}
-		else
-		{
-			CL_GracefulClientInitiatedDisconnect();
+			// The server instructed us to drop, so it's already walking us out the door - we only need to
+			// // send the acknowledgements, nothing else.
+			case NQ_SERVER_DROP:
+				messenger.SendAll(gametic, serveraddr);
+				break;
+
+			// The server is just *gone*.  Just silently go away.
+			case NQ_SERVER_ABORT:
+				break;
+
+			// Now the cases where server and client are operating normally.
+			case NQ_SILENT:             [[ fallthrough ]];
+			case NQ_DISCONNECT:         [[ fallthrough ]];
+			case NQ_ABORT:              [[ fallthrough ]];
+			case NQ_PROTO:
+				CL_GracefulClientInitiatedDisconnect();
+				break;
 		}
 
 		CL_DrainSocket();
 	}
 
-	connected = false;
+	connected             = false;
+	::lastEchoedClientTic = 0;
+	::last_svgametic      = 0;
+	world_index           = 0;
+
+	cmdstate.ResetDisplayPlayer();
 
 	messenger = OdaMessenger{ pool };
 
+	CL_ResetWorldPrediction();
 	P_ClearAllNetIds();
 	s_canary.reset();
 	gameaction = ga_fullconsole;
@@ -625,46 +618,45 @@ void CL_CheckDisplayPlayer(void);
 //
 void CL_CheckDisplayPlayer(void)
 {
-	static byte previd = consoleplayer_id;
+	static byte previd = cmdstate.GetConsolePlayerId();
 	byte newid = 0;
+
+	if (cmdstate.IsFreecam())
+		return;
 
 	// [jsd]: try to spy on player by name when connected if spyplayername is set:
 	if (spyplayername.length() > 0) {
 		player_t &spyplayer = nameplayer(spyplayername);
 		if (validplayer(spyplayer)) {
-			displayplayer_id = spyplayer.id;
+			cmdstate.SetDisplayPlayerId(spyplayer.id);
 		}
 	}
 
-	if (displayplayer_id != previd)
-		newid = displayplayer_id;
+	if (cmdstate.GetDisplayPlayerId() != previd)
+		newid = cmdstate.GetDisplayPlayerId();
 
 	if (!validplayer(displayplayer()) || !displayplayer().mo)
-		newid = consoleplayer_id;
+		newid = cmdstate.GetConsolePlayerId();
 
 	if (!P_CanSpy(consoleplayer(), displayplayer(), demoplayback || netdemo.isInPlayback()))
-		newid = consoleplayer_id;
+		newid = cmdstate.GetConsolePlayerId();
 
-	if (displayplayer().spectator && not displayplayer().isFreecam)
-		newid = consoleplayer_id;
+	if (displayplayer().spectator)
+		newid = cmdstate.GetConsolePlayerId();
 
 	if (newid)
 	{
 		// Request information about this player from the server
 		// (weapons, ammo, health, etc)
-		// server doesnt know about clientside freecam, dont tell it
-		if (not displayplayer().isFreecam && newid != freecamplayer_id)
-		{
-			messenger.Reliable().Write(CLC_Spy(newid));
-		}
-		displayplayer_id = newid;
+		messenger.Reliable().Write(CLC_Spy(newid));
+		cmdstate.SetDisplayPlayerId(newid);
 
 		// We have no idea where the new view target's weapon is sitting until the
 		// server tells us, and in a netdemo it may never tell us at all.
 		//
 		// Park it at the neutral position rather than wherever we last
 		// left this player.
-		if (newid != consoleplayer_id && validplayer(displayplayer()))
+		if (newid != cmdstate.GetConsolePlayerId() and validplayer(displayplayer()))
 			P_RestPsprites(displayplayer());
 
 		// Changing display player can sometimes affect status bar visibility
@@ -687,7 +679,7 @@ void CL_CheckDisplayPlayer(void)
 // are made to ensure only spectators can view enemy players.
 //
 template<class Iterator>
-void CL_SpyCycle(Iterator begin, Iterator end)
+void CL_SpyCycle(const Iterator& begin, const Iterator& end, bool forward)
 {
 	// Make sure we have players to iterate over
 	if (players.empty())
@@ -695,7 +687,7 @@ void CL_SpyCycle(Iterator begin, Iterator end)
 
 	if (gamestate == GS_INTERMISSION)
 	{
-		displayplayer_id = consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 		return;
 	}
 
@@ -707,7 +699,7 @@ void CL_SpyCycle(Iterator begin, Iterator end)
 
 	// set the sentinal iterator to point to displayplayer
 	Iterator sentinal = begin;
-	while (sentinal != end && sentinal->id != displayplayer_id)
+	while (sentinal != end and sentinal->id != cmdstate.GetDisplayPlayerId())
 		++sentinal;
 
 	// We can't find the displayplayer.  This is bad.
@@ -722,28 +714,117 @@ void CL_SpyCycle(Iterator begin, Iterator end)
 		// Increment iterator and wrap around if we hit end.
 		// The sentinal will stop the lop.
 		if (++it == end)
-			it = begin;
-
-		player_t& self = consoleplayer();
-		player_t& player = *it;
-
-		// spectators only cycle between active players
-		if (P_CanSpy(self, player, demoplayback || netdemo.isInPlayback()))
 		{
-			displayplayer_id = player.id;
-			CL_CheckDisplayPlayer();
-
-			if (demoplayback)
+			if (freecams.empty() or not CL_FreecamAllowSpy())
 			{
-				consoleplayer_id = player.id;
+				it = begin;
+			}
+			else // freecams available
+			{
+				cmdstate.SetFreecamId(forward ? freecams.front().id : freecams.back().id);
+				R_ForceViewWindowResize();
 				ST_ForceRefresh();
+				return;
 			}
 
-			P_FriendlyEffects(); // Mark any new friendly monsters with an effect
-
-			return;
 		}
+
+		if (CL_SpyPlayerIfAble(*it))
+			return;
+
 	} while (it != sentinal);
+}
+
+bool CL_SpyPlayerIfAble(player_t& player)
+{
+	// spectators only cycle between active players
+	if (P_CanSpy(consoleplayer(), player, demoplayback or netdemo.isInPlayback()))
+	{
+		cmdstate.SetDisplayPlayerId(player.id);
+		CL_CheckDisplayPlayer();
+
+		if (demoplayback)
+		{
+			cmdstate.SetPlayerIds(player.id);
+			ST_ForceRefresh();
+		}
+
+		P_FriendlyEffects(); // Mark any new friendly monsters with an effect
+
+		return true;
+	}
+	return false;
+}
+
+void CL_SpyCycleFreecams(bool forward)
+{
+	const byte current_id = cmdstate.GetFreecamId();
+
+	if (players.empty() and freecams.empty())
+		return;
+
+	const freecam_t* nextcam = freecam_t::getfreecam(forward ? current_id + 1 : current_id - 1);
+
+	if (nextcam)
+	{
+		cmdstate.SetFreecamId(nextcam->id);
+	}
+	else // back to players
+	{
+		if (forward)
+		{
+			for (auto& player : players)
+			{
+				if (CL_SpyPlayerIfAble(player))
+					break;
+			}
+		}
+		else
+		{
+			for (auto& player : std::ranges::reverse_view(players))
+			{
+				if (CL_SpyPlayerIfAble(player))
+					break;
+			}
+		}
+		R_ForceViewWindowResize();
+		ST_ForceRefresh();
+	}
+}
+
+//
+// CL_GetDisplayCamera
+//
+// Returns the camera of the object currently being displayed on screen
+// Does not have to be a player!
+//
+AActor::AActorPtr& CL_GetDisplayCamera()
+{
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().camera;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
+}
+
+// CL_GetDisplayMobj
+//
+// Returns the mobj of the object currently being displayed on screen
+// Does not have to be a player!
+//
+AActor::AActorPtr& CL_GetDisplayMobj()
+{
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+		    return displayplayer().mo;
+		case DisplayingMobj::FREECAM:
+		    return freecam_t::getfreecam(cmdstate.GetFreecamId())->mo;
+	}
 }
 
 void D_ProcessEvents();
@@ -757,7 +838,17 @@ void NetUpdate (void)
 {
 	I_StartTic ();
 	D_ProcessEvents ();
-	G_BuildTiccmd (consoleplayer().netcmds[gametic % BACKUPTICS]);
+
+	switch (cmdstate.whoIsDisplaying())
+	{
+		case DisplayingMobj::CONSOLEPLAYER:
+		case DisplayingMobj::REMOTEPLAYER:
+			G_BuildTiccmd(consoleplayer().netcmds[gametic % BACKUPTICS]);
+		    break;
+		case DisplayingMobj::FREECAM:
+		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
+		    break;
+	}
 }
 
 extern bool advancedemo;
@@ -855,8 +946,7 @@ void CL_RunTics()
 	if (!connected)
 		CL_RequestConnectInfo();
 
-	// [RH] Use the consoleplayer's camera to update sounds
-	S_UpdateSounds(listenplayer().camera);	// move positional sounds
+	S_UpdateSounds(CL_GetDisplayCamera());	// move positional sounds
 	S_UpdateMusic();	// play another chunk of music
 
 	D_DisplayTicker();
@@ -1034,8 +1124,7 @@ BEGIN_COMMAND (serverinfo)
         {
             size_t FieldLength = Cvar->name().length();
 
-            if (FieldLength > MaxFieldLength)
-                MaxFieldLength = FieldLength;
+            MaxFieldLength = std::max(FieldLength, MaxFieldLength);
 
 			// store this cvar name in our vector to be sorted later
 			server_cvars.push_back(Cvar->name());
@@ -1045,7 +1134,7 @@ BEGIN_COMMAND (serverinfo)
     }
 
 	// sort the list of cvars
-	std::sort(server_cvars.begin(), server_cvars.end());
+	std::ranges::sort(server_cvars);
 
     // Heading
     PrintFmt("\n{1:>{0}} - Value\n", MaxFieldLength, "Name");
@@ -1053,8 +1142,7 @@ BEGIN_COMMAND (serverinfo)
     // Data
 	for (const auto& varname : server_cvars)
 	{
-		cvar_t *dummy;
-		Cvar = cvar_t::FindCVar(varname.c_str(), &dummy);
+		Cvar = cvar_t::FindCVar(varname);
 
 		PrintFmt("{1:>{0}} - {2}\n",
 			     MaxFieldLength,
@@ -1122,7 +1210,7 @@ BEGIN_COMMAND (spectate)
 	if (spectator)
 	{
 		// reset camera to self
-		displayplayer_id = consoleplayer_id;
+		cmdstate.ResetDisplayPlayer();
 		CL_CheckDisplayPlayer();
 	}
 
@@ -1186,9 +1274,9 @@ BEGIN_COMMAND (flagnext)
 		for (int i = 0; i < NUMTEAMS; i++)
 		{
 			byte id = GetTeamInfo(static_cast<team_t>(i))->FlagData.flagger;
-			if (id != 0 && displayplayer_id != id)
+			if (id != 0 and cmdstate.GetDisplayPlayerId() != id)
 			{
-				displayplayer_id = id;
+				cmdstate.SetDisplayPlayerId(id);
 				CL_CheckDisplayPlayer();
 				return;
 			}
@@ -1199,13 +1287,19 @@ END_COMMAND (flagnext)
 
 BEGIN_COMMAND (spynext)
 {
-	CL_SpyCycle(players.begin(), players.end());
+	if (cmdstate.IsFreecam())
+		CL_SpyCycleFreecams(true);
+	else
+		CL_SpyCycle(players.begin(), players.end(), true);
 }
 END_COMMAND (spynext)
 
 BEGIN_COMMAND (spyprev)
 {
-	CL_SpyCycle(players.rbegin(), players.rend());
+	if (cmdstate.IsFreecam())
+		CL_SpyCycleFreecams(false);
+	else
+		CL_SpyCycle(players.rbegin(), players.rend(), false);
 }
 END_COMMAND (spyprev)
 
@@ -1216,7 +1310,7 @@ BEGIN_COMMAND (spy)
 			PrintFmt(PRINT_HIGH, "Unfollowing player '{}'.\n", spyplayername);
 
 			// revert to not spying:
-			displayplayer_id = consoleplayer_id;
+			cmdstate.ResetDisplayPlayer();
 		} else {
 			PrintFmt(PRINT_HIGH, "Expecting player name.  Try 'players' to list all player names.\n");
 		}
@@ -1294,7 +1388,7 @@ void CL_NetDemoPlay(const std::string& filename)
 	std::string found = M_FindUserFileName(filename, ".odd");
 	if (found.empty())
 	{
-		found = M_GetNetDemoFileName(filename, cl_netdemodir);
+		found = M_FindNetDemoFileName(filename, cl_netdemodir);
 		if (found.empty())
 		{
 			PrintFmt(PRINT_WARNING, "Could not find demo {}.\n", filename);
@@ -1630,9 +1724,26 @@ void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
 	if (mobj->x == x && mobj->y == y && mobj->z == z)
 		return;
 
-	P_CheckPosition(mobj, x, y);
-	mobj->UnlinkFromWorld ();
+	if (not P_CheckPosition(mobj, x, y))
+	{
+		// In the event that the server puts the mobj into a place where it's overlapping
+		// another mobj, the movement code is going to deadlock these mobjs, preventing
+		// motion prediction and certainly ghosting out them out.  They essentially have
+		// mispredicted NON-motion, so downgrade their credibility.
+		if (BlockingMobj)
+		{
+			if (BlockingMobj->IsMonster())
+			{
+				BlockingMobj->credibility.MarkMispredicted();
+			}
+			if (mobj->IsMonster())
+			{
+				mobj->credibility.MarkMispredicted();
+			}
+		}
+	}
 
+	mobj->UnlinkFromWorld ();
 	mobj->x = x;
 	mobj->y = y;
 	mobj->z = z;
@@ -1641,6 +1752,40 @@ void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
 	mobj->dropoffz = tmdropoffz;
 	mobj->floorsector = tmfloorsector;
 	mobj->LinkToWorld ();
+}
+
+/// Move a mobj as though it had teleported via P_TeleportMove.
+///
+/// One major way this differs from plain old CL_MoveThing is that, like P_TeleportMove, it does
+/// not call P_CheckPosition, and instead uses a relatively simple assignment of position without
+/// doing things that would trigger dropoff, or trigger specials immediately.
+///
+/// Special knowledge:  It is assumed that the real P_TeleportMove is called as the result of a
+///                     an immediately preceding ActivateLine.  The server still sends us the
+///                     TeleportMobj message to ensure that mispredictions are corrected ASAP,
+///                     and we need to perform the lightweight equivalent of that here.
+void CL_TeleportThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
+{
+	if (not mobj)
+		return;
+
+	// If a preceding ActivateLine put us in the right spot, there's no need to do anything more.
+	if (mobj->x == x and mobj->y == y and mobj->z == z)
+		return;
+
+	// The remainder of this function is modeled after the key parts of P_TeleportMove that directly
+	// influence the client and its predictions, minus the parts that the server MUST decide and the
+	// parts that the assumed preceding CL_ActivateLine + real P_TeleportMove would've already done.
+	// Reminder - we're doing this to clear up any potential mispredictions based on the thing's
+	// potentially mispredicted starting state.
+
+	const subsector_t* newsubsec = P_PointInSubsector (x,y);
+
+	mobj->SetOrigin(x, y, z);
+	mobj->floorz       = P_FloorHeight(x, y, newsubsec->sector);
+	mobj->ceilingz     = P_CeilingHeight(x, y, newsubsec->sector);
+	mobj->dropoffz     = mobj->floorz;
+	mobj->floorsector  = newsubsec->sector;
 }
 
 //
@@ -1721,15 +1866,19 @@ void CL_SpectatePlayer(player_t& player, bool spectate)
 			player.cheats |= CF_FLY;					// Make players fly by default
 			player.deltaviewheight = 1000 << FRACBITS;	// GhostlyDeath -- Sometimes if the player spectates while he is falling down he squats
 
+			if (cl_noclip_spectator)
+				player.cheats |= CF_NOCLIP;
+
 			movingsectors.clear(); // Clear all moving sectors, otherwise client side prediction will not move active sectors
 		}
 		else
 		{
-			if (!netdemo.isPlaying())
+			if (not netdemo.isInPlayback())
 			{
-				displayplayer_id = consoleplayer_id; // get out of spynext
+				cmdstate.ResetDisplayPlayer(); // get out of spynext
 			}
 			player.cheats &= ~CF_FLY;	// remove flying ability
+			player.cheats &= ~CF_NOCLIP;
 		}
 
 		ClientReplay::getInstance().reset();
@@ -1978,7 +2127,7 @@ bool CL_PrepareConnect()
 		BREAKVER(gameversion, major, minor, patch);
 		PrintFmt(PRINT_HIGH, "> Server Version {}.{}.{}\n", major, minor, patch);
 
-		std::string msg = VersionMessage(::gameversion, GAMEVER, NULL);
+		std::string msg = VersionMessage(::gameversion, GAMEVER);
 		if (!msg.empty())
 		{
 			PrintFmt(PRINT_WARNING, "{}", msg);
@@ -1989,7 +2138,7 @@ bool CL_PrepareConnect()
 	else
 	{
 		// [AM] Not worth sorting out what version it actually is.
-		std::string msg = VersionMessage(MAKEVER(0, 3, 0), GAMEVER, NULL);
+		std::string msg = VersionMessage(MAKEVER(0, 3, 0), GAMEVER);
 		PrintFmt(PRINT_WARNING, "{}", msg);
 		CL_QuitNetGame(NQ_ABORT);
 		return false;
@@ -2063,6 +2212,7 @@ bool CL_PrepareConnect()
 bool CL_Connect()
 {
 	players.clear();
+	freecams.clear();
 
 	connected = true;
 	multiplayer = true;
@@ -2095,7 +2245,7 @@ bool CL_Connect()
 	// the messenger do its thing.
 	::net_message.SeekRead(0, buf_t::BT_START);
 
-	if (messenger.Receive(::net_message) == MessageResultEnum::ABORT)
+	if (messenger.Receive(gametic, ::net_message) == MessageResultEnum::ABORT)
 	{
 		CL_QuitNetGame(NQ_PROTO);
 	}
@@ -2119,9 +2269,7 @@ bool CL_Connect()
 	if(validplayer(consoleplayer()))
 		consoleplayer().psprites[ps_weapon].sy = 32*FRACUNIT+0x6000;
 
-	noservermsgs = false;
 	last_received = gametic;
-
 	gamestate = GS_CONNECTED;
 
 	return true;
@@ -2206,7 +2354,7 @@ void CL_TryToConnect(uint32_t server_token)
 
 		CL_SendUserInfo(netBuf); // send userinfo
 
-		MSG_WriteString(&netBuf, connectpasshash.c_str());
+		MSG_WriteString(&netBuf, connectpasshash);
 
 		NET_SendPacket(netBuf, serveraddr);
 	}
@@ -2256,7 +2404,7 @@ void CL_ClearSectorSnapshots()
 MessageResultEnum CL_ReadPacketHeader()
 {
 	::netgraph.addTrafficIn(::net_message.size());
-	return ::messenger.Receive(::net_message);
+	return ::messenger.Receive(gametic, ::net_message);
 }
 
 // Returns true if all is good, false if we need to bail out of further processing.
@@ -2278,11 +2426,25 @@ MessageResultEnum CL_AcceptNetMessage()
 		}
 		return MessageResultEnum::ACCEPT;
 	}
+
+	// In this case, there is no new packet, but it's possible that the client has
+	// deferred messages on its own entirely in a previous tic.  We want to handle
+	// those even if there's no actual new packet off the network, so try to do so.
+	CL_ProcessDeferredCommands();
+
 	return MessageResultEnum::DEFER;
 }
 
 MessageResultEnum CL_ProcessCurrentAvailableMessages()
 {
+	if (        s_canary
+	    and     s_canary->IsConnected()
+	    and not s_canary->IsAlive())
+	{
+		CL_QuitNetGame(NQ_SERVER_ABORT);
+		return MessageResultEnum::ABORT;
+	}
+
 	auto result = CL_AcceptNetMessage();
 	while (result == MessageResultEnum::ACCEPT)
 	{
@@ -2305,9 +2467,6 @@ void CL_SaveCmd(void)
 
 extern int outrate;
 
-// TODO:  we have to stop doing this willy-nilly extern madness..
-extern vissprite_t* closestNonCredibleVisSprite;
-
 //
 // CL_SendCmd
 //
@@ -2329,12 +2488,27 @@ void CL_SendCmd(void)
 			messenger.BestEffort().Write (CLC_SpectateUpdate(player));
 		}
 
-		if (closestNonCredibleVisSprite)
+		if (not player.mobjsToUpdate.empty())
 		{
-			closestNonCredibleVisSprite->mo->credibility.Challenge();
+			odaproto::clc::SendMobjUpdate onDemandMobjsMsg;
 
-			messenger.Reliable().Write(CLC_SendMobjUpdate(closestNonCredibleVisSprite->mo->netid));
-			closestNonCredibleVisSprite = nullptr;
+			for (auto& mobjPtr : player.mobjsToUpdate)
+			{
+				// We use the collection of AActorPtrs because it lets us safely and lazily keep the
+				// mobjs up to date and not have to worry about all the situations that would otherwise
+				// force us to go out of our way to discard the pending requests.
+				if (mobjPtr)
+				{
+					constexpr int MAX_CHALLENGE_RATE_HZ       = 5;
+					constexpr int MAX_CHALLENGE_INTERVAL_TICS = TICRATE / MAX_CHALLENGE_RATE_HZ;
+
+					mobjPtr.get()->credibility.Challenge(MAX_CHALLENGE_INTERVAL_TICS);
+					onDemandMobjsMsg.add_netid(mobjPtr->netid);
+				}
+			}
+			messenger.Reliable().Write(onDemandMobjsMsg);
+
+			player.mobjsToUpdate.clear();
 		}
 
 		odaproto::clc::PlayerInput& currentNetcmd = localcmds[gametic % MAXSAVETICS];
@@ -2370,22 +2544,20 @@ void CL_SendCmd(void)
 		OdaMessenger::Sender guard(messenger, gametic, serveraddr);
 
 		guard.SendHighPriority();
-		if (guard.SendStandard() == MessageResultEnum::ABORT)
-		{
-			CL_QuitNetGame(NQ_SERVER_DROP);
-		}
-		else
-		{
-			const size_t retransmittedByteCount = guard.SendRetransmissions();
+		guard.SendStandard();           // We do not check for ABORT because the client has the last_received
+		                                // safety checks (see defs of and calls to CL_PacketLossHaltIsInEffect() and
+		                                // CL_NetworkErrorIsIndicated()), and we want the client to try to stay
+		                                // connected as long as possible, unless dictated by the user or the server.
 
-			const int currentSendSize    = messenger.GetLastSendSize();
-			const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+		const size_t retransmittedByteCount = guard.SendRetransmissions();
 
-			netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
-			netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
-			netgraph.addTrafficOut(totalSentByteCount);
-			outrate += totalSentByteCount;
-		}
+		const int currentSendSize    = messenger.GetLastSendSize();
+		const int totalSentByteCount = currentSendSize + static_cast<int>(retransmittedByteCount);
+
+		netgraph.setReliableNonContiguousRetransmits(messenger.GetNonContiguousRetransmitPackets());
+		netgraph.setReliableSendDepth(messenger.GetPendingAckCount());
+		netgraph.addTrafficOut(totalSentByteCount);
+		outrate += totalSentByteCount;
 	}
 }
 
@@ -2433,6 +2605,18 @@ void CL_SendSummonFriendCheat(const char* summon)
 	messenger.Reliable().Write(CLC_CheatSummonFriend(summon));
 }
 
+bool CL_FreecamAllowedOnLevel()
+{
+	return (netdemo.isInPlayback() or (G_IsLivesGame() and not G_IsTeamGame()));
+}
+
+bool CL_FreecamAllowSpy()
+{
+	return (netdemo.isInPlayback() or
+		   (consoleplayer().playerstate == PST_DEAD and
+			consoleplayer().lives < 1 and
+			::levelstate.getState() == LevelState::INGAME));
+}
 
 void PickupMessage (const AActor *toucher, const char *message)
 {
@@ -2576,11 +2760,11 @@ static v3fixed_t CurrentDeltaFromSnapshot(const player_t& player, const PlayerSn
 //
 // CL_SimulatePlayers()
 //
-// Iterates through the players vector and loads the world_index snapshot
+// Iterates through the players vector and loads the given world_index snapshot
 // for all players except consoleplayer, as this is handled by the prediction
 // functions.
 //
-void CL_SimulatePlayers()
+void CL_SimulatePlayers(int serverTic)
 {
 	for (auto& player : players)
 	{
@@ -2588,29 +2772,46 @@ void CL_SimulatePlayers()
 			continue;
 
 		// Consoleplayer is handled in CL_PredictWorld
-		if (player.id == consoleplayer_id)
+		if (player.id == cmdstate.GetConsolePlayerId())
 			continue;
 
-		PlayerSnapshot snap = player.snapshots.getSnapshot(world_index);
+		PlayerSnapshot snap = player.snapshots.getSnapshot(serverTic);
 		if (snap.isValid())
 		{
 			// Examine the old position.  If it doesn't match the snapshot for the
-			// previous world_index, then old position was probably extrapolated
+			// previous serverTic, then old position was probably extrapolated
 			// and should be smoothly moved towards the corrected position instead
 			// of snapping to it.
 
 			if (snap.isContinuous())
 			{
 				// [SL] Save the position prior to the new update so it can be
-				// used for rendering interpolation
-				player.mo->prevx = player.mo->x;
-				player.mo->prevy = player.mo->y;
-				player.mo->prevz = player.mo->z;
+				// used for rendering interpolation.
+				//
+				// Skip the position if CL_ResetSectors already captured it this
+				// tic, before rolling the sector under them back (and with it,
+				// this player's z).
+				if (player.mo->prevCaptureTic != gametic)
+				{
+					player.mo->prevx = player.mo->x;
+					player.mo->prevy = player.mo->y;
+					player.mo->prevz = player.mo->z;
+				}
 				player.mo->prevangle = player.mo->angle;
 				player.mo->prevpitch = player.mo->pitch;
 
 				v3fixed_t offset = CurrentDeltaFromSnapshot(player,
-				                                            player.snapshots.getSnapshot(world_index - 1));
+				                                            player.snapshots.getSnapshot(serverTic - 1));
+
+				// A player standing on the floor has their z dictated by the sector beneath them.
+				// When that sector is moving, the rollback has just placed them at this tic's
+				// floor height while the previous snapshot is one tic of sector motion away, so
+				// the z difference is not an extrapolation error.
+				//
+				// Correcting for it would push them off the floor every tic (presenting as a short
+				// "jitter" when the lift reaches the top and stops.
+				if (player.mo->z <= player.mo->floorz)
+					offset.z = 0;
 
 				// The following block is there to "jailbreak" a remote player whose predicted mobj
 				// movement resulted in a substantial disagreement with the server for a relatively
@@ -2641,7 +2842,7 @@ void CL_SimulatePlayers()
 					int ticsAgo = 2;
 					while (ticsAgo <= EXCESSIVE_TIME)
 					{
-						const PlayerSnapshot historicalSnap = player.snapshots.getSnapshot(world_index - ticsAgo);
+						const PlayerSnapshot historicalSnap = player.snapshots.getSnapshot(serverTic - ticsAgo);
 
 							if (not (    historicalSnap.isValid()
 							     and historicalSnap.isContinuous()
@@ -2662,7 +2863,7 @@ void CL_SimulatePlayers()
 				{
 					#ifdef _SNAPSHOT_DEBUG_
 					PrintFmt(PRINT_HIGH, "Snapshot {}, Correcting extrapolation error of {}\n",
-					         world_index, dist >> FRACBITS);
+					         serverTic, dist >> FRACBITS);
 					#endif  // _SNAPSHOT_DEBUG_
 
 					static constexpr fixed_t correction_amount = FRACUNIT * 0.80f;
@@ -2723,7 +2924,7 @@ void CL_SimulateWorld()
 	int upper_sync_limit = CL_CalculateWorldIndexSync() + MAX_AHEAD;
 
 	// Was the displayplayer just teleported?
-	bool continuous = displayplayer().snapshots.getSnapshot(world_index).isContinuous();
+	const bool continuous = cmdstate.IsPlayer() and displayplayer().snapshots.getSnapshot(world_index).isContinuous();
 
 	// Reset the synchronization with the server if needed
 	if (world_index <= 0 || !continuous ||
@@ -2760,7 +2961,6 @@ void CL_SimulateWorld()
 	netgraph.setWorldIndexSync(world_index - (last_svgametic - cl_interp));
 
 	CL_SimulateSectors();
-	CL_SimulatePlayers();
 
 	// [SL] 2012-03-17 - Try to maintain sync with the server by gradually
 	// slowing down or speeding up world_index
@@ -2775,10 +2975,99 @@ void CL_SimulateWorld()
 	world_index = world_index + 1 + drift_correction;
 }
 
+/// This function updates the given player's mobjsToUpdate to contain only the small subset
+/// that are highest-priority for immediate on-demand updates from the server.  The intended
+/// use is to bust ghosts that are nearby and/or are likely to create other ghosts.
+///
+/// It assumes that the player's sortedMobjs have been pre-loaded with mobjs that are believed
+/// likely candidates to be ghosts.
+void CL_SelectPotentialDesynchedMobjs(player_t& player)
+{
+	if (player.sortedMobjs.empty())
+		return;
+
+	if (not player.serverRefreshRequestsAreEnabled)
+	{
+		player.sortedMobjs.clear();
+		return;
+	}
+
+	// Though we are updating the player given to this function, we want to sort from wherever
+	// the camera is, which may or may not be the same player.
+	const player_t& viewingPlayer = displayplayer();
+	const AActor*   camera        = viewingPlayer.camera ? viewingPlayer.camera : viewingPlayer.mo;
+	if (camera)
+	{
+		constexpr size_t MAX_ELEMENTS_TO_REQUEST = 10;
+		if (player.sortedMobjs.size() > MAX_ELEMENTS_TO_REQUEST)
+		{
+			const int mostSignificantX = FIXED2INT(camera->x);
+			const int mostSignificantY = FIXED2INT(camera->y);
+
+			for (auto mobjInfoIter  = player.sortedMobjs.begin();
+			          mobjInfoIter != player.sortedMobjs.end();
+			        )
+			{
+				// Make sure that any mobjs that will go away at the end of this tic are excluded.
+				if (mobjInfoIter->actorPtr->WasDestroyed())
+				{
+					using std::swap;
+					swap(*mobjInfoIter, player.sortedMobjs.back());
+					player.sortedMobjs.pop_back();
+
+					// Note that we leave the iterator in place because it already points to an
+					// unprocessed element.
+				}
+				else
+				{
+					// Do the arithmetic in 64 bits to avoid a known integer overflow at the extremes of our range.
+					const int64_t dx = mostSignificantX - FIXED2INT(mobjInfoIter->actorPtr->x);
+					const int64_t dy = mostSignificantY - FIXED2INT(mobjInfoIter->actorPtr->y);
+
+					// The sort key is distance squared divided by time since start of predicted
+					// motion.  This provides a decent balance between closest mobjs and mobjs that
+					// are distant but have been wandering long enough to cause credible monsters
+					// to become ghosts themselves.
+					mobjInfoIter->distanceSquared = (dx * dx) + (dy * dy);
+
+					if (const int64_t age = mobjInfoIter->actorPtr->credibility.GetMotionAge())
+					{
+						mobjInfoIter->distanceSquared /= age;
+					}
+					++mobjInfoIter;
+				}
+			}
+
+			// If we happened to drop below the max elements due to destroyed mobjs, don't bother sorting.
+			if (player.sortedMobjs.size() > MAX_ELEMENTS_TO_REQUEST)
+			{
+				auto priorityCompare = [](const auto& mobj1, const auto& mobj2)
+				{
+					return mobj1.distanceSquared < mobj2.distanceSquared;
+				};
+
+				// Partial_sort because it's optimized for selecting a small number of sorted
+				// elements from a much, much larger set.
+				std::partial_sort(player.sortedMobjs.begin(),
+				                  player.sortedMobjs.begin() + MAX_ELEMENTS_TO_REQUEST,
+				                  player.sortedMobjs.end(),
+				                  priorityCompare);
+
+				player.sortedMobjs.erase(player.sortedMobjs.begin() + MAX_ELEMENTS_TO_REQUEST,
+				                         player.sortedMobjs.end());
+			}
+
+			for (const auto& mobjInfo : player.sortedMobjs)
+			{
+				player.mobjsToUpdate.insert(mobjInfo.actorPtr->ptr());
+			}
+			player.sortedMobjs.clear();
+		}
+	}
+}
+
 void OnChangedSwitchTexture (line_t *line, int useAgain) {}
 void SV_OnActivatedLine(line_t* line, AActor* mo, const int side,
                         const LineActivationType activationType, const bool bossaction)
 {
 }
-
-VERSION_CONTROL (cl_main_cpp, "$Id$")

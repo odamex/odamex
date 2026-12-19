@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -70,7 +68,7 @@ enum struct missing_dir_policy_t
 void D_AddSearchDir(std::vector<std::string> &dirs, const char *newdir, missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
 void D_AddSearchDir(std::vector<std::string> &dirs, std::string newdir, missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
 void D_AddSearchDirList(std::vector<std::string> &dirs, const char *newdirs, missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
-void D_AddSearchDirList(std::vector<std::string> &dirs, std::string newdirs, missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
+void D_AddSearchDirList(std::vector<std::string> &dirs, std::string_view newdirs, missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
 void D_AddPlatformSearchDirs(std::vector<std::string>& dirs);
 void D_LoadResolvedPatches(bool reloadStrings = false);
 std::string D_CleanseFileName(const std::string &filename, const std::string &ext = "");
@@ -82,6 +80,7 @@ extern OWantFiles missingfiles;
 extern bool capfps;
 extern float maxfps;
 void D_ClearTaskSchedulers();
+void D_DiscardElapsedTime();
 void D_RunTics(void (*sim_func)(), void(*display_func)());
 
 void D_AddWadCommandLineFiles(OWantFiles& out);

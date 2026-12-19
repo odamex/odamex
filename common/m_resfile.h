@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2021 by Alex Mayfield.
 //
 // This program is free software; you can redistribute it and/or
@@ -21,6 +19,8 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+
+#include <vector>
 
 #include "ohash.h"
 
@@ -74,7 +74,7 @@ class OResFile
 	static bool makeWithHash(OResFile& out, const std::string& file,
 	                         const OMD5Hash& hash);
 };
-typedef std::vector<OResFile> OResFiles;
+using OResFiles = std::vector<OResFile>;
 
 /**
  * @brief A handle that represents a "wanted" file that may or may not exist.

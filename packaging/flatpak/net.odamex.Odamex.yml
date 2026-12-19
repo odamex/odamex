@@ -2,7 +2,7 @@
 ---
 app-id: net.odamex.Odamex
 runtime: org.freedesktop.Platform
-runtime-version: "25.08"
+runtime-version: "26.08"
 sdk: org.freedesktop.Sdk
 command: select-exe
 separate-locales: false
@@ -71,20 +71,20 @@ modules:
       - "/lib/wx"
       - "/share/aclocal"
       - "/share/bakefile"
-      - "/lib/libwx_gtk3u_adv-3.3*"
-      - "/lib/libwx_gtk3u_aui-3.3*"
-      - "/lib/libwx_gtk3u_gl-3.3*"
-      - "/lib/libwx_gtk3u_media-3.3*"
-      - "/lib/libwx_gtk3u_propgrid-3.3*"
-      - "/lib/libwx_gtk3u_qa-3.3*"
-      - "/lib/libwx_gtk3u_ribbon-3.3*"
-      - "/lib/libwx_gtk3u_richtext-3.3*"
-      - "/lib/libwx_gtk3u_stc-3.3*"
+      - "/lib/libwx_gtk3u_adv-3.*"
+      - "/lib/libwx_gtk3u_aui-3.*"
+      - "/lib/libwx_gtk3u_gl-3.*"
+      - "/lib/libwx_gtk3u_media-3.*"
+      - "/lib/libwx_gtk3u_propgrid-3.*"
+      - "/lib/libwx_gtk3u_qa-3.*"
+      - "/lib/libwx_gtk3u_ribbon-3.*"
+      - "/lib/libwx_gtk3u_richtext-3.*"
+      - "/lib/libwx_gtk3u_stc-3.*"
     sources:
       - type: git
         url: https://github.com/wxWidgets/wxWidgets.git
-        tag: v3.3.3
-        commit: 670835aec7e54b9e9d5a50d6a1aea1e8ba0bcdb2
+        tag: v3.4.0
+        commit: 3b15d25144a3f20634b949222ac6e9972e98272c
   # Odamex (combined)
   - name: Odamex
     buildsystem: cmake-ninja

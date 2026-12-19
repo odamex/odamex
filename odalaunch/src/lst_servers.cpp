@@ -135,14 +135,18 @@ void LstOdaServerList::OnOpenContextMenu(wxContextMenuEvent& event)
 void LstOdaServerList::SetupServerListColumns()
 {
 	wxFileConfig ConfigInfo;
-	wxInt32 WidthAttr, WidthName, WidthPing, WidthPlayers, WidthWads, WidthMap,
-	        WidthType, WidthIwad, WidthAddress;
+	wxInt32 WidthName;
+	wxInt32 WidthPing;
+	wxInt32 WidthPlayers;
+	wxInt32 WidthWads;
+	wxInt32 WidthMap;
+	wxInt32 WidthType;
+	wxInt32 WidthIwad;
+	wxInt32 WidthAddress;
 
 	DeleteAllColumns();
 
 	// Read in the column widths
-	//ConfigInfo.Read("ServerListWidthAttr"), &WidthAttr, 40);
-	WidthAttr = 24; // fixed column size
 	ConfigInfo.Read("ServerListWidthName", &WidthName, 150);
 	ConfigInfo.Read("ServerListWidthPing", &WidthPing, 60);
 	ConfigInfo.Read("ServerListWidthPlayers", &WidthPlayers, 80);
@@ -153,10 +157,7 @@ void LstOdaServerList::SetupServerListColumns()
 	ConfigInfo.Read("ServerListWidthAddress", &WidthAddress, 130);
 
 	// set up the list columns
-	InsertColumn(serverlist_field_attr,
-	             "",
-	             wxLIST_FORMAT_LEFT,
-	             WidthAttr);
+	InsertIconColumn(serverlist_field_attr);
 
 	// We sort by the numerical value of the item data field, so we can sort
 	// passworded servers
@@ -203,7 +204,7 @@ void LstOdaServerList::SetupServerListColumns()
 	             WidthAddress);
 
 	// Passworded server icon
-	ImageList_Padlock = AddImageSmall(wxXmlResource::Get()->LoadBitmap("locked_server").ConvertToImage());
+	ImageList_Padlock = AddIconColumnImage(wxXmlResource::Get()->LoadBitmap("locked_server").ConvertToImage());
 	ImageList_PingGreen = AddImageSmall(wxXmlResource::Get()->LoadBitmap("bullet_green").ConvertToImage());
 	ImageList_PingOrange = AddImageSmall(wxXmlResource::Get()->LoadBitmap("bullet_orange").ConvertToImage());
 	ImageList_PingRed = AddImageSmall(wxXmlResource::Get()->LoadBitmap("bullet_red").ConvertToImage());
@@ -421,7 +422,7 @@ void LstOdaServerList::AddServerToList(const Server& s,
 
 		for(size_t i = 2; i < WadCount; ++i)
 		{
-			pwad = s.Info.Wads[i].Name.substr(0, s.Info.Wads[i].Name.find('.'));
+			pwad = s.Info.Wads[i].Name.substr(0, s.Info.Wads[i].Name.rfind('.'));
 
 			wadlist.append(pwad);
 			wadlist.append(" ");
@@ -451,7 +452,7 @@ void LstOdaServerList::AddServerToList(const Server& s,
 	if(WadCount)
 	{
 		std::string iwad;
-		iwad = s.Info.Wads[1].Name.substr(0, s.Info.Wads[1].Name.find('.'));
+		iwad = s.Info.Wads[1].Name.substr(0, s.Info.Wads[1].Name.rfind('.'));
 
 		li.m_col = serverlist_field_iwad;
 		li.m_text = stdstr_towxstr(iwad);

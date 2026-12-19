@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -273,17 +271,20 @@ void R_MapSlopedPlane(int y, int x1, int x2)
 void R_MapLevelPlane(int y, int x1, int x2)
 {
 	fixed_t distance = FixedMul(planeheight, yslope[y]);
-	fixed_t slope = static_cast<fixed_t>(focratio * FixedDiv(planeheight, abs(centery - y) << FRACBITS));
+	const fixed_t slope = FixedDiv(distance, FocalLengthX);
 
-	dspan.xstep = FixedMul(pl_xstepscale, slope);
-	dspan.ystep = FixedMul(pl_ystepscale, slope);
+	const fixed_t xstep = FixedMul(pl_xstepscale, slope);
+	const fixed_t ystep = FixedMul(pl_ystepscale, slope);
+	dspan.xstep = xstep;
+	dspan.ystep = ystep;
 
+	// Sample at column centers (+ half a step)
 	dspan.xfrac = pl_viewxtrans +
 				FixedMul(FixedMul(pl_viewcos, distance), pl_xscale) +
-				(x1 - centerx) * dspan.xstep;
+				((x1 - centerx) * xstep) + (xstep >> 1);
 	dspan.yfrac = pl_viewytrans -
 				FixedMul(FixedMul(pl_viewsin, distance), pl_yscale) +
-				(x1 - centerx) * dspan.ystep;
+				((x1 - centerx) * ystep) + (ystep >> 1);
 
 	if (fixedlightlev)
 		dspan.colormap = basecolormap.with(fixedlightlev);
@@ -699,22 +700,22 @@ static void R_DrawSingleFlatPlane(visplane_t* pl)
 	// regular flat
 	int useflatnum = flattranslation[pl->picnum < numflats ? pl->picnum : 0];
 
-				dspan.color += 4;	// [RH] color if r_drawflat is 1
-				dspan.source = W_CacheLumpNum<byte>(firstflat + useflatnum, PU_STATIC);
+	dspan.color += 4;	// [RH] color if r_drawflat is 1
+	dspan.source = W_CacheLumpNum<byte>(firstflat + useflatnum, PU_STATIC);
 
-				// [RH] warp a flat if desired
-				if (flatwarp[useflatnum])
-				{
-					if (warpedflats[useflatnum] && flatwarpedwhen[useflatnum] == level.time)
-					{
-						Z_ChangeTag(dspan.source, PU_CACHE);
-						dspan.source = warpedflats[useflatnum];
-						Z_ChangeTag(dspan.source, PU_STATIC);
-					}
-					else
-					{
-						if (!warpedflats[useflatnum])
-							warpedflats[useflatnum] = Z_Malloc<byte>(64*64, PU_STATIC, &warpedflats[useflatnum]);
+	// [RH] warp a flat if desired
+	if (flatwarp[useflatnum])
+	{
+		if (warpedflats[useflatnum] and flatwarpedwhen[useflatnum] == level.time)
+		{
+			Z_ChangeTag(dspan.source, PU_CACHE);
+			dspan.source = warpedflats[useflatnum];
+			Z_ChangeTag(dspan.source, PU_STATIC);
+		}
+		else
+		{
+			if (not warpedflats[useflatnum])
+				warpedflats[useflatnum] = Z_Malloc<byte>(64_uz * 64_uz, PU_STATIC, static_cast<void*>(&warpedflats[useflatnum]));
 
 			static byte buffer[64];
 			int timebase = level.time*23;
@@ -1075,5 +1076,3 @@ bool R_PlaneInitData(IWindowSurface* surface)
 
 	return true;
 }
-
-VERSION_CONTROL (r_plane_cpp, "$Id$")

@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -176,7 +174,7 @@ bool M_ReadJSON(Json::Value &json, const std::string& filename)
 
 // Writes a file in JSON format.  Third param is true if the output
 // should be pretty-printed.
-bool M_WriteJSON(const char* filename, Json::Value &value, bool styled)
+bool M_WriteJSON(const std::string& filename, const Json::Value &value, bool styled)
 {
 	std::ofstream out_file;
 	Json::FastWriter fast_writer;
@@ -195,11 +193,5 @@ bool M_WriteJSON(const char* filename, Json::Value &value, bool styled)
 
 	out_file.close();
 
-	if (out_file.fail())
-	{
-		return false;
-	}
-	return true;
+	return not out_file.fail();
 }
-
-VERSION_CONTROL (m_misc_cpp, "$Id$")

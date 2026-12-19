@@ -12,11 +12,13 @@ if(NOT MSVC)
 endif()
 
 # Server
-file(GLOB SERVER_SOURCES src/*.cpp src/*.h)
+file(GLOB SERVER_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 if(WIN32)
-  file(GLOB SERVER_WIN32_SOURCES win32/*.h)
+  file(GLOB SERVER_WIN32_SOURCES CONFIGURE_DEPENDS win32/*.h)
   configure_file(win32/server.rc.in "${CMAKE_CURRENT_BINARY_DIR}/server.rc" @ONLY)
   list(APPEND SERVER_WIN32_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/server.rc")
+  set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/server.rc" APPEND PROPERTY
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/win32/manifest.xml")
 endif()
 
 add_executable(odasrv ${SERVER_SOURCES} ${SERVER_WIN32_SOURCES})

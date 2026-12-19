@@ -5,7 +5,7 @@
 $majminpatchRegex = "(\d+)[.](\d+)[.](\d+)"
 $majminpatchCommaRegex = "(\d+)[, ]+(\d+)[, ]+(\d+)"
 $majminpatchbuildCommaRegex = "(\d+)[,](\d+)[,](\d+)[,](\d+)"
-$configverRegex = "(\d{6})"
+$configverRegex = '((?:#define\s+CONFIGVERSIONSTR\s+"|#define\s+SAVESIG\s+"ODAMEXSAVE))\d{6}(")'
 $yearRegex = "2006-(\d{4})"
 $metainfoReleaseRegex = '(?m)^(\s*<release version=")\d+\.\d+\.\d+(" date="YYYY-MM-DD"\s*/>)'
 
@@ -73,6 +73,15 @@ $metainfoReleaseFiles = @(
 '.\packaging\linux\net.odamex.Odamex.releases.xml'
 )
 
+# Committed cvar documentation embeds the version -- cvardocs-check fails if it's stale.
+$cvardocVersionRegex = '("odamex_version"\s*:\s*")\d+\.\d+\.\d+(")'
+# The configver cvar defaults to CONFIGVERSIONSTR -- match its "default" within the same cvar object.
+$cvardocConfigverRegex = '("default"\s*:\s*")\d{6}("[^{}]*?"name"\s*:\s*"configver")'
+$cvardocFiles = @(
+'.\odalaunch\res\odamex_cvardoc.json',
+'.\odalaunch\res\odasrv_cvardoc.json'
+)
+
 # Update simple versions in individual files (e.g. 10.4.0)
 foreach ($file in $majminpatchFiles) {
    $content = Get-Content -Raw $file
@@ -137,7 +146,7 @@ foreach ($file in $configverFiles) {
    if ($content -match $configverRegex) {
         Write-Output "ConfigVersionStr Match found in $file"
 
-        $newcontent = $content -replace $configverRegex, $configver
+        $newcontent = $content -replace $configverRegex, ("`${1}$configver`${2}")
         Set-Content -Path $file -Value $newcontent -NoNewline
         Write-Output "Replaced ConfigVersionStr in $file"
    }
@@ -167,5 +176,27 @@ foreach ($file in $metainfoReleaseFiles) {
         $newcontent = $content -replace $metainfoReleaseRegex, ("`${1}$majminpatch`${2}")
         Set-Content -Path $file -Value $newcontent -NoNewline
         Write-Output "Replaced Metainfo Release Version in $file"
+   }
+}
+
+# Update the version recorded in the committed cvar documentation
+foreach ($file in $cvardocFiles) {
+   $content = Get-Content -Raw $file
+
+   if ($content -match $cvardocVersionRegex) {
+        Write-Output "Cvardoc Version Match found in $file"
+
+        $newcontent = $content -replace $cvardocVersionRegex, ("`${1}$majminpatch`${2}")
+        Set-Content -Path $file -Value $newcontent -NoNewline
+        Write-Output "Replaced Cvardoc Version in $file"
+   }
+
+   if ($content -match $cvardocConfigverRegex) {
+        Write-Output "Cvardoc Configver Match found in $file"
+
+        $content = Get-Content -Raw $file
+        $newcontent = $content -replace $cvardocConfigverRegex, ("`${1}$configver`${2}")
+        Set-Content -Path $file -Value $newcontent -NoNewline
+        Write-Output "Replaced Cvardoc Configver in $file"
    }
 }

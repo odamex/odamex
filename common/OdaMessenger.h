@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -25,7 +23,9 @@
 #include <memory_resource>
 #include <utility>
 
+#include "LargeMessageQueue.h"
 #include "MessageQueue.h"
+#include "MovingAverage.h"
 #include "Packet.h"
 #include "SequenceReceiver.h"
 #include "SequenceSender.h"
@@ -43,10 +43,14 @@ class OdaMessenger
 
 	public:
 
-		// With theoretical defaults:
+		// With theoretical defaults for standard real-time gameplay:
 		//      800 KBps * 5 sec = 4000 KB backed-up retransmits max
-		//      4000 KB * 256 players = 1024000 KB total ~= 1.05 GB in memory at absolute worst
-		constexpr static int DEFAULT_CRITICAL_SEQUENCE_TIMEOUT_IN_TICS =  5 * TICRATE;
+		//      4000 KB * 256 players = 1024000 KB total = ~1 GB in memory at absolute worst
+		constexpr static int DEFAULT_CRITICAL_SEQUENCE_TIMEOUT_IN_TICS = 5 * TICRATE;
+
+		// Extended timeout for messenger flushing.  Ideal for lengthy operations that call for
+		// flushing the messenger, such as map loading.
+		constexpr static int FLUSH_CRITICAL_SEQUENCE_TIMEOUT_IN_TICS =  65 * TICRATE;   // about a minute.
 
 		explicit OdaMessenger(std::unique_ptr<std::pmr::unsynchronized_pool_resource>& i_poolPtr)
 			: m_sender   { DEFAULT_RELIABILITY_QUEUE_SIZE, std::pmr::polymorphic_allocator<SequenceQueueEntryType> {i_poolPtr.get()}}
@@ -86,6 +90,8 @@ class OdaMessenger
 		/// Receive and enqueue a packet for processing.  Every packet received with this function must be subsequently fetched via
 		/// NextReceivedPacket().
 		///
+		///  i_currentTic - Now.  Used for validity checking.
+		        ///
 		///  io_rawBuf - the buffer from which to receive data.  Must be a valid buffer containing a complete packet with nothing yet read
 		///              from it.  After returning from this function, the given buffer will be left in a valid but indeterminant state.
 		///
@@ -95,7 +101,7 @@ class OdaMessenger
 		/// ACCEPT - Unreliable data and/or acks are awaiting immediately.  Obtain via NextReceivedPacket() and process it before the
 		///          next call to Receive() or LOSE IT FOREVER.
 		///          Seriously, handle it immediately, because you don't want to let Acks hit the floor!
-		MessageResultEnum Receive(buf_t& io_rawBuf);
+		MessageResultEnum Receive(int i_currentTic, buf_t& io_rawBuf);
 
 		/// Fetches the next packet for processing and moves its content into the given raw buffer.  This provides packets
 		/// that have been received via the Receive() API, including reliable and unreliable data.  Unreliable data is
@@ -130,9 +136,9 @@ class OdaMessenger
 		/// subsequent SendAll, but all remaining non-reliable messages are discarded.
 		///
 		/// Return values:
-		///  ACCEPT - Normal result: Packet(s) were sent as needed without hitting a cap.
-		///  DEFER  - Packet(s) may have been sent, but a cap has been encountered.
-		///  ABORT  - Critical error: Time to drop the connection.
+		///  ACCEPT - Normal result: Packets were sent as needed without hitting a cap.
+		///  DEFER  - Packets may have been sent, but a cap has been encountered.
+		///  ABORT  - Packets not sent: Other end has critically timed out.  Either flush the stream or drop.
 		MessageResultEnum SendAll(int i_currentTic, const netadr_t& i_dest);
 
 		// -------------- Fine-grained sending functions --------------
@@ -143,7 +149,7 @@ class OdaMessenger
 
 	protected:
 		void StartTicSend(int i_currentTic);
-		void EndTicSend();
+		void EndTicSend  (int i_currentTic);
 
 		size_t            SendHighPriority   (int i_currentTic, const netadr_t& i_dest);
 		size_t            SendRetransmissions(int i_currentTic, const netadr_t& i_dest);
@@ -162,7 +168,7 @@ class OdaMessenger
 				}
 				~Sender()
 				{
-					m_messengerRef.EndTicSend();
+					m_messengerRef.EndTicSend(m_currentTic);
 				}
 
 				// Non-copyable.
@@ -195,9 +201,9 @@ class OdaMessenger
 				/// calls, but the best-effort messages are discarded.
 				///
 				/// Return values:
-				///  ACCEPT - Normal result: Packet(s) were sent as needed without hitting a cap.
-				///  DEFER  - Packet(s) may have been sent, but a cap has been encountered.
-				///  ABORT  - Critical error: Time to drop the connection.
+				///  ACCEPT - Normal result: Packets were sent as needed without hitting a cap.
+				///  DEFER  - Packets may have been sent, but a cap has been encountered.
+				///  ABORT  - Packets not sent: Other end has critically timed out.  Either flush the stream or drop.
 				MessageResultEnum SendStandard () { return m_messengerRef.SendStandard (m_currentTic, m_dest); }
 
 			protected:
@@ -214,11 +220,15 @@ class OdaMessenger
 		/// Returns true if this is the first acknowledgement of the given sequence.  False otherwise.
 		bool Acknowledge(int sequence);
 
+		void SetCriticalSequenceTimeout (int i_timeoutInTics){ m_criticalSequenceTimeoutInTics = i_timeoutInTics; }
+		bool CheckForCriticalTimeout(int i_currentTic);
+
 		/// Return the requested message queue.  Use these queues to Obtain new messages into which to pack
 		/// new outgoing data.
-		MessageQueue& Reliable() { return m_outgoingReliableQueue; }
-		MessageQueue& BestEffort() { return m_outgoingNonReliableQueue; }
-		MessageQueue& HighPriority() { return m_outgoingHighNonReliableQueue; }
+		MessageQueue&      Reliable() { return m_outgoingReliableQueue; }
+		MessageQueue&      BestEffort() { return m_outgoingNonReliableQueue; }
+		MessageQueue&      HighPriority() { return m_outgoingHighNonReliableQueue; }
+		LargeMessageQueue& LargeMessage() { return m_outgoingLargeMessageQueue; }
 
 		/// Discard all outgoing data that has yet to be sent.
 		void Clear()
@@ -226,6 +236,7 @@ class OdaMessenger
 			m_outgoingReliableQueue.Clear();
 			m_outgoingNonReliableQueue.Clear();
 			m_outgoingHighNonReliableQueue.Clear();
+			m_outgoingLargeMessageQueue.Clear();
 		}
 
 		bool RecordingIsEnabled() const { return m_recordingIsEnabled; }
@@ -237,18 +248,23 @@ class OdaMessenger
 		bool MustThrottleTransmission() const { return m_sender.GetMode() == SequenceSender::RECOVERY; }
 		fixed_t ThrottleFraction() const { return FixedDiv( m_unackedGrowth << FRACBITS, m_unackedGrowthThreshold << FRACBITS); }
 
-		void SetMaxRate(int i_maxRate)
+		void SetMaxRate(int i_maxRateKiBps)
 		{
-			m_maxRate      = i_maxRate;
-			m_perTicBudget = (m_maxRate * 1000) / TICRATE;
-			m_byteBudget   = m_perTicBudget;
+			// NOLINTBEGIN (readability-magic-numbers)
+			if (i_maxRateKiBps > 0)
+			{
+				m_maxRate      = i_maxRateKiBps;
+				m_perTicBudget = (m_maxRate * 1000) / TICRATE;
+				m_byteBudget   = m_perTicBudget;
 
-			// Track when reliable exceeds a certain percentage of the budget.  This could be configurable...
-			m_reliableOverloadThreshold = 9 * (m_perTicBudget / 10);
+				// Track when reliable exceeds a certain percentage of the budget.  This could be configurable...
+				m_reliableOverloadThreshold = 9 * (static_cast<size_t>(m_perTicBudget) / 10);
+
+			}
+			// NOLINTEND (readability-magic-numbers)
 		}
 		void SetPacketsPerRetransmit    (int i_maxPackets)   { m_maxPacketsPerRetransmission = i_maxPackets; }
 		void SetRetransmitDelay         (int i_delayInTics)  { m_retransmitDelayInTics = i_delayInTics; }
-		void SetCriticalSequenceTimeout (int i_timeoutInTics){ m_criticalSequenceTimeoutInTics = i_timeoutInTics; }
 
 		int GetLastReliableSendSize() const           { return static_cast<int>(m_bytesSentWithReliability); }
 		int GetLastSendSize() const                   { return m_lastSendSize; }
@@ -256,7 +272,8 @@ class OdaMessenger
 		int GetNonContiguousRetransmitPackets() const { return m_noncontiguousRetransmitCount; }
 		size_t GetOutgoingSizeInBytes() const         { return m_outgoingReliableQueue.SizeInBytes()
 		                                                     + m_outgoingNonReliableQueue.SizeInBytes()
-		                                                     + m_outgoingHighNonReliableQueue.SizeInBytes(); }
+		                                                     + m_outgoingHighNonReliableQueue.SizeInBytes()
+		                                                     + m_outgoingLargeMessageQueue.SizeInBytes(); }
 		int GetPendingAckCount() const       { return m_sender.GetPendingAckCount(); }
 		int GetReliableOverloadCount() const { return m_reliableOverloadCount; }
 		int GetTicBudget() const             { return m_perTicBudget; }
@@ -274,6 +291,7 @@ class OdaMessenger
 		void ManageBudget(int i_currentTic);
 
 		int SendOldPacket(const SequenceQueueEntryType& queueEntry, const netadr_t& i_dest);
+		size_t SendFragments();
 
 		SequenceSender   m_sender;
 		SequenceReceiver m_receiver;
@@ -281,15 +299,20 @@ class OdaMessenger
 		Packet m_packet;
 		Packet m_highPacket;
 
-		PacketHeaderType m_receivedHeader;
+		PacketHeaderType        m_receivedHeader;
+		MovingAverage<int, 5>   m_averageHeaderRoundTripTics;   // NOLINT (readability-magic-numbers):  32 samples.. approx 1 sec assuming 35 TICRATE.
 
 		// Send buffers
-		MessageQueue m_outgoingReliableQueue;
-		MessageQueue m_outgoingNonReliableQueue;
-		MessageQueue m_outgoingHighNonReliableQueue;
+		MessageQueue        m_outgoingReliableQueue;
+		MessageQueue        m_outgoingNonReliableQueue;
+		MessageQueue        m_outgoingHighNonReliableQueue;
+		LargeMessageQueue   m_outgoingLargeMessageQueue;
+		buf_t               m_outgoingLargeMessageFragment { MAX_UDP_PACKET };
 
 		buf_t            m_immediateReceiveBuffer{ MAX_UDP_PACKET };
 		PacketHeaderType m_immediateReceiveHeader;
+
+		buf_t m_scratchpadBuffer { MAX_UDP_PACKET };
 
 		int m_maxPacketsPerRetransmission   { DEFAULT_RETRANSMISSIONS_PER_TIC };
 		int m_retransmitDelayInTics         { 0 };
@@ -301,9 +324,10 @@ class OdaMessenger
 		int m_currentTicStartingBudget  {  0 };     ///< The budget available at the time we started sending this tic.
 		int m_latchedTic                { -1 };     ///< Used for detecting new tics and resetting the budget.
 		int m_destinationTic            { -1 };     ///< The remote tic that we're supposed to echo back to the other end.
+		int m_mostRecentEchoedTic       { -1 };     ///< The highest-numbered tic we've seen echoed back to us as a received destinationTic.
 
-		int m_reliableOverloadThreshold { 0 };
-		int m_reliableOverloadCount     { 0 };
+		size_t m_reliableOverloadThreshold { 0 };
+		int    m_reliableOverloadCount     { 0 };
 
 		std::basic_string<byte> m_recordingBuffer;
 		bool                    m_recordingIsEnabled { false };

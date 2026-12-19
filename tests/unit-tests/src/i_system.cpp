@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -28,7 +26,6 @@
 #include <limits>
 
 #include <stdlib.h>
-#include <stdarg.h>
 
 #ifdef OSX
 #include <mach/clock.h>
@@ -162,5 +159,3 @@ bool gameisdead;
 }
 
 std::string I_ConsoleInput (void) { return ""; }
-
-VERSION_CONTROL (i_system_cpp, "$Id$")

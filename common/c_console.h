@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -22,8 +20,6 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
-
-#include <stdarg.h>
 
 #include "d_event.h"
 #include "cmdlib.h"
@@ -55,7 +51,7 @@ void C_NewModeAdjust (void);
 void C_Ticker (void);
 void C_DisplayTicker(void);
 
-void C_AddNotifyString (int printlevel, const char *s);
+void C_AddNotifyString(printlevel_t printlevel, const char *s);
 void C_DrawConsole (void);
 void C_ToggleConsole (void);
 void C_FullConsole (void);

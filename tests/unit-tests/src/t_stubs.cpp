@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -23,8 +21,6 @@
 
 
 #include "odamex.h"
-
-#include <stdarg.h>
 
 #include "actor.h"
 #include "cmdlib.h"
@@ -60,8 +56,8 @@ void C_RemoveTabCommand(char const *) {}
 void P_ShowSpawns(const mapthing2_t&) {}
 void P_SpawnPlayer(player_t&, const mapthing2_t&) {}
 void G_DeathMatchSpawnPlayer(player_t&) {}
-player_t& consoleplayer() { return idplayer(consoleplayer_id); }
-player_t& displayplayer() { return idplayer(displayplayer_id); }
+player_t& consoleplayer() { return idplayer(cmdstate.GetConsolePlayerId()); }
+player_t& displayplayer() { return idplayer(cmdstate.GetDisplayPlayerId()); }
 
 void BuildDefaultShademap(palette_t const *, shademap_t &) {}
 palindex_t V_BestColor(const argb_t* palette_colors, int r, int g, int b) { return 0; }
@@ -100,9 +96,9 @@ void SV_SpawnHighPriorityMobj(AActor *mo) {}
 void SV_SpawnMobj(AActor *mobj) {}
 void SV_TouchSpecial(AActor& special, player_t& player) {}
 void SV_UpdateFrags(player_t &player) {}
+void SV_ArmMobj(AActor* mo) {}
+void SV_ArmMobjForTeleport(AActor* mo) {}
 void SV_UpdateMobj(AActor* mo) {}
-void SV_UpdateMobjBestEffort(AActor* mo) {}
-void SV_UpdateMobjReliable(AActor* mo) {}
 void SV_UpdateMobjState(const AActor* mo) {}
 void SV_UpdateMonsterRespawnCount() {}
 void SV_WakeupMobj(const AActor* mo, bool mustPlaySeeSound) {};
@@ -126,7 +122,7 @@ void RefreshPalettes (void) {}
 void V_RefreshColormaps() {}
 
 void C_MidPrint (const char *msg, player_t *p, int msgtime) {}
-size_t C_BasePrint(const int printlevel, const char* color_code, const std::string& str) { return 0; }
+size_t C_BasePrint(const printlevel_t /*printlevel*/, const char* /*color_code*/, const std::string& /*str*/) { return 0; }
 
 void S_NoiseDebug() {}
 void S_Init(float sfxVolume, float musicVolume) {}
@@ -160,6 +156,7 @@ void S_SetSfxVolume(float volume) {}
 void S_StartMusic(const char *m_id) {}
 void S_ChangeMusic(std::string musicname, bool looping, int order)  {}
 void S_StopMusic() {}
+void P_SerializeMusic(FArchive& arc) {}
 void A_Ambient(AActor *actor) {}
 void S_ActivateAmbient(AActor *origin, int ambient) {}
 
@@ -391,5 +388,3 @@ bool R_IsSkyFlat(int flatnum)
 {
 	return false;
 }
-
-VERSION_CONTROL (test_stubs_cpp, "$Id$")

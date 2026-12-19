@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1993-1996 by id Software, Inc.
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -294,9 +292,9 @@ void R_InitSkyMap()
 	if (fskyheight <= (128 << FRACBITS))
 	{
 		defaultskytexturemid = 200 / 2 * FRACUNIT;
-		skystretch = ((r_stretchsky != 0) && (consoleplayer().spectator || displayplayer().isFreecam)) ||
-		             (r_stretchsky == 1) ||
-		             (r_stretchsky == 2 && sv_freelook && (cl_mouselook || joy_freelook));
+		skystretch = ((r_stretchsky != 0) and (consoleplayer().spectator or cmdstate.IsFreecam())) or
+		             (r_stretchsky == 1) or
+		             (r_stretchsky == 2 and sv_freelook and (cl_mouselook or joy_freelook));
 	}
 	else
 	{
@@ -961,5 +959,3 @@ void R_RenderSkyRange(visplane_t* pl)
 
 	R_ResetDrawFuncs();
 }
-
-VERSION_CONTROL (r_sky_cpp, "$Id$")

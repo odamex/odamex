@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom 1.22).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -25,8 +23,6 @@
 #include "odamex.h"
 
 #include <ctime>
-
-#include <stdarg.h>
 
 #include "fmt/color.h"
 
@@ -57,8 +53,6 @@ struct History
 //static byte CmdLine[260];
 
 static struct History *HistTail = NULL;
-
-#define PRINTLEVELS 5
 
 EXTERN_CVAR (log_fulltimestamps)
 
@@ -101,7 +95,10 @@ char *TimeStamp()
 
 EXTERN_CVAR(log_color)
 
-static size_t PrintString(int printlevel, std::string str)
+namespace
+{
+
+size_t PrintString(printlevel_t printlevel, std::string str)
 {
 	StripColorCodes(str);
 
@@ -155,9 +152,11 @@ static size_t PrintString(int printlevel, std::string str)
 	return str.length();
 }
 
+} // namespace
+
 extern bool gameisdead;
 
-size_t C_BasePrint(const int printlevel, const char* color_code, const std::string& str)
+size_t C_BasePrint(const printlevel_t printlevel, const char* color_code, const std::string& str)
 {
 	(void)color_code;
 	if (gameisdead)
@@ -248,5 +247,3 @@ void C_RemoveTabCommand (const char *name)
 		if(!--i->second)
 			TabCommands().erase(i);
 }
-
-VERSION_CONTROL (c_console_cpp, "$Id$")

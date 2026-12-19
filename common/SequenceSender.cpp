@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2026 by Jim Thoenen.
 //
 // This program is free software; you can redistribute it and/or
@@ -65,6 +63,10 @@ bool SequenceSender::Acknowledge(int sequence)
 	{
 		if (m_sendTable.erase(sequence))
 		{
+			// We use std::find because in practice, the majority of the time, sequence acks
+			// arrive in order, meaning they're frequently the first element of the unacked
+			// container.  As a deque, that means this find and erase is usually going to be
+			// constant-time.
 			auto unackIter = std::find(m_unackedSequences.begin(),
 			                           m_unackedSequences.end(),
 			                           sequence);

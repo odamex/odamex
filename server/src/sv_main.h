@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 2000-2006 by Sergey Makovkin (CSDoom .62).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -31,22 +29,12 @@
 
 #include <json/json.h>
 
-extern bool keysfound[NUMCARDS];
+extern std::array<bool, NUMCARDS> keysfound;
 
 // The server tracks ping up until 999 msec.  This is the most that we record into
 // the player structure and the point at which we turn off reliable message
 // retransmissions.
 constexpr int MAX_PING = 999;
-
-class client_c
-{
-public:
-
-	size_t size() { return players.size(); }
-	client_c() {}
-};
-
-extern client_c clients;
 
 void SV_InitNetwork (void);
 void SV_SendAndFlushDisconnectSignal();
@@ -54,14 +42,12 @@ void SV_SendAndFlushReconnectSignal();
 void SV_ExitLevel();
 void SV_DrawScores();
 
-void SV_ServerSettingChange();
+void SV_ServerSettingChange(bool force);
 bool SV_IsPlayerAllowedToSee(const player_t &pl, const AActor *mobj);
-
-void SV_BasePrint(client_t* cl, const int printlevel, const std::string& str);
 
 // Print directly to a specific player.
 template <typename... ARGS>
-void SV_PlayerPrintFmt(int level, int player_id, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_PlayerPrintFmt(printlevel_t level, int player_id, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	client_t* cl = &idplayer(player_id).client;
 	SV_ClientPrintFmt(cl, level, format, std::forward<ARGS>(args)...);
@@ -69,7 +55,7 @@ void SV_PlayerPrintFmt(int level, int player_id, fmt::format_string<ARGS...> for
 
 // Print to all spectators
 template <typename... ARGS>
-void SV_SpectatorPrintFmt(int level, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_SpectatorPrintFmt(printlevel_t level, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	std::string string = fmt::format(format, std::forward<ARGS>(args)...);
 	PrintFmt(level, "{}", string);  // print to the console
@@ -87,7 +73,7 @@ void SV_SpectatorPrintFmt(int level, fmt::format_string<ARGS...> format, ARGS&&.
 }
 
 template <typename... ARGS>
-void SV_TeamPrintFmt(int level, int who, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_TeamPrintFmt(printlevel_t level, int who, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	if (sv_gametype != GM_TEAMDM && sv_gametype != GM_CTF)
 		return;
@@ -118,7 +104,6 @@ void SV_TeamPrintFmt(int level, int who, fmt::format_string<ARGS...> format, ARG
 void SV_CheckTimeouts (void);
 void SV_ConnectClient(void);
 void SV_ConnectClient2(player_t& player);
-void SV_WriteCommands(void);
 MessageResultEnum SV_SendPacket(player_t &pl);
 void SV_DisplayTics();
 void SV_RunTics();
@@ -126,22 +111,20 @@ void SV_ParseCommands(player_t &player);
 void SV_UpdateFrags (const player_t &player);
 void SV_RemoveCorpses (void);
 void SV_DropClient(player_t& who);
+void SV_DropClientUngracefully(player_t& playerRef, const char* disconnectPrintVerb);
 void SV_PlayerTriedToCheat(player_t &player);
 void SV_ForceSetTeam(player_t &who, team_t team);
 void SV_CheckTeam(player_t &player);
 void SV_SendUserInfo(const player_t &player, client_t* cl);
 void SV_Suicide(player_t &player);
 void SV_SpawnMobj(AActor *mo);
+void SV_ArmMobj(AActor* mo);
+void SV_ArmMobjForTeleport(AActor* mo);
 void SV_UpdateMobj(AActor* mo);
 void SV_SpawnHighPriorityMobj(AActor *mo);
 void SV_TouchSpecial(AActor& special, player_t& player);
 
-void SV_Sound (const AActor *mo, byte channel, const char *name, byte attenuation);
-void SV_Sound(player_t& pl, const AActor* mo, const byte channel, const char* name, const byte attenuation);
-void SV_Sound (fixed_t x, fixed_t y, byte channel, const char *name, byte attenuation);
-void SV_SoundTeam (byte channel, const char* name, byte attenuation, int t);
-
-void SV_MidPrint (const char *msg, player_t *p, int msgtime=0);
+void SV_MidPrint (const std::string& msg, player_t *p, int msgtime=0);
 
 extern std::vector<std::string> wadnames;
 
@@ -153,7 +136,7 @@ void SV_SendDamageMobj(AActor *target, int pain);
 void SV_SendDestroyActor(const AActor *mo);
 
 bool M_ReadJSON(Json::Value &json, const std::string& filename);
-bool M_WriteJSON(const char *filename, Json::Value &value, bool styled);
+bool M_WriteJSON(const std::string& filename, const Json::Value &value, bool styled);
 
 // [AM] Coinflip
 void CMD_CoinFlip(std::string &result);

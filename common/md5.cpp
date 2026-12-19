@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 //  Copyright (C) 1999, 2000, 2002 Aladdin Enterprises.  All rights reserved.
 //
 //  This software is provided 'as-is', without any express or implied
@@ -415,9 +413,7 @@ std::string MD5SUM(const void *in, size_t size)
 	return hash.str();
 }
 
-std::string MD5SUM(std::string in)
+std::string MD5SUM(std::string_view in)
 {
-	return MD5SUM(in.c_str(), in.length());
+	return MD5SUM(in.data(), in.length());
 }
-
-VERSION_CONTROL (md5_cpp, "$Id$")

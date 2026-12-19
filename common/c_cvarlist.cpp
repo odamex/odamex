@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -85,6 +83,9 @@ CVAR(				sv_freelook, "0", "Allow Looking up and down",
 CVAR(				sv_allowtargetnames, "0", "When set, names of players appear in the FOV",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
 
+CVAR(				sv_allowvoxels, "1", "Allow clients to load custom voxel models from external directory. Does not affect voxels contained within server loaded wads.",
+					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
+
 CVAR_RANGE(			sv_fraglimit,     "0", "Sets the amount of frags a player can accumulate before the game ends",
 					CVARTYPE_WORD, CVAR_SERVERARCHIVE | CVAR_SERVERINFO | CVAR_NOENABLEDISABLE, 0.0f, 65536.0f)
 
@@ -150,11 +151,20 @@ CVAR(				sv_weaponstay,    "1", "Weapons stay after pickup",
 CVAR(				sv_keepkeys, "0", "Keep keys on death",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
 
+CVAR(				sv_keepweapons, "0", "Keep weapons and ammo when respawning after a death.\n" \
+					"// All weapons and ammo are lost when you become a spectator, or run out of lives in a g_lives game.\n" \
+					"// The weapons and ammo from sv_keepweapons are awarded after g_spawninv provides the spawn inventory.\n" \
+					"// Keeping weapons and ammo through level exits are still governed by g_resetinvonexit.",
+					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
+
 CVAR_FUNC_DECL(		sv_sharekeys, "0", "Share keys found to every player.",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
 
 CVAR_RANGE(			sv_maxunlagtime, "1.0", "Cap the maximum time allowed for player reconciliation (in seconds)",
 					CVARTYPE_FLOAT, CVAR_SERVERARCHIVE | CVAR_SERVERINFO | CVAR_NOENABLEDISABLE, 0.0f, 1.0f)
+
+CVAR(				sv_allowcrosshair, "1", "Allow clients to use crosshair",
+					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
 
 CVAR(				sv_allowmovebob, "1", "Allow weapon & view bob changing",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
@@ -549,5 +559,3 @@ CVAR(				waddirs, "", "Allow custom WAD directories to be specified",
 
 CVAR(				sv_weapondrop, "0", "Enable/disable weapon drop.",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
-
-VERSION_CONTROL (c_cvarlist_cpp, "$Id$")

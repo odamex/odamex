@@ -1,8 +1,6 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
-//
 // Copyright (C) 1998-2006 by Randy Heit (ZDoom).
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -23,8 +21,12 @@
 
 #pragma once
 
+#include "c_cvars.h"
 #include "dobject.h"
+#include "doomfunc.h"
 
+#include <string>
+#include <string_view>
 #include <optional>
 #include <functional>
 
@@ -32,14 +34,14 @@ void C_ExecCmdLineParams (bool onlyset, bool onlylogfile);
 
 // add commands to the console as if they were typed in
 // for map changing, etc
-void AddCommandString(const std::string &cmd, uint32_t key = 0);
+void AddCommandString(const std::string_view str, uint32_t key = 0);
 
 struct parse_string_result_t
 {
 	std::optional<std::string> token;
 	std::string_view rest;
 
-	operator bool() const
+	explicit operator bool() const
 	{
 		return token.has_value();
 	}
@@ -53,7 +55,7 @@ std::string C_ArgCombine(size_t argc, const char **argv);
 std::string BuildString (size_t argc, std::vector<std::string> args);
 
 // quote a string
-std::string C_QuoteString(const std::string &argstr);
+std::string C_QuoteString(const std::string_view argstr);
 
 // escape a list of wads
 std::string C_EscapeWadList(const std::vector<std::string> wadlist);
@@ -85,11 +87,11 @@ protected:
 	class Cmd_##n : public DConsoleCommand { \
 		public: \
 			Cmd_##n () : DConsoleCommand (#n) {} \
-			Cmd_##n (const char *name) : DConsoleCommand (name) {} \
+			explicit Cmd_##n (const char *name) : DConsoleCommand (name) {} \
 			void Run ([[maybe_unused]] uint32_t key) override
 
-#define END_COMMAND(n)		}; \
-	namespace { Cmd_##n Cmd_instance##n; }
+#define END_COMMAND(n) }; \
+	namespace { Cmd_##n Cmd_instance##n; }      // NOLINT (bugprone-throwing-static-initialization)
 
 class DConsoleAlias : public DConsoleCommand
 {
@@ -160,3 +162,7 @@ struct ActionBits
 extern unsigned int MakeKey (const char *s);
 
 extern int GetActionBit(unsigned int key);
+
+// if non-empty, runs the contents of the cvar
+// with AddCommandString
+void C_RunCVarScriptHook(const cvar_t& var);
