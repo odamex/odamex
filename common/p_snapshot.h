@@ -26,6 +26,7 @@
 #include "m_fixed.h"
 #include "dsectoreffect.h"
 #include "actorflags.h"
+#include "resources/res_resourceid.h"
 
 class AActor;
 class player_t;
@@ -585,8 +586,8 @@ public:
 	void setFloorDirection(int val)         { mFloorDirection = val; }
 	void setCeilingOldDirection(int val)    { mCeilingOldDirection = val; }
 	void setFloorOldDirection(int val)      { mFloorOldDirection = val; }
-	void setCeilingTexture(int16_t val)     { mCeilingTexture = val; }
-	void setFloorTexture(int16_t val)       { mFloorTexture = val; }
+	void setCeilingTexture(ResourceId val)  { mCeilingTexture = val; }
+	void setFloorTexture(ResourceId val)    { mFloorTexture = val; }
 	void setCeilingSpecial(int16_t val)     { mNewCeilingSpecial = val; }
 	void setFloorSpecial(int16_t val)       { mNewFloorSpecial = val; }
 	void setCeilingLow(fixed_t val)         { mCeilingLow = val; }
@@ -635,8 +636,8 @@ public:
 	[[nodiscard]] int     getFloorDirection() const       { return mFloorDirection; }
 	[[nodiscard]] int     getCeilingOldDirection() const  { return mCeilingOldDirection; }
 	[[nodiscard]] int     getFloorOldDirection() const    { return mFloorOldDirection; }
-	[[nodiscard]] int16_t getCeilingTexture() const       { return mCeilingTexture; }
-	[[nodiscard]] int16_t getFloorTexture() const         { return mFloorTexture; }
+	[[nodiscard]] ResourceId getCeilingTexture() const    { return mCeilingTexture; }
+	[[nodiscard]] ResourceId getFloorTexture() const      { return mFloorTexture; }
 	[[nodiscard]] int16_t getCeilingSpecial() const       { return mNewCeilingSpecial; }
 	[[nodiscard]] int16_t getFloorSpecial() const         { return mNewFloorSpecial; }
 	[[nodiscard]] fixed_t getCeilingLow() const           { return mCeilingLow; }
@@ -694,8 +695,8 @@ private:
 	int             mCeilingOldDirection{ 0 };
 	int             mFloorOldDirection  { 0 };
 
-	int16_t         mCeilingTexture { 0 };
-	int16_t         mFloorTexture   { 0 };
+	ResourceId      mCeilingTexture;
+	ResourceId      mFloorTexture;
 
 	int16_t         mNewCeilingSpecial  { 0 };
 	int16_t         mNewFloorSpecial    { 0 };

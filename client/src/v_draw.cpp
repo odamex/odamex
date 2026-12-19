@@ -373,7 +373,7 @@ void DCanvas::DrawColoredPatchP (const byte* /*source*/, const byte *mask, byte 
 	} while (--count);
 }
 
-void DCanvas::DrawColoredPatchSP(const byte *source, const byte *mask, byte *dest, int count, int pitch, int yinc)
+void DCanvas::DrawColoredPatchSP(const byte* /*source*/, const byte *mask, byte *dest, int count, int pitch, int yinc)
 {
 	if (count <= 0)
 		return;
@@ -706,7 +706,7 @@ void DCanvas::DrawColoredPatchD (const byte* /*source*/, const byte *mask, byte 
 	} while (--count);
 }
 
-void DCanvas::DrawColoredPatchSD(const byte *source, const byte *mask, byte *dest, int count, int pitch, int yinc)
+void DCanvas::DrawColoredPatchSD(const byte* /*source*/, const byte *mask, byte *dest, int count, int pitch, int yinc)
 {
 	if (count <= 0)
 		return;

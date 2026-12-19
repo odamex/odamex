@@ -988,7 +988,7 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 //
 // The server accepted our resource digests; stop re-sending them.
 //
-void CL_ResourceDigestsAck(const odaproto::svc::ResourceDigestsAck* msg)
+void CL_ResourceDigestsAck(const odaproto::svc::ResourceDigestsAck* /*msg*/)
 {
 	CL_AckResourceDigests();
 }
@@ -2022,7 +2022,7 @@ void CL_MovingSectorCeiling(const odaproto::svc::MovingSectorCeiling* msg)
 	snap.setCeilingCrush        (msg->ceil_crush());
 	snap.setSilent              (msg->silent());
 	snap.setCeilingDirection    (msg->ceil_dir());
-	snap.setCeilingTexture      (msg->ceil_tex());
+	snap.setCeilingTexture      (Res_GetResourceIdByKey(msg->ceil_tex()));
 	snap.setCeilingSpecial      (msg->ceil_new_special());
 	snap.setCeilingTag          (msg->ceil_tag());
 	snap.setCeilingOldDirection (msg->ceil_old_dir());
@@ -2085,7 +2085,7 @@ void CL_MovingSectorFloor(const odaproto::svc::MovingSectorFloor* msg)
 	snap.setFloorCrush      (msg->floor_crush());
 	snap.setFloorDirection  (msg->floor_dir());
 	snap.setFloorSpecial    (msg->floor_new_special());
-	snap.setFloorTexture    (msg->floor_tex());
+	snap.setFloorTexture    (Res_GetResourceIdByKey(msg->floor_tex()));
 	snap.setFloorDestination(msg->floor_dest());
 	snap.setFloorSpeed      (msg->floor_speed());
 	snap.setResetCounter    (msg->reset_counter());
@@ -2291,7 +2291,7 @@ void CL_Switch(const odaproto::svc::Switch* msg)
 
 	// Only accept texture change from server while receiving the full update
 	// - this is to fix warmup switch desyncs
-	if (!hasReceivedFullUpdate && texture)
+	if (not hasReceivedFullUpdate and texture != ResourceId::INVALID_ID)
 	{
 		P_SetButtonTexture(&lines[l], texture);
 	}

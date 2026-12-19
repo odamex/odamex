@@ -3274,13 +3274,13 @@ void DLevelScript::RunScript ()
 								work += level.level_name;
 								break;
 						case PRINTNAME_LEVEL:
-								work += level.mapname;
+								work += std::string_view(level.mapname);
 								break;
 						case PRINTNAME_NEXTLEVEL:
-								work += level.nextmap;
+								work += std::string_view(level.nextmap);
 								break;
 						case PRINTNAME_NEXTSECRET:
-								work += level.secretmap;
+								work += std::string_view(level.secretmap);
 								break;
 						case PRINTNAME_SKILL:
 								work += G_GetCurrentSkill().name;

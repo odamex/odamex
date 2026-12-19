@@ -464,7 +464,7 @@ ResourceId* P_GetButtonTexturePtr(line_t* line, DActiveButton::EWhere& where,
 	return NULL;
 }
 
-const ResourceId P_GetButtonTexture(const line_t* line)
+ResourceId P_GetButtonTexture(const line_t* line)
 {
 	DActiveButton::EWhere twhere;
 	const ResourceId* res_id_ptr =

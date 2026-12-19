@@ -286,19 +286,19 @@ public:
 	inline uint16_t getPitch() const
 	{	return mPitch;	}
 
-	inline uint16_t getPitchInPixels() const
+	[[nodiscard]] uint16_t getPitchInPixels() const
 	{	return mPitchInPixels;	}
 
 	static int getRowStepInPixels()
 	{	return 1;	}
 
-	int getColStepInPixels() const
+	[[nodiscard]] int getColStepInPixels() const
 	{	return mPitchInPixels;	}
 
-	int getRowStepInBytes() const
+	[[nodiscard]] int getRowStepInBytes() const
 	{	return getBytesPerPixel();	}
 
-	int getColStepInBytes() const
+	[[nodiscard]] int getColStepInBytes() const
 	{	return mPitchInPixels * getBytesPerPixel();	}
 
 	inline uint8_t getBitsPerPixel() const

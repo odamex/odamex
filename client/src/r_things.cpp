@@ -249,7 +249,7 @@ EXTERN_CVAR(cl_movebob)
 // R_DrawVisSprite
 //	mfloorclip and mceilingclip should also be set.
 //
-void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int x1, int x2)
+void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x2*/)
 {
 	bool fuzz_effect = false;
 	bool translated = false;
@@ -261,7 +261,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int x1, int x2)
 	if (vis->spectator)
 		return;
 
-	if (vis->res_id == NO_PARTICLE)
+	if (vis->res_id == NO_PARTICLE_SPRITE)
 	{
 		R_DrawParticle(ctx, vis);
 		return;
@@ -775,7 +775,7 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 		particle.z = vis->gzt;
 
 		particle.size   = 16;
-		particle.sprite = NO_PARTICLE;
+		particle.sprite = NO_PARTICLE_SPRITE;
 		particle.trans  = 0xFF;
 
 		// The following color numbers are sourced from https://doomwiki.org/wiki/PLAYPAL
@@ -1276,7 +1276,7 @@ void R_DrawSprite (rendercontext_t& ctx, vissprite_t *shared)
 	// to clip against it don't exist in this context.
 	if (spr->x1 < ctx.slice_start)
 	{
-		if (spr->res_id != NO_PARTICLE)
+		if (spr->res_id != NO_PARTICLE_SPRITE)
 			spr->startfrac += spr->xiscale * (ctx.slice_start - spr->x1);
 		spr->x1 = ctx.slice_start;
 	}
@@ -1549,9 +1549,9 @@ void R_ProjectParticle (rendercontext_t& ctx, particle_t *particle, const sector
 	fixed_t topoffs = height;
 	fixed_t sideoffs = width >> 1;
 
-	if (particle->sprite != NO_PARTICLE)
+	if (particle->sprite != NO_PARTICLE_SPRITE)
 	{
-		const Texture* tex = Res_CacheTexture(ResourceId(particle->sprite));
+		const Texture* tex = Res_CacheTexture(particle->sprite);
 		height = tex->mHeight << FRACBITS;
 		width = tex->mWidth << FRACBITS;
 		topoffs = tex->mOffsetY << FRACBITS;
@@ -1575,16 +1575,16 @@ void R_ProjectParticle (rendercontext_t& ctx, particle_t *particle, const sector
 	vis->mobjflags.clear();
 	vis->translucency = (particle->trans + 1) << 8;
 
-	if (particle->sprite == NO_PARTICLE)
+	if (particle->sprite == NO_PARTICLE_SPRITE)
 	{
 		vis->startfrac = particle->color;
-		vis->res_id = NO_PARTICLE;
+		vis->res_id = NO_PARTICLE_SPRITE;
 		vis->texture = nullptr;
 		vis->translucency = 65535;
 	}
 	else
 	{
-		vis->res_id = ResourceId(particle->sprite);
+		vis->res_id = particle->sprite;
 		vis->texture = Res_CacheTexture(vis->res_id);
 		vis->startfrac = 0;
 		vis->translucency = (particle->trans + 1) << 8;

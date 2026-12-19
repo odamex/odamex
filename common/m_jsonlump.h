@@ -72,12 +72,7 @@ using JSONLumpFunc = std::function<jsonlumpresult_t(const Json::Value& elem, con
 
 jsonlumpresult_t M_ParseJSONLump(const ResourceId res_id, const char* lumptype, const JSONLumpVersion& maxversion, const JSONLumpFunc& parsefunc);
 
-inline jsonlumpresult_t M_ParseJSONLump(const ResourceId res_id, const char* lumptype, const JSONLumpVersion& maxversion, JSONLumpFunc&& parsefunc)
-{
-	return M_ParseJSONLump(res_id, lumptype, maxversion, parsefunc);
-}
-
-inline jsonlumpresult_t M_ParseJSONLump(const OLumpName& lumpname, const char* lumptype, const JSONLumpVersion& maxversion, JSONLumpFunc&& parsefunc)
+inline jsonlumpresult_t M_ParseJSONLump(const OLumpName& lumpname, const char* lumptype, const JSONLumpVersion& maxversion, const JSONLumpFunc& parsefunc)
 {
 	return M_ParseJSONLump(Res_GetResourceId(OStringToUpper(lumpname.c_str()), NS_GLOBAL), lumptype, maxversion, parsefunc);
 }

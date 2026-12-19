@@ -408,12 +408,12 @@ Texture* OFont::createGlyph(int width, int height,
 	return texture;
 }
 
-int OFont::getAdvanceX(char c) const
+int OFont::getAdvanceX(char /*c*/) const
 {
 	return 0;
 }
 
-int OFont::getAdvanceY(char c) const
+int OFont::getAdvanceY(char /*c*/) const
 {
 	return 0;
 }

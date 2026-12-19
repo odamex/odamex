@@ -49,12 +49,12 @@ public:
 		return mData.get();
 	}
 
-	const uint8_t* data() const
+	[[nodiscard]] const uint8_t* data() const
 	{
 		return mData.get();
 	}
 
-	uint32_t size() const
+	[[nodiscard]] uint32_t size() const
 	{
 		return mSize;
 	}
@@ -108,10 +108,11 @@ public:
 	//
 	// The lock-free read: a resource whose load has finished, or NULL.
 	//
-	const uint8_t* getData(const ResourceId res_id) const
+	[[nodiscard]] const uint8_t* getData(const ResourceId res_id) const
 	{
-		assert(res_id != ResourceId::INVALID_ID and res_id < mResourceCount);
-		const ResourceBlock* block = mSlots[res_id].load(std::memory_order_acquire);
+		const auto index = static_cast<uint32_t>(res_id);
+		assert(res_id != ResourceId::INVALID_ID and index < mResourceCount);
+		const ResourceBlock* block = mSlots[index].load(std::memory_order_acquire);
 		return block != nullptr ? block->data() : nullptr;
 	}
 
@@ -124,26 +125,28 @@ public:
 	//
 	const uint8_t* cacheData(const ResourceId res_id, std::unique_ptr<ResourceBlock> block, zoneTag_e tag)
 	{
-		assert(res_id != ResourceId::INVALID_ID and res_id < mResourceCount);
+		const auto index = static_cast<uint32_t>(res_id);
+		assert(res_id != ResourceId::INVALID_ID and index < mResourceCount);
 		assert(block != nullptr);
-		assert(mSlots[res_id].load(std::memory_order_relaxed) == nullptr);
+		assert(mSlots[index].load(std::memory_order_relaxed) == nullptr);
 
 		if (tag >= PU_LEVEL and tag <= PU_LEVELMAX)
 		{
-			mLevelTagged[res_id] = true;
+			mLevelTagged[index] = true;
 			mLevelData.push_back(res_id);
 		}
 
 		const uint8_t* data = block->data();
-		mSlots[res_id].store(block.release(), std::memory_order_release);
+		mSlots[index].store(block.release(), std::memory_order_release);
 		return data;
 	}
 
 	void releaseData(const ResourceId res_id)
 	{
-		assert(res_id != ResourceId::INVALID_ID and res_id < mResourceCount);
-		mLevelTagged[res_id] = false;
-		delete mSlots[res_id].exchange(nullptr, std::memory_order_acq_rel);
+		const auto index = static_cast<uint32_t>(res_id);
+		assert(res_id != ResourceId::INVALID_ID and index < mResourceCount);
+		mLevelTagged[index] = false;
+		delete mSlots[index].exchange(nullptr, std::memory_order_acq_rel);
 	}
 
 	//
@@ -154,7 +157,7 @@ public:
 	void releaseLevelData()
 	{
 		for (const ResourceId res_id : mLevelData)
-			if (mLevelTagged[res_id])
+			if (mLevelTagged[static_cast<uint32_t>(res_id)])
 				releaseData(res_id);
 		mLevelData.clear();
 	}

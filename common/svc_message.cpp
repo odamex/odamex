@@ -1034,7 +1034,7 @@ odaproto::svc::MovingSectorCeiling SVC_MovingSectorCeiling(const sector_t& secto
 	msg.set_ceil_crush      (Ceiling->m_Crush);
 	msg.set_silent          (Ceiling->m_Silent);
 	msg.set_ceil_dir        (Ceiling->m_Direction);
-	msg.set_ceil_tex        (Ceiling->m_Texture);
+	msg.set_ceil_tex        (Res_GetResourceKey(Ceiling->m_Texture));
 	msg.set_ceil_new_special(Ceiling->m_NewSpecial);
 	msg.set_ceil_tag        (Ceiling->m_Tag);
 	msg.set_ceil_old_dir    (Ceiling->m_OldDirection);
@@ -1078,7 +1078,7 @@ odaproto::svc::MovingSectorFloor SVC_MovingSectorFloor(const sector_t& sector)
 	msg.set_floor_crush         (Floor->m_Crush);
 	msg.set_floor_dir           (Floor->m_Direction);
 	msg.set_floor_new_special   (Floor->m_NewSpecial);
-	msg.set_floor_tex           (Floor->m_Texture);
+	msg.set_floor_tex           (Res_GetResourceKey(Floor->m_Texture));
 	msg.set_floor_dest          (Floor->m_FloorDestHeight);
 	msg.set_floor_speed         (Floor->m_Speed);
 	msg.set_reset_counter       (Floor->m_ResetCount);

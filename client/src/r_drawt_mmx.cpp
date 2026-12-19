@@ -168,7 +168,7 @@ class QuadColormapFuncMMX
 {
 public:
 	// By value, as QuadColormapFunc takes it.
-	QuadColormapFuncMMX(const drawcolumn_t& d) : shademap(d.colormap.m_shademap) { }
+	explicit QuadColormapFuncMMX(const drawcolumn_t& d) : shademap(d.colormap.m_shademap) { }
 
 	template<bool MASKED>
 	forceinline void half(uint32_t i0, uint32_t i1, argb_t* dest, const __m64 keep) const
@@ -205,7 +205,7 @@ private:
 class QuadTranslucentFuncMMX
 {
 public:
-	QuadTranslucentFuncMMX(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
+	explicit QuadTranslucentFuncMMX(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
 	{
 		fga = std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
@@ -532,7 +532,7 @@ template<bool MASKED>
 class QuadARGBColormapFuncMMX
 {
 public:
-	QuadARGBColormapFuncMMX(const drawcolumn_t& d) :
+	explicit QuadARGBColormapFuncMMX(const drawcolumn_t& d) :
 	    shader(d.colormap), scalar(d), amaskbits(argb_t::alphaMask()),
 	    amask(_mm_set1_pi32(static_cast<int>(argb_t::alphaMask()))),
 	    ashift(_mm_cvtsi32_si64(argb_t::alphaShift())) { }
@@ -581,7 +581,7 @@ private:
 class QuadARGBTranslucentFuncMMX
 {
 public:
-	QuadARGBTranslucentFuncMMX(const drawcolumn_t& d) :
+	explicit QuadARGBTranslucentFuncMMX(const drawcolumn_t& d) :
 	    shader(d.colormap), scalar(d), amaskbits(argb_t::alphaMask()),
 	    amask(_mm_set1_pi32(static_cast<int>(argb_t::alphaMask()))),
 	    ashift(_mm_cvtsi32_si64(argb_t::alphaShift())),

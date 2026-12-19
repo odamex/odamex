@@ -145,8 +145,8 @@ static bool Res_IsMapLumpName(const OString& name)
 // Pass truncate_lump_name = false to keep the full-length lump name, used
 // for the long-name aliases of files that don't fit in 8 characters.
 //
-static std::string Res_TransformResourcePath(const std::string& path,
-                                             bool truncate_lump_name = true)
+static ResourcePath Res_TransformResourcePath(const std::string& path,
+                                              bool truncate_lump_name = true)
 {
 	std::string new_path(path);
 
@@ -200,7 +200,7 @@ static std::string Res_TransformResourcePath(const std::string& path,
 						new_path[i] = '\\';
 		}
 	}
-	return new_path;
+	return ResourcePath(new_path);
 }
 
 
@@ -224,7 +224,7 @@ static ResourcePath Res_LongResourcePath(const std::string& path)
 	if (new_path.empty() or new_path[0] != ResourcePath::DELIMINATOR)
 		new_path = ResourcePath::DELIMINATOR + new_path;
 
-	return {StdStringToUpper(new_path)};
+	return ResourcePath(StdStringToUpper(new_path));
 }
 
 
@@ -654,14 +654,13 @@ void WadResourceContainer::addResources(ResourceManager* manager)
 				mFile->seek(entry.offset);
 				if (mFile->read(data, entry.length) == entry.length)
 				{
-					WadResourceIdentifier identifier;
-					base_path = identifier.identifyByContents(entry.path, data, entry.length);
+					base_path = WadResourceIdentifier::identifyByContents(ResourcePath(entry.path), data, entry.length);
 				}
 
 				delete [] data;
 			}
 			
-			const ResourcePath full_path = base_path + entry.path;
+			const ResourcePath full_path = base_path + ResourcePath(entry.path);
 			const ResourceId res_id = manager->addResource(full_path, this);
 			mLumpIdLookup.insert(std::make_pair(res_id, lump_id));
 		}
@@ -755,7 +754,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 			const WadDirectoryEntry& entry = *it;
 			const LumpId lump_id = mDirectory.getLumpId(it);
 
-			const ResourcePath full_path = udmf_path + (lump_id == 0 ? map_name : entry.path);
+			const ResourcePath full_path = udmf_path + ResourcePath(lump_id == 0 ? map_name : entry.path);
 			const ResourceId res_id = manager->addResource(full_path, this);
 			mLumpIdLookup.insert(std::make_pair(res_id, lump_id));
 
@@ -774,7 +773,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 		{
 			if (not isLumpMapMarker(lump_id))
 				return;
-			const ResourcePath full_path = base_path + base_path.last();
+			const ResourcePath full_path = base_path + ResourcePath(base_path.last());
 			const ResourceId res_id = manager->addResource(full_path, this);
 			mLumpIdLookup.insert(std::make_pair(res_id, lump_id));
 		}
@@ -782,7 +781,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 		{
 			if (not Res_IsMapLumpName(entry.path))
 				return;
-			const ResourcePath full_path = base_path + entry.path;
+			const ResourcePath full_path = base_path + ResourcePath(entry.path);
 			const ResourceId res_id = manager->addResource(full_path, this);
 			mLumpIdLookup.insert(std::make_pair(res_id, lump_id));
 		}
@@ -896,7 +895,7 @@ void DirectoryResourceContainer::addResources(ResourceManager* manager)
 					WadResourceIdentifier identifier;
 					const ResourcePath& identified_path = identifier.identifyByContents(resource_path, data, entry.length);
 					if (not (identified_path == global_directory_name))
-						resource_path = identified_path + resource_path.last();
+						resource_path = identified_path + ResourcePath(resource_path.last());
 				}
 				delete [] data;
 			}
@@ -1412,7 +1411,7 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 					WadResourceIdentifier identifier;
 					const ResourcePath& identified_path = identifier.identifyByContents(resource_path, data, entry.length);
 					if (not (identified_path == global_directory_name))
-						resource_path = identified_path + resource_path.last();
+						resource_path = identified_path + ResourcePath(resource_path.last());
 				}
 				delete [] data;
 			}

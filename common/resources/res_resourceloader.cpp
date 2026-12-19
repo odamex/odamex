@@ -161,7 +161,7 @@ static void Res_DrawPatchIntoTexture(
 //
 // BaseTextureLoader::calculateTextureSize
 //
-uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height, bool masked)
+uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height, [[maybe_unused]] bool masked)
 {
 	uint32_t size = Texture::calculateSize(width, height);
 	#if CLIENT_APP
@@ -177,7 +177,7 @@ uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height
 //
 // A masked texture starts out transparent everywhere.
 //
-Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, bool masked)
+Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, [[maybe_unused]] bool masked)
 {
 	auto* texture = reinterpret_cast<Texture*>(data);
 	texture->init(width, height);

@@ -608,7 +608,7 @@ void	P_InitSwitchList ();
 class OScanner;
 void	P_ProcessSwitchDef (OScanner& os);
 
-const ResourceId P_GetButtonTexture(const line_t* line);
+ResourceId P_GetButtonTexture(const line_t* line);
 bool	P_GetButtonInfo (const line_t *line, unsigned &state, unsigned &time);
 bool	P_SetButtonInfo (line_t *line, unsigned state, unsigned time);
 

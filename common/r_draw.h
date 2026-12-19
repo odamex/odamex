@@ -56,7 +56,7 @@ public:
 		pos = (pos + 3) % FuzzTable::size;
 	}
 
-	forceinline int getValue(int pitch) const
+	[[nodiscard]] forceinline int getValue(int pitch) const
 	{
 		// [SL] quickly convert the table value (-1 or 1) into (-pitch or pitch).
 		// [AM] Replaced with a multiply that returns accurate results.  Hopefully

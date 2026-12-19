@@ -38,21 +38,19 @@ public:
 	static const size_t MAX_ITEMS = 8;
 	static const char DELIMINATOR = '/';
 
-	ResourcePath() :
-		mItemCount(0), mAbsolute(false)
-	{ }
+	ResourcePath() = default;
 
-	ResourcePath(const OString& path)
+	explicit ResourcePath(const OString& path)
 	{
 		parseString(path);
 	}
 
-	ResourcePath(const std::string& path)
+	explicit ResourcePath(const std::string& path)
 	{
 		parseString(path);
 	}
 
-	ResourcePath(const char* path)
+	explicit ResourcePath(const char* path)
 	{
 		parseString(path);
 	}
@@ -103,7 +101,7 @@ public:
 		operator+=(other);
 	}
 
-	OString toString() const
+	[[nodiscard]] OString toString() const
 	{
 		std::string output;
 		for (size_t i = 0; i < mItemCount; i++)
@@ -115,12 +113,12 @@ public:
 		return OString(output);
 	}
 
-	operator OString() const
+	explicit operator OString() const
 	{
 		return toString();
 	}
 
-	const char* c_str() const
+	[[nodiscard]] const char* c_str() const
 	{
 		return mAsString.c_str();
 	}
@@ -137,17 +135,17 @@ public:
 		return false;
 	}
 
-	size_t size() const
+	[[nodiscard]] size_t size() const
 	{
 		return mItemCount;
 	}
 
-	bool empty() const
+	[[nodiscard]] bool empty() const
 	{
 		return size() == 0;
 	}
 
-	const OString& first() const
+	[[nodiscard]] const OString& first() const
 	{
 		if (mItemCount > 0)
 			return mItems[0];
@@ -155,7 +153,7 @@ public:
 		return empty_string;
 	}
 
-	const OString& last() const
+	[[nodiscard]] const OString& last() const
 	{
 		if (mItemCount > 0)
 			return mItems[mItemCount - 1];
@@ -221,8 +219,8 @@ private:
 	}
 
 	OString mItems[MAX_ITEMS];
-	unsigned char mItemCount;
-	bool mAbsolute;
+	unsigned char mItemCount = 0;
+	bool mAbsolute = false;
 	OString mAsString;
 
 	// ------------------------------------------------------------------------
@@ -248,9 +246,9 @@ template <> struct std::hash<ResourcePath>
 //
 // Appends a directory name to a lump name to compose a resource path.
 //
-static inline ResourcePath Res_MakeResourcePath(const OString& name, const OString& directory)
+static inline ResourcePath Res_MakeResourcePath(const OString& name, const ResourcePath& directory)
 {
-	return ResourcePath(directory) + ResourcePath(name);
+	return directory + ResourcePath(name);
 }
 
 //

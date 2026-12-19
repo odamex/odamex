@@ -45,7 +45,7 @@ class RawResourceAccessor;
 class ResourceLoader
 {
 public:
-	ResourceLoader(const RawResourceAccessor* accessor) :
+	explicit ResourceLoader(const RawResourceAccessor* accessor) :
 		mRawResourceAccessor(accessor)
 	{}
 
@@ -92,7 +92,7 @@ protected:
 class BaseTextureLoader : public ResourceLoader
 {
 public:
-	BaseTextureLoader(const RawResourceAccessor* accessor) :
+	explicit BaseTextureLoader(const RawResourceAccessor* accessor) :
 		ResourceLoader(accessor)
 	{}
 
@@ -101,7 +101,7 @@ public:
 protected:
 	// A masked texture has a mask plane, for images that can have transparent
 	// pixels.
-	static uint32_t calculateTextureSize(uint16_t width, uint16_t height, bool masked = false);
+	[[nodiscard]] static uint32_t calculateTextureSize(uint16_t width, uint16_t height, bool masked = false);
 	static Texture* createTexture(uint8_t* data, uint16_t width, uint16_t height, bool masked = false);
 };
 

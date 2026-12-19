@@ -100,7 +100,7 @@ void R_InitSkyMap()
 //
 // Loads the sky textures and re-initializes the sky map lookup tables.
 //
-void R_SetSkyTextures(const char* sky1_name, const char* sky2_name)
+void R_SetSkyTextures(const char* sky1_name, const char* /*sky2_name*/)
 {
 	// [SL] 2011-11-30 - Don't run if we don't know what sky texture to use
 	if (gamestate != GS_LEVEL)

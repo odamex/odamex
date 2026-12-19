@@ -62,14 +62,14 @@ std::string Res_FindTextureMissingPatch();
 //
 // Res_GetTextureResourceId
 //
-const ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering ordering, bool use_placeholder = true);
+ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering ordering, bool use_placeholder = true);
 
-inline const ResourceId Res_GetTextureResourceId(const char* name, TextureSearchOrdering ordering, bool use_placeholder = true)
+inline ResourceId Res_GetTextureResourceId(const char* name, TextureSearchOrdering ordering, bool use_placeholder = true)
 {
 	return Res_GetTextureResourceId(OStringToUpper(name), ordering, use_placeholder);
 }
 
-inline const ResourceId Res_GetTextureResourceId(const OLumpName& name, TextureSearchOrdering ordering, bool use_placeholder = true)
+inline ResourceId Res_GetTextureResourceId(const OLumpName& name, TextureSearchOrdering ordering, bool use_placeholder = true)
 {
 	return Res_GetTextureResourceId(OStringToUpper(name.c_str()), ordering, use_placeholder);
 }
@@ -80,7 +80,7 @@ inline const ResourceId Res_GetTextureResourceId(const OLumpName& name, TextureS
 //
 void Res_ReadAnimationDefinitions();
 void Res_UpdateTextureAnimations();
-const ResourceId Res_GetAnimatedTextureResourceId(const ResourceId res_id);
+ResourceId Res_GetAnimatedTextureResourceId(const ResourceId res_id);
 
 
 //
@@ -161,7 +161,7 @@ void Res_CopySubimage(Texture* dest_texture, const Texture* source_texture,
 //
 using lumpHandle_t = ResourceId;
 
-inline lumpHandle_t W_CachePatchHandle(const char* name, zoneTag_e tag = PU_CACHE,
+inline lumpHandle_t W_CachePatchHandle(const char* name, zoneTag_e /*tag*/ = PU_CACHE,
                                        TextureSearchOrdering ordering = PATCH)
 {
 	return Res_GetTextureResourceId(OStringToUpper(name), ordering);
@@ -337,7 +337,7 @@ public:
 	argb_t*				mARGBData;
 
 private:
-	static constexpr uint32_t calculateHeaderSize(int width, int height)
+	static constexpr uint32_t calculateHeaderSize(int /*width*/, int /*height*/)
 	{
 		return sizeof(Texture);
 	}
@@ -404,24 +404,24 @@ struct CompositeTextureDefinition
 class TextureManager : public ResourceContainer
 {
 public:
-	TextureManager(ResourceManager* manager);
+	explicit TextureManager(ResourceManager* manager);
 
 	~TextureManager() override;
 
-	uint32_t getResourceCount() const override
+	[[nodiscard]] uint32_t getResourceCount() const override
 	{
 		return mResourceLoaderLookup.size();
 	}
 
 	void addResources(ResourceManager* manager) override;
 
-	uint32_t getResourceSize(const ResourceId res_id) const override;
+	[[nodiscard]] uint32_t getResourceSize(const ResourceId res_id) const override;
 	uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const override;
 
 	// Returns true if the given ResourceId is one of the texture resources
 	// registered by this TextureManager (as opposed to a raw file/lump
 	// resource that no TextureLoader claimed).
-	bool ownsResource(const ResourceId res_id) const
+	[[nodiscard]] bool ownsResource(const ResourceId res_id) const
 	{
 		return mResourceLoaderLookup.find(res_id) != mResourceLoaderLookup.end();
 	}
@@ -433,11 +433,11 @@ private:
 	// initialization routines
 	void clear();
 
-	const ResourceLoader* getResourceLoader(const ResourceId res_id) const;
+	[[nodiscard]] const ResourceLoader* getResourceLoader(const ResourceId res_id) const;
 
 	void addResourceToManagerByDir(ResourceManager* manager, const ResourcePath& dir);
 
-	static const ResourceIdList buildPNamesLookup(ResourceManager* manager, const OString& lump_name);
+	static ResourceIdList buildPNamesLookup(ResourceManager* manager, const OString& lump_name);
 	void addCompositeTextureResources(ResourceManager* manager, const ResourceIdList& pnames_lookup, const OString& lump_name);
 	static CompositeTextureDefinition buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup);
 	ResourceId addMissingTexturePlaceholder(ResourceManager* manager);
@@ -470,13 +470,13 @@ public:
 
 	void updateAnimatedTextures();
 
-	const ResourceId getResourceId(const ResourceId res_id) const;
+	[[nodiscard]] ResourceId getResourceId(const ResourceId res_id) const;
 
 	// True for a texture whose pixels this manager rewrites in place every tic.
-	bool isWarped(const ResourceId res_id) const;
+	[[nodiscard]] bool isWarped(const ResourceId res_id) const;
 
 	// Moves on every tic that rewrites warped pixels.
-	uint32_t warpGeneration() const
+	[[nodiscard]] uint32_t warpGeneration() const
 	{
 		return mWarpGeneration;
 	}

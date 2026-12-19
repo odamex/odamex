@@ -480,7 +480,7 @@ void MIType_MapName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 	{
 		OLumpName map_name = os.getToken();
 
-		if (IsNum(map_name))
+		if (IsNum(std::string_view(map_name)))
 		{
 			const int map = std::atoi(map_name.c_str());
 			map_name = fmt::format("MAP{:02d}", map);
@@ -1826,7 +1826,7 @@ void ParseMapInfoBuffer(const char* buffer, size_t length, const OLumpName& lump
 
 			OLumpName map_name = os.getToken();
 
-			if (IsNum(map_name))
+			if (IsNum(std::string_view(map_name)))
 			{
 				const int map = std::atoi(map_name.c_str());
 				map_name = fmt::format("MAP{:02d}", map);

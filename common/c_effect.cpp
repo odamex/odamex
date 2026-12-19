@@ -225,7 +225,7 @@ particle_t *JitterParticle (int ttl)
 		particle->trans = 255;	// fully opaque
 		particle->ttl = ttl;
 		particle->fade = FADEFROMTTL(ttl);
-		particle->sprite = NO_PARTICLE;
+		particle->sprite = NO_PARTICLE_SPRITE;
 	}
 	return particle;
 }
@@ -304,7 +304,7 @@ void P_ThinkParticles (void)
 		particle->y += particle->vely;
 		particle->z += particle->velz;
 
-		if (particle->sprite)
+		if (particle->sprite != ResourceId(0))
 		{
 			int timefrac = ::level.time % 35;
 			if (timefrac > 16)
@@ -386,7 +386,7 @@ void P_DrawRailTrail(const v3double_t &start, const v3double_t &end)
 		if (!p)
 			return;
 
-		p->sprite = NO_PARTICLE;
+		p->sprite = NO_PARTICLE_SPRITE;
 		p->trans = 255;
 		p->ttl = 35;
 		p->fade = FADEFROMTTL(35);

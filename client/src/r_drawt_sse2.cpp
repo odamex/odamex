@@ -88,7 +88,7 @@ public:
 	// reference costs a reload every pixel -- visible in the listing as a
 	// `mov rax, QWORD PTR [rip+...]` inside the loop -- and would be a data race
 	// the moment two workers share a dcol.
-	QuadColormapFunc(const drawcolumn_t& d) : shademap(d.colormap.m_shademap) { }
+	explicit QuadColormapFunc(const drawcolumn_t& d) : shademap(d.colormap.m_shademap) { }
 
 	template<bool MASKED>
 	forceinline void quad(uint32_t i0, uint32_t i1, uint32_t i2, uint32_t i3,
@@ -128,7 +128,7 @@ private:
 class QuadTranslucentFunc
 {
 public:
-	QuadTranslucentFunc(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
+	explicit QuadTranslucentFunc(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
 	{
 		fga = std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
@@ -480,7 +480,7 @@ template<bool MASKED>
 class QuadARGBColormapFunc
 {
 public:
-	QuadARGBColormapFunc(const drawcolumn_t& d) :
+	explicit QuadARGBColormapFunc(const drawcolumn_t& d) :
 			shader(d.colormap), scalar(d), amaskbits(argb_t::alphaMask()),
 			amask(_mm_set1_epi32(static_cast<int32_t>(argb_t::alphaMask()))),
 			ashift(_mm_cvtsi32_si128(argb_t::alphaShift())) { }
@@ -533,7 +533,7 @@ private:
 class QuadARGBTranslucentFunc
 {
 public:
-	QuadARGBTranslucentFunc(const drawcolumn_t& d) :
+	explicit QuadARGBTranslucentFunc(const drawcolumn_t& d) :
 			shader(d.colormap), scalar(d), amaskbits(argb_t::alphaMask()),
 			amask(_mm_set1_epi32(static_cast<int32_t>(argb_t::alphaMask()))),
 			ashift(_mm_cvtsi32_si128(argb_t::alphaShift())),

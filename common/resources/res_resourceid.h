@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <compare>
 #include <limits>
 #include <vector>
 #include "hashtable.h"
@@ -29,17 +30,22 @@
 class ResourceId
 {
 public:
-	constexpr ResourceId(uint32_t value = -1) :
+	constexpr ResourceId() = default;
+
+	constexpr explicit ResourceId(uint32_t value) :
 		mValue(value)
 	{ }
 
 	constexpr ResourceId(const ResourceId& other) = default;
 	constexpr ResourceId& operator=(const ResourceId& other) = default;
 
-	constexpr operator uint32_t() const
+	constexpr explicit operator uint32_t() const
 	{
 		return mValue;
 	}
+
+	constexpr bool operator==(const ResourceId& other) const = default;
+	constexpr auto operator<=>(const ResourceId& other) const = default;
 
 	// Convenience helpers mirroring the old lumpHandle_t interface.
 	[[nodiscard]] constexpr bool empty() const
@@ -55,7 +61,7 @@ public:
 	static const ResourceId INVALID_ID;
 
 private:
-	uint32_t mValue;
+	uint32_t mValue = std::numeric_limits<uint32_t>::max();
 };
 
 using ResourceIdList = std::vector<ResourceId>;

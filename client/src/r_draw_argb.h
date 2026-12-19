@@ -76,7 +76,7 @@ class ARGBShader
 public:
 	ARGBShader() = default;
 
-	ARGBShader(const shaderef_t& colormap) :
+	explicit ARGBShader(const shaderef_t& colormap) :
 	    ARGBShader(colormap.m_dyncolormap, colormap.mapnum()) { }
 
 	// colormap.with(n) changes only the light level, so the plane drawers build a
@@ -105,7 +105,7 @@ public:
 	}
 
 	// All this just to make the rgb shader LUT be one lookup per channel.
-	forceinline argb_t shade(const argb_t c) const
+	[[nodiscard]] forceinline argb_t shade(const argb_t c) const
 	{
 		const uint32_t v = c;
 		if (standard)
@@ -120,7 +120,7 @@ public:
 		              (uint32_t(lut_b[(v >> bshift) & 0xFF]) << bshift)};
 	}
 
-	forceinline int alpha(const argb_t c) const
+	[[nodiscard]] forceinline int alpha(const argb_t c) const
 	{
 		if (standard)
 			return uint32_t(c) >> 24;
@@ -128,7 +128,7 @@ public:
 	}
 
 	// Opaque black, what a translucent pixel composites onto without a backdrop.
-	forceinline argb_t black() const
+	[[nodiscard]] forceinline argb_t black() const
 	{
 		return {amask};
 	}
@@ -149,7 +149,7 @@ private:
 class DirectARGBColormapFunc
 {
 public:
-	DirectARGBColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit DirectARGBColormapFunc(const drawcolumn_t& drawcolumn) :
 	    shader(drawcolumn.colormap), blend_to_dest(drawcolumn.masked) { }
 
 	forceinline void operator()(argb_t c, argb_t* dest) const
@@ -178,7 +178,7 @@ private:
 class DirectARGBTranslucentColormapFunc
 {
 public:
-	DirectARGBTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit DirectARGBTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
 	    shader(drawcolumn.colormap)
 	{
 		calculate_alpha(drawcolumn.translevel);
@@ -195,7 +195,7 @@ public:
 	}
 
 	// The surface's translucency, 0 to 255.
-	int surfaceAlpha() const
+	[[nodiscard]] int surfaceAlpha() const
 	{
 		return fga;
 	}

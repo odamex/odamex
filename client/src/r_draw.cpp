@@ -1150,7 +1150,7 @@ static forceinline void R_DrawColumnGenericARGB(argb_t* dest, const drawcolumn_t
 class PaletteLevelFunc
 {
 public:
-	PaletteLevelFunc(const drawplanecol_t& d) : cbase(d.cbase) { }
+	explicit PaletteLevelFunc(const drawplanecol_t& d) : cbase(d.cbase) { }
 
 	forceinline void operator()(palindex_t c, unsigned int lightoff, palindex_t* dest) const
 	{
@@ -1164,7 +1164,7 @@ private:
 class PaletteTranslucentLevelFunc
 {
 public:
-	PaletteTranslucentLevelFunc(const drawplanecol_t& d) : cbase(d.cbase)
+	explicit PaletteTranslucentLevelFunc(const drawplanecol_t& d) : cbase(d.cbase)
 	{
 		const fixed_t level = d.translevel & ~0x3ff;
 		fg2rgb = Col2RGB8[level >> 10];
@@ -1188,7 +1188,7 @@ private:
 class DirectLevelFunc
 {
 public:
-	DirectLevelFunc(const drawplanecol_t& d) : sbase(d.sbase) { }
+	explicit DirectLevelFunc(const drawplanecol_t& d) : sbase(d.sbase) { }
 
 	forceinline void operator()(palindex_t c, unsigned int lightoff, argb_t* dest) const
 	{
@@ -1202,7 +1202,7 @@ private:
 class DirectTranslucentLevelFunc
 {
 public:
-	DirectTranslucentLevelFunc(const drawplanecol_t& d) : sbase(d.sbase)
+	explicit DirectTranslucentLevelFunc(const drawplanecol_t& d) : sbase(d.sbase)
 	{
 		calculate_alpha(d.translevel);
 	}
@@ -1478,8 +1478,8 @@ static forceinline void R_FillSpanGeneric(PIXEL_T* dest, const drawspan_t& draws
 class PaletteFunc
 {
 public:
-	PaletteFunc(const drawcolumn_t& drawcolumn) { }
-	PaletteFunc(const drawspan_t& drawspan) { }
+	explicit PaletteFunc(const drawcolumn_t& drawcolumn) { }
+	explicit PaletteFunc(const drawspan_t& drawspan) { }
 
 	forceinline void operator()(byte c, palindex_t* dest) const
 	{
@@ -1490,7 +1490,7 @@ public:
 class PaletteColormapFunc
 {
 public:
-	PaletteColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit PaletteColormapFunc(const drawcolumn_t& drawcolumn) :
 			colormap(drawcolumn.colormap) { }
 
 	forceinline void operator()(byte c, palindex_t* dest) const
@@ -1505,11 +1505,11 @@ private:
 class PaletteFuzzyFunc
 {
 public:
-	PaletteFuzzyFunc(const drawcolumn_t& drawcolumn) :
+	explicit PaletteFuzzyFunc(const drawcolumn_t& drawcolumn) :
 			colormap(&V_GetDefaultPalette()->maps, 6),
 			fuzz(drawcolumn.fuzz), pitch(drawcolumn.pitch_in_pixels) { }
 
-	forceinline void operator()(byte c, palindex_t* dest) const
+	forceinline void operator()(byte /*c*/, palindex_t* dest) const
 	{
 		*dest = colormap.index(dest[fuzz->getValue(pitch)]);
 		fuzz->incrementRow();
@@ -1524,13 +1524,13 @@ private:
 class PaletteTranslucentColormapFunc
 {
 public:
-	PaletteTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit PaletteTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
 			colormap(drawcolumn.colormap)
 	{
 		calculate_alpha(drawcolumn.translevel);
 	}
 
-	PaletteTranslucentColormapFunc(const drawspan_t& drawspan) :
+	explicit PaletteTranslucentColormapFunc(const drawspan_t& drawspan) :
 			colormap(drawspan.colormap)
 	{
 		calculate_alpha(drawspan.translevel);
@@ -1558,7 +1558,7 @@ private:
 class PaletteTranslatedColormapFunc
 {
 public:
-	PaletteTranslatedColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit PaletteTranslatedColormapFunc(const drawcolumn_t& drawcolumn) :
 			colormap(drawcolumn.colormap), translation(drawcolumn.translation) { }
 
 	forceinline void operator()(byte c, palindex_t* dest) const
@@ -1574,7 +1574,7 @@ private:
 class PaletteTranslatedTranslucentColormapFunc
 {
 public:
-	PaletteTranslatedTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
+	explicit PaletteTranslatedTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
 			tlatefunc(drawcolumn), translation(drawcolumn.translation) { }
 
 	forceinline void operator()(byte c, palindex_t* dest) const
@@ -1791,8 +1791,8 @@ void R_FillTranslucentSpanP(rendercontext_t& ctx)
 class DirectFunc
 {
 public:
-	DirectFunc(const drawcolumn_t& drawcolumn) : basecolormap(drawcolumn.basecolormap) { }
-	DirectFunc(const drawspan_t& drawspan) : basecolormap(drawspan.basecolormap) { }
+	explicit DirectFunc(const drawcolumn_t& drawcolumn) : basecolormap(drawcolumn.basecolormap) { }
+	explicit DirectFunc(const drawspan_t& drawspan) : basecolormap(drawspan.basecolormap) { }
 
 	forceinline void operator()(byte c, argb_t* dest) const
 	{
@@ -1821,7 +1821,7 @@ private:
 class DirectFuzzyFunc
 {
 public:
-	DirectFuzzyFunc(const drawcolumn_t& drawcolumn) :
+	explicit DirectFuzzyFunc(const drawcolumn_t& drawcolumn) :
 			fuzz(drawcolumn.fuzz), pitch(drawcolumn.pitch_in_pixels) { }
 
 	forceinline void operator()(byte c, argb_t* dest) const
@@ -1904,7 +1904,7 @@ private:
 class DirectSkyForegroundColormapFunc
 {
 public:
-	DirectSkyForegroundColormapFunc(const drawcolumn_t& drawcolumn) : colormap(drawcolumn.colormap) {}
+	explicit DirectSkyForegroundColormapFunc(const drawcolumn_t& drawcolumn) : colormap(drawcolumn.colormap) {}
 
 	forceinline void operator()(byte c, argb_t* dest) const
 	{
@@ -2009,7 +2009,7 @@ bool R_PrepareARGBPlaneShading(rendercontext_t& ctx, const shaderef_t& light)
 class DirectARGBLevelFunc
 {
 public:
-	DirectARGBLevelFunc(const drawplanecol_t& d) : shaders(d.argbshade) { }
+	explicit DirectARGBLevelFunc(const drawplanecol_t& d) : shaders(d.argbshade) { }
 
 	forceinline void operator()(argb_t c, unsigned int lightoff, argb_t* dest) const
 	{

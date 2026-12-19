@@ -47,17 +47,17 @@ class FileAccessor
 public:
 	virtual ~FileAccessor() = default;
 
-	virtual bool valid() const = 0;
+	[[nodiscard]] virtual bool valid() const = 0;
 
-	virtual const OString& getFileName() const = 0;
+	[[nodiscard]] virtual const OString& getFileName() const = 0;
 
-	virtual size_t size() const = 0;
+	[[nodiscard]] virtual size_t size() const = 0;
 
 	virtual bool seek(size_t pos) = 0;
 
-	virtual size_t getSeekPosition() const = 0;
+	[[nodiscard]] virtual size_t getSeekPosition() const = 0;
 
-	virtual bool eof() const = 0;
+	[[nodiscard]] virtual bool eof() const = 0;
 
 	virtual size_t read(uint8_t* data, size_t length) const = 0;
 
@@ -82,7 +82,7 @@ public:
 class DiskFileAccessor : public FileAccessor
 {
 public:
-	DiskFileAccessor(const OString& filename) :
+	explicit DiskFileAccessor(const OString& filename) :
 		mFileName(filename)
 	{
 		mFileHandle = fopen(mFileName.c_str(), "rb");
@@ -96,17 +96,17 @@ public:
 			fclose(mFileHandle);
 	}
 
-	bool valid() const override
+	[[nodiscard]] bool valid() const override
 	{
 		return mFileHandle != nullptr;
 	}
 
-	const OString& getFileName() const override
+	[[nodiscard]] const OString& getFileName() const override
 	{
 		return mFileName;
 	}
 
-	size_t size() const override
+	[[nodiscard]] size_t size() const override
 	{
 		return mFileSize;
 	}
@@ -118,14 +118,14 @@ public:
 		return false;
 	}
 
-	size_t getSeekPosition() const override
+	[[nodiscard]] size_t getSeekPosition() const override
 	{
 		if (mFileHandle)
 			return ftell(mFileHandle);
 		return -1;
 	}
 
-	bool eof() const override
+	[[nodiscard]] bool eof() const override
 	{
 		return feof(mFileHandle);
 	}

@@ -357,7 +357,7 @@ bool StringTable::hasString(const OString& name) const
 	return true;
 }
 
-void StringTable::loadStringsLump(const uint32_t language_res_id, const bool engOnly)
+void StringTable::loadStringsLump(const ResourceId language_res_id, const bool engOnly)
 {
 	// Can't use Z_Malloc this early, so we use raw new/delete.
 	const char* language_data = Res_LoadResource<char>(language_res_id, PU_CACHE);

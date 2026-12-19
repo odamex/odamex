@@ -100,7 +100,7 @@ bool Res_ValidatePatchData(const uint8_t* data, size_t length)
 //
 // Returns true if the given lump data appears to be a valid flat graphic.
 //
-bool Res_ValidateFlatData(const uint8_t* data, size_t length)
+bool Res_ValidateFlatData(const uint8_t* /*data*/, size_t length)
 {
 	return (length == 64 * 64 or length == 128 * 128 or length == 256 * 256);
 }

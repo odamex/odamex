@@ -82,7 +82,7 @@ public:
 
 	static const LumpId INVALID_LUMP_ID = 0xFFFFFFFFu;
 
-	ContainerDirectory(const size_t initial_size = 4096) :
+	explicit ContainerDirectory(const size_t initial_size = 4096) :
 		mPathLookup(2 * initial_size)
 	{
 		mEntries.reserve(initial_size);
@@ -108,7 +108,7 @@ public:
 		return mEntries.begin();
 	}
 
-	const_iterator begin() const
+	[[nodiscard]] const_iterator begin() const
 	{
 		return mEntries.begin();
 	}
@@ -118,22 +118,22 @@ public:
 		return mEntries.end();
 	}
 
-	const_iterator end() const
+	[[nodiscard]] const_iterator end() const
 	{
 		return mEntries.end();
 	}
 
-	LumpId getLumpId(iterator it) const
+	[[nodiscard]] LumpId getLumpId(iterator it) const
 	{
 		return static_cast<LumpId>(it - begin());
 	}
 
-	LumpId getLumpId(const_iterator it) const
+	[[nodiscard]] LumpId getLumpId(const_iterator it) const
 	{
 		return static_cast<LumpId>(it - begin());
 	}
 
-	LumpId getLumpId(const OString& path) const
+	[[nodiscard]] LumpId getLumpId(const OString& path) const
 	{
 		PathLookupTable::const_iterator it = mPathLookup.find(path);
 		if (it != mPathLookup.end())
@@ -148,12 +148,12 @@ public:
 		return INVALID_LUMP_ID;
 	}
 
-	size_t size() const
+	[[nodiscard]] size_t size() const
 	{
 		return mEntries.size();
 	}
 
-	bool validate(const LumpId lump_id) const
+	[[nodiscard]] bool validate(const LumpId lump_id) const
 	{
 		return lump_id < mEntries.size();
 	}
@@ -167,7 +167,7 @@ public:
 		mPathLookup.insert(std::make_pair(entry.path, lump_id));
 	}
 
-	const T* getEntry(const LumpId lump_id) const
+	[[nodiscard]] const T* getEntry(const LumpId lump_id) const
 	{
 		if (lump_id != INVALID_LUMP_ID and lump_id < mEntries.size())
 			return &mEntries[lump_id];
@@ -195,15 +195,15 @@ public:
 
 	virtual ~ResourceContainer() = default;
 
-	virtual uint32_t getResourceCount() const = 0;
+	[[nodiscard]] virtual uint32_t getResourceCount() const = 0;
 
 	virtual void addResources(ResourceManager* manager) = 0;
 
-	virtual uint32_t getResourceSize(const ResourceId res_id) const = 0;
+	[[nodiscard]] virtual uint32_t getResourceSize(const ResourceId res_id) const = 0;
 
 	virtual uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const = 0;
 
-	virtual OMD5Hash getContentDigest() const
+	[[nodiscard]] virtual OMD5Hash getContentDigest() const
 	{
 		return {};
 	}
@@ -219,17 +219,17 @@ public:
 class SingleLumpResourceContainer : public ResourceContainer
 {
 public:
-	SingleLumpResourceContainer(FileAccessor* file);
+	explicit SingleLumpResourceContainer(FileAccessor* file);
 
-	SingleLumpResourceContainer(const OString& path);
+	explicit SingleLumpResourceContainer(const OString& path);
 
 	~SingleLumpResourceContainer() override;
 
-	uint32_t getResourceCount() const override;
+	[[nodiscard]] uint32_t getResourceCount() const override;
 
 	void addResources(ResourceManager* manager) override;
 
-	uint32_t getResourceSize(const ResourceId res_id) const override;
+	[[nodiscard]] uint32_t getResourceSize(const ResourceId res_id) const override;
 
 	uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const override;
 
@@ -258,17 +258,17 @@ struct WadDirectoryEntry
 class WadResourceContainer : public ResourceContainer
 {
 public:
-	WadResourceContainer(FileAccessor* file);
+	explicit WadResourceContainer(FileAccessor* file);
 
-	WadResourceContainer(const OString& path);
+	explicit WadResourceContainer(const OString& path);
 	
 	~WadResourceContainer() override;
 
-	uint32_t getResourceCount() const override;
+	[[nodiscard]] uint32_t getResourceCount() const override;
 
 	void addResources(ResourceManager* manager) override;
 
-	uint32_t getResourceSize(const ResourceId res_id) const override;
+	[[nodiscard]] uint32_t getResourceSize(const ResourceId res_id) const override;
 		
 	uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const override;
 
@@ -283,7 +283,7 @@ protected:
 	using LumpIdLookupTable = OHashTable<ResourceId, LumpId>;
 	LumpIdLookupTable mLumpIdLookup;
 
-	LumpId getLumpId(const ResourceId res_id) const
+	[[nodiscard]] LumpId getLumpId(const ResourceId res_id) const
 	{
 		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
@@ -293,12 +293,12 @@ protected:
 
 	bool readWadDirectory();
 
-	bool isLumpMapMarker(LumpId lump_id) const;
-	bool isLumpUDMFMapMarker(LumpId lump_id) const;
+	[[nodiscard]] bool isLumpMapMarker(LumpId lump_id) const;
+	[[nodiscard]] bool isLumpUDMFMapMarker(LumpId lump_id) const;
 
 	enum MarkerType {START_MARKER, END_MARKER};
 
-	static bool isMarker(const OString& lump_name)
+	[[nodiscard]] static bool isMarker(const OString& lump_name)
 	{
 		return lump_name == "F_START" or lump_name == "FF_START" or
 				lump_name == "F_END" or lump_name == "FF_END" or
@@ -312,12 +312,12 @@ protected:
 				lump_name == "VX_START" or lump_name == "VX_END";
 	}
 
-	static OString getMarkerPrefix(const OString& lump_name)
+	[[nodiscard]] static OString getMarkerPrefix(const OString& lump_name)
 	{
 		return lump_name.substr(0, lump_name.find("_"));
 	}
 
-	static MarkerType getMarkerType(const OString& lump_name)
+	[[nodiscard]] static MarkerType getMarkerType(const OString& lump_name)
 	{
 		if (lump_name.find("_START") != std::string::npos)
 			return START_MARKER;
@@ -335,7 +335,7 @@ protected:
 	using MarkerRangeLookupTable = OHashTable<OString, MarkerRange>;
 	MarkerRangeLookupTable mMarkers;
 
-	const ResourcePath& assignPathBasedOnMarkers(LumpId lump_id) const;
+	[[nodiscard]] const ResourcePath& assignPathBasedOnMarkers(LumpId lump_id) const;
 };
 
 
@@ -349,9 +349,9 @@ protected:
 class SingleMapWadResourceContainer : public WadResourceContainer
 {
 public:
-	SingleMapWadResourceContainer(FileAccessor* file);
+	explicit SingleMapWadResourceContainer(FileAccessor* file);
 
-	SingleMapWadResourceContainer(const OString& path);
+	explicit SingleMapWadResourceContainer(const OString& path);
 
 	void addResources(ResourceManager* manager) override;
 };
@@ -373,7 +373,7 @@ struct FileSystemDirectoryEntry
 class DirectoryResourceContainer : public ResourceContainer
 {
 public:
-	DirectoryResourceContainer(const OString& path);
+	explicit DirectoryResourceContainer(const OString& path);
 	
 	~DirectoryResourceContainer() override;
 
@@ -432,9 +432,9 @@ struct ZipDirectoryEntry
 class ZipResourceContainer : public ResourceContainer
 {
 public:
-	ZipResourceContainer(FileAccessor* file);
+	explicit ZipResourceContainer(FileAccessor* file);
 
-    ZipResourceContainer(const OString& path);
+	explicit ZipResourceContainer(const OString& path);
 	
     ~ZipResourceContainer() override;
 

@@ -72,7 +72,7 @@ class OResFile
 	 * @brief Get the content manifest digest of the file, or an empty hash
 	 *        for resources that are not archives or directories.
 	 */
-	const OMD5Hash& getContentDigest() const { return m_contentDigest; }
+	[[nodiscard]] const OMD5Hash& getContentDigest() const { return m_contentDigest; }
 
 	/**
 	 * @brief Get the base filename, with no path.
@@ -120,7 +120,7 @@ class OWantFile
 	 * @brief Get the wanted content manifest digest of the resource, or an
 	 *        empty hash if the server did not announce one.
 	 */
-	const OMD5Hash& getWantedContentDigest() const { return m_wantedContentDigest; }
+	[[nodiscard]] const OMD5Hash& getWantedContentDigest() const { return m_wantedContentDigest; }
 
 	/**
 	 * @brief Set the wanted content manifest digest of the resource.

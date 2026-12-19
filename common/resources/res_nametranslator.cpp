@@ -50,7 +50,7 @@ ResourceNameTranslator::ResourceNameTranslator() :
 // one ResourceId match the given path name, the ResouceId from the most
 // recently loaded resource file will be returned.
 //
-const ResourceId ResourceNameTranslator::translate(const ResourcePath& path) const
+ResourceId ResourceNameTranslator::translate(const ResourcePath& path) const
 {
 	auto it = mResourceIdByPathLookup.find(path);
 	if (it != mResourceIdByPathLookup.end())
@@ -73,7 +73,7 @@ const ResourceId ResourceNameTranslator::translate(const ResourcePath& path) con
 // one ResourceId match the given path name, the ResouceId from the most
 // recently loaded resource file will be returned.
 //
-const ResourceId ResourceNameTranslator::translate(const OString& resource_name, ResourceNamespace ns, bool exact_ns_match) const
+ResourceId ResourceNameTranslator::translate(const OString& resource_name, ResourceNamespace ns, bool exact_ns_match) const
 {
 	// Check for an exact match for the resource name and namespace
 	const NamespacedResourceName namespaced_resource_name = {.name = resource_name, .ns = ns};
@@ -107,7 +107,7 @@ const ResourceId ResourceNameTranslator::translate(const OString& resource_name,
 // Returns a std::vector of ResourceIds that match a given resource path name.
 // If there are no matches, an empty std::vector will be returned.
 //
-const ResourceIdList ResourceNameTranslator::getAllTranslations(const ResourcePath& path) const
+ResourceIdList ResourceNameTranslator::getAllTranslations(const ResourcePath& path) const
 {
 	auto it = mResourceIdByPathLookup.find(path);
 	if (it != mResourceIdByPathLookup.end())

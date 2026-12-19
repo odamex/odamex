@@ -32,7 +32,7 @@ struct particle_t {
 	fixed_t	x,y,z;
 	fixed_t velx,vely,velz;
 	fixed_t accx,accy,accz;
-	int		sprite; // new
+	ResourceId	sprite; // new
 	byte	ttl;
 	byte	trans;
 	byte	size;
@@ -49,6 +49,8 @@ extern particle_t *Particles;
 extern std::vector<uint16_t> ParticlesInSubsec;
 
 inline constexpr uint16_t NO_PARTICLE = 0xffff;
+
+inline constexpr ResourceId NO_PARTICLE_SPRITE(NO_PARTICLE);
 
 inline particle_t *NewParticle()
 {

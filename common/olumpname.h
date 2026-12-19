@@ -45,6 +45,7 @@ class OLumpName
 	// constructors/assignment operators
 	OLumpName();
 	OLumpName(const OLumpName& other);
+	// Implicit like std::string's: lump names are written as string literals throughout.
 	// NOLINTBEGIN(misc-explicit-constructor)
 	OLumpName(const char* other);
 	OLumpName(const std::string& other);
@@ -74,7 +75,7 @@ class OLumpName
 	// string operations
 	[[nodiscard]] const char* c_str() const;
 	[[nodiscard]] const char* data() const;
-	operator std::string_view() const { return { m_data.data(), size() }; }
+	explicit operator std::string_view() const { return { m_data.data(), size() }; }
 	// Note: comparison operations are done without regard to case sensitivity.
 	[[nodiscard]] int compare(const OLumpName& other) const;
 	[[nodiscard]] int compare(const char* other) const;

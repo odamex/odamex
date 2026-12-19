@@ -64,12 +64,12 @@ public:
 
 	virtual ~OFont();
 
-	virtual int getHeight() const = 0;
-	virtual int getAdvanceX(char c) const;
-	virtual int getAdvanceY(char c) const;
-	int getTextWidth(char c) const;
+	[[nodiscard]] virtual int getHeight() const = 0;
+	[[nodiscard]] virtual int getAdvanceX(char c) const;
+	[[nodiscard]] virtual int getAdvanceY(char c) const;
+	[[nodiscard]] int getTextWidth(char c) const;
 	int getTextWidth(const char* str) const;
-	virtual int getTextHeight(char c) const;
+	[[nodiscard]] virtual int getTextHeight(char c) const;
 	int getTextHeight(const char* str) const;
 	void printText(const DCanvas* canvas, int x, int y, int color, const char* str) const;
 
@@ -81,35 +81,35 @@ public:
 	// stays registered and can be loaded again later.
 	void unload();
 
-	bool isLoaded() const
+	[[nodiscard]] bool isLoaded() const
 	{	return mLoaded;	}
 
 	// The glyph for a character, or NULL if the font has none.
-	const Texture* getGlyph(char c) const
+	[[nodiscard]] const Texture* getGlyph(char c) const
 	{	return mCharacters[static_cast<byte>(c)];	}
 
-	const byte* getGlyphCoverage(char c) const
+	[[nodiscard]] const byte* getGlyphCoverage(char c) const
 	{	return mCharacterCoverage[static_cast<byte>(c)];	}
 
-	const palindex_t* getGlyphFill(char c) const
+	[[nodiscard]] const palindex_t* getGlyphFill(char c) const
 	{	return mCharacterFill[static_cast<byte>(c)];	}
 
 	// Distance from the top of a line of text down to the baseline that
 	// glyphs sit on.
-	virtual int getAscent() const
+	[[nodiscard]] virtual int getAscent() const
 	{	return 0;	}
 
 	// Distance from the top of a line of text down to the top of its
 	// capital letters. Bitmap fonts start their capitals at the top.
-	virtual int getCapTop() const
+	[[nodiscard]] virtual int getCapTop() const
 	{	return 0;	}
 
 	// Height of the capital letters, measured on the letter T.
-	virtual int getCapHeight() const
+	[[nodiscard]] virtual int getCapHeight() const
 	{	return mCharacters['T'] ? mCharacters['T']->mHeight : getHeight();	}
 
 	// True if the font actually built usable glyphs.
-	bool isUsable() const;
+	[[nodiscard]] bool isUsable() const;
 
 protected:
 	OFont();
@@ -122,7 +122,7 @@ protected:
 	void setScale(ScaleFunc scale_func);
 
 	// The scale to build glyphs at, resolved fresh on each call.
-	fixed_t getScale() const;
+	[[nodiscard]] fixed_t getScale() const;
 
 	// Allocates a glyph texture owned by this font, cleared to the
 	// transparent palette index.
@@ -134,7 +134,7 @@ protected:
 	const Texture* cacheSourceTexture(const char* name);
 
 	// How far the pen moves after drawing a character.
-	virtual int getGlyphAdvance(char c) const;
+	[[nodiscard]] virtual int getGlyphAdvance(char c) const;
 
 	const Texture*			mCharacters[256];
 	const byte*				mCharacterCoverage[256];
@@ -194,10 +194,10 @@ void V_FontRebuild();
 class ConCharsFont : public OFont
 {
 public:
-	ConCharsFont(fixed_t scale);
-	ConCharsFont(ScaleFunc scale_func);
+	explicit ConCharsFont(fixed_t scale);
+	explicit ConCharsFont(ScaleFunc scale_func);
 
-	int getHeight() const override
+	[[nodiscard]] int getHeight() const override
 	{	return mHeight;	}
 
 protected:
@@ -214,10 +214,10 @@ private:
 class SmallDoomFont : public OFont
 {
 public:
-	SmallDoomFont(fixed_t scale);
-	SmallDoomFont(ScaleFunc scale_func);
+	explicit SmallDoomFont(fixed_t scale);
+	explicit SmallDoomFont(ScaleFunc scale_func);
 
-	int getHeight() const override
+	[[nodiscard]] int getHeight() const override
 	{	return mHeight;	}
 
 protected:
@@ -231,10 +231,10 @@ private:
 class LargeDoomFont : public OFont
 {
 public:
-	LargeDoomFont(fixed_t scale);
-	LargeDoomFont(ScaleFunc scale_func);
+	explicit LargeDoomFont(fixed_t scale);
+	explicit LargeDoomFont(ScaleFunc scale_func);
 
-	int getHeight() const override
+	[[nodiscard]] int getHeight() const override
 	{	return mHeight;	}
 
 protected:
@@ -265,24 +265,24 @@ public:
 	             argb_t grad_top, argb_t grad_bottom,
 	             const std::vector<OFontVariation>& variations = std::vector<OFontVariation>());
 
-	int getHeight() const override
+	[[nodiscard]] int getHeight() const override
 	{	return mHeight;	}
 
-	int getAdvanceX(char c) const override;
-	int getAdvanceY(char c) const override;
+	[[nodiscard]] int getAdvanceX(char c) const override;
+	[[nodiscard]] int getAdvanceY(char c) const override;
 
-	int getAscent() const override
+	[[nodiscard]] int getAscent() const override
 	{	return mAscent;	}
 
-	int getCapTop() const override
+	[[nodiscard]] int getCapTop() const override
 	{	return mCapTop;	}
 
-	int getCapHeight() const override
+	[[nodiscard]] int getCapHeight() const override
 	{	return mCapHeight;	}
 
 	// Every line of an outline font occupies the face's line height,
 	// regardless of which characters are on it.
-	int getTextHeight(char c) const override
+	[[nodiscard]] int getTextHeight(char /*c*/) const override
 	{	return mHeight;	}
 
 	// Sets the variable-font axis coordinates (weight, width, optical size,
@@ -304,7 +304,7 @@ public:
 
 protected:
 	void buildGlyphs() override;
-	int getGlyphAdvance(char c) const override;
+	[[nodiscard]] int getGlyphAdvance(char c) const override;
 
 private:
 	std::string		mLumpName;

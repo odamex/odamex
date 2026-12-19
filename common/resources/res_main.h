@@ -86,13 +86,13 @@ bool Res_IsDehackedFile(const OString& filename);
 class RawResourceAccessor
 {
 public:
-	RawResourceAccessor(const ResourceManager* manager) :
+	explicit RawResourceAccessor(const ResourceManager* manager) :
 		mResourceManager(manager)
 	{ }
 
-	const ResourcePath& getResourcePath(const ResourceId res_id) const;
+	[[nodiscard]] const ResourcePath& getResourcePath(const ResourceId res_id) const;
 
-	uint32_t getResourceSize(const ResourceId res_id) const;
+	[[nodiscard]] uint32_t getResourceSize(const ResourceId res_id) const;
 
 	void loadResource(const ResourceId res_id, uint8_t* data, uint32_t size) const;
 
@@ -134,26 +134,26 @@ public:
 
 	void closeAllResourceContainers();
 
-	const ResourceId addResource(const ResourcePath& path, const ResourceContainer* container, const ResourceLoader* loader=nullptr);
+	ResourceId addResource(const ResourcePath& path, const ResourceContainer* container, const ResourceLoader* loader=nullptr);
 
 	void addResourceAlias(const ResourcePath& path, const ResourceId res_id);
 
 	bool validateResourceId(const ResourceId res_id) const
 	{
-		return res_id < mResources.size();
+		return static_cast<uint32_t>(res_id) < mResources.size();
 	}
 
-	const ResourceId getResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match = false) const
+	ResourceId getResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match = false) const
 	{
 		return mNameTranslator.translate(OStringToUpper(name), ns, exact_ns_match);
 	}
 
-	const ResourceId getResourceId(const ResourcePath& path) const
+	ResourceId getResourceId(const ResourcePath& path) const
 	{
 		return mNameTranslator.translate(path);
 	}
 
-	const ResourceIdList getAllResourceIds(const ResourcePath& path) const
+	ResourceIdList getAllResourceIds(const ResourcePath& path) const
 	{
 		return mNameTranslator.getAllTranslations(path);
 	}
@@ -165,15 +165,15 @@ public:
 	}
 
 	// The most recently loaded resource with the key, as a path lookup gives.
-	const ResourceId getResourceIdByKey(const ResourceKey key) const
+	ResourceId getResourceIdByKey(const ResourceKey key) const
 	{
 		auto it = mResourceIdByKey.find(key);
 		return (it != mResourceIdByKey.end()) ? it->second : ResourceId::INVALID_ID;
 	}
 
-	const ResourceIdList getAllResourceIds() const;
+	ResourceIdList getAllResourceIds() const;
 
-	const ResourcePathList listResourceDirectory(const ResourcePath& directory) const;
+	ResourcePathList listResourceDirectory(const ResourcePath& directory) const;
 
 	const ResourcePath& getResourcePath(const ResourceId res_id) const
 	{
@@ -247,7 +247,7 @@ private:
 	{
 		if (validateResourceId(res_id))
 		{
-			const ResourceRecord* res_rec = &mResources[res_id];
+			const ResourceRecord* res_rec = &mResources[static_cast<uint32_t>(res_id)];
 			assert(res_rec != NULL);
 			assert(res_rec->mResourceContainer != NULL);
 			return res_rec;
@@ -260,9 +260,9 @@ private:
 		return const_cast<ResourceRecord*>(static_cast<const ResourceManager&>(*this).getResourceRecord(res_id));
 	}
 
-	const ResourceId getResourceId(const ResourceRecord* res_rec) const
+	ResourceId getResourceId(const ResourceRecord* res_rec) const
 	{
-		return res_rec - mResources.data();
+		return ResourceId(static_cast<uint32_t>(res_rec - mResources.data()));
 	}
 
 	const ResourceContainer* getResourceContainer(const ResourceId res_id) const
@@ -353,31 +353,31 @@ const std::vector<OMD5Hash>& Res_GetResourceFileHashes();
 OMD5Hash Res_ContentDigest(const std::string& path);
 
 
-const ResourcePathList Res_ListResourceDirectory(const ResourcePath& path);
+ResourcePathList Res_ListResourceDirectory(const ResourcePath& path);
 
-const ResourceId Res_GetResourceId(const ResourcePath& path);
+ResourceId Res_GetResourceId(const ResourcePath& path);
 
-const ResourceId Res_GetResourceId(const OString& name, const ResourcePath& directory);
+ResourceId Res_GetResourceId(const OString& name, const ResourcePath& directory);
 
-const ResourceId Res_GetResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match = false);
+ResourceId Res_GetResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match = false);
 
 // OString's constructors are explicit; forward const char* names for convenience.
-static inline const ResourceId Res_GetResourceId(const char* name, const ResourcePath& directory)
+static inline ResourceId Res_GetResourceId(const char* name, const ResourcePath& directory)
 {
 	return Res_GetResourceId(OString(name), directory);
 }
 
-static inline const ResourceId Res_GetResourceId(const char* name, ResourceNamespace ns)
+static inline ResourceId Res_GetResourceId(const char* name, ResourceNamespace ns)
 {
 	return Res_GetResourceId(OString(name), ns);
 }
 
-static inline const ResourceId Res_GetResourceId(const std::string& name, ResourceNamespace ns)
+static inline ResourceId Res_GetResourceId(const std::string& name, ResourceNamespace ns)
 {
 	return Res_GetResourceId(OString(name), ns);
 }
 
-const ResourceIdList Res_GetAllResourceIds(const ResourcePath& path);
+ResourceIdList Res_GetAllResourceIds(const ResourcePath& path);
 
 const OString& Res_GetResourceName(const ResourceId res_id);
 
@@ -385,7 +385,7 @@ const ResourcePath& Res_GetResourcePath(const ResourceId res_id);
 
 ResourceKey Res_GetResourceKey(const ResourceId res_id);
 
-const ResourceId Res_GetResourceIdByKey(const ResourceKey key);
+ResourceId Res_GetResourceIdByKey(const ResourceKey key);
 
 // ----------------------------------------------------------------------------
 // Res_CheckResource
@@ -491,9 +491,9 @@ bool Res_CheckMap(const OString& mapname);
 bool Res_IsUDMFMap(const OString& mapname);
 bool Res_FindHiddenUDMFMap(const OString& mapname, std::string& udmf_file, std::string& map_file);
 bool Res_IsMapFromPWAD(const OString& mapname);
-const ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& mapname);
+ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& mapname);
 
-static inline const ResourceId Res_GetMapResourceId(const char* lump_name, const OString& mapname)
+static inline ResourceId Res_GetMapResourceId(const char* lump_name, const OString& mapname)
 {
 	return Res_GetMapResourceId(OString(lump_name), mapname);
 }

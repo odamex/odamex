@@ -99,13 +99,13 @@ public:
 
 	virtual void addTranslation(const ResourcePath& path, const ResourceId res_id);
 
-	virtual const ResourceId translate(const ResourcePath& path) const;
+	[[nodiscard]] virtual ResourceId translate(const ResourcePath& path) const;
 
-	virtual const ResourceId translate(const OString& resource_name, ResourceNamespace ns, bool exact_ns_match = false) const;
+	[[nodiscard]] virtual ResourceId translate(const OString& resource_name, ResourceNamespace ns, bool exact_ns_match) const;
 
-	virtual const ResourceIdList getAllTranslations(const ResourcePath& path) const;
+	[[nodiscard]] virtual ResourceIdList getAllTranslations(const ResourcePath& path) const;
 
-	virtual bool checkNameVisibility(const ResourcePath& path, const ResourceId res_id) const;
+	[[nodiscard]] virtual bool checkNameVisibility(const ResourcePath& path, const ResourceId res_id) const;
 
 private:
 	using ResourceIdLookupTable = OHashTable<OString, ResourceId>;

@@ -462,9 +462,9 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 			const size_t dot = record_name.find('.');
 			const OString stem(record_name.substr(0, dot));
 			if (dot != std::string::npos)
-				manager->addResourceAlias(dir + stem, res_id);
+				manager->addResourceAlias(dir + ResourcePath(stem), res_id);
 			if (stem.size() > 8)
-				manager->addResourceAlias(dir + stem.substr(0, 8), res_id);
+				manager->addResourceAlias(dir + ResourcePath(stem.substr(0, 8)), res_id);
 
 			// save the ResourceLoader pointers so they can be freed later
 			mResourceLoaderLookup.insert(std::make_pair(res_id, loader));
@@ -578,7 +578,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 		}
 
 		ResourceLoader* loader = new CompositeTextureLoader(manager->getRawResourceAccessor(), tex_def);
-		ResourcePath path = textures_directory_name + texture_lump_name;
+		const ResourcePath path = textures_directory_name + ResourcePath(texture_lump_name);
 		const ResourceId res_id = manager->addResource(path, this, loader);
 
 		// save the ResourceLoader pointers so they can be freed later
@@ -628,7 +628,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 // Parses the PNAMES resource and creates a lookup table mapping entries in
 // the PNAMES resource lump to ResourceIds.
 //
-const ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const OString& lump_name)
+ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const OString& lump_name)
 {
 	// Read the PNAMES lump and store the ResourceId of each patch
 	// listed in the lump in the pnames_lookup array.
@@ -711,7 +711,7 @@ ResourceId TextureManager::addMissingTexturePlaceholder(ResourceManager* manager
 	}
 
 	ResourceLoader* loader = new InMemoryTextureLoader(data, width, height);
-	ResourcePath path = textures_directory_name + "-MISSING-";
+	const ResourcePath path = textures_directory_name + ResourcePath("-MISSING-");
 	const ResourceId res_id = manager->addResource(path, this, loader);
 
 	mResourceLoaderLookup.insert(std::make_pair(res_id, loader));
@@ -789,7 +789,7 @@ void AnimatedTextureManager::readAnimationDefinitions()
 //
 // Returns a resource ID for the current animation frame
 //
-const ResourceId AnimatedTextureManager::getResourceId(const ResourceId res_id) const
+ResourceId AnimatedTextureManager::getResourceId(const ResourceId res_id) const
 {
 	ResourceIdMap::const_iterator it = mTextureTranslation.find(res_id);
 	if (it != mTextureTranslation.end())
@@ -1365,10 +1365,10 @@ uint32_t Res_GetTextureCandidateRecency(const ResourceId res_id)
 {
 	const ResourceIdList res_ids = Res_GetAllResourceIds(Res_GetResourcePath(res_id));
 
-	uint32_t newest = res_id;
+	auto newest = static_cast<uint32_t>(res_id);
 	for (const ResourceId other : res_ids)
 		if (other != res_id and (newest == static_cast<uint32_t>(res_id) or static_cast<uint32_t>(other) > newest))
-			newest = other;
+			newest = static_cast<uint32_t>(other);
 	return newest;
 }
 
@@ -1391,7 +1391,7 @@ bool Res_IsTextureResource(const ResourceId res_id)
 // bytes as a Texture, so reject any candidate the TextureManager does not
 // own.
 //
-static const ResourceId Res_TextureLookupCandidate(const ResourceId res_id)
+static ResourceId Res_TextureLookupCandidate(const ResourceId res_id)
 {
 	if (Res_CheckResource(res_id) and not Res_IsTextureResource(res_id))
 		return ResourceId::INVALID_ID;
@@ -1411,7 +1411,7 @@ static const ResourceId Res_TextureLookupCandidate(const ResourceId res_id)
 // If use_placeholder is true, this will return the resource ID of a placeholder texture
 // if the requested texture cannot be found.
 //
-const ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering ordering, bool use_placeholder)
+ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering ordering, bool use_placeholder)
 {
 	if (name.empty() or (ordering == WALL and name.size() == 1 and name.c_str()[0] == '-'))
 		return ResourceId::INVALID_ID;
@@ -1496,7 +1496,7 @@ void Res_UpdateTextureAnimations()
 //
 // Res_GetAnimatedTextureResourceId
 //
-const ResourceId Res_GetAnimatedTextureResourceId(const ResourceId res_id)
+ResourceId Res_GetAnimatedTextureResourceId(const ResourceId res_id)
 {
 	return animated_texture_manager.getResourceId(res_id);
 }

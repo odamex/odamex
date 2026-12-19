@@ -316,7 +316,7 @@ ResourceKey Res_MakeResourceKey(const ResourcePath& path)
 //
 // Adds a resource lump to the lookup tables and assigns it a new ResourceId.
 //
-const ResourceId ResourceManager::addResource(
+ResourceId ResourceManager::addResource(
 		const ResourcePath& path,
 		const ResourceContainer* container,
 		const ResourceLoader* loader)
@@ -357,7 +357,7 @@ void ResourceManager::addResourceAlias(const ResourcePath& path, const ResourceI
 //
 // ResourceManager::getAllResourceIds
 //
-const ResourceIdList ResourceManager::getAllResourceIds() const
+ResourceIdList ResourceManager::getAllResourceIds() const
 {
 	ResourceIdList res_id_list;
 	res_id_list.reserve(mResources.size());
@@ -372,7 +372,7 @@ const ResourceIdList ResourceManager::getAllResourceIds() const
 //
 // Lists the path of all resources which reside in the provided directory.
 //
-const ResourcePathList ResourceManager::listResourceDirectory(const ResourcePath& directory) const
+ResourcePathList ResourceManager::listResourceDirectory(const ResourcePath& directory) const
 {
 	ResourcePathList path_list;
 	for (const ResourceRecord& record : mResources)
@@ -677,7 +677,7 @@ OMD5Hash Res_ContentDigest(const std::string& path)
 //
 // Returns a list of all resource names in the given resource directory.
 //
-const ResourcePathList Res_ListResourceDirectory(const ResourcePath& path)
+ResourcePathList Res_ListResourceDirectory(const ResourcePath& path)
 {
 	return resource_manager.listResourceDirectory(path);
 }
@@ -689,7 +689,7 @@ const ResourcePathList Res_ListResourceDirectory(const ResourcePath& path)
 // Looks for the resource ID that matches the desired resource name in the given
 // directory name.
 //
-const ResourceId Res_GetResourceId(const OString& name, const ResourcePath& directory)
+ResourceId Res_GetResourceId(const OString& name, const ResourcePath& directory)
 {
 	const ResourcePath path = Res_MakeResourcePath(name, directory);
 	return resource_manager.getResourceId(path);
@@ -702,7 +702,7 @@ const ResourceId Res_GetResourceId(const OString& name, const ResourcePath& dire
 // Looks for the resource ID that matches the desired resource name in the given
 // resource namespace.
 //
-const ResourceId Res_GetResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match)
+ResourceId Res_GetResourceId(const OString& name, ResourceNamespace ns, bool exact_ns_match)
 {
 	return resource_manager.getResourceId(name, ns, exact_ns_match);
 }
@@ -714,7 +714,7 @@ const ResourceId Res_GetResourceId(const OString& name, ResourceNamespace ns, bo
  // Fills the supplied vector with the ResourceId of any lump whose name matches the
  // given path. An empty vector indicates that there were no matches.
  //
- const ResourceIdList Res_GetAllResourceIds(const ResourcePath& path)
+ResourceIdList Res_GetAllResourceIds(const ResourcePath& path)
  {
 	return resource_manager.getAllResourceIds(path);
  }
@@ -741,7 +741,7 @@ ResourceKey Res_GetResourceKey(const ResourceId res_id)
 //
 // Res_GetResourceIdByKey
 //
-const ResourceId Res_GetResourceIdByKey(const ResourceKey key)
+ResourceId Res_GetResourceIdByKey(const ResourceKey key)
 {
 	return resource_manager.getResourceIdByKey(key);
 }
@@ -923,7 +923,7 @@ bool Res_IsMapFromPWAD(const OString& mapname)
 // only the map lumps from the same resource file as the map marker
 // should be used.
 //
-const ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& mapname)
+ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& mapname)
 {
 	ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
 	const ResourceId map_marker_res_id = Res_GetResourceId(mapname, directory);

@@ -33,6 +33,7 @@
 #include "hashtable.h"
 #include "m_ostring.h"
 #include "stringenums.h"
+#include "resources/res_resourceid.h"
 
 class StringTable
 {
@@ -64,7 +65,7 @@ class StringTable
 	void clearStrings();
 	void loadLanguage(const char* code, bool exactMatch, int pass, const char* lump,
 	                  size_t lumpLen);
-	void loadStringsLump(const uint32_t language_res_id, const bool engOnly);
+	void loadStringsLump(const ResourceId language_res_id, const bool engOnly);
 	void prepareIndexes();
 
   public:
