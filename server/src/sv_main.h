@@ -104,6 +104,7 @@ void SV_TeamPrintFmt(printlevel_t level, int who, fmt::format_string<ARGS...> fo
 void SV_CheckTimeouts (void);
 void SV_ConnectClient(void);
 void SV_ConnectClient2(player_t& player);
+void SV_ExpectResourceDigests(client_t& cl);
 MessageResultEnum SV_SendPacket(player_t &pl);
 void SV_DisplayTics();
 void SV_RunTics();

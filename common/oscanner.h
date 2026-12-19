@@ -21,6 +21,7 @@
 #pragma once
 
 #include "i_system.h"
+#include "olumpname.h"
 
 struct OScannerConfig
 {
