@@ -26,6 +26,7 @@
 #include <algorithm>
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "resources/res_main.h"
@@ -484,10 +485,8 @@ void CompositeTextureLoader::load(uint8_t* data) const
 		std::fill_n(texture->mARGBData, size_t(mTexDef.mWidth) * mTexDef.mHeight, argb_t(0u));
 	}
 
-	for (auto it = mTexDef.mPatchDefs.begin(); it != mTexDef.mPatchDefs.end(); ++it)
+	for (const auto& patch_def : mTexDef.mPatchDefs)
 	{
-		const CompositeTextureDefinition::PatchDef& patch_def = *it;
-
 		if (Res_CheckResource(patch_def.mResId))
 		{
 
@@ -854,7 +853,7 @@ void PngTextureLoader::load(uint8_t* data) const
 		{
 			const png_byte* row = row_pointers[y];
 
-			for (int x = 0; x < mWidth; x++)
+			for (int x = 0; std::cmp_less(x, mWidth); x++)
 			{
 				const int i = (mHeight * x) + y;
 				const argb_t color = argb_lut[row[x]];
@@ -895,7 +894,7 @@ void PngTextureLoader::load(uint8_t* data) const
 		{
 			const png_byte* row = row_pointers[y];
 
-			for (int x = 0; x < mWidth; x++)
+			for (int x = 0; std::cmp_less(x, mWidth); x++)
 			{
 				const int i = (mHeight * x) + y;
 				const png_byte* ptr = &row[x << 2];
@@ -908,7 +907,7 @@ void PngTextureLoader::load(uint8_t* data) const
 		}
 	}
 
-	for (int y = 0; y < mHeight; y++)
+	for (int y = 0; std::cmp_less(y, mHeight); y++)
 		delete [] row_pointers[y];
 	delete [] row_pointers;
 

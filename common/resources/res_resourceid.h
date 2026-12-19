@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <limits>
 #include <vector>
 #include "hashtable.h"
 
@@ -43,7 +44,7 @@ public:
 	// Convenience helpers mirroring the old lumpHandle_t interface.
 	[[nodiscard]] constexpr bool empty() const
 	{
-		return mValue == static_cast<uint32_t>(-1);
+		return mValue == std::numeric_limits<uint32_t>::max();
 	}
 
 	constexpr void clear()

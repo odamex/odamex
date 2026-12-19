@@ -29,9 +29,8 @@
 void G_ParseMusInfo()
 {
 	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/MUSINFO"));
-	for (size_t res_index = 0; res_index < res_ids.size(); res_index++)
+	for (auto res_id : res_ids)
 	{
-		const ResourceId res_id = res_ids[res_index];
 		LevelInfos& levels = getLevelInfos();
 		const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 

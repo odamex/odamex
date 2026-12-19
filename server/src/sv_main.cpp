@@ -2288,7 +2288,7 @@ static bool SV_CheckResourceFiles(const odaproto::clc::ResourceDigests& msg,
 	// The client omits odamex.wad from its list, as does the server's
 	// announced resource list.
 	const size_t expected_wads = ::wadfiles.size() - 1;
-	if (static_cast<size_t>(msg.wads_size()) != expected_wads or
+	if (std::cmp_not_equal(msg.wads_size(), expected_wads) or
 	    static_cast<size_t>(msg.patches_size()) != ::patchfiles.size())
 	{
 		offender = "resource file count";

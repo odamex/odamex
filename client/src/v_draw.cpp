@@ -23,6 +23,7 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "v_video.h"
 #include "i_video.h"
@@ -1047,14 +1048,14 @@ void DCanvas::DrawWrapper(EWrapperCode drawer, const Texture* texture, int x, in
 	{
 		if (argb_level > 0)
 		{
-			for (int col = 0; col < texture->mWidth; col++, desttop += colstep)
+			for (int col = 0; std::cmp_less(col, texture->mWidth); col++, desttop += colstep)
 				V_DrawARGBColumn(texture->getARGBColumn(col), desttop,
 				                 texture->mHeight, surface_pitch, argb_level);
 		}
 		return;
 	}
 
-	for (int col = 0; col < texture->mWidth; x++, col++, desttop += colstep)
+	for (int col = 0; std::cmp_less(col, texture->mWidth); x++, col++, desttop += colstep)
 	{
 		const palindex_t* col_data = texture->getColumn(col);
 		drawfunc(col_data, texture->getMaskColumn(col), desttop, texture->mHeight, surface_pitch);
@@ -1077,7 +1078,7 @@ void DCanvas::DrawSWrapper(EWrapperCode drawer, const Texture* texture, int x0, 
 	if (not texture or texture->mWidth <= 0 or texture->mHeight <= 0 or destwidth <= 0 or destheight <= 0)
 		return;
 
-	if (destwidth == texture->mWidth and destheight == texture->mHeight)
+	if (std::cmp_equal(destwidth, texture->mWidth) and std::cmp_equal(destheight, texture->mHeight))
 	{
 		// Perfect 1:1 mapping, so we use the unscaled draw wrapper.
 		DrawWrapper(drawer, texture, x0, y0);

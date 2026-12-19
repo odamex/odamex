@@ -301,13 +301,13 @@ bool R_IsEmptySpriteLump(const ResourcePath& path)
 bool R_ScanSpriteLumps(const ResourcePathList& sprite_paths, const char* sprite,
                        bool tolerant)
 {
-	for (int f = 0; f < MAX_SPRITE_FRAMES; f++)
+	for (auto& frame : sprtemp)
 	{
-		sprtemp[f].rotate = false;
+		frame.rotate = false;
 		for (int r = 0; r < 16; r++)
 		{
-			sprtemp[f].resource[r] = ResourceId::INVALID_ID;
-			sprtemp[f].width[r] = -1;
+			frame.resource[r] = ResourceId::INVALID_ID;
+			frame.width[r] = -1;
 		}
 	}
 

@@ -80,7 +80,7 @@ struct interlevelframe_t
 	int duration;
 	int maxduration;
 
-	interlevelframe_t(OLumpName il = "", ResourceId iln = ResourceId::INVALID_ID, OLumpName ail = "", ResourceId ailn = ResourceId::INVALID_ID, frametype_t t = None, int d = 0, int md = 0) :
+	interlevelframe_t(const OLumpName& il = "", ResourceId iln = ResourceId::INVALID_ID, const OLumpName& ail = "", ResourceId ailn = ResourceId::INVALID_ID, frametype_t t = None, int d = 0, int md = 0) :
 		imagelump(il), imageresourceid(iln), altimagelump(ail), altimageresourceid(ailn), type(t), duration(d), maxduration(md) {}
 };
 

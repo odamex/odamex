@@ -52,5 +52,5 @@ void Res_AddSearchDir(std::vector<std::string>& search_dirs, std::string dir,
 // Appends every directory in a SEARCHPATHSEPCHAR-separated list.
 void Res_AddSearchDirList(std::vector<std::string>& search_dirs, const char* dirs,
                           missing_dir_policy_t policy = missing_dir_policy_t::SILENT);
-void Res_AddSearchDirList(std::vector<std::string>& search_dirs, std::string dirs,
+void Res_AddSearchDirList(std::vector<std::string>& search_dirs, const std::string& dirs,
                           missing_dir_policy_t policy = missing_dir_policy_t::SILENT);

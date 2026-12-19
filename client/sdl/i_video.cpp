@@ -524,8 +524,8 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 	// A whole-surface 1:1 blit needs no coordinate arithmetic at all.
 	if (srcx == 0 and srcy == 0 and destx == 0 and desty == 0 and
 		srcw == destw and srch == desth and
-		srcw == source_surface->getWidth() and srch == source_surface->getHeight() and
-		destw == getWidth() and desth == getHeight())
+		std::cmp_equal(srcw, source_surface->getWidth()) and std::cmp_equal(srch, source_surface->getHeight()) and
+		std::cmp_equal(destw, getWidth()) and std::cmp_equal(desth, getHeight()))
 	{
 		const int line_length = getHeight();
 		const int line_count = getWidth();

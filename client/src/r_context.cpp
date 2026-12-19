@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "r_context.h"
@@ -203,14 +204,14 @@ public:
 private:
 	void resize(int nworkers)
 	{
-		if (static_cast<int>(m_threads.size()) == nworkers)
+		if (std::cmp_equal(m_threads.size(), nworkers))
 			return;
 
 		// Shrinking stops everyone and starts over
-		if (static_cast<int>(m_threads.size()) > nworkers)
+		if (std::cmp_greater(m_threads.size(), nworkers))
 		{
 			{
-				std::lock_guard<std::mutex> lock(m_mutex);
+				const std::scoped_lock lock(m_mutex);
 				m_stop = true;
 			}
 			m_wake.notify_all();
@@ -220,7 +221,7 @@ private:
 			m_stop = false;
 		}
 
-		while (static_cast<int>(m_threads.size()) < nworkers)
+		while (std::cmp_less(m_threads.size(), nworkers))
 			m_threads.emplace_back([this] { work(); });
 	}
 

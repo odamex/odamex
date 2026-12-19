@@ -961,7 +961,7 @@ void D_DoomMain()
 				newpatchfiles.push_back(file);
 			}
 			// The boot window also lists PK3 and ZIP archives, which load as resource files.
-			if (std::find(wad_exts.begin(), wad_exts.end(), extension) != wad_exts.end() or
+			if (std::ranges::find(wad_exts, extension) != wad_exts.end() or
 			    extension == ".PK3" or extension == ".ZIP")
 			{
 				OWantFile::make(file, pwad, OFILE_WAD);

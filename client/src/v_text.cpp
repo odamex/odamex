@@ -897,7 +897,7 @@ void DCanvas::DrawFontTextRaw(const OFont* font, EWrapperCode drawer,
 			else
 			{
 				// the rest of the line is past the right edge
-				if (glyph_x >= mSurface->getWidth())
+				if (std::cmp_greater_equal(glyph_x, mSurface->getWidth()))
 					break;
 
 				// clipped like the blended path, so a descender that hangs

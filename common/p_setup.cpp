@@ -24,6 +24,7 @@
 #include "odamex.h"
 
 #include <stdlib.h>
+#include <limits>
 #include <utility>
 #include <math.h>
 #include <set>
@@ -2238,7 +2239,7 @@ void P_FitNodeBox(unsigned int child, fixed_t* box)
 {
 	if (child & NF_SUBSECTOR)
 	{
-		const subsector_t& sub = subsectors[child == static_cast<unsigned int>(-1) ? 0 : child & ~NF_SUBSECTOR];
+		const subsector_t& sub = subsectors[child == std::numeric_limits<unsigned int>::max() ? 0 : child & ~NF_SUBSECTOR];
 		for (unsigned int i = 0; i < sub.numlines; i++)
 		{
 			const seg_t& seg = segs[sub.firstline + i];

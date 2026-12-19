@@ -20,6 +20,10 @@
 //-----------------------------------------------------------------------------
 
 #include "odamex.h"
+
+#include <algorithm>
+#include <utility>
+
 #include "resources/res_container.h"
 #include "resources/res_main.h"
 #include "resources/res_fileaccessor.h"
@@ -67,7 +71,7 @@ static std::string Res_NormalizeManifestPath(const std::string& path)
 //
 static OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& manifest)
 {
-	std::sort(manifest.begin(), manifest.end(),
+	std::ranges::sort(manifest,
 	          [](const ContentManifestEntry& a, const ContentManifestEntry& b) {
 		          if (a.path != b.path)
 			          return a.path < b.path;
@@ -91,8 +95,8 @@ static OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& man
 	md5_finish(&state, digest);
 
 	std::string hashStr;
-	for (int i = 0; i < 16; i++)
-		hashStr += fmt::sprintf("%02X", digest[i]);
+	for (const unsigned char byte : digest)
+		hashStr += fmt::sprintf("%02X", byte);
 
 	OMD5Hash hash;
 	OMD5Hash::makeFromHexStr(hash, hashStr);
@@ -181,7 +185,7 @@ static std::string Res_TransformResourcePath(const std::string& path,
 				new_path.erase(extension_start);
 
 			// Capitalize the lump name
-			std::transform(new_path.begin(), new_path.end(), new_path.begin(), toupper);
+			std::ranges::transform(new_path, new_path.begin(), toupper);
 
 			// Transform the name: truncate the lump name to 8 chars and move the lump to the first-level directory
 			new_path = new_path.substr(0, end_of_directory) + ResourcePath::DELIMINATOR +
@@ -443,7 +447,7 @@ bool WadResourceContainer::readWadDirectory()
 		return false;
 
 	int32_t wad_table_offset = LELONG(*reinterpret_cast<int32_t*>(header + 8));
-	if (wad_table_offset < static_cast<int32_t>(wad_header_length) or wad_table_length + wad_table_offset > mFile->size())
+	if (std::cmp_less(wad_table_offset, wad_header_length) or wad_table_length + wad_table_offset > mFile->size())
 		return false;
 
 	// read the WAD lump directory
@@ -456,7 +460,7 @@ bool WadResourceContainer::readWadDirectory()
 		mDirectory.reserve(wad_lump_count);
 
 		const uint8_t* ptr = wad_directory;
-		for (uint32_t wad_lump_num = 0; wad_lump_num < static_cast<uint32_t>(wad_lump_count); wad_lump_num++, ptr += wad_lump_record_length)
+		for (uint32_t wad_lump_num = 0; std::cmp_less(wad_lump_num, wad_lump_count); wad_lump_num++, ptr += wad_lump_record_length)
 		{
 			WadDirectoryEntry entry;
 			entry.offset = LELONG(*reinterpret_cast<const int32_t*>(ptr + 0));
@@ -514,12 +518,12 @@ void WadResourceContainer::buildMarkerRecords()
 //
 const ResourcePath& WadResourceContainer::assignPathBasedOnMarkers(LumpId lump_id) const
 {
-	for (MarkerRangeLookupTable::const_iterator it = mMarkers.begin(); it != mMarkers.end(); ++it)
+	for (const auto& marker : mMarkers)
 	{
-		const MarkerRange& range = it->second;
+		const MarkerRange& range = marker.second;
 		if (lump_id > range.start and lump_id < range.end)
 		{
-			const OString& prefix = it->first;
+			const OString& prefix = marker.first;
 			if (prefix == "F" or prefix == "FF")
 				return flats_directory_name;
 			if (prefix == "S" or prefix == "SS")
@@ -743,7 +747,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 	// maps directory, up to and including ENDMAP.
 	if (isLumpUDMFMapMarker(0))
 	{
-		const OString map_name = base_path.last();
+		const OString& map_name = base_path.last();
 		const ResourcePath udmf_path = Res_MakeResourcePath(map_name, udmf_maps_directory_name);
 
 		for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
@@ -839,10 +843,8 @@ uint32_t DirectoryResourceContainer::getResourceCount() const
 //
 void DirectoryResourceContainer::addResources(ResourceManager* manager)
 {
-	for (ContainerDirectory<FileSystemDirectoryEntry>::const_iterator it = mDirectory.begin(); it != mDirectory.end(); ++it)
+	for (const auto& entry : mDirectory)
 	{
-		const FileSystemDirectoryEntry& entry = *it;
-
 		if (isEmbeddedWadFile(entry))
 		{
 			// Add the WAD as a separate container
@@ -1003,16 +1005,16 @@ void DirectoryResourceContainer::addEntries()
 	std::vector<FileSystemDirectoryEntry> tmp_entries;
 
 	std::vector<std::string> files = M_ListDirectoryContents(mPath, 16);
-	for (size_t i = 0 ; i < files.size(); i++)
+	for (const auto& file : files)
 	{
 		tmp_entries.emplace_back();
 		FileSystemDirectoryEntry& entry = tmp_entries.back();
-		entry.path = files[i].substr(mPath.length());
-		entry.length = M_FileLength(files[i]);
+		entry.path = file.substr(mPath.length());
+		entry.length = M_FileLength(file);
 	}
 
 	// sort the directory entries by filename
-	std::sort(tmp_entries.begin(), tmp_entries.end(), compare_filesystem_directory_entries);
+	std::ranges::sort(tmp_entries, compare_filesystem_directory_entries);
 
 	// add the directory entries to this container
 	for (auto& entry: tmp_entries)
@@ -1034,10 +1036,8 @@ OMD5Hash DirectoryResourceContainer::getContentDigest() const
 		std::vector<ContentManifestEntry> manifest;
 		manifest.reserve(mDirectory.size());
 
-		for (auto it = mDirectory.begin();
-		     it != mDirectory.end(); ++it)
+		for (const auto& entry : mDirectory)
 		{
-			const FileSystemDirectoryEntry& entry = *it;
 			const std::string full_path = std::string(mPath) + std::string(entry.path);
 
 			const OCRC32Sum crc = Res_CRC32(full_path);
@@ -1306,10 +1306,10 @@ void ZipResourceContainer::addDirectoryEntries(uint32_t offset, uint32_t length,
 	}
 
 	// sort the central directory entries by filename
-	std::sort(tmp_entries.begin(), tmp_entries.end(), compare_zip_directory_entries);
+	std::ranges::sort(tmp_entries, compare_zip_directory_entries);
 
-	for (auto it = tmp_entries.begin(); it != tmp_entries.end(); ++it)
-		mDirectory.addEntry(*it);
+	for (const ZipDirectoryEntry& entry : tmp_entries)
+		mDirectory.addEntry(entry);
 }
 
 
@@ -1360,10 +1360,8 @@ uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* ent
 //
 void ZipResourceContainer::addResources(ResourceManager* manager)
 {
-	for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
+	for (const auto& entry : mDirectory)
 	{
-		const ZipDirectoryEntry& entry = *it;
-
 		if (isEmbeddedWadFile(entry))
 		{
 			// Load the WAD into memory and add it as a separate container

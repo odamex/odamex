@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <mutex>
 #include <shared_mutex>
+#include <utility>
 #include <vector>
 #include "m_fixed.h"
 
@@ -345,8 +346,8 @@ static void Res_ClearPlaneTextures();
 //
 void TextureManager::clear()
 {
-	for (ResourceLoaderLookupTable::iterator it = mResourceLoaderLookup.begin(); it != mResourceLoaderLookup.end(); ++it)
-		delete it->second;
+	for (auto& entry : mResourceLoaderLookup)
+		delete entry.second;
 	mResourceLoaderLookup.clear();
 
 	missing_patch_texture.clear();
@@ -419,9 +420,8 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
 	const ResourcePathList paths = manager->listResourceDirectory(dir);
 
-	for (auto it = paths.begin(); it != paths.end(); ++it)
+	for (const auto& path : paths)
 	{
-		const ResourcePath& path = *it;
 		const ResourceId raw_res_id = manager->getResourceId(path);
 
 		// skip if we're adding a duplicate
@@ -541,7 +541,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 	for (int32_t i = 0; i < definition_count; i++)
 	{
 		int32_t def_offset = (4 * i) + 4;
-		if (res_size < static_cast<uint32_t>(def_offset))
+		if (std::cmp_less(res_size, def_offset))
 			break;
 
 		// Read a texture definition, create a CompositeTextureDefinition,
@@ -702,7 +702,7 @@ ResourceId TextureManager::addMissingTexturePlaceholder(ResourceManager* manager
 		memset(ptr, color2, checker_width);
 		ptr += checker_width;
 	}
-	for (int y = height / 2; y < height; y++)
+	for (int y = height / 2; std::cmp_less(y, height); y++)
 	{
 		memset(ptr, color2, checker_width);
 		ptr += checker_width;
@@ -730,8 +730,8 @@ void AnimatedTextureManager::clear()
 	mTextureTranslation.clear();
 	mAnimDefs.clear();
 	#if CLIENT_APP
-	for (size_t i = 0; i < mWarpedTextures.size(); i++)
-		delete [] reinterpret_cast<uint8_t*>(mWarpedTextures[i].original_texture);
+	for (auto& warped : mWarpedTextures)
+		delete [] reinterpret_cast<uint8_t*>(warped.original_texture);
 	mWarpedTextures.clear();
 	#endif
 }
@@ -952,7 +952,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 			anim.numframes = static_cast<short>(frames.size());
 			anim.uniqueframes = false;
 			anim.curframe = 0;
-			std::copy(frames.begin(), frames.end(), anim.framepic);
+			std::ranges::copy(frames, anim.framepic);
 			int speed = LELONG(*reinterpret_cast<const int*>(ptr + 19));
 			anim.speedmin[0] = anim.speedmax[0] = speed;
 			anim.countdown = speed - 1;
@@ -1064,7 +1064,7 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 			if (is_range)
 				os.error("An animation takes either one range or a list of pics");
 
-			if (anim.numframes == AnimatedTextureManager::anim_t::MAX_ANIM_FRAMES)
+			if (std::cmp_equal(anim.numframes, AnimatedTextureManager::anim_t::MAX_ANIM_FRAMES))
 			{
 				os.error("Animation has too many frames");
 			}
@@ -1132,7 +1132,7 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 		// Like an ANIMATED lump cycle, every frame of the range animates.
 		anim.uniqueframes = false;
 		anim.numframes = static_cast<short>(frames.size());
-		std::copy(frames.begin(), frames.end(), anim.framepic);
+		std::ranges::copy(frames, anim.framepic);
 	}
 	else
 	{
@@ -1150,11 +1150,11 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 
 	anim.countdown = anim.speedmin[0];
 
-	for (size_t i = 0; i < mAnimDefs.size(); i++)
+	for (auto& animdef : mAnimDefs)
 	{
-		if (mAnimDefs[i].basepic == base_res_id)
+		if (animdef.basepic == base_res_id)
 		{
-			mAnimDefs[i] = anim;
+			animdef = anim;
 			return;
 		}
 	}
@@ -1173,17 +1173,17 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 	{
 		const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/ANIMDEFS"));
 
-		for (size_t i = 0; i < res_ids.size(); i++)
+		for (auto res_id : res_ids)
 		{
-			const char* name = Res_GetResourceName(res_ids[i]).c_str();
-			const char* buffer = Res_LoadResource<char>(res_ids[i], PU_STATIC);
+			const char* name = Res_GetResourceName(res_id).c_str();
+			const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 
 			OScannerConfig config = {
 			    .lumpName = name,
 			    .semiComments = false,
 			    .cComments = true,
 			};
-			OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_ids[i]));
+			OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_id));
 
 			while (os.scan())
 			{
@@ -1225,7 +1225,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 				}
 			}
 
-			Res_ReleaseResource(res_ids[i]);
+			Res_ReleaseResource(res_id);
 		}
 	}
 	catch (CRecoverableError& error)
@@ -1269,9 +1269,9 @@ void AnimatedTextureManager::updateAnimatedTextures()
 		return;
 
 	// cycle the animdef textures
-	for (size_t i = 0; i < mAnimDefs.size(); i++)
+	for (auto& animdef : mAnimDefs)
 	{
-		anim_t* anim = &mAnimDefs[i];
+		anim_t* anim = &animdef;
 		if (anim->numframes < 2)
 			continue;
 
@@ -1293,7 +1293,7 @@ void AnimatedTextureManager::updateAnimatedTextures()
 			{
 				// Any frame but the current one.
 				int frame = M_Random() % (anim->numframes - 1);
-				if (frame >= anim->curframe)
+				if (std::cmp_greater_equal(frame, anim->curframe))
 					frame++;
 				anim->curframe = static_cast<byte>(frame);
 				break;
@@ -1328,9 +1328,9 @@ void AnimatedTextureManager::updateAnimatedTextures()
 	}
 
 	// warp textures
-	for (size_t i = 0; i < mWarpedTextures.size(); i++)
+	for (auto& warped : mWarpedTextures)
 	{
-		Res_WarpTexture(mWarpedTextures[i].working_texture, mWarpedTextures[i].original_texture);
+		Res_WarpTexture(warped.working_texture, warped.original_texture);
 	}
 
 	// Copies taken of the old pixels are stale now. Never 0, which marks a
@@ -1366,9 +1366,9 @@ uint32_t Res_GetTextureCandidateRecency(const ResourceId res_id)
 	const ResourceIdList res_ids = Res_GetAllResourceIds(Res_GetResourcePath(res_id));
 
 	uint32_t newest = res_id;
-	for (size_t i = 0; i < res_ids.size(); i++)
-		if (res_ids[i] != res_id and (newest == static_cast<uint32_t>(res_id) or static_cast<uint32_t>(res_ids[i]) > newest))
-			newest = res_ids[i];
+	for (const ResourceId other : res_ids)
+		if (other != res_id and (newest == static_cast<uint32_t>(res_id) or static_cast<uint32_t>(other) > newest))
+			newest = other;
 	return newest;
 }
 
@@ -1514,7 +1514,7 @@ const Texture* Res_CacheTexture(ResourceId res_id, zoneTag_e tag)
 	// Texture, substitute the placeholder instead.
 	if (not Res_IsTextureResource(res_id))
 	{
-		std::lock_guard<std::recursive_mutex> lock(Res_LoadMutex());
+		const std::scoped_lock lock(Res_LoadMutex());
 
 		DPrintFmt("Res_CacheTexture: {} is not a texture resource\n",
 		          Res_GetResourceName(res_id).c_str());
@@ -1658,8 +1658,8 @@ static void Res_ClearPlaneTextures()
 {
 	std::unique_lock lock(plane_textures_mutex);
 
-	for (PlaneTextureTable::iterator it = plane_textures.begin(); it != plane_textures.end(); ++it)
-		delete[] reinterpret_cast<uint8_t*>(it->second.texture);
+	for (auto& plane_texture : plane_textures)
+		delete[] reinterpret_cast<uint8_t*>(plane_texture.second.texture);
 	plane_textures.clear();
 }
 

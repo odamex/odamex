@@ -154,9 +154,8 @@ void S_AddRandomSound(size_t owner, std::vector<size_t>& list)
 void S_ParseSndInfo()
 {
 	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/SNDINFO"));
-	for (size_t res_index = 0; res_index < res_ids.size(); res_index++)
+	for (auto res_id : res_ids)
 	{
-		const ResourceId res_id = res_ids[res_index];
 		const char* buffer = Res_LoadResource<char>(res_id, PU_CACHE);
 
 		const OScannerConfig config = {

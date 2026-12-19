@@ -363,8 +363,8 @@ OMD5Hash M_DirectoryMarkerHash(const std::string& basename)
 	md5_finish(&state, digest);
 
 	std::string hashStr;
-	for (int i = 0; i < 16; i++)
-		hashStr += fmt::sprintf("%02X", digest[i]);
+	for (const unsigned char byte : digest)
+		hashStr += fmt::sprintf("%02X", byte);
 
 	OMD5Hash hash;
 	OMD5Hash::makeFromHexStr(hash, hashStr);
@@ -618,7 +618,7 @@ std::vector<scannedPWAD_t> M_ScanPWADs()
 			OWantFile file;
 			if (iequals(filename, "d.WAD"))
 			{
-				OMD5Hash hash = Res_MD5(dir + PATHSEP + filename);
+				const OMD5Hash hash = Res_MD5(M_JoinPath(dir, filename));
 				OWantFile::makeWithHash(file, filename, OFILE_WAD, hash);
 			}
 			else

@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 #include "resources/res_main.h"
 #include "resources/res_texture.h"
@@ -76,7 +77,7 @@ static bool Res_CheckFileHelper(const OString& filename, bool (*func)(const uint
 
 	std::vector<uint8_t> data(length);
 	ifs.read(reinterpret_cast<char*>(data.data()), length);
-	if (static_cast<size_t>(ifs.gcount()) != length)
+	if (std::cmp_not_equal(ifs.gcount(), length))
 		return false;
 
 	return func(data.data(), length);
@@ -374,9 +375,9 @@ const ResourceIdList ResourceManager::getAllResourceIds() const
 const ResourcePathList ResourceManager::listResourceDirectory(const ResourcePath& directory) const
 {
 	ResourcePathList path_list;
-	for (size_t i = 0; i < mResources.size(); i++)
+	for (const ResourceRecord& record : mResources)
 	{
-		const ResourcePath& this_path = mResources[i].mPath;
+		const ResourcePath& this_path = record.mPath;
 		if (Res_DoesPathStartWithBase(directory, this_path))
 			path_list.push_back(this_path);
 	}
@@ -474,7 +475,7 @@ const uint8_t* ResourceManager::loadResourceData(const ResourceId res_id, zoneTa
 		return data;
 
 	// A cache miss: load under the lock.
-	std::lock_guard<std::recursive_mutex> lock(Res_LoadMutex());
+	const std::scoped_lock lock(Res_LoadMutex());
 
 	// Another thread may have loaded it while this one waited.
 	if (const uint8_t* data = mCache->getData(res_id))
@@ -482,7 +483,7 @@ const uint8_t* ResourceManager::loadResourceData(const ResourceId res_id, zoneTa
 
 	// A slot is published only once its load finishes, so a loader that asked
 	// for its own resource would start loading it again, without end.
-	if (std::find(mLoadsInProgress.begin(), mLoadsInProgress.end(), res_id) != mLoadsInProgress.end())
+	if (std::ranges::find(mLoadsInProgress, res_id) != mLoadsInProgress.end())
 		I_Error("Resource {} requested while it is being loaded", OString(getResourcePath(res_id)).c_str());
 
 	if (not mLoadingResource)
@@ -545,8 +546,8 @@ const std::vector<OMD5Hash>& ResourceManager::getResourceFileHashes() const
 	{
 		mResourceFileHashes.clear();
 		mResourceFileHashes.reserve(mResourceFileNames.size());
-		for (size_t i = 0; i < mResourceFileNames.size(); i++)
-			mResourceFileHashes.push_back(Res_MD5(mResourceFileNames[i]));
+		for (const std::string& filename : mResourceFileNames)
+			mResourceFileHashes.push_back(Res_MD5(filename));
 	}
 	return mResourceFileHashes;
 }
@@ -560,9 +561,8 @@ const std::vector<OMD5Hash>& ResourceManager::getResourceFileHashes() const
 //
 void ResourceManager::dump() const
 {
-	for (auto it = mResources.begin(); it != mResources.end(); ++it)
+	for (const auto& res_rec : mResources)
 	{
-		const ResourceRecord& res_rec = *it;
 		const ResourceId res_id = getResourceId(&res_rec);
 
 		const ResourcePath& path = res_rec.mPath;

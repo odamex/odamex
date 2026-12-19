@@ -809,7 +809,9 @@ std::vector<std::string> M_ListDirectoryContents(const std::string& base_path, s
 			while ((ent = readdir(dir)) != nullptr)
 			{
 				std::string name(ent->d_name);
-				std::string path = base_path + PATHSEPCHAR + name;
+				std::string path = base_path;
+				path += PATHSEPCHAR;
+				path += name;
 				if (M_IsDirectory(path) and name != "." and name != "..")
 				{
 					std::vector<std::string> child_files = M_ListDirectoryContents(path, max_depth - 1);
@@ -824,6 +826,6 @@ std::vector<std::string> M_ListDirectoryContents(const std::string& base_path, s
 		}
 	#endif
 	}
-	std::sort(files.begin(), files.end());
+	std::ranges::sort(files);
 	return files;
 }

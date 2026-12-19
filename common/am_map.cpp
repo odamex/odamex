@@ -27,7 +27,7 @@
 #include "oscanner.h"
 
 //
-static bool ScanAndCompareString(OScanner& os, std::string cmp)
+static bool ScanAndCompareString(OScanner& os, const std::string& cmp)
 {
 	os.scan();
 	if (!os.compareToken(cmp.c_str()))

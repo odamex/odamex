@@ -1621,7 +1621,7 @@ struct BenchSummary
 
 BenchSummary R_SummariseFrameTimes(std::vector<double>& ms)
 {
-	std::sort(ms.begin(), ms.end());
+	std::ranges::sort(ms);
 
 	BenchSummary out;
 	out.min = ms.front();

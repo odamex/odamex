@@ -26,6 +26,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <ctime>
 #include <cctype>
 #include <functional>
@@ -205,7 +206,7 @@ std::string StdStringToLower(const char* str, size_t n)
 	std::string output(temp_str);
 	delete [] temp_str;
 
-	std::transform(output.begin(), output.end(), output.begin(), ::tolower);
+	std::ranges::transform(output, output.begin(), ::tolower);
 	return output;
 }
 
@@ -226,7 +227,7 @@ std::string StdStringToUpper(const char* str, size_t n)
 	std::string output(temp_str);
 	delete [] temp_str;
 
-	std::transform(output.begin(), output.end(), output.begin(), ::toupper);
+	std::ranges::transform(output, output.begin(), ::toupper);
 	return output;
 }
 

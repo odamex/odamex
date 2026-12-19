@@ -160,10 +160,10 @@ void P_AddSwitchPair(const switchdef_t& on, const switchdef_t& off, bool replace
 	off_index = P_StoreSwitchDef(off, off_index);
 
 	// A replaced definition no longer leads back to its old pair.
-	for (size_t i = 0; i < switchdefs.size(); i++)
+	for (auto& switchdef : switchdefs)
 	{
-		if (switchdefs[i].pair == on_index or switchdefs[i].pair == off_index)
-			switchdefs[i].pair = -1;
+		if (switchdef.pair == on_index or switchdef.pair == off_index)
+			switchdef.pair = -1;
 	}
 
 	switchdefs[on_index].pair = off_index;

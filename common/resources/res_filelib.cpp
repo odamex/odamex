@@ -69,8 +69,8 @@ OMD5Hash Res_MD5(const std::string& filename)
 
 	std::stringstream hashStr;
 
-	for (int i = 0; i < 16; i++)
-		hashStr << std::setw(2) << std::setfill('0') << std::hex << std::uppercase << static_cast<short>(digest[i]);
+	for (const unsigned char byte : digest)
+		hashStr << std::setw(2) << std::setfill('0') << std::hex << std::uppercase << static_cast<short>(byte);
 
 	OMD5Hash::makeFromHexStr(rvo, hashStr.str());
 	return rvo;
@@ -126,7 +126,7 @@ std::string Res_CleanseFilename(const std::string& filename)
 	if (slash != std::string::npos)
 		newname = newname.substr(slash + 1, newname.length() - slash);
 
-	std::transform(newname.begin(), newname.end(), newname.begin(), toupper);
+	std::ranges::transform(newname, newname.begin(), toupper);
 
 	return newname;
 }
@@ -160,7 +160,7 @@ static void Res_AddOneSearchDir(std::vector<std::string>& search_dirs, std::stri
 	}
 
 	if (dir[dir.length() - 1] != PATHSEPCHAR)
-		dir += PATHSEP;
+		dir += PATHSEPCHAR;
 
 	search_dirs.push_back(dir);
 }
@@ -197,7 +197,7 @@ void Res_AddSearchDirList(std::vector<std::string>& search_dirs, const char* dir
 	Res_AddSearchDirList(search_dirs, std::string(dirs), policy);
 }
 
-void Res_AddSearchDirList(std::vector<std::string>& search_dirs, std::string dirs,
+void Res_AddSearchDirList(std::vector<std::string>& search_dirs, const std::string& dirs,
                           missing_dir_policy_t policy)
 {
 	if (dirs.empty())

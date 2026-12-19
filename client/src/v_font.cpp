@@ -22,6 +22,7 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include "i_system.h"
@@ -71,7 +72,7 @@ static palindex_t V_FindDecorationColor()
 
 	for (int i = 0; i < 256; i++)
 	{
-		if (i >= TRANSLATION_RANGE_START and i <= TRANSLATION_RANGE_END)
+		if (std::cmp_greater_equal(i, TRANSLATION_RANGE_START) and std::cmp_less_equal(i, TRANSLATION_RANGE_END))
 			continue;
 
 		const argb_t color = palette->basecolors[i];
@@ -124,11 +125,11 @@ static void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 	int bgx = M_Random() % source_texture->mWidth;
 	int bgy = M_Random() % source_texture->mHeight;
 
-	for (int ty = 0; ty < dest_texture->mHeight; )
+	for (int ty = 0; std::cmp_less(ty, dest_texture->mHeight); )
 	{
 		int block_height = std::min(dest_texture->mHeight - ty, source_texture->mHeight - bgy);
 
-		for (int tx = 0; tx < dest_texture->mWidth; )
+		for (int tx = 0; std::cmp_less(tx, dest_texture->mWidth); )
 		{
 			int block_width = std::min(dest_texture->mWidth - tx, source_texture->mWidth - bgx);
 
@@ -163,9 +164,9 @@ static void V_FillGradient(Texture* dest_texture, palindex_t start_color, palind
 		const fixed_t frac = FixedDiv(color_count * FRACUNIT, dist * FRACUNIT);
 
 		// the color plane is column-major, so the inner loop walks a column
-		for (int x = 0; x < dest_texture->mWidth; x++)
+		for (int x = 0; std::cmp_less(x, dest_texture->mWidth); x++)
 		{
-			for (int y = 0; y < dest_texture->mHeight; y++)
+			for (int y = 0; std::cmp_less(y, dest_texture->mHeight); y++)
 			{
 				int color = start_color + ((y * frac) >> FRACBITS);
 				color = std::max(color, static_cast<int>(start_color));
@@ -259,7 +260,7 @@ OFont::~OFont()
 	unload();
 
 	std::vector<OFont*>& registry = V_FontRegistry();
-	registry.erase(std::remove(registry.begin(), registry.end(), this), registry.end());
+	std::erase(registry, this);
 }
 
 void OFont::setScale(fixed_t scale)
@@ -295,14 +296,14 @@ void OFont::load()
 
 void OFont::unload()
 {
-	for (size_t i = 0; i < mOwnedTextures.size(); i++)
-		Z_Free(mOwnedTextures[i]);
+	for (Texture* texture : mOwnedTextures)
+		Z_Free(texture);
 
 	mOwnedTextures.clear();
 
 	// hand the source graphics back so that a resource reload can free them
-	for (size_t i = 0; i < mCachedResources.size(); i++)
-		Res_ReleaseResource(mCachedResources[i]);
+	for (const ResourceId res_id : mCachedResources)
+		Res_ReleaseResource(res_id);
 
 	mCachedResources.clear();
 
@@ -324,8 +325,8 @@ void OFont::unload()
 void V_FontInit()
 {
 	std::vector<OFont*>& registry = V_FontRegistry();
-	for (size_t i = 0; i < registry.size(); i++)
-		registry[i]->load();
+	for (OFont* font : registry)
+		font->load();
 }
 
 
@@ -335,8 +336,8 @@ void V_FontInit()
 void V_FontShutdown()
 {
 	std::vector<OFont*>& registry = V_FontRegistry();
-	for (size_t i = 0; i < registry.size(); i++)
-		registry[i]->unload();
+	for (OFont* font : registry)
+		font->unload();
 }
 
 
@@ -346,10 +347,10 @@ void V_FontShutdown()
 void V_FontRebuild()
 {
 	std::vector<OFont*>& registry = V_FontRegistry();
-	for (size_t i = 0; i < registry.size(); i++)
+	for (OFont* font : registry)
 	{
-		if (registry[i]->isLoaded())
-			registry[i]->load();
+		if (font->isLoaded())
+			font->load();
 	}
 }
 
@@ -650,10 +651,10 @@ void SmallDoomFont::buildGlyphs()
 	// add blank glyphs for any not present in the font
 	const Texture* blank_texture = createGlyph((4 * scale) >> FRACBITS, (7 * scale) >> FRACBITS);
 
-	for (int charnum = 0; charnum < 256; charnum++)
+	for (const Texture*& character : mCharacters)
 	{
-		if (mCharacters[charnum] == nullptr)
-			mCharacters[charnum] = blank_texture;
+		if (character == nullptr)
+			character = blank_texture;
 	}
 
 	mHeight = mCharacters['T']->mHeight + (scale >> FRACBITS);
@@ -713,10 +714,10 @@ void LargeDoomFont::buildGlyphs()
 	// add blank glyphs for any not present in the font
 	const Texture* blank_texture = createGlyph((12 * scale) >> FRACBITS, (12 * scale) >> FRACBITS);
 
-	for (int charnum = 0; charnum < 256; charnum++)
+	for (const Texture*& character : mCharacters)
 	{
-		if (mCharacters[charnum] == nullptr)
-			mCharacters[charnum] = blank_texture;
+		if (character == nullptr)
+			character = blank_texture;
 	}
 
 	mHeight = mCharacters['T']->mHeight + (scale >> FRACBITS);

@@ -209,10 +209,10 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// Patch files
 	MSG_WriteByte(&ml_message, ::patchfiles.size());
 
-	for (size_t i = 0; i < ::patchfiles.size(); ++i)
+	for (const auto& patchfile : ::patchfiles)
 	{
 		MSG_WriteString(&ml_message,
-		                D_CleanseFileName(::patchfiles[i].getBasename()));
+		                D_CleanseFileName(patchfile.getBasename()));
 	}
 
 	// resource files

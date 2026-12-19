@@ -427,9 +427,9 @@ static void ParseHordeDefs()
 {
 	const ResourceIdList hordedef_res_ids =
 	    Res_GetAllResourceIds(ResourcePath("/GLOBAL/HORDEDEF"));
-	for (size_t i = 0; i < hordedef_res_ids.size(); i++)
+	for (auto hordedef_res_id : hordedef_res_ids)
 	{
-		ParseHordeDef(hordedef_res_ids[i], Res_GetResourceName(hordedef_res_ids[i]).c_str());
+		ParseHordeDef(hordedef_res_id, Res_GetResourceName(hordedef_res_id).c_str());
 	}
 
 	if (::WAVE_DEFINES.empty())

@@ -370,11 +370,11 @@ void StringTable::loadStringsLump(const uint32_t language_res_id, const bool eng
 	if (not engOnly)
 	{
 		// Load language-specific strings.
-		for (size_t i = 0; i < ARRAY_LENGTH(::LanguageIDs); i++)
+		for (const uint32_t language_id : ::LanguageIDs)
 		{
 			// Deconstruct code into something less confusing.
 			char code[4];
-			UNMAKE_ID(code, ::LanguageIDs[i]);
+			UNMAKE_ID(code, language_id);
 
 			// Language codes are up to three letters long.
 			code[3] = '\0';
@@ -405,9 +405,9 @@ void StringTable::loadStrings(const bool engOnly)
 
 	const ResourceIdList language_res_ids =
 	    Res_GetAllResourceIds(ResourcePath("/GLOBAL/LANGUAGE"));
-	for (size_t i = 0; i < language_res_ids.size(); i++)
+	for (auto language_res_id : language_res_ids)
 	{
-		loadStringsLump(language_res_ids[i], engOnly);
+		loadStringsLump(language_res_id, engOnly);
 	}
 }
 

@@ -305,9 +305,9 @@ void G_ParseSpreeDef()
 		return;
 	}
 
-	for (size_t i = 0; i < res_ids.size(); i++)
+	for (auto res_id : res_ids)
 	{
-		const char* buffer = Res_LoadResource<char>(res_ids[i], PU_CACHE);
-		G_ParseSpreeDefBuffer(buffer, Res_GetResourceSize(res_ids[i]));
+		const char* buffer = Res_LoadResource<char>(res_id, PU_CACHE);
+		G_ParseSpreeDefBuffer(buffer, Res_GetResourceSize(res_id));
 	}
 }

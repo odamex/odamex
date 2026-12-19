@@ -426,9 +426,9 @@ void S_ParseSndSeq()
 	ScriptTempSize = MAX_SEQSIZE;
 
 	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/SNDSEQ"));
-	for (size_t i = 0; i < res_ids.size(); i++)
+	for (auto res_id : res_ids)
 	{
-		const char* buffer = Res_LoadResource<char>(res_ids[i], PU_STATIC);
+		const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 
 		OScannerConfig config = {
 		    "SNDSEQ", // lumpName
@@ -436,7 +436,7 @@ void S_ParseSndSeq()
 		    true,     // cComments
 		};
 
-		OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_ids[i]));
+		OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_id));
 		
 		while (os.scan())
 		{

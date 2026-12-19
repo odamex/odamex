@@ -407,15 +407,15 @@ void ConsoleCommandLine::doScrolling()
 	int n = scrolled_columns;
 
 	// never start beyond the cursor or the end of the line
-	if (n > static_cast<int>(cursor_position))
+	if (std::cmp_greater(n, cursor_position))
 		n = cursor_position;
-	if (n > static_cast<int>(text.length()))
+	if (std::cmp_greater(n, text.length()))
 		n = text.length();
 	if (n < 0)
 		n = 0;
 
 	// walk the start forward until everything up to the cursor fits
-	while (n < static_cast<int>(cursor_position) and
+	while (std::cmp_less(n, cursor_position) and
 	       font->getTextWidth(text.substr(n, cursor_position - n).c_str()) > avail)
 	{
 		n++;
@@ -1279,7 +1279,7 @@ static void C_SetConsoleDimensions(int width, int height)
 				}
 			}
 
-			if (static_cast<unsigned>(C_StringWidth(current_line_it->text.c_str())) > ConWrapWidth)
+			if (std::cmp_greater(C_StringWidth(current_line_it->text.c_str()), ConWrapWidth))
 			{
 				ConsoleLineList::iterator next_line_it = current_line_it;
 				++next_line_it;
@@ -1537,7 +1537,7 @@ void C_LogString(const std::string& str)
 size_t C_BasePrint(const printlevel_t printlevel, const char* color_code, const std::string& str)
 {
 	static auto* print_mutex = new std::recursive_mutex;
-	std::lock_guard<std::recursive_mutex> lock(*print_mutex);
+	const std::scoped_lock lock(*print_mutex);
 
 	extern bool gameisdead;
 	if (gameisdead)
@@ -2353,7 +2353,7 @@ static bool C_HandleKey(const event_t& ev)
 			if (static_cast<int>(ConRows) > static_cast<int>(C_VisibleRows()))
 			{
 				RowAdjust += CONSOLE_WHEEL_LINES;
-				if (RowAdjust > static_cast<int>(ConRows - C_VisibleRows()))
+				if (std::cmp_greater(RowAdjust, ConRows - C_VisibleRows()))
 					RowAdjust = ConRows - C_VisibleRows();
 			}
 			return true;
