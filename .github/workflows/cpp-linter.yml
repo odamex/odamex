@@ -1,0 +1,92 @@
+name: cpp-linter
+on:
+  pull_request:
+    paths:
+      # included some extras just in case
+      # we ever have some c files
+      # or decide to use hpp
+      - '**.cpp'
+      - '**.hpp'
+      - '**.c'
+      - '**.h'
+      - '**CMakeLists.txt'
+      - '**.cmake'
+
+permissions: {}
+
+jobs:
+  cpp-linter:
+    if: ${{ !startsWith(github.head_ref, 'release/') && github.head_ref != 'create-pull-request/patch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            ninja-build \
+            libsdl2-dev \
+            libsdl2-mixer-dev \
+            libcurl3-openssl-dev \
+            libpng-dev \
+            libwxgtk3.2-dev \
+            zlib1g-dev \
+            libzstd-dev \
+            libjsoncpp-dev \
+            libgtest-dev
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: 'recursive'
+          persist-credentials: false
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S . -GNinja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_OR_FAIL=1 \
+            -DBUILD_CLIENT=1 \
+            -DBUILD_SERVER=1 \
+            -DBUILD_LAUNCHER=1 \
+            -DBUILD_TESTS=1 \
+            -DBUILD_MASTER=1 \
+            -DUSE_INTERNAL_GTEST=0 \
+            -DUSE_INTERNAL_JSONCPP=0 \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Build odaproto
+        run: cmake --build build --target odaproto
+
+      - uses: cpp-linter/cpp-linter-action@v2
+        id: linter
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: '23'
+          files-changed-only: true
+          lines-changed-only: true
+          database: build
+          style: ''  # No clang-format yet. TODO: Change to 'style: file' to use our .clang-format once we've cleaned up more
+          tidy-checks: ''
+          ignore: 'libraries'
+          summary-output-file: ${{ runner.temp }}/cpp-linter-comment/comment.md
+          extra-args: '--config-file=ci/clang-tidy.yml'
+
+      - name: Save the pull request number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cpp-linter-comment"
+          echo "$PR_NUMBER" > "$RUNNER_TEMP/cpp-linter-comment/pr-number.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cpp-linter-comment
+          path: ${{ runner.temp }}/cpp-linter-comment/
+          retention-days: 7
+
+      - name: Fail on new warnings
+        if: steps.linter.outputs.checks-failed > 0
+        run: exit 1
