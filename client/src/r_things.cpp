@@ -595,6 +595,10 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		thingz = thing->z;
 	}
 
+	// Ceiling hangers keep their original sprite position regardless of
+	// co_realactorheight, even though their hitbox is flush with the ceiling.
+	thingz -= P_CeilingHangSpriteOffset(thing);
+
 	// Clip sprites that are definitely out of view.
 	fixed_t camx, camy;
 
@@ -935,7 +939,7 @@ void R_DrawPSprite(const pspdef_t& psp, ActorFlags1 flags)
 	}
 
 	// Don't display the weapon sprite if using spectating without spynext
-	if (consoleplayer().spectator and cmdstate.IsSpyingSelf())
+	if (consoleplayer().spectator and cmdstate.IsSelf())
 		return;
 
 	R_DrawVisSprite (vis, vis->x1, vis->x2);

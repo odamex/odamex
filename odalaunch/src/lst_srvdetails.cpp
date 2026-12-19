@@ -1,7 +1,7 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// $Id$
+// $Id: f9013e7f7be35d04a5aef0962aaef3010546b13c $
 //
 // Copyright (C) 2006-2026 by The Odamex Team.
 //
@@ -321,7 +321,6 @@ void LstOdaSrvDetails::LoadDetailsFromServer(const Server& In)
 		break;
 
 		case CVARTYPE_NONE:
-		case CVARTYPE_MAX:
 		default:
 		{
 

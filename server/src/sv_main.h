@@ -36,16 +36,6 @@ extern std::array<bool, NUMCARDS> keysfound;
 // retransmissions.
 constexpr int MAX_PING = 999;
 
-class client_c
-{
-public:
-
-	size_t size() { return players.size(); }
-	client_c() {}
-};
-
-extern client_c clients;
-
 void SV_InitNetwork (void);
 void SV_SendAndFlushDisconnectSignal();
 void SV_SendAndFlushReconnectSignal();
@@ -55,11 +45,9 @@ void SV_DrawScores();
 void SV_ServerSettingChange(bool force);
 bool SV_IsPlayerAllowedToSee(const player_t &pl, const AActor *mobj);
 
-void SV_BasePrint(client_t* cl, const int printlevel, const std::string& str);
-
 // Print directly to a specific player.
 template <typename... ARGS>
-void SV_PlayerPrintFmt(int level, int player_id, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_PlayerPrintFmt(printlevel_t level, int player_id, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	client_t* cl = &idplayer(player_id).client;
 	SV_ClientPrintFmt(cl, level, format, std::forward<ARGS>(args)...);
@@ -67,7 +55,7 @@ void SV_PlayerPrintFmt(int level, int player_id, fmt::format_string<ARGS...> for
 
 // Print to all spectators
 template <typename... ARGS>
-void SV_SpectatorPrintFmt(int level, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_SpectatorPrintFmt(printlevel_t level, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	std::string string = fmt::format(format, std::forward<ARGS>(args)...);
 	PrintFmt(level, "{}", string);  // print to the console
@@ -85,7 +73,7 @@ void SV_SpectatorPrintFmt(int level, fmt::format_string<ARGS...> format, ARGS&&.
 }
 
 template <typename... ARGS>
-void SV_TeamPrintFmt(int level, int who, fmt::format_string<ARGS...> format, ARGS&&... args)
+void SV_TeamPrintFmt(printlevel_t level, int who, fmt::format_string<ARGS...> format, ARGS&&... args)
 {
 	if (sv_gametype != GM_TEAMDM && sv_gametype != GM_CTF)
 		return;
@@ -136,7 +124,7 @@ void SV_UpdateMobj(AActor* mo);
 void SV_SpawnHighPriorityMobj(AActor *mo);
 void SV_TouchSpecial(AActor& special, player_t& player);
 
-void SV_MidPrint (const char *msg, player_t *p, int msgtime=0);
+void SV_MidPrint (const std::string& msg, player_t *p, int msgtime=0);
 
 extern std::vector<std::string> wadnames;
 
@@ -148,7 +136,7 @@ void SV_SendDamageMobj(AActor *target, int pain);
 void SV_SendDestroyActor(const AActor *mo);
 
 bool M_ReadJSON(Json::Value &json, const std::string& filename);
-bool M_WriteJSON(const char *filename, Json::Value &value, bool styled);
+bool M_WriteJSON(const std::string& filename, const Json::Value &value, bool styled);
 
 // [AM] Coinflip
 void CMD_CoinFlip(std::string &result);

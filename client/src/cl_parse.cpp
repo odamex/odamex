@@ -1152,8 +1152,7 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 
 void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
 {
-	cmdstate.SetConsolePlayerId(msg->pid());
-	cmdstate.SetDisplayPlayerId(msg->pid());
+	cmdstate.SetPlayerIds(msg->pid());
 	::digest = msg->digest();
 }
 
@@ -1799,7 +1798,7 @@ void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 //
 void CL_Print(const odaproto::svc::Print* msg)
 {
-	byte level = msg->level();
+	const auto level = static_cast<printlevel_t>(msg->level());
 	const std::string& str = msg->message();
 
 	// Disallow getting NORCON messages
@@ -2309,7 +2308,10 @@ void CL_Say(const odaproto::svc::Say* msg)
 
 	player_t& player = idplayer(player_id);
 
-	if (!validplayer(player))
+	if (not validplayer(player))
+		return;
+
+	if (player.isExplicitlyMuted)
 		return;
 
 	bool spectator = player.spectator || player.playerstate == PST_DOWNLOAD;
@@ -2538,18 +2540,16 @@ void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 
 void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	cvar_t* prev = nullptr;
-
 	const std::string& CvarKey = msg->key();
 	const std::string& CvarValue = msg->value();
 
-	cvar_t* var = cvar_t::FindCVar(CvarKey, &prev);
+	cvar_t* var = cvar_t::FindCVar(CvarKey);
 
 	// GhostlyDeath <June 19, 2008> -- Read CVAR or dump it
 	if (var)
 	{
 		if (var->flags() & CVAR_SERVERINFO)
-			var->Set(CvarValue.c_str());
+			var->Set(CvarValue);
 	}
 	else
 	{
@@ -2560,7 +2560,7 @@ void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 		var = new cvar_t(CvarKey.c_str(), NULL, "", CVARTYPE_NONE,
 		                 CVAR_SERVERINFO | CVAR_AUTO | CVAR_UNSETTABLE |
 		                     CVAR_NOENABLEDISABLE);
-		var->Set(CvarValue.c_str());
+		var->Set(CvarValue);
 	}
 
 	// Nes - update the skies in case sv_freelook is changed.

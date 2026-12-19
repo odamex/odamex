@@ -334,6 +334,10 @@ public:
 		std::string	Message;
 	} LastMessage;
 
+	// Server:  N/A         [todo: server-side voted mute]
+	// Client:  The local player explicitly muted this person.
+	bool isExplicitlyMuted;
+
 	// Server:  Queue of elevated-priority mobjs to spawn during the player message write operation.
 	// Client:  N/A
 	std::queue<AActor::AActorPtr>           mobjsToSpawn;   // std::queue because we may not pop everything off this tic.
@@ -635,61 +639,81 @@ size_t P_NumPlayersOnTeam(team_t team);
 inline constexpr byte nullplayer_id = 0; // invalid player
 inline constexpr byte menuplayer_id = 0; // fake player id used by translations for the player setup menu
 
+
+enum class DisplayingMobj
+{
+	CONSOLEPLAYER,
+	REMOTEPLAYER,
+	FREECAM,
+};
+
 //
 // CommandingState
 //
 // what object is currently commanding and/or displaying
 // note custom setters to allow moving control to another object while enforcing state
+// the object taking commands is determined by the displaying field, see NetUpdate
 //
 struct CommandingState
 {
 private:
+	DisplayingMobj displaying = DisplayingMobj::CONSOLEPLAYER;
 	byte consoleplayer_id = 1;  // player taking events
 	byte displayplayer_id = 1;  // player being displayed
 	byte freecam_id = 0;        // freecam being displayed and controlled, default OFF
 
 public:
+	[[nodiscard]] DisplayingMobj whoIsDisplaying() const { return displaying; }
 	[[nodiscard]] byte GetConsolePlayerId() const { return consoleplayer_id; }
 	[[nodiscard]] byte GetDisplayPlayerId() const { return displayplayer_id; }
 	[[nodiscard]] byte GetFreecamId() const { return freecam_id; }
 
-	void SetConsolePlayerId(byte id) { consoleplayer_id = id; }
+	void SetPlayerIds(byte id)
+	{
+		consoleplayer_id = id;
+		displayplayer_id = id;
+		freecam_id = nullplayer_id;
+		displaying = DisplayingMobj::CONSOLEPLAYER;
+	}
+
 	void ResetDisplayPlayer()
 	{
 		displayplayer_id = consoleplayer_id;
 		freecam_id = nullplayer_id;
+		displaying = DisplayingMobj::CONSOLEPLAYER;
 	}
 
 	void SetDisplayPlayerId(byte id)
 	{
 		displayplayer_id = id;
 		freecam_id = nullplayer_id;
+		displaying = id == consoleplayer_id ? DisplayingMobj::CONSOLEPLAYER
+		                                    : DisplayingMobj::REMOTEPLAYER;
 	}
 
 	void SetFreecamId(byte id)
 	{
 		freecam_id = id;
 		displayplayer_id = nullplayer_id;
+		displaying = DisplayingMobj::FREECAM;
 	}
 
 	[[nodiscard]] bool IsPlayer() const
 	{
-		return (displayplayer_id != nullplayer_id and freecam_id == nullplayer_id);
+		return (displaying == DisplayingMobj::CONSOLEPLAYER or
+		        displaying == DisplayingMobj::REMOTEPLAYER);
 	}
-
 	[[nodiscard]] bool IsFreecam() const
 	{
-		return (displayplayer_id == nullplayer_id and freecam_id != nullplayer_id);
+		return (displaying == DisplayingMobj::FREECAM);
 	}
-
 	[[nodiscard]] bool IsSpying() const
 	{
-		return (displayplayer_id != consoleplayer_id and displayplayer_id != nullplayer_id);
+		return (displaying == DisplayingMobj::REMOTEPLAYER);
 	}
-
-	[[nodiscard]] bool IsSpyingSelf() const
+	[[nodiscard]] bool IsSelf() const
 	{
-		return (displayplayer_id == consoleplayer_id and displayplayer_id != nullplayer_id);
+		return (displaying == DisplayingMobj::CONSOLEPLAYER);
 	}
 };
 

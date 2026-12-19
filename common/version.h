@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 
 #if defined(CLIENT_APP)
@@ -41,7 +42,12 @@
  * @param minor Minor version number - must be between 0 and 25.
  * @param patch Patch version number - must be between 0 and 9.
  */
-#define MAKEVER(major, minor, patch) ((major)*256 + ((minor)*10) + (patch))
+constexpr int MAKEVER(int major, int minor, int patch)
+{
+	// TODO: create a constant that's used here and in the macros below
+	// NOLINTNEXTLINE(readability-magic-numbers)
+	return (major * 256) + (minor * 10) + patch;
+}
 
 /**
  * @brief Given a packed version integer, return the major version.
@@ -63,9 +69,9 @@
  */
 #define BREAKVER(v, outmaj, outmin, outpat) \
 	{                                       \
-		outmaj = VERMAJ(v);                 \
-		outmin = VERMIN(v);                 \
-		outpat = VERPATCH(v);               \
+		(outmaj) = VERMAJ(v);               \
+		(outmin) = VERMIN(v);               \
+		(outpat) = VERPATCH(v);             \
 	}
 
 // Lots of different representations for the version number
@@ -97,7 +103,7 @@
 #define NETDEMOVER 4
 
 int VersionCompat(const int server, const int client);
-std::string VersionMessage(const int server, const int client, const char* email);
+std::string VersionMessage(const int server, const int client, std::optional<std::string_view> email = std::nullopt);
 
 const char* GitHash();
 const char* GitBranch();

@@ -34,9 +34,6 @@
 
 #include "i_system.h"
 
-bool cvar_t::m_DoNoSet = false;
-bool cvar_t::m_UseCallback = false;
-
 // denis - all this class does is delete the cvars during its static destruction
 class ad_t {
 public:
@@ -55,7 +52,7 @@ public:
 	}
 } ad;
 
-cvar_t* GetFirstCvar(void)
+cvar_t* GetFirstCvar()
 {
 	return ad.GetCVars();
 }
@@ -77,8 +74,7 @@ cvar_t::cvar_t(const char* var_name, const char* def, const char* help, cvartype
 void cvar_t::InitSelf(const char* var_name, const char* def, const char* help, cvartype_t type,
 		uint32_t var_flags, void (*callback)(cvar_t &), float minval, float maxval)
 {
-	cvar_t* dummy;
-	cvar_t* var = FindCVar(var_name, &dummy);
+	cvar_t* var = FindCVar(var_name);
 
 	m_Callback = callback;
 	m_String = "";
@@ -130,11 +126,11 @@ void cvar_t::InitSelf(const char* var_name, const char* def, const char* help, c
 
 cvar_t::~cvar_t ()
 {
-	if (m_Name.length())
+	if (not m_Name.empty())
 	{
-		cvar_t *var, *dummy = NULL;
+		cvar_t* dummy = nullptr;
 
-		var = FindCVar (m_Name.c_str(), &dummy);
+		const cvar_t* var = FindCVar(m_Name, &dummy);
 
 		if (var == this)
 		{
@@ -242,48 +238,22 @@ void cvar_t::RestoreDefault ()
 	m_Flags |= CVAR_ISDEFAULT;
 }
 
-//
-// cvar_t::Transfer
-//
-// Copies the value from one cvar to another and then removes the source cvar
-//
-void cvar_t::Transfer(const char *fromname, const char *toname)
-{
-	cvar_t *from, *to, *dummy;
-
-	from = FindCVar(fromname, &dummy);
-	to = FindCVar(toname, &dummy);
-
-	if (from && to)
-	{
-		to->ForceSet(from->m_Value);
-		to->ForceSet(from->m_String.c_str());
-
-		// remove the old cvar
-		cvar_t *cur = ad.GetCVars();
-		while (cur->m_Next != from)
-			cur = cur->m_Next;
-
-		cur->m_Next = from->m_Next;
-	}
-}
-
 cvar_t *cvar_t::cvar_set (const char *var_name, const char *val)
 {
-	cvar_t *var, *dummy;
+	cvar_t *var = FindCVar(var_name);
 
-	if ( (var = FindCVar (var_name, &dummy)) )
-		var->Set (val);
+	if (var)
+		var->Set(val);
 
 	return var;
 }
 
 cvar_t *cvar_t::cvar_forceset (const char *var_name, const char *val)
 {
-	cvar_t *var, *dummy;
+	cvar_t *var = FindCVar(var_name);
 
-	if ( (var = FindCVar (var_name, &dummy)) )
-		var->ForceSet (val);
+	if (var)
+		var->ForceSet(val);
 
 	return var;
 }
@@ -482,7 +452,7 @@ void cvar_t::C_BackupCVars (unsigned int bitflag)
 	numbackedup = backup - CVarBackups;
 }
 
-void cvar_t::C_RestoreCVars (void)
+void cvar_t::C_RestoreCVars()
 {
 	struct backup_s *backup = CVarBackups;
 	int i;
@@ -496,7 +466,7 @@ void cvar_t::C_RestoreCVars (void)
 	UnlatchCVars();
 }
 
-cvar_t *cvar_t::FindCVar (std::string_view var_name, cvar_t **prev)
+cvar_t *cvar_t::FindCVar(std::string_view var_name, cvar_t** prev)
 {
 	cvar_t *var;
 
@@ -515,7 +485,7 @@ cvar_t *cvar_t::FindCVar (std::string_view var_name, cvar_t **prev)
 	return var;
 }
 
-void cvar_t::UnlatchCVars (void)
+void cvar_t::UnlatchCVars()
 {
 	cvar_t *var;
 
@@ -606,16 +576,13 @@ void cvar_t::cvarlist()
 
 static std::string C_GetValueString(const cvar_t* var)
 {
-	if (!var)
+	if (not var)
 		return "unset";
 
 	if (var->flags() & CVAR_NOENABLEDISABLE)
 		return '"' + var->str() + '"';
 
-	if (atof(var->cstring()) == 0.0f)
-		return "disabled";
-	else
-		return "enabled";
+	return var->asBool() ? "enabled" : "disabled";
 }
 
 static std::string C_GetLatchedValueString(const cvar_t* var)
@@ -645,10 +612,8 @@ BEGIN_COMMAND (set)
 	}
 	else
 	{
-		cvar_t *prev;
-
-		// TODO: cvar-overhaul branch - decouple cvar type from nosend behavior
-		// and allow CVAR_AUTO cvars to be types other than CVARTYPE_NONE
+		// TODO: cvar-overhaul branch
+		// allow CVAR_AUTO cvars to be types other than CVARTYPE_NONE
 		// we can take advantage of `set` allowing explicitly setting cvars
 		// and implement a version of getopt so we can basically copy and extend
 		// bash's declare -i, giving us something like:
@@ -656,6 +621,8 @@ BEGIN_COMMAND (set)
 		// set -b for bool
 		// set -s for string
 		// set -f for float
+		// set -r for reference (like bash nameref)
+		// set -g for global variable (functions will follow python-like scoping rules)
 		// the default would probably be string, as that is closest to
 		// current behavior, so set -s would actually
 		// not do anything different from set, but it would
@@ -665,14 +632,15 @@ BEGIN_COMMAND (set)
 		// for an existing auto cvar i think we could allow it to change the type
 		// it also means when writing out AUTO cvars to configs, we should include
 		// the correct option so that the type is set again when loading the config
-		cvar_t* var = cvar_t::FindCVar (argv[1], &prev);
-		if (!var)
+		cvar_t* var = cvar_t::FindCVar(argv[1]);
+		if (not var)
 		{
 			const std::string description = "Unsupported in Odamex v" + std::string(NiceVersion());
 			var = new cvar_t(argv[1], argv[2], description.c_str(), CVARTYPE_NONE,
 			                 CVAR_NOENABLEDISABLE |         // If we got here due to LoadDefaults, make sure we save the value back out as-is.
 			                 CVAR_AUTO |
 			                 CVAR_UNSETTABLE |
+							 CVAR_NOSEND |
 			                 cvar_defflags);
 		}
 
@@ -707,7 +675,7 @@ BEGIN_COMMAND (set)
 		if (var->flags() & CVAR_LATCH)
 		{
 			// if new value is different from current value and latched value
-			if (strcmp(var->cstring(), argv[2]) && strcmp(var->latched(), argv[2]) && gamestate == GS_LEVEL)
+			if (var->str() != argv[2] and var->latched() != argv[2] and gamestate == GS_LEVEL)
 				PrintFmt(PRINT_HIGH, "{} will be changed for next game.\n", argv[1]);
 		}
 
@@ -724,8 +692,7 @@ BEGIN_COMMAND (unset)
 	}
 	else
 	{
-		cvar_t *prev;
-		const cvar_t* var = cvar_t::FindCVar(argv[1], &prev);
+		const cvar_t* var = cvar_t::FindCVar(argv[1]);
 		if (not var)
 		{
 			PrintFmt(PRINT_HIGH, "{} is not a variable.\n", argv[1]);
@@ -745,16 +712,13 @@ END_COMMAND (unset)
 
 BEGIN_COMMAND (get)
 {
-    cvar_t *prev;
-	cvar_t *var;
-
     if (argc < 2)
 	{
 		PrintFmt(PRINT_HIGH, "usage: get <variable>\n");
         return;
 	}
 
-    var = cvar_t::FindCVar (argv[1], &prev);
+    const cvar_t* var = cvar_t::FindCVar(argv[1]);
 
 	if (var)
 	{
@@ -781,18 +745,15 @@ END_COMMAND (get)
 
 BEGIN_COMMAND (toggle)
 {
-    cvar_t *prev;
-	cvar_t *var;
-
     if (argc < 2)
 	{
 		PrintFmt(PRINT_HIGH, "usage: toggle <variable>\n");
         return;
 	}
 
-    var = cvar_t::FindCVar (argv[1], &prev);
+    cvar_t* var = cvar_t::FindCVar(argv[1]);
 
-	if (!var)
+	if (var)
 	{
 		PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
 	}
@@ -837,18 +798,15 @@ END_COMMAND (cvarlist)
 
 BEGIN_COMMAND (help)
 {
-    cvar_t *prev;
-    cvar_t *var;
-
     if (argc < 2)
     {
 		PrintFmt(PRINT_HIGH, "usage: help <variable>\n");
         return;
     }
 
-    var = cvar_t::FindCVar (argv[1], &prev);
+    const cvar_t* var = cvar_t::FindCVar(argv[1]);
 
-    if (!var)
+    if (not var)
     {
         PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
         return;

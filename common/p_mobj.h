@@ -50,7 +50,17 @@
 // Changed NetID system to not "give back" NetID's.  This was causing issues
 // when resetting the level too many times.
 
+#include "fmt/format.h"
+
+#include "doomdata.h"
+#include "doomtype.h"
 #include "i_system.h"
+#include "tables.h"
+#include "teamdef.h"
+
+class AActor;
+struct mobjinfo_t;
+enum mobjtype_t : int32_t;
 
 #define MAX_NETID 0xFFFFFFFF
 
@@ -153,6 +163,7 @@ bool P_AvatarBlocksSpot(fixed_t x, fixed_t y, fixed_t z);
 
 // [ML] From EE
 int P_ThingInfoHeight(mobjinfo_t *mi);
+fixed_t P_CeilingHangSpriteOffset(const AActor* mo);
 bool P_HealCorpse(AActor* actor, int radius, int healstate, int healsound);
 void SpawnFlag(const mapthing2_t& mthing, team_t flag);
 

@@ -48,13 +48,6 @@ extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
 extern bool predicting;
 
-enum commandingMobj_e
-{
-	PLAYER,
-	FREECAM,
-	UNKNOWN
-};
-
 enum netQuitReason_e
 {
 	NQ_SILENT,          // Don't print a message.
@@ -100,7 +93,6 @@ bool CL_FreecamAllowedOnLevel();
 bool CL_FreecamAllowSpy();
 AActor::AActorPtr& CL_GetDisplayCamera();
 AActor::AActorPtr& CL_GetDisplayMobj();
-commandingMobj_e CL_ActiveCommandingMobj();
 
 void CL_DisplayTics();
 void CL_RunTics();

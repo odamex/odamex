@@ -30,10 +30,9 @@ class OHash
   public:
 	virtual ~OHash() = 0;
 	[[nodiscard]] bool operator==(const OHash& other) const { return m_hash == other.m_hash; }
-	bool operator!=(const OHash& other) const { return !(operator==(other)); }
-	const std::string& getHexStr() const { return m_hash; }
-	const char* getHexCStr() const { return m_hash.c_str(); }
-	bool empty() const { return m_hash.empty(); }
+	[[nodiscard]] const std::string& getHexStr() const { return m_hash; }
+	[[nodiscard]] const char* getHexCStr() const { return m_hash.c_str(); }
+	[[nodiscard]] bool empty() const { return m_hash.empty(); }
 };
 
 inline OHash::~OHash() = default;
