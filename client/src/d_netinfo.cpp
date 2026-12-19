@@ -68,67 +68,71 @@ CVAR_FUNC_IMPL(cl_name)
 		var.Set(newname.c_str());
 }
 
-gender_t D_GenderByName (const char *gender)
+gender_t D_GenderByName(std::string_view gender)
 {
-	if (!stricmp (gender, "female"))
+	if (iequals(gender, "female"))
 		return GENDER_FEMALE;
-	else if (!stricmp (gender, "male"))
+	if (iequals(gender, "male"))
 		return GENDER_MALE;
-	else if (!stricmp (gender, "cyborg"))
+	if (iequals(gender, "cyborg"))
 		return GENDER_CYBORG;
-	else
-		return GENDER_OTHER;
+
+	return GENDER_OTHER;
 }
 
 //
 //	[Toke - Teams] D_TeamToInt
 //	Convert team string to team integer
 //
-team_t D_TeamByName (const char *team)
+team_t D_TeamByName(std::string_view team)
 {
 	for (int i = 0; i < NUMTEAMS; i++)
 	{
 		TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
-		if (stricmp(team, teamInfo->ColorString.c_str()) == 0)
+		if (iequals(team, teamInfo->ColorString))
 			return static_cast<team_t>(i);
 	}
 
-	if (strcmp(team, "0") == 0)
+	if (team == "0"sv)
 		return TEAM_BLUE;
-	else if (strcmp(team, "1") == 0)
+	if (team == "1"sv)
 		return TEAM_RED;
-	else if (strcmp(team, "2") == 0)
+	if (team == "2"sv)
 		return TEAM_GREEN;
 
 	return TEAM_NONE;
 }
 
-colorpreset_t D_ColorPreset (const char *colorpreset)
+colorpreset_t D_ColorPreset(std::string_view colorpreset)
 {
-	if (!stricmp(colorpreset, "green"))
-		return COLOR_GREEN;
-	else if (!stricmp(colorpreset, "indigo"))
-		return COLOR_INDIGO;
-	else if (!stricmp(colorpreset, "brown"))
-		return COLOR_BROWN;
-	else if (!stricmp(colorpreset, "red"))
-		return COLOR_RED;
-	else if (!stricmp(colorpreset, "blue"))
-		return COLOR_BLUE;
-	else if (!stricmp(colorpreset, "orange"))
-		return COLOR_ORANGE;
-	else if (!stricmp(colorpreset, "gold"))
-		return COLOR_GOLD;
-	else if (!stricmp(colorpreset, "jungle green"))
-		return COLOR_JUNGLEGREEN;
-	else if (!stricmp(colorpreset, "purple"))
-		return COLOR_PURPLE;
-	else if (!stricmp(colorpreset, "white"))
-		return COLOR_WHITE;
-	else if (!stricmp(colorpreset, "black"))
-		return COLOR_BLACK;
-	else
-		return COLOR_CUSTOM;
+	using OUtil::CONST_HASH_NO_CASE;
+	switch (CONST_HASH_NO_CASE(colorpreset))
+	{
+		case CONST_HASH_NO_CASE("green"):
+			return COLOR_GREEN;
+		case CONST_HASH_NO_CASE("indigo"):
+			return COLOR_INDIGO;
+		case CONST_HASH_NO_CASE("brown"):
+			return COLOR_BROWN;
+		case CONST_HASH_NO_CASE("red"):
+			return COLOR_RED;
+		case CONST_HASH_NO_CASE("blue"):
+			return COLOR_BLUE;
+		case CONST_HASH_NO_CASE("orange"):
+			return COLOR_ORANGE;
+		case CONST_HASH_NO_CASE("gold"):
+			return COLOR_GOLD;
+		case CONST_HASH_NO_CASE("jungle green"):
+			return COLOR_JUNGLEGREEN;
+		case CONST_HASH_NO_CASE("purple"):
+			return COLOR_PURPLE;
+		case CONST_HASH_NO_CASE("white"):
+			return COLOR_WHITE;
+		case CONST_HASH_NO_CASE("black"):
+			return COLOR_BLACK;
+		default:
+			return COLOR_CUSTOM;
+	}
 }
 
 
@@ -185,7 +189,7 @@ void D_SetupUserInfo(void)
 	if (netname.length() > MAXPLAYERNAME)
 		netname.erase(MAXPLAYERNAME);
 
-	team_t newteam = D_TeamByName(cl_team.cstring());
+	team_t newteam = D_TeamByName(cl_team.str());
 	if (newteam == TEAM_NONE){
 		cl_team.RestoreDefault();
 		newteam = TEAM_BLUE;
@@ -194,7 +198,7 @@ void D_SetupUserInfo(void)
 
 	coninfo->netname			= netname;
 	coninfo->team				= newteam; // [Toke - Teams]
-	coninfo->gender				= D_GenderByName (cl_gender.cstring());
+	coninfo->gender				= D_GenderByName (cl_gender.str());
 	coninfo->aimdist			= static_cast<fixed_t>(cl_autoaim * 16384.0);
 	coninfo->predict_weapons	= (cl_predictweapons != 0);
 
@@ -206,7 +210,7 @@ void D_SetupUserInfo(void)
 	// Copies the updated cl_weaponpref* cvars to coninfo->weapon_prefs[]
 	D_PrepareWeaponPreferenceUserInfo();
 
-	coninfo->colorpreset = D_ColorPreset (cl_colorpreset.cstring());
+	coninfo->colorpreset = D_ColorPreset (cl_colorpreset.str());
 
 	// set the color in a pixel-format neutral way
 	coninfo->color = V_GetColorFromString(cl_color);

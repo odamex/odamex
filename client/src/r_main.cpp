@@ -1672,8 +1672,7 @@ BEGIN_COMMAND(r_benchmark)
 
 	if (argc > 4)
 	{
-		cvar_t* prev = nullptr;
-		swept = cvar_t::FindCVar(argv[2], &prev);
+		swept = cvar_t::FindCVar(argv[2]);
 
 		if (swept == nullptr)
 		{

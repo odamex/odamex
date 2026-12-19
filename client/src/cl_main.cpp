@@ -79,6 +79,7 @@
 #include "CanarySocket.h"
 #include "PlayerStateRoller.h"
 
+#include <algorithm>
 #include <bitset>
 #include <chrono>
 #include <memory_resource>
@@ -293,9 +294,9 @@ void P_SetPsprite (player_t& player, int position, int32_t stnum);
 void P_ExplodeMissile (AActor* mo);
 bool P_CheckMissileSpawn (AActor* th);
 
-void P_PlayerLookUpDown (player_t *p);
-team_t D_TeamByName (const char *team);
-gender_t D_GenderByName (const char *gender);
+void P_PlayerLookUpDown(player_t* p);
+team_t D_TeamByName(std::string_view team);
+gender_t D_GenderByName(std::string_view gender);
 void AM_Stop();
 
 //
@@ -856,7 +857,7 @@ void NetUpdate (void)
 		case DisplayingMobj::FREECAM:
 		    G_BuildTiccmd(freecam_t::getfreecam(cmdstate.GetFreecamId())->cmd);
 		    break;
-	}		
+	}
 }
 
 extern bool advancedemo;
@@ -1139,8 +1140,7 @@ BEGIN_COMMAND (serverinfo)
         {
             size_t FieldLength = Cvar->name().length();
 
-            if (FieldLength > MaxFieldLength)
-                MaxFieldLength = FieldLength;
+            MaxFieldLength = std::max(FieldLength, MaxFieldLength);
 
 			// store this cvar name in our vector to be sorted later
 			server_cvars.push_back(Cvar->name());
@@ -1150,7 +1150,7 @@ BEGIN_COMMAND (serverinfo)
     }
 
 	// sort the list of cvars
-	std::sort(server_cvars.begin(), server_cvars.end());
+	std::ranges::sort(server_cvars);
 
     // Heading
     PrintFmt("\n{1:>{0}} - Value\n", MaxFieldLength, "Name");
@@ -1158,8 +1158,7 @@ BEGIN_COMMAND (serverinfo)
     // Data
 	for (const auto& varname : server_cvars)
 	{
-		cvar_t *dummy;
-		Cvar = cvar_t::FindCVar(varname.c_str(), &dummy);
+		Cvar = cvar_t::FindCVar(varname);
 
 		PrintFmt("{1:>{0}} - {2}\n",
 			     MaxFieldLength,
@@ -2188,7 +2187,7 @@ bool CL_PrepareConnect()
 		BREAKVER(gameversion, major, minor, patch);
 		PrintFmt(PRINT_HIGH, "> Server Version {}.{}.{}\n", major, minor, patch);
 
-		std::string msg = VersionMessage(::gameversion, GAMEVER, NULL);
+		std::string msg = VersionMessage(::gameversion, GAMEVER);
 		if (!msg.empty())
 		{
 			PrintFmt(PRINT_WARNING, "{}", msg);
@@ -2199,7 +2198,7 @@ bool CL_PrepareConnect()
 	else
 	{
 		// [AM] Not worth sorting out what version it actually is.
-		std::string msg = VersionMessage(MAKEVER(0, 3, 0), GAMEVER, NULL);
+		std::string msg = VersionMessage(MAKEVER(0, 3, 0), GAMEVER);
 		PrintFmt(PRINT_WARNING, "{}", msg);
 		CL_QuitNetGame(NQ_ABORT);
 		return false;
@@ -2425,7 +2424,7 @@ void CL_TryToConnect(uint32_t server_token)
 
 		CL_SendUserInfo(netBuf); // send userinfo
 
-		MSG_WriteString(&netBuf, connectpasshash.c_str());
+		MSG_WriteString(&netBuf, connectpasshash);
 
 		// After the password, where a protobreak server stops reading.
 		MSG_Pack(netBuf, CLC_ResourceDigests(::wadfiles, ::patchfiles));
@@ -2861,7 +2860,7 @@ void CL_SimulatePlayers(int serverTic)
 			{
 				// [SL] Save the position prior to the new update so it can be
 				// used for rendering interpolation.
-				// 
+				//
 				// Skip the position if CL_ResetSectors already captured it this
 				// tic, before rolling the sector under them back (and with it,
 				// this player's z).

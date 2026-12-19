@@ -149,7 +149,7 @@ void SV_SendServerInfo()
 	if(MSG_BytesLeft() == 4)
 		MSG_WriteLong(&ml_message, MSG_ReadLong());
 
-	MSG_WriteString(&ml_message, sv_hostname.cstring());
+	MSG_WriteString(&ml_message, sv_hostname.str());
 
 	byte playersingame = 0;
 	for (const auto& player : players)
@@ -171,7 +171,7 @@ void SV_SendServerInfo()
 	MSG_WriteByte(&ml_message, resource_file_count - 1);
 
 	for (size_t i = 1; i < resource_file_count; ++i)
-		MSG_WriteString(&ml_message, Res_CleanseFilename(resource_file_names[i]).c_str());
+		MSG_WriteString(&ml_message, Res_CleanseFilename(resource_file_names[i]));
 
 	MSG_WriteBool(&ml_message, (sv_gametype == GM_DM || sv_gametype == GM_TEAMDM));
 	MSG_WriteByte(&ml_message, sv_skill.asInt());
@@ -182,7 +182,7 @@ void SV_SendServerInfo()
 	{
 		if (player.ingame())
 		{
-			MSG_WriteString(&ml_message, player.userinfo.netname.c_str());
+			MSG_WriteString(&ml_message, player.userinfo.netname);
 			MSG_WriteShort(&ml_message, player.fragcount);
 			MSG_WriteLong(&ml_message, player.ping);
 
@@ -197,7 +197,7 @@ void SV_SendServerInfo()
 		MSG_WriteString(&ml_message, resource_file_hashes[i].getHexCStr());
 
 	// [AM] Used to be sv_website - sv_downloadsites can have multiple sites.
-	MSG_WriteString(&ml_message, sv_downloadsites.cstring());
+	MSG_WriteString(&ml_message, sv_downloadsites.str());
 
 	if (G_IsTeamGame())
 	{
@@ -217,7 +217,7 @@ void SV_SendServerInfo()
 	MSG_WriteShort(&ml_message, VERSION);
 
 //bond===========================
-	MSG_WriteString(&ml_message, sv_email.cstring());
+	MSG_WriteString(&ml_message, sv_email.str());
 
 	int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
 	if (timeleft < 0) timeleft = 0;
@@ -268,7 +268,7 @@ void SV_SendServerInfo()
     }
 
     MSG_WriteLong(&ml_message, 0x01020305_u32);
-    MSG_WriteShort(&ml_message, strlen(join_password.cstring()) ? 1 : 0);
+    MSG_WriteShort(&ml_message, not join_password.str().empty() ? 1 : 0);
 
     // GhostlyDeath -- Send Game Version info
     MSG_WriteLong(&ml_message, GAMEVER);
@@ -278,7 +278,7 @@ void SV_SendServerInfo()
 	for (const auto& file : patchfiles)
 	{
 		MSG_WriteString(&ml_message,
-		                D_CleanseFileName(file.getBasename()).c_str());
+		                D_CleanseFileName(file.getBasename()));
 	}
 
 	MSG_WriteLong(&ml_message, 0x01020306_u32);

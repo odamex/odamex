@@ -200,13 +200,12 @@ int V_TextScaleYAmount();
 static struct NotifyText
 {
 	int timeout;
-	int printlevel;
+	printlevel_t printlevel;
 	byte text[256];
 } NotifyStrings[NUMNOTIFIES];
 
 // Default Printlevel
-#define PRINTLEVELS 9 //(5 + 3)
-int PrintColors[PRINTLEVELS] =
+std::array PrintColors =
 {	CR_RED,		// Pickup
 	CR_GOLD,	// Obituaries
 	CR_GRAY,	// Messages
@@ -232,18 +231,18 @@ class ConsoleLine
 {
 public:
 	ConsoleLine();
-	ConsoleLine(const std::string& _text, const std::string& _color_code = "\034-",	// TEXTCOLOR_ESCAPE
-			int _print_level = PRINT_HIGH);
+	explicit ConsoleLine(std::string _text, std::string _color_code = "\034-", // TEXTCOLOR_ESCAPE
+	                     printlevel_t _print_level = PRINT_HIGH);
 
 	void join(const ConsoleLine& other);
 	ConsoleLine split(size_t max_width);
 	[[nodiscard]] bool expired() const;
 
-	std::string		text;
-	std::string		color_code;
-	bool			wrapped;
-	int				print_level;
-	int				timeout;
+	std::string  text;
+	std::string  color_code  ="\034-";
+	bool         wrapped     = false;
+	printlevel_t print_level = PRINT_HIGH;
+	int          timeout;
 };
 
 
@@ -254,14 +253,13 @@ public:
 // ============================================================================
 
 ConsoleLine::ConsoleLine()
-    : color_code("\034-"), wrapped(false), print_level(PRINT_HIGH),
-      timeout(gametic + static_cast<int>(con_notifytime * TICRATE))
+    : timeout(gametic + static_cast<int>(con_notifytime * TICRATE))
 {
 }
 
-ConsoleLine::ConsoleLine(const std::string& _text, const std::string& _color_code,
-                         int _print_level)
-    : text(_text), color_code(_color_code), wrapped(false), print_level(_print_level),
+ConsoleLine::ConsoleLine(std::string _text, std::string _color_code,
+                         printlevel_t _print_level)
+    : text(std::move(_text)), color_code(std::move(_color_code)), print_level(_print_level),
       timeout(gametic + static_cast<int>(con_notifytime * TICRATE))
 {
 }
@@ -835,16 +833,16 @@ static ConsoleCompletions CmdCompletions;
 
 /****** Tab completion code ******/
 
-typedef std::map<std::string, size_t> tabcommand_map_t; // name, use count
+using tabcommand_map_t = std::map<std::string, size_t>; // name, use count
 tabcommand_map_t& TabCommands()
 {
-	static tabcommand_map_t _TabCommands;
-	return _TabCommands;
+	static tabcommand_map_t _tabCommands;
+	return _tabCommands;
 }
 
 void C_AddTabCommand(const char* name)
 {
-	const tabcommand_map_t::iterator it = TabCommands().find(StdStringToLower(name));
+	const auto it = TabCommands().find(StdStringToLower(name));
 
 	if (it != TabCommands().end())
 		TabCommands()[name]++;
@@ -854,11 +852,14 @@ void C_AddTabCommand(const char* name)
 
 void C_RemoveTabCommand(const char* name)
 {
-	const tabcommand_map_t::iterator it = TabCommands().find(StdStringToLower(name));
+	const auto it = TabCommands().find(StdStringToLower(name));
 
 	if (it != TabCommands().end())
-		if (!--it->second)
+	{
+		it->second -= 1;
+		if (it->second == 0)
 			TabCommands().erase(it);
+	}
 }
 
 //
@@ -975,36 +976,46 @@ static void TabComplete(TabCompleteDirection dir)
 	TabCycleStart();
 }
 
-static void setmsgcolor(int index, const char *color);
+namespace
+{
+
+void setmsgcolor(int index, int color)
+{
+	if (color < 0 or color >= NUM_TEXT_COLORS)
+		color = 0;
+	PrintColors[index] = static_cast<EColorRange>(color);
+}
+
+} // namespace
 
 CVAR_FUNC_IMPL(msg0color)
 {
-	setmsgcolor(0, var.cstring());
+	setmsgcolor(0, var.asInt());
 }
 
 CVAR_FUNC_IMPL(msg1color)
 {
-	setmsgcolor(1, var.cstring());
+	setmsgcolor(1, var.asInt());
 }
 
 CVAR_FUNC_IMPL(msg2color)
 {
-	setmsgcolor(2, var.cstring());
+	setmsgcolor(2, var.asInt());
 }
 
 CVAR_FUNC_IMPL(msg3color)
 {
-	setmsgcolor(3, var.cstring());
+	setmsgcolor(3, var.asInt());
 }
 
 CVAR_FUNC_IMPL(msg4color)
 {
-	setmsgcolor(4, var.cstring());
+	setmsgcolor(4, var.asInt());
 }
 
 CVAR_FUNC_IMPL(msgmidcolor)
 {
-	setmsgcolor(PRINTLEVELS-1, var.cstring());
+	setmsgcolor(PrintColors.size() - 1, var.asInt());
 }
 
 CVAR_FUNC_IMPL(con_scaletext)
@@ -1284,22 +1295,13 @@ static void C_SetConsoleDimensions(int width, int height)
 	}
 }
 
-static void setmsgcolor(int index, const char *color)
-{
-	int i = atoi(color);
-	if (i < 0 || i >= NUM_TEXT_COLORS)
-		i = 0;
-	PrintColors[index] = i;
-}
-
-
 //
 // C_AddNotifyString
 //
 // Prioritise messages on top of screen
 // Break up the lines so that they wrap around the screen boundary
 //
-void C_AddNotifyString(int printlevel, const char* color_code, const char* source)
+void C_AddNotifyString(printlevel_t printlevel, const char* /* color_code */, const char* source)
 {
 	static enum
 	{
@@ -1313,8 +1315,10 @@ void C_AddNotifyString(int printlevel, const char* color_code, const char* sourc
 
 	const size_t len = strlen(source);
 
-	if ((printlevel != 128 && !show_messages) || len == 0 ||
-		(gamestate != GS_LEVEL && gamestate != GS_INTERMISSION) )
+	if (not show_messages and printlevel != PRINT_SHOWALWAYS)
+		return;
+
+	if (len == 0 or (gamestate != GS_LEVEL and gamestate != GS_INTERMISSION))
 		return;
 
 	// Do not display filtered chat messages
@@ -1373,13 +1377,16 @@ void C_AddNotifyString(int printlevel, const char* color_code, const char* sourc
 	}
 }
 
+namespace
+{
+
 //
 // C_PrintStringStdOut
 //
 // Prints the given string to stdout, stripping away any color markup
 // escape codes.
 //
-static size_t C_PrintStringStdOut(std::string str)
+size_t C_PrintStringStdOut(std::string str)
 {
 	StripColorCodes(str);
 
@@ -1396,7 +1403,7 @@ static size_t C_PrintStringStdOut(std::string str)
 // Provide our own Printf() that is sensitive of the
 // console status (in or out of game).
 //
-static size_t C_PrintString(int printlevel, const char* color_code, const char* outline)
+size_t C_PrintString(printlevel_t printlevel, const char* color_code, const char* outline)
 {
 	if (I_VideoInitialized() && !midprinting)
 	{
@@ -1411,7 +1418,7 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 	if (printlevel == PRINT_FILTERCHAT)
 		printlevel = PRINT_CHAT;
 
-	if (printlevel == PRINT_FILTERHIGH)
+	if (printlevel == PRINT_FILTERHIGH or printlevel == PRINT_SHOWALWAYS)
 		printlevel = PRINT_HIGH;
 
 	const char* line_start = outline;
@@ -1421,9 +1428,11 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 	// ...unless it's supposed to be formatted bold.
 	static char printlevel_color_code[3];
 
-	if (color_code && color_code[1] != '+' && printlevel >= 0 && printlevel < PRINTLEVELS)
+	// TODO: have a proper mapping of printlevel to color instead of converting print levels above and then indexing directly with it
+	const auto printcolorindex = static_cast<size_t>(printlevel);
+	if (color_code and color_code[1] != '+' and printcolorindex >= 0 and printcolorindex < PrintColors.size())
 	{
-		snprintf(printlevel_color_code, sizeof(printlevel_color_code), "\034%c", 'a' + PrintColors[printlevel]);
+		snprintf(printlevel_color_code, sizeof(printlevel_color_code), "\034%c", 'a' + PrintColors[printcolorindex]);
 		color_code = printlevel_color_code;
 	}
 
@@ -1442,7 +1451,8 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 		str[len] = '\0';
 
 		const bool wrap_new_line = *line_end != '\n';
-		ConsoleLine new_line(str, color_code, wrap_new_line);
+		ConsoleLine new_line(str, color_code);
+		new_line.wrapped = wrap_new_line;
 
 		// Add a new line to ConsoleLineList if the last line in ConsoleLineList
 		// ends in \n, or add onto the last line if does not.
@@ -1471,9 +1481,6 @@ static size_t C_PrintString(int printlevel, const char* color_code, const char* 
 
 	return strlen(outline);
 }
-
-namespace
-{
 
 // struct tm counts years from 1900.
 constexpr int TM_YEAR_BASE = 1900;
@@ -1527,7 +1534,7 @@ void C_LogString(const std::string& str)
 
 } // namespace
 
-size_t C_BasePrint(const int printlevel, const char* color_code, const std::string& str)
+size_t C_BasePrint(const printlevel_t printlevel, const char* color_code, const std::string& str)
 {
 	static std::recursive_mutex* print_mutex = new std::recursive_mutex;
 	std::lock_guard<std::recursive_mutex> lock(*print_mutex);
@@ -1692,14 +1699,14 @@ static void C_DrawNotifyText()
 	{
 		if (notify.timeout > gametic)
 		{
-			if (!show_messages && notify.printlevel != 128)
+			if (not show_messages and notify.printlevel != PRINT_SHOWALWAYS)
 				continue;
 
 			int color;
-			if (notify.printlevel >= PRINTLEVELS)
+			if (static_cast<std::size_t>(notify.printlevel) >= PrintColors.size())
 				color = CR_RED;
 			else
-				color = PrintColors[notify.printlevel];
+				color = PrintColors[static_cast<std::size_t>(notify.printlevel)];
 
 			screen->DrawFontText(font, color, 0, ypos,
 			                     reinterpret_cast<const char*>(notify.text));
@@ -2254,7 +2261,7 @@ static bool C_HandleKey(const event_t& ev)
 		History.addString(text);
 		History.resetPosition();
 
-		PrintFmt(127, "]{}\n", text);
+		PrintFmt(PRINT_HIGH, "]{}\n", text);
 		AddCommandString(text);
 		CmdLine.clear();
 	}
@@ -2404,8 +2411,8 @@ static bool C_HandleKey(const event_t& ev)
 			History.addString(CmdLine.text);
 			History.resetPosition();
 
-			PrintFmt(127, "]{}\n", CmdLine.text.c_str());
-			AddCommandString(CmdLine.text.c_str());
+			PrintFmt(PRINT_HIGH, "]{}\n", CmdLine.text);
+			AddCommandString(CmdLine.text);
 			CmdLine.clear();
 			CmdCompletions.clear();
 
@@ -2603,7 +2610,7 @@ void C_DrawMid()
 		// reported in virtual units, which would under-shift at CleanXfac > 1.
 		for (int i = 0; i < MidLines; i++, y += line_height)
 		{
-			screen->DrawFontText(font, PrintColors[PRINTLEVELS-1],
+			screen->DrawFontText(font, PrintColors.back(),
 			                     x - (font->getTextWidth(MidMsg[i].string) / 2),
 			                     y, MidMsg[i].string);
 		}

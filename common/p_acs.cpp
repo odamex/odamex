@@ -3866,8 +3866,7 @@ void DLevelScript::RunScript ()
 
 		case PCD_GETCVAR:
 			{
-				cvar_t *prev;
-				const auto var = cvar_t::FindCVar(level.behavior->LookupString(STACK(1)), &prev);
+				const auto var = cvar_t::FindCVar(level.behavior->LookupString(STACK(1)));
 				STACK(1) = var == nullptr ? 0 : var->asInt();
 			}
 			break;
