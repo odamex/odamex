@@ -605,7 +605,7 @@ class BootWindow : public Fl_Window
 	/**
 	 * @brief Update the CVar from WAD directories list.
 	 */
-	void setWADDirs() { ::waddirs.Set(JoinStrings(m_WADDirs, PATHSEP).c_str()); }
+	void setWADDirs() { ::waddirs.Set(JoinStrings(m_WADDirs, PATHSEP)); }
 };
 
 /**

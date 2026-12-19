@@ -566,8 +566,8 @@ void MIType_MusicLumpName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 	const ResourceId res_id = Res_GetResourceId(musicname, NS_MUSIC);
 	if (res_id != ResourceId::INVALID_ID)
 	{
-		if (Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname.c_str()), NS_MUSIC)) or
-		    Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname.c_str()), NS_GLOBAL)))
+		if (Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname), NS_MUSIC)) or
+		    Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname), NS_GLOBAL)))
 		{
 			out = musicname;
 		}

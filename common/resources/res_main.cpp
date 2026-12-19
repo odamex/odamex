@@ -583,7 +583,7 @@ void ResourceManager::dump() const
 				static_cast<uint32_t>(res_id),
 				status,
 				OString(path).c_str(),
-				static_cast<uint32_t>(getResourceSize(res_id)),
+				getResourceSize(res_id),
 				getResourceContainerFileName(res_id).c_str());
 	}
 }

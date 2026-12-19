@@ -1250,7 +1250,7 @@ void S_ChangeMusic(std::string musicname, bool looping, int order)
 
 		data = const_cast<byte*>(Res_LoadResource<byte>(res_id, PU_CACHE));
 		length = Res_GetResourceSize(res_id);
-		I_PlaySong({data, static_cast<size_t>(length)}, looping, order);
+		I_PlaySong({data, length}, looping, order);
 	}
 	else
 	{

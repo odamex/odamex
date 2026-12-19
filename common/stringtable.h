@@ -68,7 +68,7 @@ class StringTable
 	void prepareIndexes();
 
   public:
-	StringTable() : _stringHash() { }
+	StringTable() = default;
 
 	//
 	// Obtain a string by name.

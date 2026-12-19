@@ -89,8 +89,7 @@ void r_dimpatchD_MMX(IWindowSurface* surface, argb_t color, int alpha, int x1, i
 		// [SL] Calculate how many pixels of each run need to be drawn before dest is
 		// aligned to a 64-bit boundary.
 		int align = R_GetBytesUntilAligned(dest, 64/8) / sizeof(argb_t);
-		if (align > run)
-			align = run;
+		align = std::min(align, run);
 
 		const int batch_size = 4;
 		int batches = (run - align) / batch_size;
@@ -208,7 +207,7 @@ class QuadTranslucentFuncMMX
 public:
 	QuadTranslucentFuncMMX(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
 	{
-		fga = std::clamp(static_cast<int>((d.translevel & ~0x03FF) >> 8), 0, 255);
+		fga = std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
 
 		mfga = _mm_set1_pi16(static_cast<short>(fga));
@@ -285,14 +284,14 @@ forceinline void R_DrawColumnQuadGenericMMX(argb_t* dest, const drawcolumn_t& d)
 	while (count >= 4)
 	{
 		// Texel offsets, then the palette indices they name.
-		const int o0 = MASKED ? int( frac                   >> FRACBITS)
-		           : int((frac                   >> FRACBITS) & mask);
-		const int o1 = MASKED ? int((frac + fracstep)       >> FRACBITS)
-		           : int(((frac + fracstep)       >> FRACBITS) & mask);
-		const int o2 = MASKED ? int((frac + (fracstep * 2))   >> FRACBITS)
-		           : int(((frac + (fracstep * 2))   >> FRACBITS) & mask);
-		const int o3 = MASKED ? int((frac + (fracstep * 3))   >> FRACBITS)
-		           : int(((frac + (fracstep * 3))   >> FRACBITS) & mask);
+		const int o0 = MASKED ? frac                      >> FRACBITS
+		           : (frac                      >> FRACBITS) & mask;
+		const int o1 = MASKED ? (frac + fracstep)         >> FRACBITS
+		           : ((frac + fracstep)         >> FRACBITS) & mask;
+		const int o2 = MASKED ? (frac + (fracstep * 2))   >> FRACBITS
+		           : ((frac + (fracstep * 2))   >> FRACBITS) & mask;
+		const int o3 = MASKED ? (frac + (fracstep * 3))   >> FRACBITS
+		           : ((frac + (fracstep * 3))   >> FRACBITS) & mask;
 
 		const uint32_t i0 = source[o0];
 		const uint32_t i1 = source[o1];

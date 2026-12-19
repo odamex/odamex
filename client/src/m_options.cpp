@@ -27,6 +27,7 @@
 
 #include "odamex.h"
 
+#include <algorithm>
 #include <array>
 
 #include <algorithm>
@@ -1894,8 +1895,7 @@ static int M_OptValueExtent(const menuitem_t* item)
 		for (int v = 0; v < vals; v++)
 		{
 			int tw = V_FontStringWidthClean(::menu_font, item->e.values[v].name);
-			if (tw > w)
-				w = tw;
+			w = std::max(tw, w);
 		}
 		return 14 + w;
 	}
@@ -1935,13 +1935,13 @@ static int M_OptValueExtent(const menuitem_t* item)
 
 	case control:
 		return 14 + V_FontStringWidthClean(::menu_font,
-		            Bindings.GetNameKeys(item->b.key1, item->c.key2).c_str());
+		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case mapcontrol:
 		return 14 + V_FontStringWidthClean(::menu_font,
-		            AutomapBindings.GetNameKeys(item->b.key1, item->c.key2).c_str());
+		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case netdemocontrol:
 		return 14 + V_FontStringWidthClean(::menu_font,
-		            NetDemoBindings.GetNameKeys(item->b.key1, item->c.key2).c_str());
+		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 
 	case listelement:
 		return 14 + V_FontStringWidthClean(::menu_font, item->label);
@@ -1983,13 +1983,11 @@ void M_SwitchMenu(menu_t* menu)
 		    item.type != listelement)
 		{
 			const int lw = V_FontStringWidthClean(::menu_font, item.label);
-			if (lw > leftExtent)
-				leftExtent = lw;
+			leftExtent = std::max(lw, leftExtent);
 		}
 
 		const int rw = M_OptValueExtent(&item);
-		if (rw > rightExtent)
-			rightExtent = rw;
+		rightExtent = std::max(rw, rightExtent);
 	}
 
 	int indent = 160 - ((rightExtent - leftExtent) / 2);

@@ -202,8 +202,7 @@ void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottoms
 	// sample the texel under the center of the first drawn row
 	const int64_t iscale = dcol.iscale;
 	int64_t texturefrac = ((((yl << FRACBITS) + half) - topscreen) * iscale) >> FRACBITS;
-	if (texturefrac < 0)
-		texturefrac = 0;
+	texturefrac = std::max<int64_t>(texturefrac, 0);
 
 	const int64_t maxfrac = dcol.textureheight;
 	if (texturefrac >= maxfrac)

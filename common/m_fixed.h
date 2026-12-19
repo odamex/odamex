@@ -143,7 +143,7 @@ inline constexpr fixed_t FixedMul(fixed_t a, fixed_t b)
 // for values that can outgrow a fixed_t (e.g. projections far off the screen)
 //
 [[nodiscard]]
-inline constexpr int64_t FixedMulWide(int64_t a, int64_t b)
+constexpr int64_t FixedMulWide(int64_t a, int64_t b)
 {
 	return (a * b) >> FRACBITS;
 }

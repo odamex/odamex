@@ -160,7 +160,7 @@ static void Res_DrawPatchIntoTexture(
 //
 // BaseTextureLoader::calculateTextureSize
 //
-uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height, bool masked) const
+uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height, bool masked)
 {
 	uint32_t size = Texture::calculateSize(width, height);
 	#if CLIENT_APP
@@ -176,7 +176,7 @@ uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height
 //
 // A masked texture starts out transparent everywhere.
 //
-Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, bool masked) const
+Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, bool masked)
 {
 	Texture* texture = reinterpret_cast<Texture*>(data);
 	texture->init(width, height);
@@ -426,6 +426,7 @@ void Res_DrawPngIntoTexture(
 // A composite of Doom patches alone keeps none, and with it the colormap path.
 // Reads only each patch's header.
 //
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static) - it reads mTexDef in PNG builds
 bool CompositeTextureLoader::hasPngPatch() const
 {
 #if defined(USE_PNG) && defined(CLIENT_APP)

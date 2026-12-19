@@ -248,7 +248,7 @@ bool Res_ValidateMusicData(const uint8_t* data, size_t length)
 //
 // ============================================================================
 
-const ResourcePath& WadResourceIdentifier::identifyByContents(const ResourcePath& path, const uint8_t* data, size_t length) const
+const ResourcePath& WadResourceIdentifier::identifyByContents(const ResourcePath& path, const uint8_t* data, size_t length)
 {
 	const OString& lump_name = path.last();
 	if (Res_ValidatePngData(data, length))

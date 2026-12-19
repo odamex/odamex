@@ -32,6 +32,8 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+
 #include "m_alloc.h"
 #include "gstrings.h"
 
@@ -598,10 +600,8 @@ fixed_t P_FindLowestFloorSurrounding (sector_t* sec)
 		fixed_t v2height =
 			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
 
-		if (v1height < height)
-			height = v1height;
-		if (v2height < height)
-			height = v2height;
+		height = std::min(v1height, height);
+		height = std::min(v2height, height);
 	}
 	return height;
 }

@@ -50,7 +50,7 @@ class WadResourceIdentifier
 public:
 	WadResourceIdentifier() {}
 
-	const ResourcePath& identifyByContents(const ResourcePath& path, const uint8_t* data, size_t length) const;
+	static const ResourcePath& identifyByContents(const ResourcePath& path, const uint8_t* data, size_t length);
 
 private:
 };

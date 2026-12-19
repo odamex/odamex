@@ -988,7 +988,7 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 //
 // The server accepted our resource digests; stop re-sending them.
 //
-static void CL_ResourceDigestsAck(const odaproto::svc::ResourceDigestsAck* msg)
+void CL_ResourceDigestsAck(const odaproto::svc::ResourceDigestsAck* msg)
 {
 	CL_AckResourceDigests();
 }

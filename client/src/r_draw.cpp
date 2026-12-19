@@ -1219,7 +1219,7 @@ private:
 	// it carries into the next.
 	void calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp(static_cast<int>((translevel & ~0x03FF) >> 8), 0, 255);
+		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
 	}
 
@@ -1547,7 +1547,7 @@ public:
 private:
 	void calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp(static_cast<int>((translevel & ~0x03FF) >> 8), 0, 255);
+		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
 	}
 
@@ -1861,7 +1861,7 @@ public:
 private:
 	void calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp(static_cast<int>((translevel & ~0x03FF) >> 8), 0, 255);
+		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 		bga = 255 - fga;
 	}
 

@@ -203,7 +203,7 @@ public:
 private:
 	void calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp(static_cast<int>((translevel & ~0x03FF) >> 8), 0, 255);
+		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 	}
 
 	const ARGBShader shader;
@@ -294,7 +294,7 @@ forceinline void R_DrawARGBColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d
 	};
 
 	// One pixel through the scalar functor itself.
-	const auto single = [&]() {
+	const auto single = [&] {
 		f(texel(frac), dest);
 		dest++;
 		frac += fracstep;

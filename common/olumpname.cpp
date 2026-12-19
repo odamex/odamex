@@ -25,6 +25,7 @@
 #include "olumpname.h"
 
 
+#include <algorithm>
 #include <stdexcept>
 
 // The minimum backing length: room for a classic 8-character lump name plus
@@ -176,10 +177,7 @@ OLumpName OLumpName::substr(const size_t pos, size_t npos) const
 	{
 		throw std::out_of_range(fmt::format("Attempted to access OLumpName at position {} when the size was {}", pos, s));
 	}
-	if (npos > s - pos)
-	{
-		npos = s - pos;
-	}
+	npos = std::min(npos, s - pos);
 	OLumpName out;
 	out.assign(m_data.data() + pos, npos);
 	return out;

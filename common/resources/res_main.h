@@ -262,7 +262,7 @@ private:
 
 	const ResourceId getResourceId(const ResourceRecord* res_rec) const
 	{
-		return res_rec - &mResources[0];
+		return res_rec - mResources.data();
 	}
 
 	const ResourceContainer* getResourceContainer(const ResourceId res_id) const

@@ -182,14 +182,14 @@ private:
 	//
 	void addItem(const std::string& token)
 	{
-		if (token.compare("..") == 0)
+		if (token == "..")
 		{
 			if (mItemCount > 0 and mItems[mItemCount - 1].compare("..") != 0)
 				mItemCount--;
 			else if (not mAbsolute)
 				mItems[mItemCount++] = OStringToUpper(token);
 		}
-		else if (not token.empty() and token.compare(".") != 0)
+		else if (not token.empty() and token != ".")
 		{
 			mItems[mItemCount++] = OStringToUpper(token);
 		}

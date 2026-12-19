@@ -289,16 +289,16 @@ public:
 	inline uint16_t getPitchInPixels() const
 	{	return mPitchInPixels;	}
 
-	inline int getRowStepInPixels() const
+	static int getRowStepInPixels()
 	{	return 1;	}
 
-	inline int getColStepInPixels() const
+	int getColStepInPixels() const
 	{	return mPitchInPixels;	}
 
-	inline int getRowStepInBytes() const
+	int getRowStepInBytes() const
 	{	return getBytesPerPixel();	}
 
-	inline int getColStepInBytes() const
+	int getColStepInBytes() const
 	{	return mPitchInPixels * getBytesPerPixel();	}
 
 	inline uint8_t getBitsPerPixel() const

@@ -437,9 +437,9 @@ private:
 
 	void addResourceToManagerByDir(ResourceManager* manager, const ResourcePath& dir);
 
-	const ResourceIdList buildPNamesLookup(ResourceManager* manager, const OString& lump_name) const;
+	static const ResourceIdList buildPNamesLookup(ResourceManager* manager, const OString& lump_name);
 	void addCompositeTextureResources(ResourceManager* manager, const ResourceIdList& pnames_lookup, const OString& lump_name);
-	CompositeTextureDefinition buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup) const;
+	static CompositeTextureDefinition buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup);
 	ResourceId addMissingTexturePlaceholder(ResourceManager* manager);
 
 	using ResourceLoaderLookupTable = OHashTable<ResourceId, ResourceLoader*>;
@@ -487,7 +487,7 @@ private:
 	void loadAnimationsFromAnimDefLump();
 
 	void addWarpedTexture(const ResourceId res_id);
-	void copyTexture(Texture* destination_texture, const Texture* source_texture) const;
+	static void copyTexture(Texture* destination_texture, const Texture* source_texture);
 	void parseAnim(OScanner& os, TextureSearchOrdering search_ordering);
 
 	using ResourceIdMap = OHashTable<ResourceId, ResourceId>;

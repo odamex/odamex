@@ -425,7 +425,7 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 		const ResourceId raw_res_id = manager->getResourceId(path);
 
 		// skip if we're adding a duplicate
-		if (mResourceLoaderLookup.find(raw_res_id) != mResourceLoaderLookup.end())
+		if (mResourceLoaderLookup.contains(raw_res_id))
 			continue;
 
 		ResourceLoader* loader = nullptr;
@@ -592,7 +592,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 //
 // TextureManager::buildCompositeTextureDefinition
 //
-CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup) const
+CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup)
 {
 	CompositeTextureDefinition tex_def;
 
@@ -628,7 +628,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 // Parses the PNAMES resource and creates a lookup table mapping entries in
 // the PNAMES resource lump to ResourceIds.
 //
-const ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const OString& lump_name) const
+const ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const OString& lump_name)
 {
 	// Read the PNAMES lump and store the ResourceId of each patch
 	// listed in the lump in the pnames_lookup array.
@@ -740,7 +740,7 @@ void AnimatedTextureManager::clear()
 //
 // AnimatedTextureManager::copyTexture
 //
-void AnimatedTextureManager::copyTexture(Texture* destination_texture, const Texture* source_texture) const
+void AnimatedTextureManager::copyTexture(Texture* destination_texture, const Texture* source_texture)
 {
 	const uint16_t width = source_texture->mWidth;
 	const uint16_t height = source_texture->mHeight;

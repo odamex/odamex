@@ -480,7 +480,7 @@ bool WadResourceContainer::readWadDirectory()
 void WadResourceContainer::buildMarkerRecords()
 {
 	OString last_marker_prefix;
-	LumpId last_lump_id = mDirectory.INVALID_LUMP_ID;
+	LumpId last_lump_id = ContainerDirectory<WadDirectoryEntry>::INVALID_LUMP_ID;
 
 	for (auto& waddir : mDirectory)
 	{
@@ -915,7 +915,7 @@ void DirectoryResourceContainer::addResources(ResourceManager* manager)
 //
 // DirectoryResourceContainer::isEmbeddedWadFile
 //
-bool DirectoryResourceContainer::isEmbeddedWadFile(const FileSystemDirectoryEntry& entry) const
+bool DirectoryResourceContainer::isEmbeddedWadFile(const FileSystemDirectoryEntry& entry)
 {
 	std::string ext;
 	M_ExtractFileExtension(entry.path, ext);
@@ -944,7 +944,7 @@ bool DirectoryResourceContainer::isEmbeddedWadFile(const FileSystemDirectoryEntr
 // Returns true for a WAD file in the maps/ directory, which by convention
 // contains a single map whose name is the WAD's base filename.
 //
-bool DirectoryResourceContainer::isEmbeddedSingleMapWadFile(const FileSystemDirectoryEntry& entry) const
+bool DirectoryResourceContainer::isEmbeddedSingleMapWadFile(const FileSystemDirectoryEntry& entry)
 {
 	std::string ext;
 	M_ExtractFileExtension(entry.path, ext);
@@ -1435,7 +1435,7 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 //
 // ZipResourceContainer::isEmbeddedWadFile
 //
-bool ZipResourceContainer::isEmbeddedWadFile(const ZipDirectoryEntry& entry) const
+bool ZipResourceContainer::isEmbeddedWadFile(const ZipDirectoryEntry& entry)
 {
 	std::string ext;
 	M_ExtractFileExtension(entry.path, ext);
@@ -1458,7 +1458,7 @@ bool ZipResourceContainer::isEmbeddedWadFile(const ZipDirectoryEntry& entry) con
 }
 
 
-bool ZipResourceContainer::isEmbeddedSingleMapWadFile(const ZipDirectoryEntry& entry) const
+bool ZipResourceContainer::isEmbeddedSingleMapWadFile(const ZipDirectoryEntry& entry)
 {
 	std::string ext;
 	M_ExtractFileExtension(entry.path, ext);

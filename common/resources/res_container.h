@@ -77,8 +77,8 @@ private:
 	typedef std::vector<T> EntryList;
 
 public:
-	typedef typename EntryList::iterator iterator;
-	typedef typename EntryList::const_iterator const_iterator;
+	typedef EntryList::iterator iterator;
+	typedef EntryList::const_iterator const_iterator;
 
 	static const LumpId INVALID_LUMP_ID = 0xFFFFFFFFu;
 
@@ -289,7 +289,7 @@ protected:
 		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
-		return mDirectory.INVALID_LUMP_ID;
+		return ContainerDirectory<WadDirectoryEntry>::INVALID_LUMP_ID;
 	}
 
 	bool readWadDirectory();
@@ -299,7 +299,7 @@ protected:
 
     typedef enum {START_MARKER, END_MARKER} MarkerType;
 
-	bool isMarker(const OString& lump_name) const
+	static bool isMarker(const OString& lump_name)
 	{
 		return lump_name == "F_START" or lump_name == "FF_START" or
 				lump_name == "F_END" or lump_name == "FF_END" or
@@ -313,12 +313,12 @@ protected:
 				lump_name == "VX_START" or lump_name == "VX_END";
 	}
 
-    OString getMarkerPrefix(const OString& lump_name) const
+	static OString getMarkerPrefix(const OString& lump_name)
 	{
 		return lump_name.substr(0, lump_name.find("_"));
 	}
 
-	MarkerType getMarkerType(const OString& lump_name) const
+	static MarkerType getMarkerType(const OString& lump_name)
 	{
 		if (lump_name.find("_START") != std::string::npos)
 			return START_MARKER;
@@ -406,11 +406,11 @@ private:
 		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
-		return mDirectory.INVALID_LUMP_ID;
+		return ContainerDirectory<FileSystemDirectoryEntry>::INVALID_LUMP_ID;
 	}
 
-	bool isEmbeddedWadFile(const FileSystemDirectoryEntry& entry) const;
-	bool isEmbeddedSingleMapWadFile(const FileSystemDirectoryEntry& entry) const;
+	static bool isEmbeddedWadFile(const FileSystemDirectoryEntry& entry);
+	static bool isEmbeddedSingleMapWadFile(const FileSystemDirectoryEntry& entry);
 };
 
 
@@ -483,14 +483,14 @@ private:
 		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
-		return mDirectory.INVALID_LUMP_ID;
+		return ContainerDirectory<ZipDirectoryEntry>::INVALID_LUMP_ID;
 	}
 
     bool readCentralDirectory();
     size_t findEndOfCentralDirectory() const;
 	void addDirectoryEntries(uint32_t offset, uint32_t length, uint16_t num_entries);
-	bool isEmbeddedWadFile(const ZipDirectoryEntry& entry) const;
-	bool isEmbeddedSingleMapWadFile(const ZipDirectoryEntry& entry) const;
+	static bool isEmbeddedWadFile(const ZipDirectoryEntry& entry);
+	static bool isEmbeddedSingleMapWadFile(const ZipDirectoryEntry& entry);
 
 	uint32_t loadEntryData(const ZipDirectoryEntry* entry, uint8_t* data, uint32_t size) const;
     uint32_t calculateEntryOffset(const ZipDirectoryEntry* entry) const;

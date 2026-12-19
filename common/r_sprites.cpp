@@ -273,7 +273,7 @@ void R_InstallSprite(const char *name, int32_t num)
 // that name lookups return is a TextureManager wrapper whose size is that of
 // the decoded patch, so the raw lumps behind it are checked instead.
 //
-static bool R_IsEmptySpriteLump(const ResourcePath& path)
+bool R_IsEmptySpriteLump(const ResourcePath& path)
 {
 	ResourceId newest_res_id = ResourceId::INVALID_ID;
 	for (const ResourceId res_id : Res_GetAllResourceIds(path))

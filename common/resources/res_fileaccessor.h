@@ -157,7 +157,7 @@ class MemoryFileAccessor : public FileAccessor
 {
 public:
 	MemoryFileAccessor(const OString& filename, const uint8_t* buffer, size_t length) :
-		mBuffer(static_cast<const uint8_t*>(buffer)),
+		mBuffer(buffer),
 		mLength(length), mSeekPos(0), mFileName(filename)
 	{ }
 

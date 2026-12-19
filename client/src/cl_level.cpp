@@ -774,7 +774,7 @@ void G_WorldDone()
 		if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 		{
 			options.text = Res_LoadResource<char>(
-			    OStringToUpper(thiscluster.exittext.c_str()), PU_STATIC);
+			    OStringToUpper(thiscluster.exittext), PU_STATIC);
 		}
 		F_StartFinale(options);
 	}
@@ -811,7 +811,7 @@ void G_WorldDone()
 				if (thiscluster.flags & CLUSTER_EXITTEXTISLUMP)
 				{
 					options.text = Res_LoadResource<char>(
-					    OStringToUpper(thiscluster.exittext.c_str()), PU_STATIC);
+					    OStringToUpper(thiscluster.exittext), PU_STATIC);
 				}
 				F_StartFinale(options);
 			}

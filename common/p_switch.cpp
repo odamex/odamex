@@ -75,7 +75,7 @@ public:
 	bool	m_Returning;
 
 private:
-	void setTexture(ResourceId res_id);
+	void setTexture(ResourceId res_id) const;
 	bool startFrame();
 };
 
@@ -669,7 +669,7 @@ void DActiveButton::Serialize (FArchive &arc)
 	}
 }
 
-void DActiveButton::setTexture(const ResourceId res_id)
+void DActiveButton::setTexture(const ResourceId res_id) const
 {
 	switch (m_Where)
 	{

@@ -877,7 +877,7 @@ void TrueTypeFont::buildGlyphs()
 	}
 
 	std::vector<byte> rawlumpdata(lumplen);
-	memcpy(&rawlumpdata[0], lumpdata, lumplen);
+	memcpy(rawlumpdata.data(), lumpdata, lumplen);
 	Res_ReleaseResource(res_id);
 
 	// Initialize FreeType 2
@@ -891,7 +891,7 @@ void TrueTypeFont::buildGlyphs()
 
 	// open the TTF for usage
 	FT_Face face;
-	error = FT_New_Memory_Face(ftlibrary, &rawlumpdata[0], lumplen, 0, &face);
+	error = FT_New_Memory_Face(ftlibrary, rawlumpdata.data(), lumplen, 0, &face);
 	if (error)
 	{
 		PrintFmt(PRINT_HIGH, "Error loading TrueType font {}: {}\n", lumpname, error);

@@ -143,7 +143,7 @@ bool R_ResourceIdIsSkyFlat(const ResourceId res_id)
 {
 	if (res_id == sky_flat_resource_id)
 		return true;
-	return skyflatlookup.find(res_id) != skyflatlookup.end();
+	return skyflatlookup.contains(res_id);
 }
 
 //
