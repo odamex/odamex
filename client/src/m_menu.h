@@ -112,6 +112,7 @@ enum itemtype
 	listelement,
 	joyactive,
 	joyaxis,
+	announcer,
 	nochoice
 };
 
