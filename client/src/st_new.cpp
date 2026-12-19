@@ -101,7 +101,7 @@ extern byte		*Ranges;
 
 extern NetDemo netdemo;
 
-typedef std::vector<const Texture**> PathFreeList;
+using PathFreeList = std::vector<const Texture**>;
 
 /**
  * @brief Stores pointers to status bar objects that should be freed on shutdown.

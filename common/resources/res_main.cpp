@@ -179,7 +179,7 @@ void ResourceManager::addResourceContainer(
 				const ResourcePath& base_path,
 				const std::string& filename)
 {
-	mResourceContainers.push_back(ResourceContainerRecord());
+	mResourceContainers.emplace_back();
 	ResourceContainerRecord& record = mResourceContainers.back();
 
 	record.mResourceContainer = container;
@@ -320,7 +320,7 @@ const ResourceId ResourceManager::addResource(
 		const ResourceContainer* container,
 		const ResourceLoader* loader)
 {
-	mResources.push_back(ResourceRecord());
+	mResources.emplace_back();
 	ResourceRecord& res_rec = mResources.back();
 	const ResourceId res_id = getResourceId(&res_rec);
 
@@ -361,7 +361,7 @@ const ResourceIdList ResourceManager::getAllResourceIds() const
 	ResourceIdList res_id_list;
 	res_id_list.reserve(mResources.size());
 	for (size_t i = 0; i < mResources.size(); i++)
-		res_id_list.push_back(ResourceId(i));
+		res_id_list.emplace_back(i);
 	return res_id_list;
 }
 
@@ -560,7 +560,7 @@ const std::vector<OMD5Hash>& ResourceManager::getResourceFileHashes() const
 //
 void ResourceManager::dump() const
 {
-	for (ResourceRecordTable::const_iterator it = mResources.begin(); it != mResources.end(); ++it)
+	for (auto it = mResources.begin(); it != mResources.end(); ++it)
 	{
 		const ResourceRecord& res_rec = *it;
 		const ResourceId res_id = getResourceId(&res_rec);
@@ -668,7 +668,7 @@ OMD5Hash Res_ContentDigest(const std::string& path)
 		return container.getContentDigest();
 	}
 
-	return OMD5Hash();
+	return {};
 }
 
 
@@ -869,7 +869,7 @@ static std::string Res_GetResourceFileBaseName(const ResourceId res_id)
 	const std::optional<size_t> index = resource_manager.getResourceContainerIndex(res_id);
 	const std::vector<std::string>& files = resource_manager.getResourceFileNames();
 	if (not index or *index >= files.size())
-		return std::string();
+		return {};
 	return std::filesystem::path(files[*index]).filename().string();
 }
 
@@ -941,7 +941,7 @@ const ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& m
 //
 std::recursive_mutex& Res_LoadMutex()
 {
-	static std::recursive_mutex* mutex = new std::recursive_mutex;
+	static auto* mutex = new std::recursive_mutex;
 	return *mutex;
 }
 

@@ -1105,7 +1105,7 @@ void AM_clearFB(am_color_t color)
 	{
 		for (int i = 0; i < count; i++)
 		{
-			argb_t* line = reinterpret_cast<argb_t*>(fb + (i * stride));
+			auto* line = reinterpret_cast<argb_t*>(fb + (i * stride));
 			for (int j = 0; j < run; j++)
 				line[j] = color.rgb;
 		}

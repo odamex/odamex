@@ -145,14 +145,14 @@ static OFont* V_CreateFontAtSize(unsigned int stylemask, int size, const char* l
 //
 OFont* V_GetFont(const char* lumpname, int pixel_size)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	pixel_size = std::clamp(pixel_size, 4, 128);
 
 	const std::string key = fmt::format("{}:{}", lumpname, pixel_size);
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -190,13 +190,13 @@ OFont* V_GetBannerFont(const char* lumpname, int pixel_scale)
 //
 OFont* V_GetBitmapFontScaled(const char* lumpname, int scale)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	scale = std::clamp(scale, 1, 16);
 	const std::string key = fmt::format("{}:{}", lumpname, scale);
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -237,13 +237,13 @@ OFont* V_GetBitmapFont(const char* lumpname, int pixel_size)
 //
 OFont* V_GetStyledFont(const char* lumpname, int pixel_size, unsigned int stylemask)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	pixel_size = std::clamp(pixel_size, 4, 128);
 	const std::string key = fmt::format("{}:{}:{}", lumpname, pixel_size, stylemask);
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -259,14 +259,14 @@ OFont* V_GetStyledFont(const char* lumpname, int pixel_size, unsigned int stylem
 OFont* V_GetCellFont(const char* lumpname, int pixel_size, int cell_width,
                      unsigned int stylemask)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	pixel_size = std::clamp(pixel_size, 4, 128);
 	cell_width = std::clamp(cell_width, 1, 128);
 	const std::string key = fmt::format("{}:{}:{}:{}", lumpname, pixel_size, cell_width, stylemask);
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -275,7 +275,7 @@ OFont* V_GetCellFont(const char* lumpname, int pixel_size, int cell_width,
 	if (not V_FontLumpExists(lumpname))
 		lumpname = TTF_LUMP_NAME;
 
-	TrueTypeFont* ttf = new TrueTypeFont(lumpname, pixel_size, stylemask);
+	auto* ttf = new TrueTypeFont(lumpname, pixel_size, stylemask);
 	ttf->setCellWidth(cell_width);
 
 	OFont* font = ttf;
@@ -309,14 +309,14 @@ OFont* V_GetShadowFont(const char* lumpname, int pixel_size)
 //
 OFont* V_GetGradientFont(const char* lumpname, int pixel_size, argb_t top, argb_t bottom)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	pixel_size = std::clamp(pixel_size, 4, 128);
 	const std::string key = fmt::format("{}:{}:{:08x}:{:08x}", lumpname, pixel_size,
 	                                    static_cast<uint32_t>(top), static_cast<uint32_t>(bottom));
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -340,7 +340,7 @@ OFont* V_GetGradientFont(const char* lumpname, int pixel_size, argb_t top, argb_
 OFont* V_GetVariableFont(const char* lumpname, int pixel_size, unsigned int stylemask,
                          const std::vector<OFontVariation>& variations)
 {
-	typedef std::map<std::string, OFont*> FontCache;
+	using FontCache = std::map<std::string, OFont*>;
 	static FontCache cache;
 
 	pixel_size = std::clamp(pixel_size, 4, 128);
@@ -351,7 +351,7 @@ OFont* V_GetVariableFont(const char* lumpname, int pixel_size, unsigned int styl
 	for (const OFontVariation& v : variations)
 		key += fmt::format(":{:08x}={}", v.tag, v.value);
 
-	FontCache::iterator it = cache.find(key);
+	auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -380,10 +380,10 @@ struct hudfacedef_t
 
 static const hudfacedef_t hud_faces[] =
 {
-	{ "FONT_SM",  8 },		// FACE_SMALL
-	{ "FONT_BIG", 12 },		// FACE_BIG
-	{ "FONT_DIG", 8 },		// FACE_DIGITS
-	{ "FONT_SM",  8 },		// FACE_SCOREBOARD
+	{ .lumpname = "FONT_SM",  .base_size = 8 },   // FACE_SMALL
+	{ .lumpname = "FONT_BIG", .base_size = 12 },  // FACE_BIG
+	{ .lumpname = "FONT_DIG", .base_size = 8 },   // FACE_DIGITS
+	{ .lumpname = "FONT_SM",  .base_size = 8 },   // FACE_SCOREBOARD
 };
 
 
@@ -414,10 +414,10 @@ V_FaceSubstitution::~V_FaceSubstitution()
 //
 static OFont* V_GetScoreboardFont(int pixel_scale)
 {
-	typedef std::map<int, OFont*> FontCache;
+	using FontCache = std::map<int, OFont*>;
 	static FontCache cache;
 
-	FontCache::iterator it = cache.find(pixel_scale);
+	auto it = cache.find(pixel_scale);
 	if (it != cache.end())
 		return it->second;
 
@@ -440,7 +440,7 @@ static OFont* V_GetScoreboardFont(int pixel_scale)
 			break;
 	}
 
-	TrueTypeFont* ttf = new TrueTypeFont(lump, size, style);
+	auto* ttf = new TrueTypeFont(lump, size, style);
 	ttf->setDigitWidth(digit_width);
 
 	OFont* font = ttf;
@@ -1096,7 +1096,7 @@ brokenlines_t* V_BreakLinesFontPixels(const OFont* font, int maxwidth_px, const 
 	}
 
 	// Make a copy of the broken lines and return them
-	brokenlines_t* broken = new brokenlines_t[i + 1];
+	auto* broken = new brokenlines_t[i + 1];
 
 	memcpy(broken, lines, sizeof(brokenlines_t) * i);
 	broken[i].string = nullptr;

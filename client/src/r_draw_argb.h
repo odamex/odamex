@@ -109,15 +109,15 @@ public:
 	{
 		const uint32_t v = c;
 		if (standard)
-			return argb_t((v & 0xFF000000u) |
+			return {(v & 0xFF000000u) |
 			              (uint32_t(lut_r[(v >> 16) & 0xFF]) << 16) |
 			              (uint32_t(lut_g[(v >> 8) & 0xFF]) << 8) |
-			              uint32_t(lut_b[v & 0xFF]));
+			              uint32_t(lut_b[v & 0xFF])};
 
-		return argb_t((v & amask) |
+		return {(v & amask) |
 		              (uint32_t(lut_r[(v >> rshift) & 0xFF]) << rshift) |
 		              (uint32_t(lut_g[(v >> gshift) & 0xFF]) << gshift) |
-		              (uint32_t(lut_b[(v >> bshift) & 0xFF]) << bshift));
+		              (uint32_t(lut_b[(v >> bshift) & 0xFF]) << bshift)};
 	}
 
 	forceinline int alpha(const argb_t c) const
@@ -130,7 +130,7 @@ public:
 	// Opaque black, what a translucent pixel composites onto without a backdrop.
 	forceinline argb_t black() const
 	{
-		return argb_t(amask);
+		return {amask};
 	}
 
 private:

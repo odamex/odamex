@@ -848,7 +848,7 @@ void DCanvas::DrawGlyphBlended(const palindex_t* fill, const byte* coverage,
 			if (alpha > 0)
 			{
 				const argb_t color = V_Palette.tlate(V_ColorMap, fill[plane_index]);
-				argb_t* pixel = reinterpret_cast<argb_t*>(dest);
+				auto* pixel = reinterpret_cast<argb_t*>(dest);
 
 				if (alpha >= 255)
 					*pixel = color;

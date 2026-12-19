@@ -753,7 +753,7 @@ void R_StreamStoredLines8_SSE2(argb_t* dest, const palindex_t* source, int destp
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		__m128i* out = reinterpret_cast<__m128i*>(dest);
+		auto* out = reinterpret_cast<__m128i*>(dest);
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)
@@ -783,7 +783,7 @@ void R_StreamStoredLines32_SSE2(argb_t* dest, const argb_t* source, int destpitc
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		__m128i* out = reinterpret_cast<__m128i*>(dest);
+		auto* out = reinterpret_cast<__m128i*>(dest);
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)

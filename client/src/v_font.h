@@ -60,7 +60,7 @@ uint32_t V_FontAxisTag(const char* tag);
 class OFont
 {
 public:
-	typedef fixed_t (*ScaleFunc)();
+	using ScaleFunc = fixed_t (*)();
 
 	virtual ~OFont();
 

@@ -596,7 +596,7 @@ static void R_UpdateFireSky(sky_t* sky, bool init = false)
 	{
 		// Texture stores its columns contiguously, so writing per-column
 		// works the same way the old column-data accessor did.
-		palindex_t* coldata = const_cast<palindex_t*>(tex->getColumn(x));
+		auto* coldata = const_cast<palindex_t*>(tex->getColumn(x));
 		for (int y = 0; y < height; y++)
 		{
 			coldata[y] = sky->firepalette[sky->firetexturedata[(y * width) + x]];

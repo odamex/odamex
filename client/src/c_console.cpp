@@ -1536,7 +1536,7 @@ void C_LogString(const std::string& str)
 
 size_t C_BasePrint(const printlevel_t printlevel, const char* color_code, const std::string& str)
 {
-	static std::recursive_mutex* print_mutex = new std::recursive_mutex;
+	static auto* print_mutex = new std::recursive_mutex;
 	std::lock_guard<std::recursive_mutex> lock(*print_mutex);
 
 	extern bool gameisdead;

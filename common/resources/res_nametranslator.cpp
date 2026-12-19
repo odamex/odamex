@@ -76,7 +76,7 @@ const ResourceId ResourceNameTranslator::translate(const ResourcePath& path) con
 const ResourceId ResourceNameTranslator::translate(const OString& resource_name, ResourceNamespace ns, bool exact_ns_match) const
 {
 	// Check for an exact match for the resource name and namespace
-	const NamespacedResourceName namespaced_resource_name = {resource_name, ns};
+	const NamespacedResourceName namespaced_resource_name = {.name = resource_name, .ns = ns};
 	auto it_ns = mNamespacedResourceIdLookup.find(namespaced_resource_name);
 	if (it_ns != mNamespacedResourceIdLookup.end())
 	{
@@ -200,7 +200,7 @@ void ResourceNameTranslator::addTranslation(const ResourcePath& path, const Reso
 			ns = NS_VOXELS;
 		// TODO: add scripts directory
 
-		NamespacedResourceName key = {resource_name, ns};
+		NamespacedResourceName key = {.name = resource_name, .ns = ns};
 		mNamespacedResourceIdLookup.insert(std::make_pair(key, res_id));
 
 		mResourceIdLookup.insert(std::make_pair(resource_name, res_id));

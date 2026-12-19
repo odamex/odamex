@@ -92,7 +92,7 @@ static void Res_DrawPatchIntoTexture(
 	int16_t patchwidth = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 0));
 	int16_t patchheight = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 2));
 
-	const int32_t* colofs = reinterpret_cast<const int32_t*>(lump_data + 8);
+	const auto* colofs = reinterpret_cast<const int32_t*>(lump_data + 8);
 
 	if (patchwidth <= 0 or patchheight <= 0 or
 		lump_length < 8 + (patchwidth * sizeof(*colofs)))		// long enough for column offset table?
@@ -178,7 +178,7 @@ uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height
 //
 Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, bool masked)
 {
-	Texture* texture = reinterpret_cast<Texture*>(data);
+	auto* texture = reinterpret_cast<Texture*>(data);
 	texture->init(width, height);
 	#if CLIENT_APP
 	if (masked)
@@ -213,7 +213,7 @@ void RowMajorTextureLoader::load(uint8_t* data) const
 	if (width > 0 and height > 0)
 	{
 		uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
-		uint8_t* raw_data = new uint8_t[raw_size];
+		auto* raw_data = new uint8_t[raw_size];
 		mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
 
 		// convert the row-major raw data to into column-major
@@ -331,7 +331,7 @@ uint32_t PatchTextureLoader::size() const
 void PatchTextureLoader::load(uint8_t* data) const
 {
 	uint32_t patch_size = mRawResourceAccessor->getResourceSize(mResId);
-	uint8_t* patch_data = new uint8_t[patch_size];
+	auto* patch_data = new uint8_t[patch_size];
 	mRawResourceAccessor->loadResource(mResId, patch_data, patch_size);
 
 	int16_t width = 0;
@@ -377,7 +377,7 @@ void Res_DrawPngIntoTexture(
 
 	std::unique_ptr<uint8_t[]> buffer(new uint8_t[loader.size()]);
 	loader.load(buffer.get());
-	const Texture* patch = reinterpret_cast<const Texture*>(buffer.get());
+	const auto* patch = reinterpret_cast<const Texture*>(buffer.get());
 
 	const int x1 = std::max(xoffs, 0);
 	const int x2 = std::min(xoffs + patch->mWidth - 1, texture->mWidth - 1);
@@ -484,7 +484,7 @@ void CompositeTextureLoader::load(uint8_t* data) const
 		std::fill_n(texture->mARGBData, size_t(mTexDef.mWidth) * mTexDef.mHeight, argb_t(0u));
 	}
 
-	for (CompositeTextureDefinition::PatchDefList::const_iterator it = mTexDef.mPatchDefs.begin(); it != mTexDef.mPatchDefs.end(); ++it)
+	for (auto it = mTexDef.mPatchDefs.begin(); it != mTexDef.mPatchDefs.end(); ++it)
 	{
 		const CompositeTextureDefinition::PatchDef& patch_def = *it;
 
@@ -492,7 +492,7 @@ void CompositeTextureLoader::load(uint8_t* data) const
 		{
 
 			uint32_t patch_size = mRawResourceAccessor->getResourceSize(patch_def.mResId);
-			uint8_t* patch_data = new uint8_t[patch_size];
+			auto* patch_data = new uint8_t[patch_size];
 			mRawResourceAccessor->loadResource(patch_def.mResId, patch_data, patch_size);
 
 			if (Res_ValidatePatchData(patch_data, patch_size))
@@ -550,7 +550,7 @@ void InMemoryTextureLoader::load(uint8_t* data) const
 #ifdef USE_PNG
 static void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t length)
 {
-	MEMFILE* mfp = static_cast<MEMFILE*>(png_get_io_ptr(png_ptr));
+	auto* mfp = static_cast<MEMFILE*>(png_get_io_ptr(png_ptr));
 	mem_fread(dest, sizeof(byte), length, mfp);
 }
 #endif
@@ -702,7 +702,7 @@ void PngTextureLoader::load(uint8_t* data) const
 
 	const char* resource_name = mRawResourceAccessor->getResourcePath(mResId).c_str();
 	uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
-	uint8_t* raw_data = new uint8_t[raw_size];
+	auto* raw_data = new uint8_t[raw_size];
 
 	mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
 
@@ -804,7 +804,7 @@ void PngTextureLoader::load(uint8_t* data) const
 	}
 
 	// create row pointers for reading the image
-	png_bytep* row_pointers = new png_bytep[mHeight];
+	auto* row_pointers = new png_bytep[mHeight];
 	for (uint16_t y = 0; y < mHeight; y++)
 		row_pointers[y] = new png_byte[png_get_rowbytes(png_ptr, info_ptr)];
 

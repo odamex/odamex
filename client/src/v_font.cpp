@@ -389,7 +389,7 @@ Texture* OFont::createGlyph(int width, int height,
 	const uint32_t size = base_size + (with_planes ? 2 * pixels : 0);
 
 	// transparent until drawn on
-	Texture* texture = static_cast<Texture*>(Z_Malloc(size, PU_STATIC, nullptr));
+	auto* texture = static_cast<Texture*>(Z_Malloc(size, PU_STATIC, nullptr));
 	texture->init(width, height);
 	texture->placeMaskPlane();
 
@@ -821,7 +821,7 @@ static void V_ApplyFontVariations(FT_Library library, FT_Face face,
 		{
 			if (v.tag == static_cast<uint32_t>(axis.tag))
 			{
-				FT_Fixed value = static_cast<FT_Fixed>(v.value * 65536.0f);
+				auto value = static_cast<FT_Fixed>(v.value * 65536.0f);
 				coords[i] = std::clamp(value, axis.minimum, axis.maximum);
 				break;
 			}

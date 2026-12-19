@@ -262,7 +262,7 @@ void P_LoadVertexes (const ResourceId lump)
 	vertexes = Z_Malloc<vertex_t>(numvertexes, PU_LEVEL);
 
 	// Load data into cache.
-	mapvertex_t* data = P_CacheMapLump<mapvertex_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<mapvertex_t>(lump, PU_STATIC);
 
 	// Copy and convert vertex coordinates,
 	// internal representation as fixed.
@@ -357,7 +357,7 @@ void P_LoadSegs(const ResourceId lump)
 
 	numsegs = P_MapLumpLength(lump) / sizeof(MapSegType);
 	segs = Z_Calloc<seg_t>(numsegs, PU_LEVEL);
-	MapSegType* const data = P_CacheMapLump<MapSegType>(lump, PU_STATIC);
+	auto* const data = P_CacheMapLump<MapSegType>(lump, PU_STATIC);
 
 	for (int i = 0; i < numsegs; i++)
 	{
@@ -397,7 +397,7 @@ void P_LoadSubsectors(const ResourceId lump)
 
 	numsubsectors = P_MapLumpLength(lump) / sizeof(MapSubsectorType);
 	subsectors = Z_Calloc<subsector_t>(numsubsectors, PU_LEVEL);
-	MapSubsectorType* data = P_CacheMapLump<MapSubsectorType>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<MapSubsectorType>(lump, PU_STATIC);
 
 	for (int i = 0; i < numsubsectors; i++)
 	{
@@ -424,7 +424,7 @@ void P_LoadSectors (const ResourceId lump)
 	// denis - properly construct sectors so that smart pointers they contain don't get screwed
 	sectors = new sector_t[numsectors];
 
-	mapsector_t* data = P_CacheMapLump<mapsector_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<mapsector_t>(lump, PU_STATIC);
 
 	const int defSeqType = (level.flags & LEVEL_SNDSEQTOTALCTRL) ? 0 : -1;
 
@@ -921,7 +921,7 @@ void P_LoadExtendedNodes(const ResourceId lump, nodetype_t nodetype)
 //
 void P_LoadThings (const ResourceId lump)
 {
-	mapthing_t* data = P_CacheMapLump<mapthing_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<mapthing_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
 	size_t count = P_MapLumpLength(lump) / sizeof(mapthing_t);
 
@@ -998,7 +998,7 @@ void P_LoadThings (const ResourceId lump)
 //
 void P_LoadThings2 (const ResourceId lump, int position)
 {
-	mapthing2_t* data = P_CacheMapLump<mapthing2_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<mapthing2_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
 	size_t count = P_MapLumpLength(lump) / sizeof(mapthing2_t);
 	auto things = std::span{data, count};
@@ -1218,7 +1218,7 @@ void P_LoadLineDefs(const ResourceId lump)
 {
 	numlines = P_MapLumpLength(lump) / sizeof(maplinedef_t);
 	lines = Z_Calloc<line_t>(numlines, PU_LEVEL);
-	maplinedef_t* data = P_CacheMapLump<maplinedef_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<maplinedef_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
 
 	const bool reservedLine = P_GetLevelCompData(::level.level_fingerprint).reservedLineFlag;
@@ -1270,7 +1270,7 @@ void P_LoadLineDefs2 (const ResourceId lump)
 {
 	numlines = P_MapLumpLength(lump) / sizeof(maplinedef2_t);
 	lines = Z_Calloc<line_t>(numlines, PU_LEVEL);
-	maplinedef2_t* data = P_CacheMapLump<maplinedef2_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<maplinedef2_t>(lump, PU_STATIC);
 
 	const maplinedef2_t* mld = data;
 	line_t* ld = lines;
@@ -1351,7 +1351,7 @@ argb_t P_GetColorFromTextureName(const char* name)
 
 void P_LoadSideDefs2 (const ResourceId lump)
 {
-	mapsidedef_t* data = P_CacheMapLump<mapsidedef_t>(lump, PU_STATIC);
+	auto* data = P_CacheMapLump<mapsidedef_t>(lump, PU_STATIC);
 
 	for (int i = 0; i < numsides; i++)
 	{

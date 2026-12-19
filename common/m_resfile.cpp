@@ -445,8 +445,8 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted, resolve_policy_
 		// PK3 extensions, so search for both spellings.
 		if (IsArchiveExt(strext))
 		{
-			exts.push_back(".ZIP");
-			exts.push_back(".PK3");
+			exts.emplace_back(".ZIP");
+			exts.emplace_back(".PK3");
 		}
 	}
 	else if (M_IsDirectoryMarkerHash(wanted.getWantedMD5(), basename))
@@ -454,8 +454,8 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted, resolve_policy_
 		// The want refers to a directory resource on the server.
 		// Directories cannot be downloaded or hash-matched, so only look
 		// for the archive forms of the resource - never bare WAD files.
-		exts.push_back(".ZIP");
-		exts.push_back(".PK3");
+		exts.emplace_back(".ZIP");
+		exts.emplace_back(".PK3");
 	}
 	else
 	{
@@ -466,8 +466,8 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted, resolve_policy_
 		// forms of the resource.
 		if (wanted.getWantedType() == OFILE_WAD or wanted.getWantedType() == OFILE_UNKNOWN)
 		{
-			exts.push_back(".ZIP");
-			exts.push_back(".PK3");
+			exts.emplace_back(".ZIP");
+			exts.emplace_back(".PK3");
 		}
 	}
 	exts.erase(std::unique(exts.begin(), exts.end()), exts.end());

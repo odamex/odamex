@@ -63,9 +63,7 @@ OLumpName::OLumpName()
 	assign(nullptr, 0);
 }
 
-OLumpName::OLumpName(const OLumpName& other) :
-	m_data(other.m_data)
-{ }
+OLumpName::OLumpName(const OLumpName& other) = default;
 
 OLumpName::OLumpName(const char* other)
 {

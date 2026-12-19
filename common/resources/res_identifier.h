@@ -48,7 +48,7 @@ bool Res_MusicIsMp3(const uint8_t* data, size_t length);
 class WadResourceIdentifier
 {
 public:
-	WadResourceIdentifier() {}
+	WadResourceIdentifier() = default;
 
 	static const ResourcePath& identifyByContents(const ResourcePath& path, const uint8_t* data, size_t length);
 

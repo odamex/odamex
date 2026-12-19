@@ -266,7 +266,7 @@ void getsfx(sfxinfo_t *sfx)
 	if (not Res_CheckResource(sfx->res_id))
 		return;
 
-	Uint8* data = const_cast<Uint8*>(Res_LoadResource<Uint8>(sfx->res_id, PU_STATIC));
+	auto* data = const_cast<Uint8*>(Res_LoadResource<Uint8>(sfx->res_id, PU_STATIC));
 
     // [Russell] - ICKY QUICKY HACKY SPACKY *I HATE THIS SOUND MANAGEMENT SYSTEM!*
     // get the lump size, shouldn't this be filled in elsewhere?

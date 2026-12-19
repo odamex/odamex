@@ -44,7 +44,7 @@ struct rendercontext_t;
 class FuzzTable
 {
 public:
-	FuzzTable() : pos(0) { }
+	FuzzTable() = default;
 
 	forceinline void incrementRow()
 	{
@@ -76,7 +76,7 @@ private:
 		   -1, 1, 1, 1,-1, 1, 1, 1,
 		   -1, 1, 1,-1, 1, 1,-1, 1,
 	};
-	int pos;
+	int pos{0};
 };
 
 typedef struct
@@ -183,7 +183,7 @@ class ARGBShader;
 //
 // ----------------------------------------------------------------------------
 
-typedef struct
+struct drawplanecol_t
 {
 	const palindex_t* source;
 	const argb_t*     argbsource;  // null if the texture carries no ARGB plane
@@ -227,7 +227,7 @@ typedef struct
 	bool				slopelight;		// false when the light is one colormap
 
 	fixed_t				translevel;
-} drawplanecol_t;
+};
 
 // ----------------------------------------------------------------------------
 //
@@ -255,7 +255,7 @@ typedef struct
 //
 // ----------------------------------------------------------------------------
 
-typedef struct
+struct drawplanegroup_t
 {
 	const palindex_t*	source;
 
@@ -283,7 +283,7 @@ typedef struct
 	const argb_t*		argbsource;
 	const ARGBShader*	argbshade;
 	int					argbband[4];
-} drawplanegroup_t;
+};
 
 
 
@@ -369,7 +369,7 @@ void	R_BlankSpan (rendercontext_t& ctx);
 
 void R_DrawLevelGroupD_c(rendercontext_t& ctx);
 
-void R_UpdateARGBShadeLUT(void);
+void R_UpdateARGBShadeLUT();
 
 // Shade tables for the true color drawers
 struct argbshadelut_t;

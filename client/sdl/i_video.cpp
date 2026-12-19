@@ -150,7 +150,7 @@ IWindowSurface::IWindowSurface(uint16_t width, uint16_t height, const PixelForma
 
 	if (mOwnsSurfaceBuffer)
 	{
-		uint8_t* buffer = new uint8_t[(mPitch * line_count) + alignment];
+		auto* buffer = new uint8_t[(mPitch * line_count) + alignment];
 
 		// calculate the offset from buffer to the next aligned memory address
 		uintptr_t offset = (reinterpret_cast<uintptr_t>(buffer + alignment) & ~(alignment - 1)) - reinterpret_cast<uintptr_t>(buffer);
@@ -486,7 +486,7 @@ static void BlitStoredLines(DEST_PIXEL_T* dest, const SOURCE_PIXEL_T* source,
 //
 void IWindowSurface::copyLinesTo32(void* dest, int destpitch, int first, int count) const
 {
-	argb_t* const out = reinterpret_cast<argb_t*>(dest);
+	auto* const out = reinterpret_cast<argb_t*>(dest);
 	const int destpitchpixels = destpitch / static_cast<int>(sizeof(argb_t));
 	const int line_length = getHeight();
 

@@ -1296,9 +1296,9 @@ static forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanec
 	do {
 		// int64_t is what keeps an out-of-range double from being undefined,
 		// while keeping the low-32-bit wrap of the fixed-point pipeline.
-		const double Y = static_cast<double>(*ys++);
-		const dsfixed_t ufrac = static_cast<dsfixed_t>(static_cast<int64_t>(ubase + (eu * Y)));
-		const dsfixed_t vfrac = static_cast<dsfixed_t>(static_cast<int64_t>(vbase + (ev * Y)));
+		const auto Y = static_cast<double>(*ys++);
+		const auto ufrac = static_cast<dsfixed_t>(static_cast<int64_t>(ubase + (eu * Y)));
+		const auto vfrac = static_cast<dsfixed_t>(static_cast<int64_t>(vbase + (ev * Y)));
 
 		const unsigned int spot = ((vfrac >> vshift) & vmask) | ((ufrac >> ushift) & umask);
 
@@ -1382,8 +1382,8 @@ static forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanec
 	const int vshift = d.vshift;
 
 	// Wrapping, as the integer add down the column would.
-	uint32_t lmap = static_cast<uint32_t>(d.lmap);
-	const uint32_t lstep = static_cast<uint32_t>(d.lmapstep);
+	auto lmap = static_cast<uint32_t>(d.lmap);
+	const auto lstep = static_cast<uint32_t>(d.lmapstep);
 
 	static constexpr int RUN = 16;
 	unsigned int spots[RUN];
@@ -1397,10 +1397,10 @@ static forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanec
 		{
 			// From the column's top rather than accumulated, so a long column
 			// cannot drift.
-			const float fi = static_cast<float>(i0 + k);
+			const auto fi = static_cast<float>(i0 + k);
 			const float mul = 65536.0f / (id + (ids * fi));
-			const fixed_t ufrac = static_cast<fixed_t>((iu + (ius * fi)) * mul);
-			const fixed_t vfrac = static_cast<fixed_t>((iv + (ivs * fi)) * mul);
+			const auto ufrac = static_cast<fixed_t>((iu + (ius * fi)) * mul);
+			const auto vfrac = static_cast<fixed_t>((iv + (ivs * fi)) * mul);
 			spots[k] = ((ufrac >> ushift) & umask) | ((vfrac >> vshift) & vmask);
 		}
 
@@ -1944,7 +1944,7 @@ void R_BuildARGBShadeLUT(argbshadelut_t* lut, const argb_t color, const argb_t f
 
 argbshadelut_t* R_NewARGBShadeLUT(const argb_t color, const argb_t fade)
 {
-	argbshadelut_t* lut = Z_Malloc<argbshadelut_t>(PU_LEVEL);
+	auto* lut = Z_Malloc<argbshadelut_t>(PU_LEVEL);
 	R_BuildARGBShadeLUT(lut, color, fade);
 	return lut;
 }

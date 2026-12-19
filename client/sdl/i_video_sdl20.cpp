@@ -706,10 +706,10 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	{
 		// Use GPU to rotate the texture 90 degrees and flip it vertically.
 		const SDL_Rect dest = {
-			(mWidth - mHeight) / 2,
-			(mHeight - mWidth) / 2,
-			mHeight,
-			mWidth,
+			.x = (mWidth - mHeight) / 2,
+			.y = (mHeight - mWidth) / 2,
+			.w = mHeight,
+			.h = mWidth,
 		};
 
 		result = SDL_RenderCopyEx(mSDLRenderer, mSDLTexture, nullptr, &dest,

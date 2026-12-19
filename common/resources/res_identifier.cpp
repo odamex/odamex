@@ -81,7 +81,7 @@ bool Res_ValidatePatchData(const uint8_t* data, size_t length)
 
 		if (width > 0 and height > 0 and length >= column_table_offset + column_table_length)
 		{
-			const int32_t* column_offset = reinterpret_cast<const int32_t*>(data + column_table_offset);
+			const auto* column_offset = reinterpret_cast<const int32_t*>(data + column_table_offset);
 			const int32_t min_column_offset = column_table_offset + column_table_length;
 			const int32_t max_column_offset = length - 1;
 

@@ -27,7 +27,7 @@
 
 #include "resources/res_main.h"
 
-#define MAX_SNDNAME			63
+constexpr int MAX_SNDNAME = 63;
 
 class AActor;
 class FArchive;

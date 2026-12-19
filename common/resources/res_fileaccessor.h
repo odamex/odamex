@@ -45,7 +45,7 @@
 class FileAccessor
 {
 public:
-	virtual ~FileAccessor() {}
+	virtual ~FileAccessor() = default;
 
 	virtual bool valid() const = 0;
 
@@ -83,7 +83,7 @@ class DiskFileAccessor : public FileAccessor
 {
 public:
 	DiskFileAccessor(const OString& filename) :
-		mFileName(filename), mFileSize(0)
+		mFileName(filename)
 	{
 		mFileHandle = fopen(mFileName.c_str(), "rb");
 		if (mFileHandle)
@@ -140,7 +140,7 @@ public:
 private:
 	FILE*				mFileHandle;
 	const OString		mFileName;
-	size_t				mFileSize;
+	size_t				mFileSize{0};
 };
 
 
@@ -158,10 +158,10 @@ class MemoryFileAccessor : public FileAccessor
 public:
 	MemoryFileAccessor(const OString& filename, const uint8_t* buffer, size_t length) :
 		mBuffer(buffer),
-		mLength(length), mSeekPos(0), mFileName(filename)
+		mLength(length), mFileName(filename)
 	{ }
 
-	~MemoryFileAccessor() override {}
+	~MemoryFileAccessor() override = default;
 
 	bool valid() const override
 	{
@@ -211,6 +211,6 @@ public:
 private:
 	const uint8_t*		mBuffer;
 	size_t				mLength;
-	mutable size_t		mSeekPos;
+	mutable size_t		mSeekPos{0};
 	const OString		mFileName;
 };

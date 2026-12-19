@@ -88,7 +88,7 @@ class ResourceNameTranslator
 {
 public:
 	ResourceNameTranslator();
-	virtual ~ResourceNameTranslator() { }
+	virtual ~ResourceNameTranslator() = default;
 
 	virtual void clear()
 	{
@@ -108,12 +108,12 @@ public:
 	virtual bool checkNameVisibility(const ResourcePath& path, const ResourceId res_id) const;
 
 private:
-	typedef OHashTable<OString, ResourceId> ResourceIdLookupTable;
+	using ResourceIdLookupTable = OHashTable<OString, ResourceId>;
 	ResourceIdLookupTable	mResourceIdLookup;
 
-	typedef OHashTable<NamespacedResourceName, ResourceId> NamespacedResourceIdLookupTable;
+	using NamespacedResourceIdLookupTable = OHashTable<NamespacedResourceName, ResourceId>;
 	NamespacedResourceIdLookupTable	mNamespacedResourceIdLookup;
 
-	typedef OHashTable<ResourcePath, ResourceIdList> ResourceIdByPathLookupTable;
+	using ResourceIdByPathLookupTable = OHashTable<ResourcePath, ResourceIdList>;
 	ResourceIdByPathLookupTable		mResourceIdByPathLookup;
 };

@@ -2485,7 +2485,7 @@ void SV_ConnectClient()
 	// accept this client.
 	//
 	// Remove this comment after this is current protobreak.
-	msg_t digestsType = static_cast<msg_t>(MSG_ReadUnVarint());
+	auto digestsType = static_cast<msg_t>(MSG_ReadUnVarint());
 	if (digestsType != clc_resourcedigests)
 	{
 		SV_InvalidateClient(*player, "Client didn't send resource digests");

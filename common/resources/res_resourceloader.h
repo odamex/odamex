@@ -255,9 +255,7 @@ class PngTextureLoader : public BaseTextureLoader
 public:
 	PngTextureLoader(const RawResourceAccessor* accessor, const ResourceId res_id) :
 		BaseTextureLoader(accessor),
-		mResId(res_id),
-		mWidth(0), mHeight(0),
-		mBitDepth(0), mColorType(-1)
+		mResId(res_id)
 	{
 		readHeader();
 	}
@@ -270,8 +268,8 @@ protected:
 	void readHeader();
 
 	const ResourceId	mResId;
-	uint16_t			mWidth;
-	uint16_t			mHeight;
-	uint8_t				mBitDepth;
-	int16_t				mColorType;
+	uint16_t			mWidth{0};
+	uint16_t			mHeight{0};
+	uint8_t				mBitDepth{0};
+	int16_t				mColorType{-1};
 };

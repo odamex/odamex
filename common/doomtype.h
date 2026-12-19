@@ -92,13 +92,13 @@ using dtime_t = uint64_t;
 #ifdef _WIN32
 	#define PATHSEP "\\"
 	#define PATHSEPCHAR '\\'
-	#define SEARCHPATHSEP ";"
-	#define SEARCHPATHSEPCHAR ';'
+	constexpr const char* SEARCHPATHSEP = ";";
+	constexpr char SEARCHPATHSEPCHAR = ';';
 #else
 	#define PATHSEP "/"
 	#define PATHSEPCHAR '/'
-	#define SEARCHPATHSEP ":"
-	#define SEARCHPATHSEPCHAR ':'
+	constexpr const char* SEARCHPATHSEP = ":";
+	constexpr char SEARCHPATHSEPCHAR = ':';
 #endif
 
 /**

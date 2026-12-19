@@ -321,7 +321,7 @@ class OZone
 //
 static std::recursive_mutex& ZoneMutex()
 {
-	static std::recursive_mutex* mutex = new std::recursive_mutex;
+	static auto* mutex = new std::recursive_mutex;
 	return *mutex;
 }
 

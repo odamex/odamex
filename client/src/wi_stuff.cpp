@@ -1562,7 +1562,7 @@ void WI_loadData()
 		}
 		else
 		{
-			lnames[i] = NULL;
+			lnames[i] = nullptr;
 			lnametexts[i] = linfo.level_name.c_str();
 			lnamewidths[i] = WI_CalcWidth (lnametexts[i]);
 		}
@@ -1570,14 +1570,14 @@ void WI_loadData()
 		// Determine if we should display the map author.
 		// MAPINFO can just straight up ask for it to be disabled.
 		const bool patchshowsauthor =
-		    lnames[i] != NULL and (linfo.flags2 & LEVEL2_HIDEAUTHORNAME);
+		    lnames[i] != nullptr and (linfo.flags2 & LEVEL2_HIDEAUTHORNAME);
 
 		// A UMAPINFO map that brings its own title graphic has drawn that graphic
 		// to suit itself, so an author line under it is not wanted.
 		// The graphic asked about is the one that will be drawn: a lookup by lump
 		// name alone does not say which of a patch and a PNG of that name wins.
 		const bool umapinfoshowsauthor = (linfo.metadataflags & metadataflags_t::AUTHORFROMUMAPINFO) and
-		                                    lnames[i] != NULL and
+		                                    lnames[i] != nullptr and
 		                                    Res_IsResourceFromPWAD(lname_res_id);
 
 		lnameauthors[i] = (patchshowsauthor || umapinfoshowsauthor) ? "" : linfo.author;
@@ -1672,7 +1672,7 @@ void WI_loadData()
 void WI_unloadData()
 {
 	for (int i = 0; i < 10; i++)
-		num[i] = NULL;
+		num[i] = nullptr;
 
 	wiminus = nullptr;
 	percent = nullptr;
@@ -1689,7 +1689,7 @@ void WI_unloadData()
 	p = nullptr;
 
 	for (int i = 0; i < 4; i++)
-		faceclassic[i] = NULL;
+		faceclassic[i] = nullptr;
 }
 
 void WI_Drawer()

@@ -313,7 +313,7 @@ inline argb_t shaderef_t::shadeargb(const argb_t c) const
 	unsigned int b = ((c.getb() * lightcolor.getb() * (NUMCOLORMAPS - mapnum) / 255)
 					+ (fadecolor.getb() * mapnum) + (NUMCOLORMAPS / 2)) / NUMCOLORMAPS;
 
-	return argb_t(c.geta(), gammatable[r], gammatable[g], gammatable[b]);
+	return {c.geta(), gammatable[r], gammatable[g], gammatable[b]};
 }
 
 // angle_t to radians (tau / 2^32)

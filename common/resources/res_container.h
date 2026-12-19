@@ -32,7 +32,7 @@
 
 #include "ohash.h"
 
-typedef uint32_t LumpId;
+using LumpId = uint32_t;
 
 
 // ============================================================================
@@ -74,11 +74,11 @@ template <typename T>
 class ContainerDirectory
 {
 private:
-	typedef std::vector<T> EntryList;
+	using EntryList = std::vector<T>;
 
 public:
-	typedef EntryList::iterator iterator;
-	typedef EntryList::const_iterator const_iterator;
+	using iterator = EntryList::iterator;
+	using const_iterator = EntryList::const_iterator;
 
 	static const LumpId INVALID_LUMP_ID = 0xFFFFFFFFu;
 
@@ -177,7 +177,7 @@ public:
 private:
 	EntryList mEntries;
 
-	typedef OHashTable<OString, LumpId> PathLookupTable;
+	using PathLookupTable = OHashTable<OString, LumpId>;
 	PathLookupTable mPathLookup;
 };
 
@@ -191,10 +191,9 @@ private:
 class ResourceContainer
 {
 public:
-	ResourceContainer()
-	{ }
+	ResourceContainer() = default;
 
-	virtual ~ResourceContainer() { }
+	virtual ~ResourceContainer() = default;
 
 	virtual uint32_t getResourceCount() const = 0;
 
@@ -206,7 +205,7 @@ public:
 
 	virtual OMD5Hash getContentDigest() const
 	{
-		return OMD5Hash();
+		return {};
 	}
 };
 
@@ -281,7 +280,7 @@ protected:
 
 	ContainerDirectory<WadDirectoryEntry> mDirectory;
 
-	typedef OHashTable<ResourceId, LumpId> LumpIdLookupTable;
+	using LumpIdLookupTable = OHashTable<ResourceId, LumpId>;
 	LumpIdLookupTable mLumpIdLookup;
 
 	LumpId getLumpId(const ResourceId res_id) const
@@ -297,7 +296,7 @@ protected:
 	bool isLumpMapMarker(LumpId lump_id) const;
 	bool isLumpUDMFMapMarker(LumpId lump_id) const;
 
-    typedef enum {START_MARKER, END_MARKER} MarkerType;
+	enum MarkerType {START_MARKER, END_MARKER};
 
 	static bool isMarker(const OString& lump_name)
 	{
@@ -333,7 +332,7 @@ protected:
 		LumpId end;
 	};
 
-	typedef OHashTable<OString, MarkerRange> MarkerRangeLookupTable;
+	using MarkerRangeLookupTable = OHashTable<OString, MarkerRange>;
 	MarkerRangeLookupTable mMarkers;
 
 	const ResourcePath& assignPathBasedOnMarkers(LumpId lump_id) const;
@@ -398,7 +397,7 @@ private:
 
 	ContainerDirectory<FileSystemDirectoryEntry> mDirectory;
 
-	typedef OHashTable<ResourceId, LumpId> LumpIdLookupTable;
+	using LumpIdLookupTable = OHashTable<ResourceId, LumpId>;
 	LumpIdLookupTable mLumpIdLookup;
 
 	LumpId getLumpId(const ResourceId res_id) const
@@ -475,7 +474,7 @@ private:
 	std::vector<ContentManifestEntry> mManifest;
 	mutable OMD5Hash mContentDigest;
 
-	typedef OHashTable<ResourceId, LumpId> LumpIdLookupTable;
+	using LumpIdLookupTable = OHashTable<ResourceId, LumpId>;
 	LumpIdLookupTable mLumpIdLookup;
 
 	LumpId getLumpId(const ResourceId res_id) const

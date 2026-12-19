@@ -173,7 +173,7 @@ public:
 	template<bool MASKED>
 	forceinline void half(uint32_t i0, uint32_t i1, argb_t* dest, const __m64 keep) const
 	{
-		__m64* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = reinterpret_cast<__m64*>(dest);
 		const __m64 fg = _mm_setr_pi32(shademap[i0], shademap[i1]);
 
 		if (not MASKED)
@@ -220,7 +220,7 @@ public:
 	{
 		const __m64 zero = _mm_setzero_si64();
 
-		__m64* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = reinterpret_cast<__m64*>(dest);
 		const __m64 fg = _mm_setr_pi32(shademap[i0], shademap[i1]);
 		const __m64 bg = *d;
 
@@ -422,12 +422,12 @@ void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 		    _mm_and_si64(_mm_srl_pi32(mu23, cu), mumask),
 		    _mm_and_si64(_mm_srl_pi32(mv23, cv), mvmask));
 
-		const uint32_t spot0 = uint32_t(_mm_cvtsi64_si32(spots01));
-		const uint32_t spot1 = uint32_t(_mm_cvtsi64_si32(_mm_srli_si64(spots01, 32)));
-		const uint32_t spot2 = uint32_t(_mm_cvtsi64_si32(spots23));
-		const uint32_t spot3 = uint32_t(_mm_cvtsi64_si32(_mm_srli_si64(spots23, 32)));
+		const auto spot0 = static_cast<uint32_t>(_mm_cvtsi64_si32(spots01));
+		const auto spot1 = static_cast<uint32_t>(_mm_cvtsi64_si32(_mm_srli_si64(spots01, 32)));
+		const auto spot2 = static_cast<uint32_t>(_mm_cvtsi64_si32(spots23));
+		const auto spot3 = static_cast<uint32_t>(_mm_cvtsi64_si32(_mm_srli_si64(spots23, 32)));
 
-		__m64* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = reinterpret_cast<__m64*>(dest);
 		d[0] = _mm_setr_pi32(s0[source[spot0]], s1[source[spot1]]);
 		d[1] = _mm_setr_pi32(s2[source[spot2]], s3[source[spot3]]);
 

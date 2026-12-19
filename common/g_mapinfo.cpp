@@ -1101,7 +1101,7 @@ void MIType_AutomapBase(OScanner& os, bool newStyleMapInfo)
 	else if (os.compareTokenNoCase("strife"))
 		AM_SetBaseColorStrife();
 	else
-		os.warning("base expected \"doom\", \"heretic\", or \"strife\"; got %s", os.getToken().c_str());
+		os.warning(R"(base expected "doom", "heretic", or "strife"; got %s)", os.getToken().c_str());
 }
 
 //
@@ -1791,9 +1791,9 @@ void ParseMapInfoBuffer(const char* buffer, size_t length, const OLumpName& lump
 	}
 
 	const OScannerConfig config = {
-	    lumpname.c_str(), // lumpName
-	    true,     // semiComments
-	    true,     // cComments
+	    .lumpName = lumpname.c_str(),
+	    .semiComments = true,
+	    .cComments = true,
 	};
 	OScanner os = OScanner::openBuffer(config, buffer, buffer + length);
 

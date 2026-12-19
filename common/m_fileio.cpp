@@ -803,10 +803,10 @@ std::vector<std::string> M_ListDirectoryContents(const std::string& base_path, s
 
 	#else
 		DIR *dir = opendir(base_path.c_str());
-		if (dir != NULL)
+		if (dir != nullptr)
 		{
 			struct dirent* ent;
-			while ((ent = readdir(dir)) != NULL)
+			while ((ent = readdir(dir)) != nullptr)
 			{
 				std::string name(ent->d_name);
 				std::string path = base_path + PATHSEPCHAR + name;

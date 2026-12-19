@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <memory>
 
 #include "m_alloc.h"
 
@@ -193,7 +194,7 @@ void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottoms
 	int64_t yl = (topscreen - half + FRACUNIT - 1) >> FRACBITS;
 	int64_t yh = ((bottomscreen - half + FRACUNIT - 1) >> FRACBITS) - 1;
 
-	yl = std::max<int64_t>(yl, std::max(ctx.sprite.mceilingclip[dcol.x], 0));
+	yl = std::max<int64_t>({yl, ctx.sprite.mceilingclip[dcol.x], 0});
 	yh = std::min<int64_t>(yh, ctx.sprite.mfloorclip[dcol.x] - 1);
 
 	if (yl > yh)
@@ -836,7 +837,7 @@ static void R_GrowClaims(std::unique_ptr<std::atomic<uint32_t>[]>& claims, size_
 		return;
 
 	count = want;
-	claims.reset(new std::atomic<uint32_t>[count]);
+	claims = std::make_unique<std::atomic<uint32_t>[]>(count);
 	for (size_t i = 0; i < count; i++)
 		claims[i].store(0, std::memory_order_relaxed);
 }
@@ -1168,7 +1169,7 @@ void R_SortVisSprites(rendercontext_t& ctx, std::span<rendercontext_t* const> ga
 		if (v1->gzt != v2->gzt)
 			return v1->gzt > v2->gzt;
 		if (v1->mo != v2->mo)
-			return std::less<const AActor*>()(v1->mo, v2->mo);
+			return std::less<>()(v1->mo, v2->mo);
 		if (v1->x1 != v2->x1)
 			return v1->x1 < v2->x1;
 		return v1->startfrac < v2->startfrac;
@@ -1234,7 +1235,7 @@ void R_BuildClipSegs(rendercontext_t& ctx)
 	clipseg_extents.clear();
 	clipseg_drawsegs.clear();
 
-	const size_t count = static_cast<size_t>(ctx.bsp.ds_p - ctx.bsp.firstdrawseg);
+	const auto count = static_cast<size_t>(ctx.bsp.ds_p - ctx.bsp.firstdrawseg);
 	clipseg_extents.reserve(count);
 	clipseg_drawsegs.reserve(count);
 
@@ -1245,7 +1246,7 @@ void R_BuildClipSegs(rendercontext_t& ctx)
 		if (not (ds->silhouette & SIL_BOTH) and not ds->midposts)
 			continue;
 
-		const clipextent_t extent = { static_cast<int16_t>(ds->x1), static_cast<int16_t>(ds->x2) };
+		const clipextent_t extent = { .x1 = static_cast<int16_t>(ds->x1), .x2 = static_cast<int16_t>(ds->x2) };
 		clipseg_extents.push_back(extent);
 		clipseg_drawsegs.push_back(ds);
 	}
@@ -1417,9 +1418,9 @@ void R_DrawMasked (rendercontext_t& ctx, std::span<rendercontext_t* const> gathe
 	R_BuildClipSegs(ctx);
 
 	{
-		const uint32_t segcount = static_cast<uint32_t>(ctx.bsp.ds_p - ctx.bsp.firstdrawseg);
-		const uint32_t clipcount = static_cast<uint32_t>(clipseg_extents.size());
-		const uint32_t sprcount = static_cast<uint32_t>(spritesorter.size());
+		const auto segcount = static_cast<uint32_t>(ctx.bsp.ds_p - ctx.bsp.firstdrawseg);
+		const auto clipcount = static_cast<uint32_t>(clipseg_extents.size());
+		const auto sprcount = static_cast<uint32_t>(spritesorter.size());
 
 		spriteclip_stats.frames++;
 		spriteclip_stats.drawsegs += segcount;
@@ -1464,7 +1465,7 @@ BEGIN_COMMAND(drawsegstats)
 		return;
 	}
 
-	const double frames = static_cast<double>(s.frames);
+	const auto frames = static_cast<double>(s.frames);
 	const double scanned = static_cast<double>(s.scanned) / frames;
 	const double overlap = s.scanned ?
 	    100.0 * static_cast<double>(s.overlapped) / static_cast<double>(s.scanned) : 0.0;

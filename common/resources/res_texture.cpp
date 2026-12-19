@@ -419,7 +419,7 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
 	const ResourcePathList paths = manager->listResourceDirectory(dir);
 
-	for (ResourcePathList::const_iterator it = paths.begin(); it != paths.end(); ++it)
+	for (auto it = paths.begin(); it != paths.end(); ++it)
 	{
 		const ResourcePath& path = *it;
 		const ResourceId raw_res_id = manager->getResourceId(path);
@@ -531,7 +531,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
 	uint32_t res_size = accessor->getResourceSize(res_id);
-	uint8_t* raw_def_data = new uint8_t[res_size];
+	auto* raw_def_data = new uint8_t[res_size];
 	accessor->loadResource(res_id, raw_def_data, res_size);
 
 	if (res_size < 4)		// not long enough to store definition_count
@@ -606,7 +606,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 	{
 		const uint8_t* patch_data = data + 22 + (10 * j);
 
-		tex_def.mPatchDefs.push_back(CompositeTextureDefinition::PatchDef());
+		tex_def.mPatchDefs.emplace_back();
 		CompositeTextureDefinition::PatchDef& patch_def = tex_def.mPatchDefs.back();
 
 		patch_def.mOriginX = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 0));
@@ -641,7 +641,7 @@ const ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager,
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
-	uint8_t* pnames_raw_data = new uint8_t[pnames_size];
+	auto* pnames_raw_data = new uint8_t[pnames_size];
 	accessor->loadResource(pnames_res_id, pnames_raw_data, pnames_size);
 
 	int32_t pnames_count = LELONG(*(reinterpret_cast<int32_t*>(pnames_raw_data + 0)));
@@ -911,7 +911,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 	if (lumplen == 0)
 		return;
 
-	const uint8_t* data = Res_LoadResource<uint8_t>(res_id, PU_STATIC);
+	const auto* data = Res_LoadResource<uint8_t>(res_id, PU_STATIC);
 	const uint8_t* const end = data + lumplen;
 
 	static constexpr ptrdiff_t ENTRY_SIZE = 23;
@@ -1179,9 +1179,9 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 			const char* buffer = Res_LoadResource<char>(res_ids[i], PU_STATIC);
 
 			OScannerConfig config = {
-			    name,  // lumpName
-			    false, // semiComments
-			    true,  // cComments
+			    .lumpName = name,
+			    .semiComments = false,
+			    .cComments = true,
 			};
 			OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_ids[i]));
 
@@ -1597,7 +1597,7 @@ static Texture* Res_AllocatePlaneTexture(const Texture* source)
 	if (source->mARGBData)
 		size += Texture::calculateARGBPlaneSize(width, height);
 
-	Texture* dest = reinterpret_cast<Texture*>(new uint8_t[size]);
+	auto* dest = reinterpret_cast<Texture*>(new uint8_t[size]);
 	dest->init(width, height);
 	dest->mScaleX = source->mScaleX;
 	dest->mScaleY = source->mScaleY;
@@ -1704,7 +1704,7 @@ const Texture* Res_PlaneTexture(const ResourceId res_id, const Texture* source)
 
 	Texture* resized = Res_AllocatePlaneTexture(source);
 	Res_FillPlaneTexture(resized, source);
-	plane_textures.insert(std::make_pair(res_id, planetexture_t{resized, generation}));
+	plane_textures.insert(std::make_pair(res_id, planetexture_t{.texture = resized, .warpgeneration = generation}));
 
 	DPrintFmt("Res_PlaneTexture: resized {} from {}x{} to {}x{} for plane rendering\n",
 	          Res_GetResourceName(res_id).c_str(),

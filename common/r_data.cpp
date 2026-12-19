@@ -148,7 +148,7 @@ void R_InitColormaps()
 			const ResourceId res_id = Res_GetResourceId(resource_name, NS_COLORMAPS);
 			if (Res_GetResourceSize(res_id) >= (NUMCOLORMAPS+1)*256)
 			{
-				const uint8_t* map = Res_LoadResource<uint8_t>(res_id, PU_CACHE);
+				const auto* map = Res_LoadResource<uint8_t>(res_id, PU_CACHE);
 				byte* colormap = realcolormaps.colormap+((NUMCOLORMAPS+1)*256*i);
 				argb_t* shademap = realcolormaps.shademap+((NUMCOLORMAPS+1)*256*i);
 

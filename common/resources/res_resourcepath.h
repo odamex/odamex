@@ -232,7 +232,7 @@ private:
 	friend struct std::hash<ResourcePath>;
 };
 
-typedef std::vector<ResourcePath> ResourcePathList;
+using ResourcePathList = std::vector<ResourcePath>;
 
 // ----------------------------------------------------------------------------
 // hash function for OHashTable class

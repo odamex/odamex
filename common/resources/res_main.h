@@ -234,7 +234,7 @@ private:
 		const ResourceLoader*		mResourceLoader;
 	};
 
-	typedef std::vector<ResourceRecord> ResourceRecordTable;
+	using ResourceRecordTable = std::vector<ResourceRecord>;
 	ResourceRecordTable			mResources;
 
 	OHashTable<ResourceKey, ResourceId>	mResourceIdByKey;
@@ -292,7 +292,7 @@ private:
 		ResourcePath			mBasePath;
 		std::string				mFileName;
 	};
-	typedef std::vector<ResourceContainerRecord> ResourceContainerRecordTable;
+	using ResourceContainerRecordTable = std::vector<ResourceContainerRecord>;
 	ResourceContainerRecordTable		mResourceContainers;
 
 	const ResourceContainerRecord* getResourceContainerRecord(const ResourceContainer* container) const
@@ -309,7 +309,7 @@ private:
 	std::vector<std::string>			mResourceFileNames;
 	mutable std::vector<OMD5Hash>	mResourceFileHashes;
 
-	typedef OHashTable<size_t, OString> ResourceContainerFileNameLookup;
+	using ResourceContainerFileNameLookup = OHashTable<size_t, OString>;
 	ResourceContainerFileNameLookup		mResourceContainerFileNames;
 
 	ResourceNameTranslator			mNameTranslator;

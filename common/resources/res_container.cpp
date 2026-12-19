@@ -52,7 +52,7 @@ static std::string Res_NormalizeManifestPath(const std::string& path)
 
 	const size_t start = normalized.find_first_not_of(ResourcePath::DELIMINATOR);
 	if (start == std::string::npos)
-		return std::string();
+		return {};
 
 	return StdStringToUpper(normalized.substr(start));
 }
@@ -168,7 +168,7 @@ static std::string Res_TransformResourcePath(const std::string& path,
 	//
 	// Note that the "/SCRIPTS/" directory will need the full filename preserved,
 	// including extension and > 8 chars
-	if (new_path.find("/SCRIPTS/") != 0)
+	if (not new_path.starts_with("/SCRIPTS/"))
 	{
 		size_t last_deliminator = new_path.find_last_of(ResourcePath::DELIMINATOR);
 		if (last_deliminator != std::string::npos)
@@ -190,7 +190,7 @@ static std::string Res_TransformResourcePath(const std::string& path,
 
 			// Handle a specific use-case where a sprite lump name should contain a backslash
 			// character. See https://zdoom.org/wiki/Using_ZIPs_as_WAD_replacement.
-			if (new_path.find("/SPRITES/") == 0)
+			if (new_path.starts_with("/SPRITES/"))
 				for (size_t i = start_of_lump_name; i < new_path.length(); i++)
 					if (new_path[i] == '^')
 						new_path[i] = '\\';
@@ -220,7 +220,7 @@ static ResourcePath Res_LongResourcePath(const std::string& path)
 	if (new_path.empty() or new_path[0] != ResourcePath::DELIMINATOR)
 		new_path = ResourcePath::DELIMINATOR + new_path;
 
-	return ResourcePath(StdStringToUpper(new_path));
+	return {StdStringToUpper(new_path)};
 }
 
 
@@ -447,7 +447,7 @@ bool WadResourceContainer::readWadDirectory()
 		return false;
 
 	// read the WAD lump directory
-	uint8_t* wad_directory = new uint8_t[wad_table_length];
+	auto* wad_directory = new uint8_t[wad_table_length];
 
 	mFile->seek(wad_table_offset);
 
@@ -599,7 +599,7 @@ void WadResourceContainer::addResources(ResourceManager* manager)
 	OString map_name;
 	OString udmf_map_name;
 
-	for (ContainerDirectory<WadDirectoryEntry>::const_iterator it = mDirectory.begin(); it != mDirectory.end(); ++it)
+	for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
 	{
 		const WadDirectoryEntry& entry = *it;
 		const LumpId lump_id = mDirectory.getLumpId(it);
@@ -646,7 +646,7 @@ void WadResourceContainer::addResources(ResourceManager* manager)
 			if (base_path == global_directory_name)
 			{
 				// Examine the lump to identify its type
-				uint8_t* data = new uint8_t[entry.length];
+				auto* data = new uint8_t[entry.length];
 				mFile->seek(entry.offset);
 				if (mFile->read(data, entry.length) == entry.length)
 				{
@@ -746,7 +746,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 		const OString map_name = base_path.last();
 		const ResourcePath udmf_path = Res_MakeResourcePath(map_name, udmf_maps_directory_name);
 
-		for (ContainerDirectory<WadDirectoryEntry>::const_iterator it = mDirectory.begin(); it != mDirectory.end(); ++it)
+		for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
 		{
 			const WadDirectoryEntry& entry = *it;
 			const LumpId lump_id = mDirectory.getLumpId(it);
@@ -761,7 +761,7 @@ void SingleMapWadResourceContainer::addResources(ResourceManager* manager)
 		return;
 	}
 
-	for (ContainerDirectory<WadDirectoryEntry>::const_iterator it = mDirectory.begin(); it != mDirectory.end(); ++it)
+	for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
 	{
 		const WadDirectoryEntry& entry = *it;
 		const LumpId lump_id = mDirectory.getLumpId(it);
@@ -819,9 +819,7 @@ DirectoryResourceContainer::DirectoryResourceContainer(const OString& path) :
 //
 // DirectoryResourceContainer::~DirectoryResourceContainer
 //
-DirectoryResourceContainer::~DirectoryResourceContainer()
-{
-}
+DirectoryResourceContainer::~DirectoryResourceContainer() = default;
 
 
 //
@@ -890,7 +888,7 @@ void DirectoryResourceContainer::addResources(ResourceManager* manager)
 				std::string full_path = std::string(mPath) + std::string(entry.path);
 				const OString full_path_os(full_path);
 				DiskFileAccessor file_accessor(full_path_os);
-				uint8_t* data = new uint8_t[entry.length];
+				auto* data = new uint8_t[entry.length];
 				if (file_accessor.read(data, entry.length) == entry.length)
 				{
 					WadResourceIdentifier identifier;
@@ -1007,7 +1005,7 @@ void DirectoryResourceContainer::addEntries()
 	std::vector<std::string> files = M_ListDirectoryContents(mPath, 16);
 	for (size_t i = 0 ; i < files.size(); i++)
 	{
-		tmp_entries.push_back(FileSystemDirectoryEntry());
+		tmp_entries.emplace_back();
 		FileSystemDirectoryEntry& entry = tmp_entries.back();
 		entry.path = files[i].substr(mPath.length());
 		entry.length = M_FileLength(files[i]);
@@ -1036,7 +1034,7 @@ OMD5Hash DirectoryResourceContainer::getContentDigest() const
 		std::vector<ContentManifestEntry> manifest;
 		manifest.reserve(mDirectory.size());
 
-		for (ContainerDirectory<FileSystemDirectoryEntry>::const_iterator it = mDirectory.begin();
+		for (auto it = mDirectory.begin();
 		     it != mDirectory.end(); ++it)
 		{
 			const FileSystemDirectoryEntry& entry = *it;
@@ -1047,7 +1045,7 @@ OMD5Hash DirectoryResourceContainer::getContentDigest() const
 			{
 				// A file vanished or is unreadable; a partial digest would
 				// misrepresent the content, so produce none at all.
-				return OMD5Hash();
+				return {};
 			}
 
 			ContentManifestEntry manifest_entry;
@@ -1310,7 +1308,7 @@ void ZipResourceContainer::addDirectoryEntries(uint32_t offset, uint32_t length,
 	// sort the central directory entries by filename
 	std::sort(tmp_entries.begin(), tmp_entries.end(), compare_zip_directory_entries);
 
-	for (std::vector<ZipDirectoryEntry>::const_iterator it = tmp_entries.begin(); it != tmp_entries.end(); ++it)
+	for (auto it = tmp_entries.begin(); it != tmp_entries.end(); ++it)
 		mDirectory.addEntry(*it);
 }
 
@@ -1342,7 +1340,7 @@ OMD5Hash ZipResourceContainer::getContentDigest() const
 uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* entry) const
 {
     uint32_t offset = INVALID_OFFSET;
-    uint8_t* buffer = new uint8_t[ZIP_LOCAL_FILE_SIZE];
+    auto* buffer = new uint8_t[ZIP_LOCAL_FILE_SIZE];
 
     if (mFile->seek(entry->local_offset) and mFile->read(buffer, ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE and
         memcmp(buffer + 0, "PK\x03\x04", 4) == 0)
@@ -1362,14 +1360,14 @@ uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* ent
 //
 void ZipResourceContainer::addResources(ResourceManager* manager)
 {
-	for (ContainerDirectory<ZipDirectoryEntry>::const_iterator it = mDirectory.begin(); it != mDirectory.end(); ++it)
+	for (auto it = mDirectory.begin(); it != mDirectory.end(); ++it)
 	{
 		const ZipDirectoryEntry& entry = *it;
 
 		if (isEmbeddedWadFile(entry))
 		{
 			// Load the WAD into memory and add it as a separate container
-			uint8_t* data = new uint8_t[entry.length];
+			auto* data = new uint8_t[entry.length];
 			loadEntryData(&entry, data, entry.length);
 
 			FileAccessor* memfile = new MemoryFileAccessor(entry.path, data, entry.length);
@@ -1380,7 +1378,7 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 		else if (isEmbeddedSingleMapWadFile(entry))
 		{
 			// Load the WAD into memory and add it as a separate container
-			uint8_t* data = new uint8_t[entry.length];
+			auto* data = new uint8_t[entry.length];
 			loadEntryData(&entry, data, entry.length);
 
 			FileAccessor* memfile = new MemoryFileAccessor(entry.path, data, entry.length);
@@ -1410,7 +1408,7 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 
 			if (resource_path.first() == "GLOBAL" and resource_path.size() == 2 and entry.length > 0)
 			{
-				uint8_t* data = new uint8_t[entry.length];
+				auto* data = new uint8_t[entry.length];
 				if (loadEntryData(&entry, data, entry.length) == entry.length)
 				{
 					WadResourceIdentifier identifier;

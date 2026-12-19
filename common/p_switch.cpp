@@ -197,9 +197,9 @@ void P_InitSwitchList(void)
 				switchdef_t on;
 				switchdef_t off;
 				on.pretexture = texture1;
-				on.frames.push_back({texture2, 0, 0});
+				on.frames.push_back({.texture = texture2, .time_min = 0, .time_rnd = 0});
 				off.pretexture = texture2;
-				off.frames.push_back({texture1, 0, 0});
+				off.frames.push_back({.texture = texture1, .time_min = 0, .time_rnd = 0});
 				P_AddSwitchPair(on, off, false);
 			}
 		}
@@ -357,7 +357,7 @@ void P_ProcessSwitchDef(OScanner& os)
 
 	if (not has_off)
 	{
-		off.frames.push_back({pretexture, 0, 0});
+		off.frames.push_back({.texture = pretexture, .time_min = 0, .time_rnd = 0});
 		off.sound = on.sound;
 	}
 	off.pretexture = on.frames.back().texture;
@@ -428,7 +428,7 @@ ResourceId* P_GetButtonTexturePtr(line_t* line, DActiveButton::EWhere& where,
 	where = static_cast<DActiveButton::EWhere>(0);
 
 	if (line->sidenum[0] == R_NOSIDE)
-		return NULL;
+		return nullptr;
 
 	side_t* side = &sides[line->sidenum[0]];
 

@@ -246,8 +246,8 @@ static visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
 		// one slot ahead of top for its [-1] entry, then top and bottom each
 		// spanning the surface width plus the sentinel column past maxx
 		const size_t width = I_GetSurfaceWidth();
-		unsigned int* spans =
-				static_cast<unsigned int*>(M_Calloc((2 * width) + 4, sizeof(*spans)));
+		auto* spans =
+				static_cast<unsigned int*>(M_Calloc((2 * width) + 4, sizeof(unsigned int)));
 		ctx.plane.visplane_spans.push_back(spans);
 
 		check->top = spans + 1;
@@ -628,7 +628,7 @@ static shaderef_t R_BuildPlaneLighting(rendercontext_t& ctx, int miny, int maxy)
 		if (lightdist >= 0.0 and lightdist < static_cast<double>(MAXLIGHTZ) * static_cast<double>(1 << LIGHTZSHIFT))
 			index = static_cast<unsigned int>(lightdist) >> LIGHTZSHIFT;
 
-		const uint16_t off = static_cast<uint16_t>(ctx.plane.planezlight[index] << 8);
+		const auto off = static_cast<uint16_t>(ctx.plane.planezlight[index] << 8);
 		ctx.plane.plane_lightoff[y] = off;
 
 		if (y == miny)
@@ -857,16 +857,16 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 
 		// The step is the span mapper's ustep, which in 16.16 is exactly
 		// eu_step * yslope[y]: per row, and independent of x. That is the trick.
-		const dsfixed_t dxa = static_cast<dsfixed_t>(xa - centerx);
+		const auto dxa = static_cast<dsfixed_t>(xa - centerx);
 
 		for (int i = 0; i < 4; i++)
 		{
-			const double Y = static_cast<double>(yslope[y0 + i]);
+			const auto Y = static_cast<double>(yslope[y0 + i]);
 
-			const dsfixed_t ustep = static_cast<dsfixed_t>(static_cast<int64_t>(eu_step * Y));
-			const dsfixed_t vstep = static_cast<dsfixed_t>(static_cast<int64_t>(ev_step * Y));
-			const dsfixed_t ucenter = static_cast<dsfixed_t>(static_cast<int64_t>(ctx.draw.dpcol.ubase + (eu_base * Y)));
-			const dsfixed_t vcenter = static_cast<dsfixed_t>(static_cast<int64_t>(ctx.draw.dpcol.vbase + (ev_base * Y)));
+			const auto ustep = static_cast<dsfixed_t>(static_cast<int64_t>(eu_step * Y));
+			const auto vstep = static_cast<dsfixed_t>(static_cast<int64_t>(ev_step * Y));
+			const auto ucenter = static_cast<dsfixed_t>(static_cast<int64_t>(ctx.draw.dpcol.ubase + (eu_base * Y)));
+			const auto vcenter = static_cast<dsfixed_t>(static_cast<int64_t>(ctx.draw.dpcol.vbase + (ev_base * Y)));
 
 			ctx.draw.dpgroup.ustep[i] = ustep;
 			ctx.draw.dpgroup.vstep[i] = vstep;
@@ -983,7 +983,7 @@ static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
 	const double lscale = static_cast<double>(NUMCOLORMAPS) / 256.0 * FRACUNIT;
 	d.lmapstep = static_cast<fixed_t>(-ctx.plane.plight * d.idstep * lscale);
 
-	const float viewcy = static_cast<float>(FIXED2DOUBLE(centeryfrac));
+	const auto viewcy = static_cast<float>(FIXED2DOUBLE(centeryfrac));
 
 	for (int x = pl->minx; x <= pl->maxx; x++)
 	{
@@ -1588,7 +1588,7 @@ static void R_DrawPortalLevel(const int nslices)
 		for (visplane_t* pl = heads[i]; pl != nullptr; pl = pl->next)
 			queues[i].push_back(pl);
 
-		any |= heads[i] != NULL;
+		any |= heads[i] != nullptr;
 	}
 
 	if (not any)
