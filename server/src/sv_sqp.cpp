@@ -24,6 +24,8 @@
 
 #include "sv_sqp.h"
 
+#include <algorithm>
+
 #include "d_main.h"
 #include "d_player.h"
 #include "md5.h"
@@ -126,7 +128,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// Write cvars
 	for (const auto & Cvar : Cvars)
 	{
-		MSG_WriteString(&ml_message, Cvar.Name.c_str());
+		MSG_WriteString(&ml_message, Cvar.Name);
 
 		// Type field
 		MSG_WriteByte(&ml_message, static_cast<byte>(Cvar.Type));
@@ -154,28 +156,24 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		case CVARTYPE_FLOAT:
 		case CVARTYPE_STRING:
 		{
-			MSG_WriteString(&ml_message, Cvar.Value.c_str());
+			MSG_WriteString(&ml_message, Cvar.Value);
 		}
 		break;
 
 		case CVARTYPE_NONE:
-		case CVARTYPE_MAX:
 		default:
 			break;
 		}
 	}
 
-	MSG_WriteHexString(&ml_message, strlen(join_password.cstring()) ? MD5SUM(join_password.cstring()).c_str() : "");
+	MSG_WriteHexString(&ml_message, not join_password.str().empty() ? MD5SUM(join_password.str()) : "");
 
 	MSG_WriteString(&ml_message, level.mapname.c_str());
 
 	// Only send timeleft if sv_timelimit has been set
     if (sv_timelimit.asInt())
     {
-        int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
-
-        if (timeleft < 0)
-            timeleft = 0;
+        const int timeleft = std::max(sv_timelimit.asInt() - (level.time / (TICRATE * 60)), 0);
 
         MSG_WriteShort(&ml_message, timeleft);
     }
@@ -190,7 +188,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 		for (int i = 0; i < teams; i++)
 		{
 			TeamInfo* teamInfo = GetTeamInfo(static_cast<team_t>(i));
-			MSG_WriteString(&ml_message, teamInfo->ColorString.c_str());
+			MSG_WriteString(&ml_message, teamInfo->ColorString);
 			MSG_WriteLong(&ml_message, teamInfo->Color);
 			MSG_WriteShort(&ml_message, teamInfo->Points);
 		}
@@ -214,7 +212,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	for (size_t i = 0; i < ::patchfiles.size(); ++i)
 	{
 		MSG_WriteString(&ml_message,
-		                D_CleanseFileName(::patchfiles[i].getBasename()).c_str());
+		                D_CleanseFileName(::patchfiles[i].getBasename()));
 	}
 
 	// resource files
@@ -224,8 +222,8 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	MSG_WriteByte(&ml_message, resource_file_names.size());
 	for(size_t i = 0; i < resource_file_names.size(); i++)
 	{
-		MSG_WriteString(&ml_message, Res_CleanseFilename(resource_file_names[i]).c_str());
-		MSG_WriteHexString(&ml_message, resource_file_hashes[i].getHexCStr());
+		MSG_WriteString(&ml_message, Res_CleanseFilename(resource_file_names[i]));
+		MSG_WriteHexString(&ml_message, resource_file_hashes[i].getHexStr());
 	}
 
 	MSG_WriteByte(&ml_message, players.size());
@@ -233,7 +231,7 @@ static void IntQryBuildInformation(const uint32_t& EqProtocolVersion,
 	// Player info
 	for(const auto& player : players)
 	{
-		MSG_WriteString(&ml_message, player.userinfo.netname.c_str());
+		MSG_WriteString(&ml_message, player.userinfo.netname);
 
 		MSG_WriteByte(&ml_message, player.userinfo.color.geta());
 		MSG_WriteByte(&ml_message, player.userinfo.color.getr());

@@ -3,20 +3,22 @@ name: Linux
 on:
   push:
     branches-ignore:
-    - 'release/[0-9]+.[0-9]+.[0-9]+'
-    - 'gh-readonly-queue/**'
-    paths-ignore:
-    - "**/*.md"
-    - README
-    - LICENSE
-    - MAINTAINERS
-    - CHANGELOG
-    - 3RD-PARTY-LICENSES
-    - config-samples/*
-    - documentation/**
-    - tools/**
+     - 'release/[0-9]+.[0-9]+.[0-9]+'
+     - 'gh-readonly-queue/**'
+    paths-ignore: &ignored_paths
+     - "**/*.md"
+     - README
+     - LICENSE
+     - MAINTAINERS
+     - CHANGELOG
+     - 3RD-PARTY-LICENSES
+     - config-samples/*
+     - documentation/**
+     - tools/**
   pull_request:
+    paths-ignore: *ignored_paths
   merge_group:
+    paths-ignore: *ignored_paths
 
 
 jobs:
