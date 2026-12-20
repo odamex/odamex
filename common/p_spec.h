@@ -396,7 +396,7 @@ inline sector_t *getNextSector (const line_t *line, const sector_t *sec)
 }
 
 
-fixed_t	P_FindLowestFloorSurrounding (sector_t *sec);
+fixed_t	P_FindLowestFloorSurrounding (const sector_t *sec);
 fixed_t	P_FindHighestFloorSurrounding (sector_t *sec);
 
 fixed_t	P_FindNextHighestFloor (sector_t *sec);
@@ -408,8 +408,8 @@ fixed_t	P_FindHighestCeilingSurrounding (sector_t *sec);	// jff 2/04/98
 fixed_t P_FindNextLowestCeiling (sector_t *sec);		// jff 2/04/98
 fixed_t P_FindNextHighestCeiling (sector_t *sec);	// jff 2/04/98
 
-fixed_t P_FindShortestTextureAround (sector_t *sec);	// jff 2/04/98
-fixed_t P_FindShortestUpperAround (sector_t *sec);		// jff 2/04/98
+fixed_t P_FindShortestTextureAround (const sector_t *sec);	// jff 2/04/98
+fixed_t P_FindShortestUpperAround (const sector_t *sec);		// jff 2/04/98
 
 sector_t* P_FindModelFloorSector (fixed_t floordestheight, sector_t *sec);	//jff 02/04/98
 sector_t* P_FindModelCeilingSector (fixed_t ceildestheight, sector_t *sec);	//jff 02/04/98
@@ -419,7 +419,7 @@ int		P_FindLineFromID (int id, int start);
 
 int		P_FindMinSurroundingLight (sector_t *sector, int max);
 
-sector_t *P_NextSpecialSector (sector_t *sec, int type, sector_t *back2);	// [RH]
+sector_t *P_NextSpecialSector (const sector_t *sec, int type, const sector_t *back2);	// [RH]
 
 
 
@@ -610,7 +610,7 @@ void	P_ProcessSwitchDef (OScanner& os);
 
 ResourceId P_GetButtonTexture(const line_t* line);
 bool	P_GetButtonInfo (const line_t *line, unsigned &state, unsigned &time);
-bool	P_SetButtonInfo (line_t *line, unsigned state, unsigned time);
+bool	P_SetButtonInfo (const line_t *line, unsigned state, unsigned time);
 
 void	P_UpdateButtons (client_t *cl);
 

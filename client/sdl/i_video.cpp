@@ -1351,14 +1351,14 @@ static void I_BlitLoadingIcon()
 
 	int bpp = surface->getBitsPerPixel();
 	int scale = std::min(CleanXfac, CleanYfac);
-	int w = texture->mWidth * scale;
-	int h = texture->mHeight * scale;
+	const int w = texture->mWidth * scale;
+	const int h = texture->mHeight * scale;
 	int x = surface->getWidth() - w;
 	int y = surface->getHeight() - h;
 
 	// offset x and y for the lower right corner of the screen
-	int ofsx = x + (scale * texture->mOffsetX);
-	int ofsy = y + (scale * texture->mOffsetY);
+	const int ofsx = x + (scale * texture->mOffsetX);
+	const int ofsy = y + (scale * texture->mOffsetY);
 
 	// save the area where the icon will be drawn to an off-screen surface
 	// so that it can be restored after the frame is blitted

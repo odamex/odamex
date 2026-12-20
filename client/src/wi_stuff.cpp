@@ -750,7 +750,7 @@ void WI_drawAnimatedBack()
 
 int WI_drawNum(int n, int x, int y, int digits)
 {
-    int		fontwidth = num[0]->mWidth;
+    const int	fontwidth = num[0]->mWidth;
 
 	if (digits < 0)
 	{

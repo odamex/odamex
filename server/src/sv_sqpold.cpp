@@ -166,7 +166,7 @@ void SV_SendServerInfo()
 	const std::vector<std::string>& resource_file_names = Res_GetResourceFileNames();
 	const std::vector<OMD5Hash>& resource_file_hashes = Res_GetResourceFileHashes();
 
-	size_t resource_file_count = std::min<size_t>(resource_file_names.size(), 255);
+	const size_t resource_file_count = std::min<size_t>(resource_file_names.size(), 255);
 
 	MSG_WriteByte(&ml_message, resource_file_count - 1);
 

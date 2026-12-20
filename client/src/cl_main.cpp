@@ -327,7 +327,7 @@ static int CL_CalculateWorldIndexDriftCorrection()
 		world_index_accum += CORRECTION_PERIOD * delta;
 
 	// truncate the decimal portion of world_index_accum
-	int correction = static_cast<int>(world_index_accum);
+	const int correction = static_cast<int>(world_index_accum);
 
 	// reset world_index_accum if our correction will affect world_index
 	if (correction != 0)

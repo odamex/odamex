@@ -83,7 +83,7 @@ void DrawTexture(int x, int y, const float scale,
 void DrawTranslatedTexture(int x, int y, const float scale,
                          const x_align_t x_align, const y_align_t y_align,
                          const x_align_t x_origin, const y_align_t y_origin,
-                         const Texture* texture, byte* translation,
+                         const Texture* texture, const byte* translation,
                          const bool force_opaque = false,
                          const bool use_patch_offsets = false,
                          const int y_pixel_nudge = 0);

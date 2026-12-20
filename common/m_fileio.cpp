@@ -186,7 +186,7 @@ int32_t M_FileLength(const std::string& filename)
 	FILE *f = fopen(filename.c_str(), "rb");
 	if (f == nullptr)
 		return -1;
-	int32_t length = M_FileLength(f);
+	const int32_t length = M_FileLength(f);
 	fclose(f);
 	return length;
 }
@@ -808,7 +808,7 @@ std::vector<std::string> M_ListDirectoryContents(const std::string& base_path, s
 			struct dirent* ent;
 			while ((ent = readdir(dir)) != nullptr)
 			{
-				std::string name(ent->d_name);
+				const std::string name(ent->d_name);
 				std::string path = base_path;
 				path += PATHSEPCHAR;
 				path += name;

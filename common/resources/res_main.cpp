@@ -270,11 +270,11 @@ void ResourceManager::openResourceFiles(const std::vector<std::string>& filename
 //
 void ResourceManager::closeAllResourceContainers()
 {
-	for (auto& resource : mResources)
+	for (const auto& resource : mResources)
 		releaseResourceData(getResourceId(resource.mPath));
 	mResources.clear();
 
-	for (auto& container : mResourceContainers)
+	for (const auto& container : mResourceContainers)
 		delete container.mResourceContainer;
 	mResourceContainers.clear();
 
@@ -393,7 +393,7 @@ const std::string& ResourceManager::getResourceContainerFileName(const ResourceI
 	const ResourceContainer* container = getResourceContainer(res_id);
 	if (container)
 		return getResourceContainerRecord(container)->mFileName;
-	static std::string empty_string;
+	static const std::string empty_string;
 	return empty_string;
 }
 
@@ -570,8 +570,8 @@ void ResourceManager::dump() const
 
 		assert(res_rec.mResourceContainer != nullptr);
 
-		bool cached = mCache->getData(res_id) != nullptr;
-		bool visible = mNameTranslator.checkNameVisibility(path, res_id);
+		const bool cached = mCache->getData(res_id) != nullptr;
+		const bool visible = mNameTranslator.checkNameVisibility(path, res_id);
 
 		char status = '-';
 		if (cached)
@@ -658,13 +658,13 @@ OMD5Hash Res_ContentDigest(const std::string& path)
 
 	if (M_IsDirectory(path))
 	{
-		DirectoryResourceContainer container(ospath);
+		const DirectoryResourceContainer container(ospath);
 		return container.getContentDigest();
 	}
 
 	if (M_IsFile(path) and Res_IsZipFile(ospath))
 	{
-		ZipResourceContainer container(ospath);
+		const ZipResourceContainer container(ospath);
 		return container.getContentDigest();
 	}
 
@@ -838,7 +838,7 @@ uint32_t Res_GetResourceSize(const ResourceId res_id)
 //
 bool Res_CheckMap(const OString& mapname)
 {
-	ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
+	const ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
 	const ResourceId res_id = Res_GetResourceId(mapname, directory);
 	return resource_manager.validateResourceId(res_id);
 }
@@ -852,7 +852,7 @@ bool Res_CheckMap(const OString& mapname)
 //
 bool Res_IsUDMFMap(const OString& mapname)
 {
-	ResourcePath directory = Res_MakeResourcePath(mapname, udmf_maps_directory_name);
+	const ResourcePath directory = Res_MakeResourcePath(mapname, udmf_maps_directory_name);
 	const ResourceId res_id = Res_GetResourceId(mapname, directory);
 	return resource_manager.validateResourceId(res_id);
 }
@@ -909,7 +909,7 @@ bool Res_FindHiddenUDMFMap(const OString& mapname, std::string& udmf_file, std::
 //
 bool Res_IsMapFromPWAD(const OString& mapname)
 {
-	ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
+	const ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
 
 	return Res_IsResourceFromPWAD(Res_GetResourceId(mapname, directory));
 }
@@ -925,7 +925,7 @@ bool Res_IsMapFromPWAD(const OString& mapname)
 //
 ResourceId Res_GetMapResourceId(const OString& lump_name, const OString& mapname)
 {
-	ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
+	const ResourcePath directory = Res_MakeResourcePath(mapname, maps_directory_name);
 	const ResourceId map_marker_res_id = Res_GetResourceId(mapname, directory);
 	const ResourceId map_lump_res_id = Res_GetResourceId(lump_name, directory);
 

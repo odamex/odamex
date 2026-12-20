@@ -45,7 +45,7 @@ OMD5Hash Res_MD5(const std::string& filename)
 	OMD5Hash rvo;
 
 	const int file_chunk_size = 8192;
-	auto fp = uqFile(fopen(filename.c_str(), "rb"));
+	const auto fp = uqFile(fopen(filename.c_str(), "rb"));
 
 	if (not fp)
 		return rvo;
@@ -87,7 +87,7 @@ OCRC32Sum Res_CRC32(const std::string& filename)
 	OCRC32Sum rvo;
 
 	const int file_chunk_size = 8192;
-	auto fp = uqFile(fopen(filename.c_str(), "rb"));
+	const auto fp = uqFile(fopen(filename.c_str(), "rb"));
 
 	if (not fp)
 		return rvo;
@@ -122,7 +122,7 @@ std::string Res_CleanseFilename(const std::string& filename)
 	std::string newname(filename);
 	FixPathSeparator(newname);
 
-	size_t slash = newname.find_last_of(PATHSEPCHAR);
+	const size_t slash = newname.find_last_of(PATHSEPCHAR);
 	if (slash != std::string::npos)
 		newname = newname.substr(slash + 1, newname.length() - slash);
 

@@ -69,8 +69,8 @@ template <> struct std::hash<NamespacedResourceName>
 {
 	size_t operator()(const NamespacedResourceName& namespaced_resource_name) const
 	{
-		std::hash<int> ns_hashfunc;
-		std::hash<OString> name_hashfunc;
+		const std::hash<int> ns_hashfunc;
+		const std::hash<OString> name_hashfunc;
 		return (ns_hashfunc(1 + namespaced_resource_name.ns) << 26) ^ name_hashfunc(namespaced_resource_name.name);
 	}
 };

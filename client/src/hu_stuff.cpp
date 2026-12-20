@@ -208,7 +208,7 @@ void HU_Init()
 //
 void HU_Shutdown()
 {
-	ResourceId res_id = Res_GetTextureResourceId("SBLINE", GRAPHICS);
+	const ResourceId res_id = Res_GetTextureResourceId("SBLINE", GRAPHICS);
 	Res_ReleaseResource(res_id);
 	sbline = nullptr;
 
@@ -483,7 +483,7 @@ static void HU_DrawChatPrompt()
 	int scaledxfac = V_TextScaleXAmount();
 	int scaledyfac = V_TextScaleYAmount();
 
-	OFont* font = V_GetFaceFont(FACE_SMALL, std::max(scaledxfac, 1));
+	const OFont* font = V_GetFaceFont(FACE_SMALL, std::max(scaledxfac, 1));
 
 	// Determine what Y height to display the chat prompt at.
 	// * I_GetSurfaceHeight() is the "actual" screen height.
@@ -517,7 +517,7 @@ static void HU_DrawChatPrompt()
 	else if (HU_ChatMode() == CHAT_NORMAL)
 		prompt = "Say: ";
 
-	int promptwidth = font->getTextWidth(prompt);
+	const int promptwidth = font->getTextWidth(prompt);
 	int x = (font->getTextWidth('_') * 2) + promptwidth;
 
 	// figure out if the text is wider than the screen.

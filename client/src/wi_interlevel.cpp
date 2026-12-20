@@ -234,7 +234,7 @@ void WI_ParseZDoomPic(OScanner& os, std::vector<interlevelanim_t>& anims, interl
 	int y = os.getTokenInt();
 	os.mustScan(8);
 	OLumpName picname = os.getToken();
-	ResourceId picnum = Res_GetTextureResourceId(OStringToUpper(picname.c_str()), GRAPHICS);
+	const ResourceId picnum = Res_GetTextureResourceId(OStringToUpper(picname.c_str()), GRAPHICS);
 	if (!twoanims && cond2.condition != animcondition_t::None)
 		anims.emplace_back(std::vector<interlevelframe_t>{interlevelframe_t{picname, picnum, "", ResourceId::INVALID_ID, interlevelframe_t::DurationInf, 0, 0}}, std::vector<interlevelcond_t>{cond1, cond2}, x, y);
 	else
@@ -268,7 +268,7 @@ void WI_ParseZDoomAnim(OScanner& os, std::vector<interlevelanim_t>& anims, inter
 			os.error("Expected identifier, got \"{}\".", os.getToken());
 		}
 		OLumpName framename = os.getToken();
-		ResourceId frameresourceid = Res_GetTextureResourceId(OStringToUpper(framename.c_str()), GRAPHICS);
+		const ResourceId frameresourceid = Res_GetTextureResourceId(OStringToUpper(framename.c_str()), GRAPHICS);
 		// frametype_t is a set of flags, so a combination is not one of its enumerators
 		interlevelframe_t::frametype_t type = (i == 0 ?
 			// NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)

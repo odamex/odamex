@@ -430,7 +430,7 @@ bool OTransfer::tick()
 
 	// Verify that the file is what the server wants and is not a renamed
 	// commercial WAD.
-	OMD5Hash actualHash = Res_MD5(m_filePart);
+	const OMD5Hash actualHash = Res_MD5(m_filePart);
 	if (W_IsFilehashCommercialWAD(actualHash))
 	{
 		remove(m_filePart.c_str());

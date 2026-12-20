@@ -675,7 +675,7 @@ void ParseUMapInfoLump(const ResourceId res_id, const OLumpName& lumpname)
 
 void ParseUMapInfoLump(const std::string& lumpname)
 {
-	ResourceId res_id = Res_GetResourceId(lumpname, NS_GLOBAL);
+	const ResourceId res_id = Res_GetResourceId(lumpname, NS_GLOBAL);
 	if (res_id == ResourceId::INVALID_ID)
 		I_Error("Unable to locate mapinfo lump \"{}\"", lumpname);
 	ParseUMapInfoLump(res_id, lumpname);

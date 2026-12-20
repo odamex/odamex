@@ -1083,7 +1083,7 @@ bool C_BlendConCharsSheet(const ResourceId res_id)
 			static_cast<size_t>(temp_surface->getPitch()) * width);
 
 	// paste the sheet into the linear byte buffer
-	DCanvas* canvas = temp_surface->getDefaultCanvas();
+	const DCanvas* canvas = temp_surface->getDefaultCanvas();
 	canvas->DrawTexture(texture, 0, 0);
 
 	for (ptrdiff_t i = 0; i < glyph_count; i++)
@@ -1284,7 +1284,7 @@ static void C_SetConsoleDimensions(int width, int height)
 				ConsoleLineList::iterator next_line_it = current_line_it;
 				++next_line_it;
 
-				ConsoleLine new_line = current_line_it->split(ConWrapWidth);
+				const ConsoleLine new_line = current_line_it->split(ConWrapWidth);
 				Lines.insert(next_line_it, new_line);
 			}
 		}
@@ -1998,7 +1998,7 @@ void C_DrawConsole()
 		if (CL_IsDownloading())
 		{
 			// Use the remaining space for a download bar.
-			size_t chars = (primary_surface_width - CONPX(8)) / ConCharSize;
+			const size_t chars = (primary_surface_width - CONPX(8)) / ConCharSize;
 			std::string download;
 
 			// Stamp out the text bits.

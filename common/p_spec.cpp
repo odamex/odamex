@@ -545,14 +545,14 @@ static void P_SpawnExtra();
 //
 // Returns the next special sector attached to this sector
 // with a certain special.
-sector_t *P_NextSpecialSector (sector_t *sec, int type, sector_t *nogood)
+sector_t *P_NextSpecialSector (const sector_t *sec, int type, const sector_t *nogood)
 {
 	sector_t *tsec;
 	int i;
 
 	for (i = 0; i < sec->linecount; i++)
 	{
-		line_t *ln = sec->lines[i];
+		const line_t* ln = sec->lines[i];
 
 		tsec = ln->frontsector;
 		if (not (ln->flags & ML_TWOSIDED) or not tsec)
@@ -580,7 +580,7 @@ sector_t *P_NextSpecialSector (sector_t *sec, int type, sector_t *nogood)
 // P_FindLowestFloorSurrounding()
 // FIND LOWEST FLOOR HEIGHT IN SURROUNDING SECTORS
 //
-fixed_t P_FindLowestFloorSurrounding (sector_t* sec)
+fixed_t P_FindLowestFloorSurrounding (const sector_t* sec)
 {
 	int i;
 	line_t *check;
@@ -595,9 +595,9 @@ fixed_t P_FindLowestFloorSurrounding (sector_t* sec)
 		if (not other)
 			continue;
 
-		fixed_t v1height =
+		const fixed_t v1height =
 			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
-		fixed_t v2height =
+		const fixed_t v2height =
 			P_FloorHeight(sec->lines[i]->v1->x, sec->lines[i]->v1->y, other);
 
 		height = std::min(v1height, height);
@@ -981,10 +981,10 @@ static fixed_t P_GetDefaultTextureHeight()
 //
 // jff 02/03/98 Add routine to find shortest lower texture
 //
-fixed_t P_FindShortestTextureAround(sector_t *sec)
+fixed_t P_FindShortestTextureAround(const sector_t *sec)
 {
 	int minsize = limits::MAXINT;
-	fixed_t default_texture_height = P_GetDefaultTextureHeight();
+	const fixed_t default_texture_height = P_GetDefaultTextureHeight();
 	side_t *side;
 	// [EB] Boom excludes untextured tiers from the shortest-texture search
 	// unless vanilla shorttex compatibility is requested
@@ -1031,10 +1031,10 @@ fixed_t P_FindShortestTextureAround(sector_t *sec)
 //
 // jff 03/20/98 Add routine to find shortest upper texture
 //
-fixed_t P_FindShortestUpperAround(sector_t *sec)
+fixed_t P_FindShortestUpperAround(const sector_t *sec)
 {
 	int minsize = limits::MAXINT;
-	fixed_t default_texture_height = P_GetDefaultTextureHeight();
+	const fixed_t default_texture_height = P_GetDefaultTextureHeight();
 	side_t *side;
 	// [EB] Boom excludes untextured tiers from the shortest-texture search
 	// unless vanilla shorttex compatibility is requested

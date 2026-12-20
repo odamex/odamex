@@ -2717,7 +2717,7 @@ bool P_ShootLine(line_t& li, const fixed_t frac)
 		return false;
 
 	// check for shooting sky floors
-	bool skyfloor1 = R_ResourceIdIsSkyFlat(sec1->floor_res_id);
+	const bool skyfloor1 = R_ResourceIdIsSkyFlat(sec1->floor_res_id);
 	if (precise and skyfloor1 and z < floorheight1)
 		return false;
 

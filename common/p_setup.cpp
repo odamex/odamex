@@ -263,7 +263,7 @@ void P_LoadVertexes (const ResourceId lump)
 	vertexes = Z_Malloc<vertex_t>(numvertexes, PU_LEVEL);
 
 	// Load data into cache.
-	auto* data = P_CacheMapLump<mapvertex_t>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<mapvertex_t>(lump, PU_STATIC);
 
 	// Copy and convert vertex coordinates,
 	// internal representation as fixed.
@@ -358,7 +358,7 @@ void P_LoadSegs(const ResourceId lump)
 
 	numsegs = P_MapLumpLength(lump) / sizeof(MapSegType);
 	segs = Z_Calloc<seg_t>(numsegs, PU_LEVEL);
-	auto* const data = P_CacheMapLump<MapSegType>(lump, PU_STATIC);
+	const auto* const data = P_CacheMapLump<MapSegType>(lump, PU_STATIC);
 
 	for (int i = 0; i < numsegs; i++)
 	{
@@ -398,7 +398,7 @@ void P_LoadSubsectors(const ResourceId lump)
 
 	numsubsectors = P_MapLumpLength(lump) / sizeof(MapSubsectorType);
 	subsectors = Z_Calloc<subsector_t>(numsubsectors, PU_LEVEL);
-	auto* data = P_CacheMapLump<MapSubsectorType>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<MapSubsectorType>(lump, PU_STATIC);
 
 	for (int i = 0; i < numsubsectors; i++)
 	{
@@ -425,7 +425,7 @@ void P_LoadSectors (const ResourceId lump)
 	// denis - properly construct sectors so that smart pointers they contain don't get screwed
 	sectors = new sector_t[numsectors];
 
-	auto* data = P_CacheMapLump<mapsector_t>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<mapsector_t>(lump, PU_STATIC);
 
 	const int defSeqType = (level.flags & LEVEL_SNDSEQTOTALCTRL) ? 0 : -1;
 
@@ -568,7 +568,7 @@ void P_LoadNodes(const ResourceId lump)
 
 	numnodes = (P_MapLumpLength(lump) - headerSize) / sizeof(MapNodeType);
 	nodes = static_cast<node_t*>(Z_Malloc(numnodes * sizeof(node_t), PU_LEVEL));
-	byte* data = reinterpret_cast<byte*>(P_CacheMapLump<MapNodeType>(lump, PU_STATIC));
+	const byte* data = reinterpret_cast<byte*>(P_CacheMapLump<MapNodeType>(lump, PU_STATIC));
 
 	const MapNodeType* mn = reinterpret_cast<const MapNodeType*>(data + headerSize);
 	node_t* no = nodes;
@@ -922,9 +922,9 @@ void P_LoadExtendedNodes(const ResourceId lump, nodetype_t nodetype)
 //
 void P_LoadThings (const ResourceId lump)
 {
-	auto* data = P_CacheMapLump<mapthing_t>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<mapthing_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
-	size_t count = P_MapLumpLength(lump) / sizeof(mapthing_t);
+	const size_t count = P_MapLumpLength(lump) / sizeof(mapthing_t);
 
 	P_HordeClearSpawns();
 	playerstarts.clear();
@@ -1001,7 +1001,7 @@ void P_LoadThings2 (const ResourceId lump, int position)
 {
 	auto* data = P_CacheMapLump<mapthing2_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
-	size_t count = P_MapLumpLength(lump) / sizeof(mapthing2_t);
+	const size_t count = P_MapLumpLength(lump) / sizeof(mapthing2_t);
 	auto things = std::span{data, count};
 
 	P_HordeClearSpawns();
@@ -1219,7 +1219,7 @@ void P_LoadLineDefs(const ResourceId lump)
 {
 	numlines = P_MapLumpLength(lump) / sizeof(maplinedef_t);
 	lines = Z_Calloc<line_t>(numlines, PU_LEVEL);
-	auto* data = P_CacheMapLump<maplinedef_t>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<maplinedef_t>(lump, PU_STATIC);
 	const auto guard = nonstd::make_scope_exit([&]{ Res_ReleaseResource(lump); });
 
 	const bool reservedLine = P_GetLevelCompData(::level.level_fingerprint).reservedLineFlag;
@@ -1271,7 +1271,7 @@ void P_LoadLineDefs2 (const ResourceId lump)
 {
 	numlines = P_MapLumpLength(lump) / sizeof(maplinedef2_t);
 	lines = Z_Calloc<line_t>(numlines, PU_LEVEL);
-	auto* data = P_CacheMapLump<maplinedef2_t>(lump, PU_STATIC);
+	const auto* data = P_CacheMapLump<maplinedef2_t>(lump, PU_STATIC);
 
 	const maplinedef2_t* mld = data;
 	line_t* ld = lines;
@@ -2172,7 +2172,7 @@ void P_LoadReject(const ResourceId lumpnum, int totallines)
 	{
 		DPrintFmt("Reject matrix is not valid. It will be padded to the correct size.\n");
 		rejectmatrix = Z_Malloc<byte>(correctsize, PU_LEVEL);
-		byte* rejectdata = P_CacheMapLump<byte>(lumpnum, PU_STATIC);
+		const byte* rejectdata = P_CacheMapLump<byte>(lumpnum, PU_STATIC);
 		memcpy(rejectmatrix, rejectdata, lumpsize);
 		Res_ReleaseResource(lumpnum);
 		memset(rejectmatrix + lumpsize, 0, correctsize - lumpsize);
@@ -2209,7 +2209,7 @@ void P_ValidateMap(const OString& mapname)
 {
 	// TODO: this will need to be updated for UDMF and/or an internal nodebuilder
 	// UDMF has a different set of lumps, and a nodebuilder could create some of the missing lumps
-	auto checkMapLump = [&mapname](const char* name) {
+	const auto checkMapLump = [&mapname](const char* name) {
 		if (not Res_CheckResource(Res_GetMapResourceId(name, mapname)))
 			I_Error("{} lump is missing for map {}\n", name, level.mapname);
 	};
@@ -2600,7 +2600,7 @@ void P_SetTransferHeightBlends(side_t* sd, const mapsidedef_t* msd)
 		*blend_color = argb_t(0, 255, 255, 255);
 		*res_id_ptr = ResourceId::INVALID_ID;
 
-		int colormap_index = R_ColormapNumForName(texture_name.c_str());
+		const int colormap_index = R_ColormapNumForName(texture_name.c_str());
 		if (colormap_index != 0)
 		{
 			*blend_color = R_BlendForColormap(colormap_index);

@@ -58,7 +58,7 @@ bool Res_ValidateZipData(const uint8_t* data, size_t length)
 bool Res_ValidateDehackedData(const uint8_t* data, size_t length)
 {
 	const char magic_str[] = "Patch File for DeHackEd v";
-	uint32_t magic_len = strlen(magic_str);
+	const uint32_t magic_len = strlen(magic_str);
 
 	return length >= magic_len and strnicmp(reinterpret_cast<const char*>(data), magic_str, magic_len) == 0;
 }
@@ -131,8 +131,8 @@ bool Res_ValidatePCSpeakerSoundData(const uint8_t* data, size_t length)
 {
 	if (length > 4)
 	{
-		int16_t magic = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 0));
-		int16_t sample_length = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 2));
+		const int16_t magic = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 0));
+		const int16_t sample_length = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 2));
 		return magic == 0x0000 and static_cast<size_t>(sample_length) + 4 == length;
 	}
 	return false;

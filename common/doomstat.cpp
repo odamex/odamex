@@ -36,6 +36,7 @@ GameMode_t		gamemode = undetermined;
 GameMission_t	gamemission = doom;
 
 // Language.
+// NOLINTNEXTLINE(misc-const-correctness) - cvar callback signature is fixed
 CVAR_FUNC_IMPL(language)
 {
 	SetLanguageIDs();

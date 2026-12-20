@@ -276,7 +276,7 @@ void R_PrecacheLevel()
 	TThinkerIterator<AActor> iterator;
 	while ( (actor = iterator.Next ()) )
 	{
-		auto it = sprites.find(actor->sprite);
+		const auto it = sprites.find(actor->sprite);
 		if (it != sprites.end())
 			R_CacheSprite(&it->second);
 	}

@@ -361,7 +361,7 @@ void StringTable::loadStringsLump(const ResourceId language_res_id, const bool e
 {
 	// Can't use Z_Malloc this early, so we use raw new/delete.
 	const char* language_data = Res_LoadResource<char>(language_res_id, PU_CACHE);
-	size_t len = Res_GetResourceSize(language_res_id);
+	const size_t len = Res_GetResourceSize(language_res_id);
 
 	// String replacement pass.  Strings in an later pass can be replaced
 	// by a string in an earlier pass from another lump.

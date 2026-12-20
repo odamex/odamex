@@ -200,7 +200,7 @@ public:
 	{
 		if (mBuffer and not eof())
 		{
-			size_t read_cnt = std::min(mSeekPos + length, mLength) - mSeekPos;
+			const size_t read_cnt = std::min(mSeekPos + length, mLength) - mSeekPos;
 			memcpy(data, mBuffer + mSeekPos, read_cnt);
 			mSeekPos += read_cnt;
 			return read_cnt;

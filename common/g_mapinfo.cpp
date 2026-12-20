@@ -1580,8 +1580,8 @@ void ParseEpisodeInfo(OScanner& os)
 			break;
 	}
 
-	bool map_res_id_not_found = Res_GetResourceId(map.c_str(), NS_GLOBAL) == ResourceId::INVALID_ID;
-	bool extended_res_id_not_found = Res_GetResourceId("EXTENDED", NS_GLOBAL) == ResourceId::INVALID_ID;
+	const bool map_res_id_not_found = Res_GetResourceId(map.c_str(), NS_GLOBAL) == ResourceId::INVALID_ID;
+	const bool extended_res_id_not_found = Res_GetResourceId("EXTENDED", NS_GLOBAL) == ResourceId::INVALID_ID;
 	if (remove or (optional and map_res_id_not_found) or (extended and extended_res_id_not_found))
 	{
 		// If the remove property is given for an episode, remove it.
@@ -1978,7 +1978,7 @@ void ParseMapInfoLump(const ResourceId res_id, const OLumpName& lumpname)
 
 void ParseMapInfoLump(const std::string& lumpname)
 {
-	ResourceId res_id = Res_GetResourceId(lumpname, NS_GLOBAL);
+	const ResourceId res_id = Res_GetResourceId(lumpname, NS_GLOBAL);
 	if (res_id == ResourceId::INVALID_ID)
 		I_Error("Unable to locate mapinfo lump \"{}\"", lumpname);
 	ParseMapInfoLump(res_id, lumpname);

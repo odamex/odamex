@@ -383,7 +383,7 @@ void ST_voteDraw (int y) {
 
 	int xscale = hud_scale ? CleanXfac : 1;
 	int yscale = hud_scale ? CleanYfac : 1;
-	OFont* font = V_GetHudFontSized(8 * yscale);
+	const OFont* font = V_GetHudFontSized(8 * yscale);
 
 	// Vote Result/Countdown
 	std::ostringstream buffer;
@@ -469,7 +469,7 @@ void ST_voteDraw (int y) {
 		    TEXTCOLOR_NORMAL, TEXTCOLOR_GREEN, TEXTCOLOR_NORMAL, TEXTCOLOR_GOLD, noStr,
 		    TEXTCOLOR_NORMAL, TEXTCOLOR_RED, TEXTCOLOR_NORMAL);
 
-		int hint_w = font->getTextWidth(hint.c_str());
+		const int hint_w = font->getTextWidth(hint.c_str());
 		int hx = (I_GetSurfaceWidth() - hint_w) >> 1;
 
 		y += yscale * 8; // place one line below the votestring lines
@@ -1743,8 +1743,8 @@ void MultiKillHud()
 		const int surface_width = I_GetSurfaceWidth(),
 			      surface_height = I_GetSurfaceHeight();
 		const OFont* banner_font = V_GetBannerFont("FONT_MK", ::CleanYfac);
-		int w = banner_font->getTextWidth(line.multiKillText.c_str());
-		int h = banner_font->getHeight();
+		const int w = banner_font->getTextWidth(line.multiKillText.c_str());
+		const int h = banner_font->getHeight();
 
 		line.lucent = lucentFade(::gametic - tics.lastKillTime, SPREE_FADE_TICS,
 			                      SPREE_DISPLAY_TICS);
@@ -1938,7 +1938,7 @@ void LevelStateHUD()
 	const int surface_width = I_GetSurfaceWidth(), surface_height = I_GetSurfaceHeight();
 	const OFont* banner_font = V_GetBannerFont("FONT_SM", ::CleanYfac);
 	int w = banner_font->getTextWidth(lines.title.c_str());
-	int h = banner_font->getHeight();
+	const int h = banner_font->getHeight();
 
 	// Subtitle slots are filled out of order, so the block ends at the last one
 	// that actually holds text.

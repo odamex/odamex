@@ -63,7 +63,7 @@ bool OResFile::make(OResFile& out, const std::string& file)
 		return false;
 	}
 
-	OMD5Hash hash = Res_MD5(file);
+	const OMD5Hash hash = Res_MD5(file);
 	if (hash.empty())
 	{
 		return false;
@@ -105,7 +105,7 @@ bool OResFile::makeDirectory(OResFile& out, const std::string& dir)
 	while (not fullpath.empty() and M_IsPathSep(fullpath.back()))
 		fullpath.pop_back();
 
-	std::string basename = M_ExtractFileName(fullpath);
+	const std::string basename = M_ExtractFileName(fullpath);
 	if (basename.empty())
 	{
 		return false;
@@ -413,7 +413,7 @@ bool M_ResolveWantedFile(OResFile& out, const OWantFile& wanted, resolve_policy_
 			return OResFile::make(out, wanted.getWantedPath());
 		}
 
-		OMD5Hash hash = Res_MD5(wanted.getWantedPath());
+		const OMD5Hash hash = Res_MD5(wanted.getWantedPath());
 		if (wanted.getWantedMD5() == hash)
 		{
 			// File matches our hash.

@@ -79,6 +79,7 @@ static void Res_WarpPixels(PIXEL* dest, const PIXEL* source, const int width, co
 // them, its mask, so that its holes move with it, and the native ARGB pixels
 // that 32-bit mode draws.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
 static void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 {
 	const int width = source_texture->mWidth;
@@ -212,6 +213,7 @@ void Texture::placeARGBPlane()
 //
 uint32_t Texture::calculateSize(int width, int height)
 {
+	// NOLINTNEXTLINE(misc-const-correctness) - client builds add to it
 	uint32_t size = calculateHeaderSize(width, height);
 	#if CLIENT_APP
 	size += calculateDataSize(width, height);
@@ -243,8 +245,10 @@ void Res_CopySubimage(Texture* dest_texture, const Texture* source_texture,
 	const fixed_t ystep = FixedDiv(sourceheight << FRACBITS, destheight << FRACBITS) + 1;
 
 	const int dest_offset = (dx1 * dest_texture->mHeight) + dy1;
+	// NOLINTNEXTLINE(misc-const-correctness) - written through *dest++
 	palindex_t* dest = dest_texture->mData + dest_offset;
 	// a source without a mask is drawn everywhere
+	// NOLINTNEXTLINE(misc-const-correctness) - written through *dest_mask++
 	uint8_t* dest_mask = dest_texture->mMask ? dest_texture->mMask + dest_offset : nullptr;
 
 	fixed_t xfrac = 0;
@@ -505,7 +509,7 @@ uint32_t TextureManager::loadResource(uint8_t* data, const ResourceId res_id, ui
 //
 const ResourceLoader* TextureManager::getResourceLoader(const ResourceId res_id) const
 {
-	ResourceLoaderLookupTable::const_iterator it = mResourceLoaderLookup.find(res_id);
+	const ResourceLoaderLookupTable::const_iterator it = mResourceLoaderLookup.find(res_id);
 	if (it != mResourceLoaderLookup.end())
 		return it->second;
 	return nullptr;
@@ -530,23 +534,23 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 	}
 
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
-	uint32_t res_size = accessor->getResourceSize(res_id);
+	const uint32_t res_size = accessor->getResourceSize(res_id);
 	auto* raw_def_data = new uint8_t[res_size];
 	accessor->loadResource(res_id, raw_def_data, res_size);
 
 	if (res_size < 4)		// not long enough to store definition_count
 		return;
 
-	int32_t definition_count = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + 0)));
+	const int32_t definition_count = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + 0)));
 	for (int32_t i = 0; i < definition_count; i++)
 	{
-		int32_t def_offset = (4 * i) + 4;
+		const int32_t def_offset = (4 * i) + 4;
 		if (std::cmp_less(res_size, def_offset))
 			break;
 
 		// Read a texture definition, create a CompositeTextureDefinition,
 		// and add a new CompositeTextureLoader to the list.
-		int32_t tex_offset = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + def_offset)));
+		const int32_t tex_offset = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + def_offset)));
 		if (res_size < static_cast<uint32_t>(tex_offset) + 22)
 			break;
 
@@ -563,7 +567,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 		if (Res_CheckResource(existing_res_id))
 			continue;
 
-		CompositeTextureDefinition tex_def = buildCompositeTextureDefinition(raw_def_data + tex_offset, pnames_lookup);
+		const CompositeTextureDefinition tex_def = buildCompositeTextureDefinition(raw_def_data + tex_offset, pnames_lookup);
 
 		if (missing_patch_texture.empty())
 		{
@@ -601,7 +605,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 	tex_def.mWidth = LESHORT(*reinterpret_cast<const int16_t*>(data + 12));
 	tex_def.mHeight = LESHORT(*reinterpret_cast<const int16_t*>(data + 14));
 
-	int16_t patch_count = LESHORT(*reinterpret_cast<const int16_t*>(data + 20));
+	const int16_t patch_count = LESHORT(*reinterpret_cast<const int16_t*>(data + 20));
 	for (int16_t j = 0; j < patch_count; j++)
 	{
 		const uint8_t* patch_data = data + 22 + (10 * j);
@@ -613,7 +617,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 		patch_def.mOriginY = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 2));
 
 		// TODO: handle invalid pnames indices
-		int16_t patch_num = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 4));
+		const int16_t patch_num = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 4));
 		if (static_cast<size_t>(patch_num) < pnames_lookup.size())
 			patch_def.mResId = pnames_lookup[patch_num];
 	}
@@ -636,7 +640,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 	if (not Res_CheckResource(pnames_res_id))
 		I_Error("Res_InitTextures: PNAMES lump not found");
 
-	uint32_t pnames_size = Res_GetResourceSize(pnames_res_id);
+	const uint32_t pnames_size = Res_GetResourceSize(pnames_res_id);
 	if (pnames_size < 4)			// not long enough to store pnames_count
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
@@ -644,7 +648,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 	auto* pnames_raw_data = new uint8_t[pnames_size];
 	accessor->loadResource(pnames_res_id, pnames_raw_data, pnames_size);
 
-	int32_t pnames_count = LELONG(*(reinterpret_cast<int32_t*>(pnames_raw_data + 0)));
+	const int32_t pnames_count = LELONG(*(reinterpret_cast<int32_t*>(pnames_raw_data + 0)));
 	if ((static_cast<uint32_t>(pnames_count) * 8) + 4 != pnames_size)
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
@@ -791,7 +795,7 @@ void AnimatedTextureManager::readAnimationDefinitions()
 //
 ResourceId AnimatedTextureManager::getResourceId(const ResourceId res_id) const
 {
-	ResourceIdMap::const_iterator it = mTextureTranslation.find(res_id);
+	const ResourceIdMap::const_iterator it = mTextureTranslation.find(res_id);
 	if (it != mTextureTranslation.end())
 		return it->second;
 	return res_id;
@@ -907,7 +911,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 	if (not Res_CheckResource(res_id))
 		return;
 
-	uint32_t lumplen = Res_GetResourceSize(res_id);
+	const uint32_t lumplen = Res_GetResourceSize(res_id);
 	if (lumplen == 0)
 		return;
 
@@ -925,10 +929,10 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 		if (*ptr == 255)
 			break;
 
-		bool is_wall = *ptr & 1;
+		const bool is_wall = *ptr & 1;
 		const OString start_name = OStringToUpper(reinterpret_cast<const char*>(ptr + 10), 8);
 		const OString end_name = OStringToUpper(reinterpret_cast<const char*>(ptr + 1), 8);
-		TextureSearchOrdering search_ordering = is_wall ? WALL : FLOOR;
+		const TextureSearchOrdering search_ordering = is_wall ? WALL : FLOOR;
 
 		const ResourceId start_res_id = Res_GetTextureResourceId(start_name, search_ordering, false);
 		const ResourceId end_res_id = Res_GetTextureResourceId(end_name, search_ordering, false);
@@ -953,7 +957,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 			anim.uniqueframes = false;
 			anim.curframe = 0;
 			std::ranges::copy(frames, anim.framepic);
-			int speed = LELONG(*reinterpret_cast<const int*>(ptr + 19));
+			const int speed = LELONG(*reinterpret_cast<const int*>(ptr + 19));
 			anim.speedmin[0] = anim.speedmax[0] = speed;
 			anim.countdown = speed - 1;
 
@@ -1178,7 +1182,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 			const char* name = Res_GetResourceName(res_id).c_str();
 			const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 
-			OScannerConfig config = {
+			const OScannerConfig config = {
 			    .lumpName = name,
 			    .semiComments = false,
 			    .cComments = true,
@@ -1304,7 +1308,7 @@ void AnimatedTextureManager::updateAnimatedTextures()
 				break;
 			}
 
-			int speedframe = anim->uniqueframes ? anim->curframe : 0;
+			const int speedframe = anim->uniqueframes ? anim->curframe : 0;
 
 			if (anim->speedmin[speedframe] == anim->speedmax[speedframe])
 				anim->countdown = anim->speedmin[speedframe];
@@ -1615,6 +1619,7 @@ static Texture* Res_AllocatePlaneTexture(const Texture* source)
 // Scales a texture's pixels into a copy Res_AllocatePlaneTexture made from it,
 // both the palettized plane and, where there is one, the ARGB plane.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
 static void Res_FillPlaneTexture(Texture* dest, const Texture* source)
 {
 	const int width = dest->mWidth;
@@ -1656,7 +1661,7 @@ static void Res_FillPlaneTexture(Texture* dest, const Texture* source)
 //
 static void Res_ClearPlaneTextures()
 {
-	std::unique_lock lock(plane_textures_mutex);
+	const std::unique_lock lock(plane_textures_mutex);
 
 	for (auto& plane_texture : plane_textures)
 		delete[] reinterpret_cast<uint8_t*>(plane_texture.second.texture);
@@ -1681,13 +1686,13 @@ const Texture* Res_PlaneTexture(const ResourceId res_id, const Texture* source)
 	                                : 0;
 
 	{
-		std::shared_lock lock(plane_textures_mutex);
+		const std::shared_lock lock(plane_textures_mutex);
 		const PlaneTextureTable::iterator it = plane_textures.find(res_id);
 		if (it != plane_textures.end() and it->second.warpgeneration == generation)
 			return it->second.texture;
 	}
 
-	std::unique_lock lock(plane_textures_mutex);
+	const std::unique_lock lock(plane_textures_mutex);
 
 	// Another thread may have built or refreshed it while this one waited.
 	const PlaneTextureTable::iterator it = plane_textures.find(res_id);

@@ -52,7 +52,7 @@ ResourceNameTranslator::ResourceNameTranslator() :
 //
 ResourceId ResourceNameTranslator::translate(const ResourcePath& path) const
 {
-	auto it = mResourceIdByPathLookup.find(path);
+	const auto it = mResourceIdByPathLookup.find(path);
 	if (it != mResourceIdByPathLookup.end())
 	{
 		const ResourceIdList& res_id_list = it->second;
@@ -77,7 +77,7 @@ ResourceId ResourceNameTranslator::translate(const OString& resource_name, Resou
 {
 	// Check for an exact match for the resource name and namespace
 	const NamespacedResourceName namespaced_resource_name = {.name = resource_name, .ns = ns};
-	auto it_ns = mNamespacedResourceIdLookup.find(namespaced_resource_name);
+	const auto it_ns = mNamespacedResourceIdLookup.find(namespaced_resource_name);
 	if (it_ns != mNamespacedResourceIdLookup.end())
 	{
 		const ResourceId res_id = it_ns->second;
@@ -88,7 +88,7 @@ ResourceId ResourceNameTranslator::translate(const OString& resource_name, Resou
 	if (not exact_ns_match)
 	{
 		// Fallback to the most recently added match for the resource name
-		auto it = mResourceIdLookup.find(resource_name);
+		const auto it = mResourceIdLookup.find(resource_name);
 		if (it != mResourceIdLookup.end())
 		{
 			const ResourceId res_id = it->second;
@@ -109,7 +109,7 @@ ResourceId ResourceNameTranslator::translate(const OString& resource_name, Resou
 //
 ResourceIdList ResourceNameTranslator::getAllTranslations(const ResourcePath& path) const
 {
-	auto it = mResourceIdByPathLookup.find(path);
+	const auto it = mResourceIdByPathLookup.find(path);
 	if (it != mResourceIdByPathLookup.end())
 	{
 		const ResourceIdList& res_id_list = it->second;
@@ -146,7 +146,7 @@ void ResourceNameTranslator::addTranslation(const ResourcePath& path, const Reso
 	{
 		// No other resources with the same path exist yet. Create a new list
 		// for ResourceIds with a matching path.
-		std::pair<ResourceIdByPathLookupTable::iterator, bool> result = mResourceIdByPathLookup.insert(std::make_pair(path, ResourceIdList()));
+		const std::pair<ResourceIdByPathLookupTable::iterator, bool> result = mResourceIdByPathLookup.insert(std::make_pair(path, ResourceIdList()));
 		it = result.first;
 	}
 
@@ -200,7 +200,7 @@ void ResourceNameTranslator::addTranslation(const ResourcePath& path, const Reso
 			ns = NS_VOXELS;
 		// TODO: add scripts directory
 
-		NamespacedResourceName key = {.name = resource_name, .ns = ns};
+		const NamespacedResourceName key = {.name = resource_name, .ns = ns};
 		mNamespacedResourceIdLookup.insert(std::make_pair(key, res_id));
 
 		mResourceIdLookup.insert(std::make_pair(resource_name, res_id));

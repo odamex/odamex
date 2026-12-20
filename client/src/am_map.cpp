@@ -2604,8 +2604,8 @@ void AM_Drawer()
 		// old external CleanXfac multiply is gone from every measurement here.
 		const OFont* font = V_GetHudFontSized(8 * std::min(CleanXfac, CleanYfac));
 
-		int text_height = font->getHeight() + CleanYfac;
-		int OV_Y = surface_height - (surface_height * 32 / 200);
+		const int text_height = font->getHeight() + CleanYfac;
+		const int OV_Y = surface_height - (surface_height * 32 / 200);
 
 		const bool showauthor = am_showauthor != AM_AUTHOR_OFF && !level.author.empty();
 		const int authorline = (showauthor && am_showauthor == AM_AUTHOR_STATIC) ? 1 : 0;

@@ -419,7 +419,7 @@ void G_DoCompleted (void)
 		}
 		if (secretexit)
 		{
-			OString o(StdStringToUpper(level.secretmap.c_str()));
+			const OString o(StdStringToUpper(level.secretmap.c_str()));
 			if (Res_CheckMap(o))
 			{
 				wminfo.next = level.secretmap;

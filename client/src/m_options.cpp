@@ -1890,11 +1890,11 @@ static int M_OptValueExtent(const menuitem_t* item)
 	case cdiscrete:
 	case svdiscrete:
 	{
-		int vals = static_cast<int>(item->b.leftval);
+		const int vals = static_cast<int>(item->b.leftval);
 		int w = V_FontStringWidthClean(::menu_font, "Unknown");
 		for (int v = 0; v < vals; v++)
 		{
-			int tw = V_FontStringWidthClean(::menu_font, item->e.values[v].name);
+			const int tw = V_FontStringWidthClean(::menu_font, item->e.values[v].name);
 			w = std::max(tw, w);
 		}
 		return 14 + w;
@@ -1920,8 +1920,8 @@ static int M_OptValueExtent(const menuitem_t* item)
 				f = "%.0f";
 			else if (item->d.step >= 0.1f)
 				f = "%.1f";
-			std::string lo = fmt::sprintf(f, item->b.leftval);
-			std::string hi = fmt::sprintf(f, item->c.rightval);
+			const std::string lo = fmt::sprintf(f, item->b.leftval);
+			const std::string hi = fmt::sprintf(f, item->c.rightval);
 			w = std::max(V_FontStringWidthClean(::menu_font, lo.c_str()),
 			        V_FontStringWidthClean(::menu_font, hi.c_str()));
 		}
@@ -2155,7 +2155,7 @@ void M_OptDrawer()
 	{
 		// TTF title text, centered, in place of the title patch
 		const int cleany = std::max(1, CleanYfac);
-		OFont* hfont = M_GetHeaderFont();
+		const OFont* hfont = M_GetHeaderFont();
 		const int tw = hfont->getTextWidth(CurrentMenu->titletext);
 		screen->DrawFontText(hfont, CR_RED, (I_GetSurfaceWidth() - tw) / 2,
 		                     screen->getCleanY(MENU_TITLE_Y), CurrentMenu->titletext, true);

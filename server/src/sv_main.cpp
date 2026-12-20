@@ -2485,7 +2485,7 @@ void SV_ConnectClient()
 	// accept this client.
 	//
 	// Remove this comment after this is current protobreak.
-	auto digestsType = static_cast<msg_t>(MSG_ReadUnVarint());
+	const auto digestsType = static_cast<msg_t>(MSG_ReadUnVarint());
 	if (digestsType != clc_resourcedigests)
 	{
 		SV_InvalidateClient(*player, "Client didn't send resource digests");
@@ -2498,7 +2498,7 @@ void SV_ConnectClient()
 		if (MSG_ParseMessage(digestsMsg, clc_resourcedigests, ::net_message) != PERR_OK)
 			return;
 
-		std::unique_ptr<google::protobuf::Message> msgPtr(digestsMsg);
+		const std::unique_ptr<google::protobuf::Message> msgPtr(digestsMsg);
 
 		std::string offender;
 		if (not SV_CheckResourceFiles(

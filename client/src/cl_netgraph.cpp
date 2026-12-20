@@ -371,7 +371,7 @@ void NetGraph::draw()
 	if (not V_FontsReady())
 		return;
 
-	OFont* font = V_GetHudFontSized(8);
+	const OFont* font = V_GetHudFontSized(8);
 
 	screen->DrawFontText(font, textcolor, mX, mY, "World Index Sync");
 	drawWorldIndexSync(mX, mY + fontheight);

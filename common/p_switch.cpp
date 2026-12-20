@@ -422,7 +422,7 @@ bool P_SwitchDefShows(const switchdef_t& def, const ResourceId res_id, bool any_
 //
 // With it, a texture can be switched partway through an animation.
 //
-ResourceId* P_GetButtonTexturePtr(line_t* line, DActiveButton::EWhere& where,
+ResourceId* P_GetButtonTexturePtr(const line_t* line, DActiveButton::EWhere& where,
                                      bool any_frame, int32_t* switch_def)
 {
 	where = static_cast<DActiveButton::EWhere>(0);
@@ -468,7 +468,7 @@ ResourceId P_GetButtonTexture(const line_t* line)
 {
 	DActiveButton::EWhere twhere;
 	const ResourceId* res_id_ptr =
-	    P_GetButtonTexturePtr(const_cast<line_t*>(line), twhere, true, nullptr);
+	    P_GetButtonTexturePtr(line, twhere, true, nullptr);
 	if (res_id_ptr != nullptr)
 		return *res_id_ptr;
 	return ResourceId::INVALID_ID;
@@ -506,7 +506,7 @@ bool P_GetButtonInfo(const line_t *line, unsigned &state, unsigned &time)
 	return false;
 }
 
-bool P_SetButtonInfo(line_t *line, unsigned state, unsigned time)
+bool P_SetButtonInfo(const line_t *line, unsigned state, unsigned time)
 {
 	DActiveButton *button;
 	TThinkerIterator<DActiveButton> iterator;

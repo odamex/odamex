@@ -173,8 +173,8 @@ void M_DrawSave();
 
 void M_DrawSaveLoadBorder(int x,int y, int len);
 void M_SetupNextMenu(oldmenu_t *menudef);
-void M_DrawEmptyCell(oldmenu_t *menu,int item);
-void M_DrawSelCell(oldmenu_t *menu,int item);
+void M_DrawEmptyCell(const oldmenu_t *menu,int item);
+void M_DrawSelCell(const oldmenu_t *menu,int item);
 void M_StartControlPanel();
 void M_StartMessage(const char *string,void (*routine)(int),bool input);
 void M_StopMessage();
@@ -694,7 +694,7 @@ static void M_DrawMenuTitleText(const char* text, int y)
 	if (not V_FontsReady())
 		return;
 
-	OFont* font = M_GetHeaderFont();
+	const OFont* font = M_GetHeaderFont();
 	const int tw = font->getTextWidth(text);
 	screen->DrawFontText(font, CR_RED, (I_GetSurfaceWidth() - tw) / 2,
 	                     screen->getCleanY(y), text, true);
@@ -1113,7 +1113,7 @@ void M_StartGame(int choice)
 {
 	sv_skill.Set (static_cast<float>(choice + 1));
 	sv_gametype = GM_COOP;
-	std::string map_name(EpisodeMaps[epi].c_str());
+	const std::string map_name(EpisodeMaps[epi].c_str());
 
     if (gamemode == commercial_bfg)     // Funky external loading madness fun time (DOOM 2 BFG)
     {
@@ -1500,7 +1500,7 @@ static void M_PlayerSetupDrawer()
 				palindex_t* pixel = from;
 
 				// special case: first pixel on line
-				palindex_t* p = pixel + (rowstep << 1);
+				const palindex_t* p = pixel + (rowstep << 1);
 
 				// fire_surface_width - 1 columns right is the last pixel of the
 				// same line: the horizontal wrap, not a stride.
@@ -1878,13 +1878,13 @@ static void M_SlidePlayerBlue (int choice)
 //
 //		Menu Functions
 //
-void M_DrawEmptyCell(oldmenu_t *menu, int item)
+void M_DrawEmptyCell(const oldmenu_t *menu, int item)
 {
 	const Texture* texture = Res_CacheTexture("M_CELL1", GRAPHICS);
 	screen->DrawTextureClean(texture, menu->x - 10, menu->y+(item*LINEHEIGHT) - 1);
 }
 
-void M_DrawSelCell(oldmenu_t *menu, int item)
+void M_DrawSelCell(const oldmenu_t *menu, int item)
 {
 	const Texture* texture = Res_CacheTexture("M_CELL2", GRAPHICS);
 	screen->DrawTextureClean(texture, menu->x - 10, menu->y+(item*LINEHEIGHT) - 1);

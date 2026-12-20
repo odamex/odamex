@@ -41,14 +41,14 @@ short roundToShort(float f)
 // Return the number of scaled available horizontal pixels to draw on.
 int XSize(const float scale)
 {
-	int x_scale = std::max(1, static_cast<int>(scale * CleanXfac));
+	const int x_scale = std::max(1, static_cast<int>(scale * CleanXfac));
 	return I_GetSurfaceWidth() / x_scale;
 }
 
 // Return the number of scaled available vertical pixels to draw on.
 int YSize(const float scale)
 {
-	int y_scale = std::max(1, static_cast<int>(scale * CleanYfac));
+	const int y_scale = std::max(1, static_cast<int>(scale * CleanYfac));
 	return I_GetSurfaceHeight() / y_scale;
 }
 
@@ -394,8 +394,8 @@ void DrawTexture(int x, int y, const float scale,
                const bool use_patch_offsets)
 {
 	// Calculate width and height of patch
-	unsigned short w = texture->mWidth;
-	unsigned short h = texture->mHeight;
+	const unsigned short w = texture->mWidth;
+	const unsigned short h = texture->mHeight;
 
 	// Turn our scaled coordinates into real coordinates.
 	int x_scale, y_scale;
@@ -418,13 +418,13 @@ void DrawTexture(int x, int y, const float scale,
 void DrawTranslatedTexture(int x, int y, const float scale,
                          const x_align_t x_align, const y_align_t y_align,
                          const x_align_t x_origin, const y_align_t y_origin,
-                         const Texture* texture, byte* translation,
+                         const Texture* texture, const byte* translation,
                          const bool force_opaque, const bool use_patch_offsets,
                          const int y_pixel_nudge)
 {
 	// Calculate width and height of patch
-	unsigned short w = texture->mWidth;
-	unsigned short h = texture->mHeight;
+	const unsigned short w = texture->mWidth;
+	const unsigned short h = texture->mHeight;
 
 	// Turn our scaled coordinates into real coordinates.
 	int x_scale, y_scale;
@@ -484,7 +484,7 @@ void DrawTextureScaled(const int x, const int y,
                      const bool use_patch_offsets)
 {
 	// Calculate aspect ratios of patch and destination.
-	float patch_aspect = texture->width() / static_cast<float>(texture->height());
+	const float patch_aspect = texture->width() / static_cast<float>(texture->height());
 	float dest_aspect = w / static_cast<float>(h);
 
 	if (patch_aspect < dest_aspect) {

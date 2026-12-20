@@ -79,7 +79,7 @@ static void Res_TransposeImage(palindex_t* dest, const palindex_t* source, int w
 // ARGB plane gets the patch's palette colors there too.
 //
 static void Res_DrawPatchIntoTexture(
-		Texture* texture,
+		Texture* texture,  // NOLINT(misc-const-correctness) - writes the texture's pixels
 		const uint8_t* lump_data, uint32_t lump_length,
 		int xoffs, int yoffs)
 {
@@ -88,10 +88,10 @@ static void Res_DrawPatchIntoTexture(
 
 	const palette_t* palette = V_GetDefaultPalette();
 
-	int texwidth = texture->mWidth;
-	int texheight = texture->mHeight;
-	int16_t patchwidth = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 0));
-	int16_t patchheight = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 2));
+	const int texwidth = texture->mWidth;
+	const int texheight = texture->mHeight;
+	const int16_t patchwidth = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 0));
+	const int16_t patchheight = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 2));
 
 	const auto* colofs = reinterpret_cast<const int32_t*>(lump_data + 8);
 
@@ -99,14 +99,14 @@ static void Res_DrawPatchIntoTexture(
 		lump_length < 8 + (patchwidth * sizeof(*colofs)))		// long enough for column offset table?
 		return;
 
-	int x1 = std::max(xoffs, 0);
-	int x2 = std::min(xoffs + patchwidth - 1, texwidth - 1);
+	const int x1 = std::max(xoffs, 0);
+	const int x2 = std::min(xoffs + patchwidth - 1, texwidth - 1);
 
 	for (int x = x1; x <= x2; x++)
 	{
 		int abstopdelta = 0;
 
-		int32_t offset = LELONG(colofs[x - xoffs]);
+		const int32_t offset = LELONG(colofs[x - xoffs]);
 		if (offset < 0 or lump_length < static_cast<uint32_t>(offset) + 1)		// long enough for this post's topdelta? 
 			return;
 
@@ -116,8 +116,8 @@ static void Res_DrawPatchIntoTexture(
 			if (lump_length < static_cast<uint32_t>((post - lump_data)) + 2)		// long enough for this post's header?
 				return;
 
-			int posttopdelta = *(post + 0);
-			int postlength = *(post + 1);
+			const int posttopdelta = *(post + 0);
+			const int postlength = *(post + 1);
 
 			if (postlength < 0 or lump_length < static_cast<uint32_t>((post - lump_data)) + 4 + postlength)
 				return;
@@ -130,9 +130,9 @@ static void Res_DrawPatchIntoTexture(
 			else
 				abstopdelta = posttopdelta;
 
-			int topoffset = yoffs + abstopdelta;
-			int y1 = std::max(topoffset, 0);
-			int y2 = std::min(topoffset + postlength - 1, texheight - 1);
+			const int topoffset = yoffs + abstopdelta;
+			const int y1 = std::max(topoffset, 0);
+			const int y2 = std::min(topoffset + postlength - 1, texheight - 1);
 
 			if (y1 <= y2)
 			{
@@ -163,6 +163,7 @@ static void Res_DrawPatchIntoTexture(
 //
 uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height, [[maybe_unused]] bool masked)
 {
+	// NOLINTNEXTLINE(misc-const-correctness) - client builds add to it
 	uint32_t size = Texture::calculateSize(width, height);
 	#if CLIENT_APP
 	if (masked)
@@ -206,14 +207,14 @@ uint32_t RowMajorTextureLoader::size() const
 //
 void RowMajorTextureLoader::load(uint8_t* data) const
 {
-	uint16_t width = getWidth();
-	uint16_t height = getHeight();
-	[[maybe_unused]] Texture* texture = createTexture(data, width, height);	// read by clients only
+	const uint16_t width = getWidth();
+	const uint16_t height = getHeight();
+	[[maybe_unused]] const Texture* texture = createTexture(data, width, height);	// read by clients only
 
 	#if CLIENT_APP
 	if (width > 0 and height > 0)
 	{
-		uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
+		const uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
 		auto* raw_data = new uint8_t[raw_size];
 		mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
 
@@ -240,7 +241,7 @@ void RowMajorTextureLoader::load(uint8_t* data) const
 //
 uint16_t FlatTextureLoader::getWidth() const
 {
-	uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
+	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
 
 	if (size == sizeof(palindex_t) * 64 * 64 or
 	    size == sizeof(palindex_t) * 64 * 65 or		// Hexen scrolling flat
@@ -281,7 +282,7 @@ uint16_t FlatTextureLoader::getHeight() const
 //
 uint16_t RawTextureLoader::getWidth() const
 {
-	uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
+	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
 	if (size == sizeof(palindex_t) * 320 * 200)
 		return 320;
 	return 0;
@@ -296,7 +297,7 @@ uint16_t RawTextureLoader::getWidth() const
 //
 uint16_t RawTextureLoader::getHeight() const
 {
-	uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
+	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
 	if (size == sizeof(palindex_t) * 320 * 200)
 		return 200;
 	return 0;
@@ -314,8 +315,8 @@ uint32_t PatchTextureLoader::size() const
 
 	// read the patch_t header to extract width & height
 	mRawResourceAccessor->loadResource(mResId, raw_data, 4);
-	int16_t width = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 0));
-	int16_t height = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 2));
+	const int16_t width = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 0));
+	const int16_t height = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 2));
 
 	// nonsense dimensions mean load() will reject the patch data and create
 	// an empty texture, so don't let them inflate the allocation either
@@ -331,7 +332,7 @@ uint32_t PatchTextureLoader::size() const
 //
 void PatchTextureLoader::load(uint8_t* data) const
 {
-	uint32_t patch_size = mRawResourceAccessor->getResourceSize(mResId);
+	const uint32_t patch_size = mRawResourceAccessor->getResourceSize(mResId);
 	auto* patch_data = new uint8_t[patch_size];
 	mRawResourceAccessor->loadResource(mResId, patch_data, patch_size);
 
@@ -370,13 +371,14 @@ void PatchTextureLoader::load(uint8_t* data) const
 //
 #if CLIENT_APP
 void Res_DrawPngIntoTexture(
+    // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
     Texture* texture, const RawResourceAccessor* accessor,
     const ResourceId res_id, int xoffs, int yoffs)
 {
 #ifdef USE_PNG
 	const PngTextureLoader loader(accessor, res_id);
 
-	std::unique_ptr<uint8_t[]> buffer(new uint8_t[loader.size()]);
+	const std::unique_ptr<uint8_t[]> buffer(new uint8_t[loader.size()]);
 	loader.load(buffer.get());
 	const auto* patch = reinterpret_cast<const Texture*>(buffer.get());
 
@@ -490,7 +492,7 @@ void CompositeTextureLoader::load(uint8_t* data) const
 		if (Res_CheckResource(patch_def.mResId))
 		{
 
-			uint32_t patch_size = mRawResourceAccessor->getResourceSize(patch_def.mResId);
+			const uint32_t patch_size = mRawResourceAccessor->getResourceSize(patch_def.mResId);
 			auto* patch_data = new uint8_t[patch_size];
 			mRawResourceAccessor->loadResource(patch_def.mResId, patch_data, patch_size);
 
@@ -525,7 +527,7 @@ uint32_t InMemoryTextureLoader::size() const
 //
 void InMemoryTextureLoader::load(uint8_t* data) const
 {
-	[[maybe_unused]] Texture* texture = createTexture(data, mWidth, mHeight);	// read by clients only
+	[[maybe_unused]] const Texture* texture = createTexture(data, mWidth, mHeight);	// read by clients only
 	#if CLIENT_APP
 	memcpy(texture->mData, mSourceData.get(), mWidth * mHeight * sizeof(palindex_t));
 	#endif
@@ -547,6 +549,7 @@ void InMemoryTextureLoader::load(uint8_t* data) const
 // a memory buffer.
 //
 #ifdef USE_PNG
+// NOLINTNEXTLINE(misc-const-correctness) - libpng read callback signature is fixed
 static void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t length)
 {
 	auto* mfp = static_cast<MEMFILE*>(png_get_io_ptr(png_ptr));
@@ -643,6 +646,7 @@ void PngTextureLoader::readHeader()
 //
 uint32_t PngTextureLoader::size() const
 {
+	// NOLINTNEXTLINE(misc-const-correctness) - client builds add to it
 	uint32_t total = calculateTextureSize(mWidth, mHeight, true);
 
 	#if defined(USE_PNG) && defined(CLIENT_APP)
@@ -700,7 +704,7 @@ void PngTextureLoader::load(uint8_t* data) const
 	const palette_t* palette = V_GetDefaultPalette();
 
 	const char* resource_name = mRawResourceAccessor->getResourcePath(mResId).c_str();
-	uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
+	const uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
 	auto* raw_data = new uint8_t[raw_size];
 
 	mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
@@ -752,7 +756,7 @@ void PngTextureLoader::load(uint8_t* data) const
 	png_uint_32 height = 0;
 	int bitsperpixel = 0;
 	int colortype = -1;
-	png_uint_32 ret = png_get_IHDR(png_ptr, info_ptr, &width, &height, &bitsperpixel, &colortype, nullptr, nullptr, nullptr);
+	const png_uint_32 ret = png_get_IHDR(png_ptr, info_ptr, &width, &height, &bitsperpixel, &colortype, nullptr, nullptr, nullptr);
 
 	if (ret != 1)
 	{

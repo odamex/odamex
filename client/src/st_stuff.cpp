@@ -1048,7 +1048,7 @@ static void ST_refreshBackground()
 
 	stbar_surface->lock();
 
-	DCanvas* stbar_canvas = stbar_surface->getDefaultCanvas();
+	const DCanvas* stbar_canvas = stbar_surface->getDefaultCanvas();
 	stbar_canvas->DrawTexture(sbar, 0, 0);
 
 	if (sv_gametype == GM_CTF)

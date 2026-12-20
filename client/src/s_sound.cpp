@@ -153,7 +153,7 @@ void S_NoiseDebug()
 	if (not V_FontsReady())
 		return;
 
-	OFont* font = V_GetHudFontSized(8);
+	const OFont* font = V_GetHudFontSized(8);
 	const AActor *camera = CL_GetDisplayCamera();
 
 	fixed_t ox, oy;

@@ -170,7 +170,7 @@ public:
 	// The most recently loaded resource with the key, as a path lookup gives.
 	ResourceId getResourceIdByKey(const ResourceKey key) const
 	{
-		auto it = mResourceIdByKey.find(key);
+		const auto it = mResourceIdByKey.find(key);
 		return (it != mResourceIdByKey.end()) ? it->second : ResourceId::INVALID_ID;
 	}
 

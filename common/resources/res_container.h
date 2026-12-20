@@ -285,7 +285,7 @@ protected:
 
 	[[nodiscard]] LumpId getLumpId(const ResourceId res_id) const
 	{
-		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
+		const LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
 		return ContainerDirectory<WadDirectoryEntry>::INVALID_LUMP_ID;
@@ -402,7 +402,7 @@ private:
 
 	LumpId getLumpId(const ResourceId res_id) const
 	{
-		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
+		const LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
 		return ContainerDirectory<FileSystemDirectoryEntry>::INVALID_LUMP_ID;
@@ -479,7 +479,7 @@ private:
 
 	LumpId getLumpId(const ResourceId res_id) const
 	{
-		LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
+		const LumpIdLookupTable::const_iterator it = mLumpIdLookup.find(res_id);
 		if (it != mLumpIdLookup.end())
 			return it->second;
 		return ContainerDirectory<ZipDirectoryEntry>::INVALID_LUMP_ID;

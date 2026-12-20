@@ -1873,8 +1873,8 @@ static bool P_ExplodeMissileAgainstWall(AActor* mo)
 				sec2 = ceilingline->frontsector;
 			}
 
-			bool skyceiling1 = R_ResourceIdIsSkyFlat(sec1->ceiling_res_id);
-			bool skyceiling2 = sec2 and R_ResourceIdIsSkyFlat(sec2->ceiling_res_id);
+			const bool skyceiling1 = R_ResourceIdIsSkyFlat(sec1->ceiling_res_id);
+			const bool skyceiling2 = sec2 and R_ResourceIdIsSkyFlat(sec2->ceiling_res_id);
 
 			if (skyceiling2)
 			{

@@ -306,11 +306,11 @@ inline argb_t shaderef_t::shadeargb(const argb_t c) const
 		fadecolor = m_dyncolormap->fade;
 	}
 
-	unsigned int r = ((c.getr() * lightcolor.getr() * (NUMCOLORMAPS - mapnum) / 255)
+	const unsigned int r = ((c.getr() * lightcolor.getr() * (NUMCOLORMAPS - mapnum) / 255)
 					+ (fadecolor.getr() * mapnum) + (NUMCOLORMAPS / 2)) / NUMCOLORMAPS;
-	unsigned int g = ((c.getg() * lightcolor.getg() * (NUMCOLORMAPS - mapnum) / 255)
+	const unsigned int g = ((c.getg() * lightcolor.getg() * (NUMCOLORMAPS - mapnum) / 255)
 					+ (fadecolor.getg() * mapnum) + (NUMCOLORMAPS / 2)) / NUMCOLORMAPS;
-	unsigned int b = ((c.getb() * lightcolor.getb() * (NUMCOLORMAPS - mapnum) / 255)
+	const unsigned int b = ((c.getb() * lightcolor.getb() * (NUMCOLORMAPS - mapnum) / 255)
 					+ (fadecolor.getb() * mapnum) + (NUMCOLORMAPS / 2)) / NUMCOLORMAPS;
 
 	return {c.geta(), gammatable[r], gammatable[g], gammatable[b]};
