@@ -1108,7 +1108,7 @@ void WI_drawNetgameStats()
 	unsigned int nbPlayers = 0;
 
 	unsigned int y;
-	const short pwidth = percent->mWidth;
+	const int pwidth = percent->mWidth;
 
 	// draw animated background
 	WI_drawAnimatedBack();

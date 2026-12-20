@@ -1250,6 +1250,7 @@ void S_ChangeMusic(std::string musicname, bool looping, int order)
 			return;
 		}
 
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - I_PlaySong takes a mutable OByteSpan
 		data = const_cast<byte*>(Res_LoadResource<byte>(res_id, PU_CACHE));
 		length = Res_GetResourceSize(res_id);
 		I_PlaySong({data, length}, looping, order);

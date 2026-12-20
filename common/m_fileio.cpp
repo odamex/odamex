@@ -174,9 +174,9 @@ uintmax_t M_FileLength (std::istream& f)
 
 int32_t M_FileLength (FILE* f)
 {
-	const long savedpos = ftell(f);
+	const auto savedpos = ftell(f);
 	fseek(f, 0, SEEK_END);
-	const long filelen = ftell(f);
+	const auto filelen = ftell(f);
 	fseek(f, savedpos, SEEK_SET);
 	return static_cast<int32_t>(filelen);
 }

@@ -122,7 +122,7 @@ inline void DrawTranslatedPatch(int x, int y, const float scale,
 }
 
 inline void DrawPatchStretched(int x, int y,
-                               const unsigned short w, const unsigned short h,
+                               const uint16_t w, const uint16_t h,
                                const float scale,
                                const x_align_t xa, const y_align_t ya,
                                const x_align_t xo, const y_align_t yo,
@@ -133,7 +133,7 @@ inline void DrawPatchStretched(int x, int y,
 }
 
 inline void DrawPatchScaled(const int x, const int y,
-                            unsigned short w, unsigned short h,
+                            uint16_t w, uint16_t h,
                             const float scale,
                             const x_align_t xa, const y_align_t ya,
                             const x_align_t xo, const y_align_t yo,

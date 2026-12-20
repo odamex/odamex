@@ -465,6 +465,7 @@ class BootWindow : public Fl_Window
 		m_IWADs = M_ScanIWADs();
 		for (const auto& iwad : m_IWADs)
 		{
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - FLTK item data is a non-const void*
 			m_IWADBrowser->add(iwad.id->mNiceName.c_str(), const_cast<FileIdentifier*>(iwad.id));
 		}
 		m_genWADDirs = ::waddirs.str();

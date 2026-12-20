@@ -268,7 +268,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 	}
 
 	// [AM] Ensure that we're not going to fall off the side of the patch.
-	const short patchWidth = vis->texture->mWidth;
+	const int patchWidth = vis->texture->mWidth;
 	const int start = vis->startfrac >> FRACBITS;
 	if (start < 0 || start > patchWidth)
 	{

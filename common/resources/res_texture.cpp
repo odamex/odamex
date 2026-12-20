@@ -614,8 +614,8 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 {
 	CompositeTextureDefinition tex_def;
 
-	tex_def.mScaleX = *const_cast<uint8_t*>(data + 10);
-	tex_def.mScaleY = *const_cast<uint8_t*>(data + 11);
+	tex_def.mScaleX = data[10];
+	tex_def.mScaleY = data[11];
 	tex_def.mWidth = LESHORT(*reinterpret_cast<const int16_t*>(data + 12));
 	tex_def.mHeight = LESHORT(*reinterpret_cast<const int16_t*>(data + 14));
 
@@ -971,7 +971,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 		{
 			anim_t anim;
 			anim.basepic = start_res_id;
-			anim.numframes = static_cast<short>(frames.size());
+			anim.numframes = static_cast<int16_t>(frames.size());
 			anim.uniqueframes = false;
 			anim.curframe = 0;
 			std::ranges::copy(frames, anim.framepic);
@@ -1157,7 +1157,7 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 
 		// Like an ANIMATED lump cycle, every frame of the range animates.
 		anim.uniqueframes = false;
-		anim.numframes = static_cast<short>(frames.size());
+		anim.numframes = static_cast<int16_t>(frames.size());
 		std::ranges::copy(frames, anim.framepic);
 	}
 	else
@@ -1271,6 +1271,7 @@ void AnimatedTextureManager::addWarpedTexture(const ResourceId res_id)
 
 	AnimatedTextureManager::warp_t warp;
 	warp.res_id = res_id;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - warping animates the cached texture in place
 	warp.working_texture = const_cast<Texture*>(Res_CacheTexture(res_id, PU_STATIC));
 	size_t size = Texture::calculateSize(warp.working_texture->mWidth, warp.working_texture->mHeight);
 	if (warp.working_texture->mMask)

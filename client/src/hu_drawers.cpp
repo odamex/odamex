@@ -398,8 +398,8 @@ void DrawTexture(int x, int y, const float scale,
                const bool use_patch_offsets)
 {
 	// Calculate width and height of patch
-	const unsigned short w = texture->mWidth;
-	const unsigned short h = texture->mHeight;
+	const uint16_t w = texture->mWidth;
+	const uint16_t h = texture->mHeight;
 
 	// Turn our scaled coordinates into real coordinates.
 	int x_scale, y_scale;
@@ -427,8 +427,8 @@ void DrawTranslatedTexture(int x, int y, const float scale,
                          const int y_pixel_nudge)
 {
 	// Calculate width and height of patch
-	const unsigned short w = texture->mWidth;
-	const unsigned short h = texture->mHeight;
+	const uint16_t w = texture->mWidth;
+	const uint16_t h = texture->mHeight;
 
 	// Turn our scaled coordinates into real coordinates.
 	int x_scale, y_scale;

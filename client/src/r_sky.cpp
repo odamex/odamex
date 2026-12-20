@@ -610,6 +610,7 @@ static void R_UpdateFireSky(sky_t* sky, bool init = false)
 	{
 		// Texture stores its columns contiguously, so writing per-column
 		// works the same way the old column-data accessor did.
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - the fire sky animates the cached texture in place
 		auto* coldata = const_cast<palindex_t*>(tex->getColumn(x));
 		for (int y = 0; y < height; y++)
 		{

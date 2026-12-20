@@ -1622,12 +1622,12 @@ namespace {
 //
 forceinline ptrdiff_t R_ColumnOffset(const drawcolumn_t& dcol)
 {
-	return (ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
+	return (static_cast<ptrdiff_t>(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
 forceinline ptrdiff_t R_SpanOffset(const drawspan_t& dspan)
 {
-	return (ptrdiff_t(dspan.x1) * dspan.colstep) + dspan.y;
+	return (static_cast<ptrdiff_t>(dspan.x1) * dspan.colstep) + dspan.y;
 }
 
 } // namespace
@@ -2742,7 +2742,7 @@ namespace {
 
 forceinline ptrdiff_t R_LevelColumnOffset(const drawplanecol_t& dpcol)
 {
-	return (ptrdiff_t(dpcol.x) * dpcol.colstep) + dpcol.yl;
+	return (static_cast<ptrdiff_t>(dpcol.x) * dpcol.colstep) + dpcol.yl;
 }
 
 } // namespace
@@ -2900,7 +2900,7 @@ void R_DrawLevelGroupD_c(rendercontext_t& ctx)
 	dsfixed_t v3 = g.vfrac[3];
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
-			(ptrdiff_t(g.xa) * g.colstep) + g.y0;
+			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 
 	for (int n = g.xb - g.xa + 1; n; --n)
 	{
@@ -2953,7 +2953,7 @@ void R_DrawLevelGroupARGBD_c(rendercontext_t& ctx)
 	dsfixed_t v3 = g.vfrac[3];
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
-			(ptrdiff_t(g.xa) * g.colstep) + g.y0;
+			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 
 	for (int n = g.xb - g.xa + 1; n; --n)
 	{

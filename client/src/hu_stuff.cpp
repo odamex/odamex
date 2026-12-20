@@ -1628,7 +1628,7 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 	{
 		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
 
-		for (short xi = -146 + 1;xi < 146;xi += 2) {
+		for (int xi = -146 + 1;xi < 146;xi += 2) {
 			hud::DrawTranslatedTexture(xi, y + yOffset, hud_scalescoreboard,
 			                         hud::X_CENTER, hud::Y_MIDDLE,
 			                         hud::X_CENTER, hud::Y_TOP,

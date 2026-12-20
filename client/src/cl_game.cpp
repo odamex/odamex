@@ -1987,6 +1987,7 @@ void G_DoPlayDemo(bool justStreamInput)
 	demo_res_id = Res_GetResourceId(defdemoname, NS_GLOBAL);
 	if (Res_CheckResource(demo_res_id))
 	{
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - demobuffer also owns M_ReadFile buffers, so it is non-const
 		demobuffer = demo_p = const_cast<byte*>(Res_LoadResource<byte>(demo_res_id, PU_STATIC));
 		bytelen = Res_GetResourceSize(demo_res_id);
 	}

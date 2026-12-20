@@ -284,10 +284,10 @@ public:
 
 	// Accessors mirroring the old patch_t interface, so code written
 	// against patches can work with cached textures unmodified.
-	[[nodiscard]] short width() const { return mWidth; }
-	[[nodiscard]] short height() const { return mHeight; }
-	[[nodiscard]] short leftoffset() const { return mOffsetX; }
-	[[nodiscard]] short topoffset() const { return mOffsetY; }
+	[[nodiscard]] int16_t width() const { return mWidth; }
+	[[nodiscard]] int16_t height() const { return mHeight; }
+	[[nodiscard]] int16_t leftoffset() const { return mOffsetX; }
+	[[nodiscard]] int16_t topoffset() const { return mOffsetY; }
 
 	[[nodiscard]] const palindex_t* getColumn(int col) const
 	{
@@ -320,17 +320,17 @@ public:
 	fixed_t				mScaleX{};
 	fixed_t				mScaleY{};
 
-	unsigned short		mWidth{};
-	unsigned short		mHeight{};
+	uint16_t			mWidth{};
+	uint16_t			mHeight{};
 	
-	short				mOffsetX{};
-	short				mOffsetY{};
+	int16_t				mOffsetX{};
+	int16_t				mOffsetY{};
 
 	byte				mWidthBits{};
 	byte				mHeightBits{};
 
-	unsigned short		mWidthMask{};
-	unsigned short		mHeightMask{};
+	uint16_t			mWidthMask{};
+	uint16_t			mHeightMask{};
 
 	palindex_t*			mData{};
 	uint8_t*			mMask{};
@@ -509,7 +509,7 @@ private:
 		};
 
 		ResourceId basepic;
-		short numframes;
+		int16_t numframes;
 		bool uniqueframes;
 		anim_type_t type = ANIM_FORWARD;
 		byte countdown;

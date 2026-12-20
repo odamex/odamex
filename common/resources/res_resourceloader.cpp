@@ -149,7 +149,7 @@ void Res_DrawPatchIntoTexture(
 				{
 					argb_t* argb_dest = texture->mARGBData + (texheight * x) + y1;
 					for (int i = 0; i < y2 - y1 + 1; i++)
-						argb_dest[i] = argb_t(uint32_t(palette->basecolors[dest[i]]) | argb_t::alphaMask());
+						argb_dest[i] = argb_t(static_cast<uint32_t>(palette->basecolors[dest[i]]) | argb_t::alphaMask());
 				}
 			}
 			
@@ -488,7 +488,7 @@ void CompositeTextureLoader::load(uint8_t* data) const
 	if (hasPngPatch())
 	{
 		texture->placeARGBPlane();
-		std::fill_n(texture->mARGBData, size_t(mTexDef.mWidth) * mTexDef.mHeight, argb_t(0u));
+		std::fill_n(texture->mARGBData, static_cast<size_t>(mTexDef.mWidth) * mTexDef.mHeight, argb_t(0u));
 	}
 
 	for (const auto& patch_def : mTexDef.mPatchDefs)
@@ -893,11 +893,11 @@ void PngTextureLoader::load(uint8_t* data) const
 		// We've got a container to load!
 		const size_t pixel_count = static_cast<size_t>(mWidth) * mHeight;
 		size_t cache_bits = 8;
-		while (cache_bits < 16 and (size_t(1) << cache_bits) < pixel_count)
+		while (cache_bits < 16 and (static_cast<size_t>(1) << cache_bits) < pixel_count)
 			cache_bits++;
 		// Each entry holds a valid flag, the palette index and the color.
-		std::vector<uint64_t> best_color_cache(size_t(1) << cache_bits, 0);
-		static constexpr uint64_t CACHE_VALID = uint64_t(1) << 32;
+		std::vector<uint64_t> best_color_cache(static_cast<size_t>(1) << cache_bits, 0);
+		static constexpr uint64_t CACHE_VALID = static_cast<uint64_t>(1) << 32;
 
 		const auto best_color = [&](const argb_t color) {
 			const uint32_t rgb = (static_cast<uint32_t>(color.getr()) << 16) |

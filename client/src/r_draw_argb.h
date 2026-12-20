@@ -110,21 +110,21 @@ public:
 		const uint32_t v = c;
 		if (standard)
 			return {(v & 0xFF000000u) |
-			              (uint32_t(lut_r[(v >> 16) & 0xFF]) << 16) |
-			              (uint32_t(lut_g[(v >> 8) & 0xFF]) << 8) |
-			              uint32_t(lut_b[v & 0xFF])};
+			              (static_cast<uint32_t>(lut_r[(v >> 16) & 0xFF]) << 16) |
+			              (static_cast<uint32_t>(lut_g[(v >> 8) & 0xFF]) << 8) |
+			              static_cast<uint32_t>(lut_b[v & 0xFF])};
 
 		return {(v & amask) |
-		              (uint32_t(lut_r[(v >> rshift) & 0xFF]) << rshift) |
-		              (uint32_t(lut_g[(v >> gshift) & 0xFF]) << gshift) |
-		              (uint32_t(lut_b[(v >> bshift) & 0xFF]) << bshift)};
+		              (static_cast<uint32_t>(lut_r[(v >> rshift) & 0xFF]) << rshift) |
+		              (static_cast<uint32_t>(lut_g[(v >> gshift) & 0xFF]) << gshift) |
+		              (static_cast<uint32_t>(lut_b[(v >> bshift) & 0xFF]) << bshift)};
 	}
 
 	[[nodiscard]] forceinline int alpha(const argb_t c) const
 	{
 		if (standard)
-			return uint32_t(c) >> 24;
-		return (uint32_t(c) >> ashift) & 0xFF;
+			return static_cast<uint32_t>(c) >> 24;
+		return (static_cast<uint32_t>(c) >> ashift) & 0xFF;
 	}
 
 	// Opaque black, what a translucent pixel composites onto without a backdrop.

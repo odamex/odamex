@@ -132,8 +132,8 @@ public:
 			shademap(d.colormap.m_shademap),
 			fga(std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255)),
 			bga(255 - fga),
-			mfga(_mm_set1_epi16(static_cast<short>(fga))),
-			mbga(_mm_set1_epi16(static_cast<short>(bga))),
+			mfga(_mm_set1_epi16(static_cast<int16_t>(fga))),
+			mbga(_mm_set1_epi16(static_cast<int16_t>(bga))),
 			mamask(_mm_set1_epi32(argb_t::alphaMask()))
 	{
 	}
@@ -258,7 +258,8 @@ forceinline void R_DrawColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d)
 			{
 				// All ones in the lanes the scalar drawer would not have written.
 				const __m128i keep = _mm_cmpeq_epi32(
-				    _mm_setr_epi32(int(m0), int(m1), int(m2), int(m3)),
+				    _mm_setr_epi32(static_cast<int>(m0), static_cast<int>(m1), static_cast<int>(m2),
+				                   static_cast<int>(m3)),
 				    _mm_setzero_si128());
 
 				f.template quad<true>(i0, i1, i2, i3, dest, keep);
@@ -275,7 +276,7 @@ forceinline void R_DrawColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d)
 	// pixels, and a blend is not idempotent.
 	while (count--)
 	{
-		const int offset = MASKED ? int(frac >> FRACBITS) : int((frac >> FRACBITS) & mask);
+		const int offset = MASKED ? static_cast<int>(frac >> FRACBITS) : ((frac >> FRACBITS) & mask);
 		if (not drawn or drawn[offset])
 			f(source[offset], dest);
 		dest++;
@@ -291,7 +292,7 @@ forceinline void R_DrawColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d)
 forceinline argb_t* R_QuadColumnDest(const drawcolumn_t& dcol)
 {
 	return reinterpret_cast<argb_t*>(dcol.destination) +
-			(ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
+			(static_cast<ptrdiff_t>(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
 // NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
@@ -357,7 +358,7 @@ void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 	const __m128i cv = _mm_cvtsi32_si128(g.vshift);
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
-	    (ptrdiff_t(g.xa) * g.colstep) + g.y0;
+	    (static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
 	for (int n = g.xb - g.xa + 1; n; --n)

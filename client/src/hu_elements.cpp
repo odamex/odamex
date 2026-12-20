@@ -1231,7 +1231,7 @@ void EleBar(const int x, const int y, const int w, const float scale,
 
 // How far to move a color swatch h units tall, in real pixels, so that it
 // is centered on the capitals of a name drawn at the same y.
-int swatchNudge(const unsigned short h, const float scale)
+int swatchNudge(const uint16_t h, const float scale)
 {
 	const int x_scale = std::max(1, static_cast<int>(scale * CleanXfac));
 	const int y_scale = std::max(1, static_cast<int>(scale * CleanYfac));

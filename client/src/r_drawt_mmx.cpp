@@ -209,8 +209,8 @@ public:
 			shademap(d.colormap.m_shademap),
 			fga(std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255)),
 			bga(255 - fga),
-			mfga(_mm_set1_pi16(static_cast<short>(fga))),
-			mbga(_mm_set1_pi16(static_cast<short>(bga))),
+			mfga(_mm_set1_pi16(static_cast<int16_t>(fga))),
+			mbga(_mm_set1_pi16(static_cast<int16_t>(bga))),
 			mamask(_mm_set1_pi32(static_cast<int>(argb_t::alphaMask())))
 	{
 	}
@@ -315,9 +315,9 @@ forceinline void R_DrawColumnQuadGenericMMX(argb_t* dest, const drawcolumn_t& d)
 				// All ones in the lanes the scalar drawer would not have written.
 				const __m64 zero = _mm_setzero_si64();
 				f.template half<true>(i0, i1, dest,
-				    _mm_cmpeq_pi32(_mm_setr_pi32(int(m0), int(m1)), zero));
+				    _mm_cmpeq_pi32(_mm_setr_pi32(static_cast<int>(m0), static_cast<int>(m1)), zero));
 				f.template half<true>(i2, i3, dest + 2,
-				    _mm_cmpeq_pi32(_mm_setr_pi32(int(m2), int(m3)), zero));
+				    _mm_cmpeq_pi32(_mm_setr_pi32(static_cast<int>(m2), static_cast<int>(m3)), zero));
 			}
 		}
 
@@ -329,7 +329,7 @@ forceinline void R_DrawColumnQuadGenericMMX(argb_t* dest, const drawcolumn_t& d)
 	// Scalar tail, for the reason R_DrawColumnQuadGeneric gives.
 	while (count--)
 	{
-		const int offset = MASKED ? int(frac >> FRACBITS) : int((frac >> FRACBITS) & mask);
+		const int offset = MASKED ? static_cast<int>(frac >> FRACBITS) : ((frac >> FRACBITS) & mask);
 		if (not drawn or drawn[offset])
 			f(source[offset], dest);
 		dest++;
@@ -348,7 +348,7 @@ forceinline void R_DrawColumnQuadGenericMMX(argb_t* dest, const drawcolumn_t& d)
 forceinline argb_t* R_QuadColumnDestMMX(const drawcolumn_t& dcol)
 {
 	return reinterpret_cast<argb_t*>(dcol.destination) +
-			(ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
+			(static_cast<ptrdiff_t>(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
 // NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
@@ -396,14 +396,14 @@ void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 	const argb_t* const s2 = g.shade[2];
 	const argb_t* const s3 = g.shade[3];
 
-	__m64 mu01 = _mm_setr_pi32(int(g.ufrac[0]), int(g.ufrac[1]));
-	__m64 mu23 = _mm_setr_pi32(int(g.ufrac[2]), int(g.ufrac[3]));
-	__m64 mv01 = _mm_setr_pi32(int(g.vfrac[0]), int(g.vfrac[1]));
-	__m64 mv23 = _mm_setr_pi32(int(g.vfrac[2]), int(g.vfrac[3]));
-	const __m64 mus01 = _mm_setr_pi32(int(g.ustep[0]), int(g.ustep[1]));
-	const __m64 mus23 = _mm_setr_pi32(int(g.ustep[2]), int(g.ustep[3]));
-	const __m64 mvs01 = _mm_setr_pi32(int(g.vstep[0]), int(g.vstep[1]));
-	const __m64 mvs23 = _mm_setr_pi32(int(g.vstep[2]), int(g.vstep[3]));
+	__m64 mu01 = _mm_setr_pi32(static_cast<int>(g.ufrac[0]), static_cast<int>(g.ufrac[1]));
+	__m64 mu23 = _mm_setr_pi32(static_cast<int>(g.ufrac[2]), static_cast<int>(g.ufrac[3]));
+	__m64 mv01 = _mm_setr_pi32(static_cast<int>(g.vfrac[0]), static_cast<int>(g.vfrac[1]));
+	__m64 mv23 = _mm_setr_pi32(static_cast<int>(g.vfrac[2]), static_cast<int>(g.vfrac[3]));
+	const __m64 mus01 = _mm_setr_pi32(static_cast<int>(g.ustep[0]), static_cast<int>(g.ustep[1]));
+	const __m64 mus23 = _mm_setr_pi32(static_cast<int>(g.ustep[2]), static_cast<int>(g.ustep[3]));
+	const __m64 mvs01 = _mm_setr_pi32(static_cast<int>(g.vstep[0]), static_cast<int>(g.vstep[1]));
+	const __m64 mvs23 = _mm_setr_pi32(static_cast<int>(g.vstep[2]), static_cast<int>(g.vstep[3]));
 
 	const __m64 mumask = _mm_set1_pi32(g.umask);
 	const __m64 mvmask = _mm_set1_pi32(g.vmask);
@@ -413,7 +413,7 @@ void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 	const __m64 cv = _mm_cvtsi32_si64(g.vshift);
 
 	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
-			(ptrdiff_t(g.xa) * g.colstep) + g.y0;
+			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
 	for (int n = g.xb - g.xa + 1; n; --n)

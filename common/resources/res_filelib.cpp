@@ -70,7 +70,7 @@ OMD5Hash Res_MD5(const std::string& filename)
 	std::stringstream hashStr;
 
 	for (const unsigned char byte : digest)
-		hashStr << std::setw(2) << std::setfill('0') << std::hex << std::uppercase << static_cast<short>(byte);
+		hashStr << std::setw(2) << std::setfill('0') << std::hex << std::uppercase << static_cast<int>(byte);
 
 	OMD5Hash::makeFromHexStr(rvo, hashStr.str());
 	return rvo;

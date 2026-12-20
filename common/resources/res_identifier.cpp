@@ -131,8 +131,8 @@ bool Res_ValidatePCSpeakerSoundData(const uint8_t* data, size_t length)
 {
 	if (length > 4)
 	{
-		const int16_t magic = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 0));
-		const int16_t sample_length = LESHORT(*reinterpret_cast<int16_t*>(const_cast<uint8_t*>(data) + 2));
+		const int16_t magic = LESHORT(*reinterpret_cast<const int16_t*>(data + 0));
+		const int16_t sample_length = LESHORT(*reinterpret_cast<const int16_t*>(data + 2));
 		return magic == 0x0000 and static_cast<size_t>(sample_length) + 4 == length;
 	}
 	return false;
@@ -153,7 +153,7 @@ bool Res_ValidateSoundData(const uint8_t* data, size_t length)
 {
 	if (length > 8)
 	{
-		if (LESHORT(*reinterpret_cast<uint16_t*>(const_cast<uint8_t*>(data) + 0)) == 0x0003)
+		if (LESHORT(*reinterpret_cast<const uint16_t*>(data + 0)) == 0x0003)
 			return true;		// DMX sound effect
 		if (data[0] == 'R' and data[1] == 'I' and data[2] == 'F' and data[3] == 'F')
 			return true;		// WAVE sound effect

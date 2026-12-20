@@ -260,6 +260,7 @@ private:
 
 	ResourceRecord* getResourceRecord(const ResourceId res_id)
 	{
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - non-const overload of the const lookup
 		return const_cast<ResourceRecord*>(static_cast<const ResourceManager&>(*this).getResourceRecord(res_id));
 	}
 
