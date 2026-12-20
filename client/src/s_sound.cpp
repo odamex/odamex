@@ -102,8 +102,10 @@ cvar_t noisedebug ("noise", "0", "", CVARTYPE_BOOL, 0);
 // the set of channels available
 static channel_t *Channel;
 
+namespace {
 // For ZDoom sound curve
-static const byte	*SoundCurve;
+const byte	*SoundCurve;
+} // namespace
 
 // Maximum volume of a sound effect.
 CVAR_FUNC_IMPL(snd_sfxvolume)

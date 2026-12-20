@@ -88,7 +88,9 @@ EXTERN_CVAR(sv_allowredscreen)
 
 dyncolormap_t NormalLight;
 
-static ResourceId palette_res_id;
+namespace {
+ResourceId palette_res_id;
+} // namespace
 
 static int current_palette_num;
 

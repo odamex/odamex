@@ -104,10 +104,12 @@ static void R_FillWallHeightArray(
 }
 
 
+namespace {
+
 //
 // R_BlastMaskedSegColumn
 //
-static inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
+inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
 {
 	// R_PrepWall uses floats to calculate scale1 and scale2, which left
 	// the scalestep values vulnerable to floating-point rounding errors.
@@ -140,7 +142,7 @@ static inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)
 //
 // R_BlastSolidSegColumn
 //
-static inline void R_BlastSolidSegColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
+inline void R_BlastSolidSegColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
 {
 	const fixed_t scale = ctx.seg.wallscalex[ctx.draw.dcol.x];
 	if (scale <= 0)
@@ -155,6 +157,8 @@ static inline void R_BlastSolidSegColumn(rendercontext_t& ctx, void (*drawfunc)(
 		drawfunc(ctx);
 }
 
+} // namespace
+
 inline void SolidColumnBlaster(rendercontext_t& ctx)
 {
 	R_BlastSolidSegColumn(ctx, ctx.draw.colfunc);
@@ -165,7 +169,9 @@ inline void MaskedColumnBlaster(rendercontext_t& ctx)
 	R_BlastMaskedSegColumn(ctx, ctx.draw.colfunc);
 }
 
-static inline int R_ColumnRangeMinimumHeight(int start, int stop, const int* top)
+namespace {
+
+inline int R_ColumnRangeMinimumHeight(int start, int stop, const int* top)
 {
 	int minheight = viewheight - 1;
 	for (int x = start; x <= stop; x++)
@@ -174,7 +180,7 @@ static inline int R_ColumnRangeMinimumHeight(int start, int stop, const int* top
 	return std::max(minheight, 0);
 }
 
-static inline int R_ColumnRangeMaximumHeight(int start, int stop, const int* bottom)
+inline int R_ColumnRangeMaximumHeight(int start, int stop, const int* bottom)
 {
 	int maxheight = 0;
 	for (int x = start; x <= stop; x++)
@@ -182,6 +188,8 @@ static inline int R_ColumnRangeMaximumHeight(int start, int stop, const int* bot
 
 	return std::min(maxheight, viewheight - 1);
 }
+
+} // namespace
 
 
 //
@@ -558,6 +566,8 @@ static constexpr fixed_t R_LineLength(fixed_t px1, fixed_t py1, fixed_t px2, fix
 }
 
 
+namespace {
+
 //
 // R_InitWallRays
 //
@@ -565,7 +575,9 @@ static constexpr fixed_t R_LineLength(fixed_t px1, fixed_t py1, fixed_t px2, fix
 // against depth. It depends only on the view size and field of view, so it is
 // built when those change, and every slice reads it.
 //
-static double wallraydx[MAXWIDTH];
+double wallraydx[MAXWIDTH];
+
+} // namespace
 
 void R_InitWallRays()
 {
@@ -734,6 +746,8 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 }
 
 
+namespace {
+
 //
 // R_MarkLineMapped
 //
@@ -741,7 +755,7 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 //
 // Apple Clang libc++ doesn't have std::atomic_ref yet for some reason.
 //
-static inline void R_MarkLineMapped(line_t* line)
+inline void R_MarkLineMapped(line_t* line)
 {
 #ifdef __cpp_lib_atomic_ref
 	std::atomic_ref<unsigned int>(line->flags).fetch_or(ML_MAPPED, std::memory_order_relaxed);
@@ -749,6 +763,8 @@ static inline void R_MarkLineMapped(line_t* line)
 	__atomic_fetch_or(&line->flags, ML_MAPPED, __ATOMIC_RELAXED);
 #endif
 }
+
+} // namespace
 
 
 //

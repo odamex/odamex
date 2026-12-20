@@ -385,6 +385,8 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 }
 
 
+namespace {
+
 //
 // R_GenerateVisSprite
 //
@@ -394,7 +396,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 // as a voxel, whose model can reach the screen when the flat sprite does not.
 // Then onscreen says whether the flat sprite does.
 //
-static vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* sector, int fakeside,
+vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* sector, int fakeside,
 		fixed_t x, fixed_t y, fixed_t z, fixed_t tx, fixed_t ty,
 		fixed_t height, fixed_t width,
 		fixed_t topoffs, fixed_t sideoffs, bool flip,
@@ -522,6 +524,8 @@ static vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* se
 
 	return vis;
 }
+
+} // namespace
 
 void R_DrawHitBox(rendercontext_t& ctx, const AActor* thing)
 {
@@ -810,6 +814,8 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 	}
 }
 
+namespace {
+
 //
 // Sector sprite claims
 //
@@ -825,13 +831,13 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 // Particles are listed by subsector rather than sector, so they are claimed
 // by subsector, with the same stamp.
 //
-static std::unique_ptr<std::atomic<uint32_t>[]> sectorclaims;
-static size_t sectorclaimcount;
-static std::unique_ptr<std::atomic<uint32_t>[]> subsectorclaims;
-static size_t subsectorclaimcount;
-static uint32_t sectorclaimstamp;
+std::unique_ptr<std::atomic<uint32_t>[]> sectorclaims;
+size_t sectorclaimcount;
+std::unique_ptr<std::atomic<uint32_t>[]> subsectorclaims;
+size_t subsectorclaimcount;
+uint32_t sectorclaimstamp;
 
-static void R_GrowClaims(std::unique_ptr<std::atomic<uint32_t>[]>& claims, size_t& count, size_t want)
+void R_GrowClaims(std::unique_ptr<std::atomic<uint32_t>[]>& claims, size_t& count, size_t want)
 {
 	if (count >= want)
 		return;
@@ -841,6 +847,8 @@ static void R_GrowClaims(std::unique_ptr<std::atomic<uint32_t>[]>& claims, size_
 	for (size_t i = 0; i < count; i++)
 		claims[i].store(0, std::memory_order_relaxed);
 }
+
+} // namespace
 
 void R_BeginSpriteClaims()
 {
@@ -858,7 +866,9 @@ void R_BeginSpriteClaims()
 	}
 }
 
-static bool R_Claim(std::atomic<uint32_t>& claim)
+namespace {
+
+bool R_Claim(std::atomic<uint32_t>& claim)
 {
 	uint32_t seen = claim.load(std::memory_order_relaxed);
 	if (seen == sectorclaimstamp)
@@ -868,10 +878,12 @@ static bool R_Claim(std::atomic<uint32_t>& claim)
 	return claim.compare_exchange_strong(seen, sectorclaimstamp, std::memory_order_relaxed);
 }
 
-static bool R_ClaimSectorSprites(const sector_t* sec)
+bool R_ClaimSectorSprites(const sector_t* sec)
 {
 	return R_Claim(sectorclaims[sec - sectors]);
 }
+
+} // namespace
 
 //
 // R_AddParticles
@@ -1132,7 +1144,9 @@ void R_DrawPlayerSprites(rendercontext_t& ctx)
 // [EB] Now uses std::sort, hopefully slightly faster, but definitely easier to read
 //
 
-static thread_local std::vector<vissprite_t*> spritesorter;
+namespace {
+thread_local std::vector<vissprite_t*> spritesorter;
+} // namespace
 
 void R_SortVisSprites(const rendercontext_t& ctx, std::span<rendercontext_t* const> gather)
 {

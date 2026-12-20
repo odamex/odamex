@@ -34,9 +34,12 @@
 
 #include <unordered_set>
 
-static ResourceId sky_flat_resource_id = ResourceId::INVALID_ID;
+namespace {
+ResourceId sky_flat_resource_id = ResourceId::INVALID_ID;
 
-static std::unordered_set<uint32_t> skyflatlookup;
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+std::unordered_set<uint32_t> skyflatlookup;
+} // namespace
 
 //
 // R_ResourceIdIsSkyFlat

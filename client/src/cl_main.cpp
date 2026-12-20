@@ -124,9 +124,11 @@ int       lastEchoedClientTic = 0;
 
 bool      hasReceivedFullUpdate = false;
 
-static bool resource_digests_unacked = false;
-static int  resource_digests_sent_tic = 0;
-static bool resource_digests_wanted = false;
+namespace {
+bool resource_digests_unacked = false;
+int  resource_digests_sent_tic = 0;
+bool resource_digests_wanted = false;
+} // namespace
 bool      isReceivingFullUpdate = false;
 
 std::string connectpasshash = "";

@@ -71,10 +71,14 @@ static IWindowSurface* background_surface;
 extern int		gametic;
 
 static unsigned int		ConRows, ConCols, ConCharSize, ConScale;
-static unsigned int		ConWrapWidth;	// pixel width text wraps at
+namespace {
+unsigned int		ConWrapWidth;	// pixel width text wraps at
+} // namespace
 
 EXTERN_CVAR(ui_font_console)
 EXTERN_CVAR(ui_font_messages)
+
+namespace {
 
 //
 // C_Font
@@ -84,7 +88,7 @@ EXTERN_CVAR(ui_font_messages)
 // face has a drop shadow like the HUD's, which pads each glyph without
 // changing its advance or the line height.
 //
-static const OFont* C_Font()
+const OFont* C_Font()
 {
 	if (not V_FontsReady())
 		return nullptr;
@@ -105,7 +109,7 @@ static const OFont* C_Font()
 //
 // Width of one character, or ConCharSize if font system isn't ready yet.
 //
-static int C_CharWidth(char c)
+int C_CharWidth(char c)
 {
 	const OFont* font = C_Font();
 	return font ? font->getTextWidth(c) : static_cast<int>(ConCharSize);
@@ -117,7 +121,7 @@ static int C_CharWidth(char c)
 // Face for the notify lines, midprint and gamemsg -- the messages drawn over
 // the game rather than inside the console.
 //
-static const OFont* C_MessageFont()
+const OFont* C_MessageFont()
 {
 	if (not V_FontsReady())
 		return nullptr;
@@ -128,8 +132,12 @@ static const OFont* C_MessageFont()
 	return V_GetShadowFont("FONT_SM", size);
 }
 
+} // namespace
+
 static bool				cursoron = false;
 static int				ConBottom = 0;
+
+namespace {
 
 //
 // C_RowHeight
@@ -139,7 +147,7 @@ static int				ConBottom = 0;
 // rise above the capitals, so its rows are spaced by the face's line
 // height -- top of its tallest glyph to the bottom of its deepest shadow.
 //
-static int C_RowHeight()
+int C_RowHeight()
 {
 	const int cell = static_cast<int>(ConCharSize);
 	const OFont* font = C_Font();
@@ -154,10 +162,12 @@ static int C_RowHeight()
 //
 // How many console rows the console's current height holds.
 //
-static unsigned int C_VisibleRows()
+unsigned int C_VisibleRows()
 {
 	return static_cast<unsigned int>(std::max(0, ConBottom) / C_RowHeight());
 }
+
+} // namespace
 static int RowAdjust = 0;
 
 static const int		CONSOLE_WHEEL_LINES = 3;

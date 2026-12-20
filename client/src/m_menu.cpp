@@ -684,12 +684,14 @@ void M_ReadSaveStrings()
 }
 
 
+namespace {
+
 //
 // M_DrawMenuTitleText
 //
 // Draws a menu title as centered TTF header text.
 //
-static void M_DrawMenuTitleText(const char* text, int y)
+void M_DrawMenuTitleText(const char* text, int y)
 {
 	if (not V_FontsReady())
 		return;
@@ -699,6 +701,8 @@ static void M_DrawMenuTitleText(const char* text, int y)
 	screen->DrawFontText(font, CR_RED, (I_GetSurfaceWidth() - tw) / 2,
 	                     screen->getCleanY(y), text, true);
 }
+
+} // namespace
 
 //
 // M_LoadGame & Cie.

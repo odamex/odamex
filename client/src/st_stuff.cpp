@@ -273,8 +273,10 @@ static bool st_oldchat;
 // whether chat window has the cursor on
 static bool st_cursoron;
 
+namespace {
 // main bar left
-static const Texture*	sbar;
+const Texture*	sbar;
+} // namespace
 
 static short sbar_width = 0;
 
@@ -286,8 +288,10 @@ const Texture*			tallnum[10];
 // [RH] no longer static
 const Texture*			tallpercent;
 
+namespace {
 // 0-9, short, yellow (,different!) numbers
-static const Texture* 		shortnum[10];
+const Texture* 		shortnum[10];
+} // namespace
 
 // 3 key-cards, 3 skulls, [RH] 3 combined
 const Texture* 			keys[NUMCARDS+(NUMCARDS/2)];
@@ -298,20 +302,24 @@ const Texture* 				faces[ST_NUMFACES];
 // negative number patch
 const Texture*				negminus;
 
+namespace {
+
 // face background
-static const Texture* 		faceback;
+const Texture* 		faceback;
 
 // classic face background
-static const Texture*			faceclassic[4];
+const Texture*			faceclassic[4];
 
  // main bar right
-static const Texture* 		armsbg;
+const Texture* 		armsbg;
 
 // score/flags
-static const Texture* 		flagsbg;
+const Texture* 		flagsbg;
 
 // weapon ownership patches
-static const Texture* 		arms[6][2];
+const Texture* 		arms[6][2];
+
+} // namespace
 
 // ready-weapon widget
 static StatusBarWidgetNumber w_ready;
@@ -1148,10 +1156,14 @@ void ST_Drawer()
 }
 
 
-static const Texture* LoadFaceGraphic(const OLumpName& name)
+namespace {
+
+const Texture* LoadFaceGraphic(const OLumpName& name)
 {
 	return W_CachePatch(name.c_str(), PU_STATIC);
 }
+
+} // namespace
 
 static void ST_loadGraphics()
 {

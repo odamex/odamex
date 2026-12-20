@@ -125,19 +125,23 @@ bool R_IsStackPortal(const AActor* mo)
 	return R_IsStackBoundary(mo) && !R_IsStackPairActive(mo);
 }
 
+namespace {
+
 // Skybox viewpoints of the portal passes being rendered, innermost last.
-static std::vector<const AActor*> r_ActiveSkyboxes;
+std::vector<const AActor*> r_ActiveSkyboxes;
 
 //
 // R_IsSkyboxPortal
 //
 // Does a sky plane open a portal pass into its skybox?
 //
-static bool R_IsSkyboxPortal(const ResourceId res_id, const AActor* skybox)
+bool R_IsSkyboxPortal(const ResourceId res_id, const AActor* skybox)
 {
 	return R_ResourceIdIsSkyFlat(res_id) and skybox != nullptr and
 	       std::ranges::find(r_ActiveSkyboxes, skybox) == r_ActiveSkyboxes.end();
 }
+
+} // namespace
 
 
 //
@@ -224,12 +228,14 @@ void R_ClearPlanes(rendercontext_t& ctx, bool fullclear)
 	}
 }
 
+namespace {
+
 //
 // New function, by Lee Killough
 // [RH] top and bottom buffers get allocated immediately
 //		after the visplane.
 //
-static visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
+visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
 {
 	visplane_t *check = ctx.plane.freetail;
 
@@ -272,7 +278,7 @@ static visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
 // The chain walk's acceptance test, factored out so callers share one predicate
 // rather than a second copy of it.
 //
-static forceinline bool R_PlaneMatches(
+forceinline bool R_PlaneMatches(
 		const rendercontext_t& ctx,
 		const visplane_t* check,
 		bool isskybox,
@@ -300,6 +306,8 @@ static forceinline bool R_PlaneMatches(
 		yscale == check->yscale and
 		angle == check->angle;
 }
+
+} // namespace
 
 
 //
@@ -368,6 +376,8 @@ visplane_t* R_FindPlane(
 	return check;
 }
 
+namespace {
+
 //
 // R_MarkPlaneColumnsFree
 //
@@ -380,7 +390,7 @@ visplane_t* R_FindPlane(
 // Measured at 5.52 MB/frame on a heavy scene.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes pl->top
-static forceinline void R_MarkPlaneColumnsFree(visplane_t* pl, int first, int last)
+forceinline void R_MarkPlaneColumnsFree(visplane_t* pl, int first, int last)
 {
 	if (first > last)
 		return;
@@ -388,6 +398,8 @@ static forceinline void R_MarkPlaneColumnsFree(visplane_t* pl, int first, int la
 	for (int x = first; x <= last; x++)
 		pl->top[x] = static_cast<unsigned int>(viewheight);
 }
+
+} // namespace
 
 
 //
@@ -480,13 +492,15 @@ visplane_t* R_CheckPlane(rendercontext_t& ctx, visplane_t* pl, int start, int st
 	return pl;
 }
 
+namespace {
+
 //
 // R_MapSpan
 //
 // One row of a plane for spanfunc. Only ever a solid fill or a blank, so the row
 // is all the drawer needs.
 //
-static void R_MapSpan(rendercontext_t& ctx, int y, int x1, int x2)
+void R_MapSpan(rendercontext_t& ctx, int y, int x1, int x2)
 {
 	ctx.draw.dspan.y = y;
 	ctx.draw.dspan.x1 = x1;
@@ -502,7 +516,7 @@ static void R_MapSpan(rendercontext_t& ctx, int y, int x1, int x2)
 // each end is what opens every row at minx and flushes every row at maxx.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes pl->top
-static void R_MakeSpans(rendercontext_t& ctx, visplane_t* pl)
+void R_MakeSpans(rendercontext_t& ctx, visplane_t* pl)
 {
 	const int minx = pl->minx;
 	const int maxx = pl->maxx;
@@ -532,6 +546,8 @@ static void R_MakeSpans(rendercontext_t& ctx, visplane_t* pl)
 	pl->top[minx-1] = savedleft;
 	pl->top[maxx+1] = savedright;
 }
+
+} // namespace
 
 
 // ============================================================================
@@ -578,12 +594,14 @@ namespace
 
 } // namespace
 
+namespace {
+
 //
 // R_SelectPlaneARGBShading
 //
 // Decides whether a plane column samples its flat's ARGB plane.
 //
-static bool R_SelectPlaneARGBShading(rendercontext_t& ctx, const shaderef_t& light, bool opaque)
+bool R_SelectPlaneARGBShading(rendercontext_t& ctx, const shaderef_t& light, bool opaque)
 {
 	if (not opaque)
 	{
@@ -599,7 +617,7 @@ static bool R_SelectPlaneARGBShading(rendercontext_t& ctx, const shaderef_t& lig
 //
 // Fills plane_lightoff over [miny, maxy] with Doom's per-row selection.
 //
-static shaderef_t R_BuildPlaneLighting(rendercontext_t& ctx, int miny, int maxy)
+shaderef_t R_BuildPlaneLighting(rendercontext_t& ctx, int miny, int maxy)
 {
 	if (ctx.plane.plane_lightoff.size() < static_cast<size_t>(viewheight))
 		ctx.plane.plane_lightoff.resize(viewheight);
@@ -645,6 +663,8 @@ static shaderef_t R_BuildPlaneLighting(rendercontext_t& ctx, int miny, int maxy)
 	// it here and let the drawers take the constant-light template.
 	return uniform ? ctx.draw.basecolormap.with(first >> 8) : ctx.draw.basecolormap;
 }
+
+} // namespace
 
 //
 // R_DrawLevelPlaneColumns
@@ -715,11 +735,13 @@ void R_DrawLevelPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 }
 
 
+namespace {
 // Per-column range of four-row groups lying wholly inside the visplane, as
 // group indices (screen row y0 = g * 4). Sized to the view, reused across
 // planes; group_first > group_last means the column has no full group.
-static thread_local std::vector<int> group_first;
-static thread_local std::vector<int> group_last;
+thread_local std::vector<int> group_first;
+thread_local std::vector<int> group_last;
+} // namespace
 
 //
 // R_DrawLevelPlaneGroups
@@ -937,6 +959,8 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, const visplane_t* pl)
 	}
 }
 
+namespace {
+
 //
 // R_DrawSlopedPlaneColumns
 //
@@ -958,7 +982,7 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, const visplane_t* pl)
 //
 // with the colormap index (lmap >> FRACBITS) + 1, less extralight, clamped.
 //
-static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
+void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 {
 	drawplanecol_t& d = ctx.draw.dpcol;
 
@@ -1013,6 +1037,8 @@ static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 		ctx.draw.slopecolfunc(ctx);
 	}
 }
+
+} // namespace
 
 //
 // R_DrawSlopedPlane
@@ -1253,6 +1279,8 @@ void R_DrawLevelPlane(rendercontext_t& ctx, visplane_t *pl)
 }
 
 
+namespace {
+
 //
 // R_DrawSingleFlatPlane
 //
@@ -1260,7 +1288,7 @@ void R_DrawLevelPlane(rendercontext_t& ctx, visplane_t *pl)
 // whatever spanfunc is currently selected. Factored out of R_DrawPlanes so
 // portal boundary flats can be re-drawn blended over portal content.
 //
-static void R_DrawSingleFlatPlane(rendercontext_t& ctx, visplane_t* pl)
+void R_DrawSingleFlatPlane(rendercontext_t& ctx, visplane_t* pl)
 {
 	// regular flat
 	ctx.draw.dspan.color += 4;	// [RH] color if r_drawflat is 1
@@ -1310,7 +1338,7 @@ static void R_DrawSingleFlatPlane(rendercontext_t& ctx, visplane_t* pl)
 // Runs with the discovering pass's view restored, since the plane's texture
 // mapping is in that view's space.
 //
-static void R_DrawStackFlatBlend(rendercontext_t& ctx, visplane_t* pl)
+void R_DrawStackFlatBlend(rendercontext_t& ctx, visplane_t* pl)
 {
 	if (pl->maxx < pl->minx || !R_IsStackPoint(pl->skybox))
 		return;
@@ -1332,6 +1360,8 @@ static void R_DrawStackFlatBlend(rendercontext_t& ctx, visplane_t* pl)
 
 	R_ResetDrawFuncs(ctx);
 }
+
+} // namespace
 
 //
 // R_DrawPlanes
@@ -1435,13 +1465,15 @@ struct portalview_t
 	bool		stackportal;
 };
 
+namespace {
+
 //
 // R_EnterPortalView
 //
 // Moves the global view into a portal, and marks it entered so its own planes
 // draw plain. False if a stack portal lost its mate at runtime: no pass then.
 //
-static bool R_EnterPortalView(AActor* sky, portalview_t& saved)
+bool R_EnterPortalView(AActor* sky, portalview_t& saved)
 {
 	saved.x = viewx;
 	saved.y = viewy;
@@ -1476,7 +1508,7 @@ static bool R_EnterPortalView(AActor* sky, portalview_t& saved)
 	return true;
 }
 
-static void R_LeavePortalView(const portalview_t& saved)
+void R_LeavePortalView(const portalview_t& saved)
 {
 	camera = saved.camera;
 
@@ -1497,7 +1529,7 @@ static void R_LeavePortalView(const portalview_t& saved)
 // Renders a slice's window onto the current portal view: its geometry and
 // planes. The context state it moves is saved in step.
 //
-static void R_OpenPortalWindow(rendercontext_t& ctx, portalslice_t& step)
+void R_OpenPortalWindow(rendercontext_t& ctx, portalslice_t& step)
 {
 	const visplane_t* const pl = step.pl;
 
@@ -1560,7 +1592,7 @@ static void R_OpenPortalWindow(rendercontext_t& ctx, portalslice_t& step)
 //
 // Restores the context state R_OpenPortalWindow moved.
 //
-static void R_ClosePortalWindow(rendercontext_t& ctx, const portalslice_t& step)
+void R_ClosePortalWindow(rendercontext_t& ctx, const portalslice_t& step)
 {
 	ctx.sprite.firstvissprite = ctx.sprite.vissprites + step.firstvissprite;
 	ctx.sprite.vissprite_p = ctx.sprite.vissprites + step.vissprite_p;
@@ -1574,7 +1606,7 @@ static void R_ClosePortalWindow(rendercontext_t& ctx, const portalslice_t& step)
 // Renders every portal plane the slices' last walks queued in
 // visplanes[MAXVISPLANES], then frees them.
 //
-static void R_DrawPortalLevel(const int nslices)
+void R_DrawPortalLevel(const int nslices)
 {
 	// Detach the queues: the walks below queue their own discoveries.
 	std::vector<std::vector<visplane_t*>> queues(nslices);
@@ -1706,6 +1738,8 @@ static void R_DrawPortalLevel(const int nslices)
 			ctx.plane.freehead = &(*ctx.plane.freehead)->next;
 	}
 }
+
+} // namespace
 
 //
 // R_DrawPortals

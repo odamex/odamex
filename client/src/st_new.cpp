@@ -789,7 +789,9 @@ static int ProtoRowColor(int cmd)
 	return rowColor;
 }
 
-static int ProtoRowHeight(const char* str, float scale)
+namespace {
+
+int ProtoRowHeight(const char* str, float scale)
 {
 	int lines = 1;
 	for (const char* p = str; *p != '\0'; ++p)
@@ -804,6 +806,8 @@ static int ProtoRowHeight(const char* str, float scale)
 	}
 	return lines * hud::GetLineHeight(scale, FACE_DIGITS);
 }
+
+} // namespace
 
 /**
  * @brief Draw protocol buffer packets

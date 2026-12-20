@@ -92,6 +92,8 @@ void R_ClearDrawSegs(rendercontext_t& ctx)
 	ctx.bsp.ds_p = ctx.bsp.drawsegs;
 }
 
+namespace {
+
 //
 // R_ClipWallSegment
 //
@@ -102,7 +104,7 @@ void R_ClearDrawSegs(rendercontext_t& ctx)
 // are those which have not yet had a 1s lineseg drawn to them. If makesolid
 // is specified, any range of non-solid columns found will be marked as solid.
 //
-static void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool makesolid)
+void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool makesolid)
 {
 	while (first <= last)
 	{
@@ -137,6 +139,8 @@ static void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool ma
 		}
 	}
 }
+
+} // namespace
 
 bool CopyPlaneIfValid (plane_t *dest, const plane_t *source, const plane_t *opp)
 {
@@ -429,6 +433,8 @@ sector_t *R_FakeFlat(rendercontext_t& ctx, sector_t *sec, sector_t *tempsec,
 }
 
 
+namespace {
+
 //
 // R_CheckClippedSegForFakeFlat
 //
@@ -438,7 +444,7 @@ sector_t *R_FakeFlat(rendercontext_t& ctx, sector_t *sec, sector_t *tempsec,
 // Check the clipped  segs for being within NEARCLIP of the view
 // point and if so, run R_FakeFlat on them
 //
-static void R_CheckClippedSegForFakeFlat(rendercontext_t& ctx, const seg_t* line)
+void R_CheckClippedSegForFakeFlat(rendercontext_t& ctx, const seg_t* line)
 {
 	if (ctx.bsp.r_fakingunderwater or not line->backsector or not line->backsector->heightsec)
 		return;
@@ -473,6 +479,8 @@ static void R_CheckClippedSegForFakeFlat(rendercontext_t& ctx, const seg_t* line
 	ctx.seg.rw_stop = viewwidth - 1;
 	R_FakeFlat(ctx, line->backsector, &tempsec, nullptr, nullptr, true);
 }
+
+} // namespace
 
 //
 // R_AddLine
@@ -651,7 +659,9 @@ enum class bboxview_t
 	offscreen,	// it projects nowhere in the view
 };
 
-static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
+namespace {
+
+bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 {
 	// Find the corners of the box that define the edges from current viewpoint
 	int boxpos = (viewx <= bspcoord[BOXLEFT] ? 0 : viewx < bspcoord[BOXRIGHT ] ? 1 : 2) +
@@ -699,6 +709,8 @@ static bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 
 	return bboxview_t::closed;
 }
+
+} // namespace
 
 //
 // R_CheckBBox
@@ -831,8 +843,10 @@ void R_Subsector (rendercontext_t& ctx, int num)
 //
 static constexpr uint32_t FRONT_CULL_MIN = 4;
 
-static std::vector<uint32_t> nodesubsectors;
-static const node_t* nodesubsectorsfor = nullptr;
+namespace {
+std::vector<uint32_t> nodesubsectors;
+const node_t* nodesubsectorsfor = nullptr;
+} // namespace
 
 uint32_t R_CountSubsectors(unsigned int child)
 {

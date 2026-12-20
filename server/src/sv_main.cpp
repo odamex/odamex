@@ -2271,6 +2271,8 @@ static void SV_DisconnectOldClient()
 
 void G_DoReborn(player_t& playernum);
 
+namespace {
+
 //
 // SV_CheckResourceFiles
 //
@@ -2282,7 +2284,7 @@ void G_DoReborn(player_t& playernum);
 // contents, and rejects containers with files added, removed, or modified
 // relative to the server's copy.
 //
-static bool SV_CheckResourceFiles(const odaproto::clc::ResourceDigests& msg,
+bool SV_CheckResourceFiles(const odaproto::clc::ResourceDigests& msg,
                                   std::string& offender)
 {
 	// The client omits odamex.wad from its list, as does the server's
@@ -2336,6 +2338,8 @@ static bool SV_CheckResourceFiles(const odaproto::clc::ResourceDigests& msg,
 
 	return true;
 }
+
+} // namespace
 
 //
 //	SV_ConnectClient

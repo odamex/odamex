@@ -1006,6 +1006,8 @@ static forceinline void R_DrawColumnGeneric(PIXEL_T* dest, const drawcolumn_t& d
 }
 
 
+namespace {
+
 //
 // R_DrawColumnGenericARGB
 //
@@ -1016,7 +1018,7 @@ static forceinline void R_DrawColumnGeneric(PIXEL_T* dest, const drawcolumn_t& d
 // is responsible for transparency and alpha blending.
 //
 template<typename COLORFUNC>
-static forceinline void R_DrawColumnGenericARGB(argb_t* dest, const drawcolumn_t& drawcolumn)
+forceinline void R_DrawColumnGenericARGB(argb_t* dest, const drawcolumn_t& drawcolumn)
 {
 #ifdef RANGECHECK
 	if (drawcolumn.x < 0 or drawcolumn.x >= viewwidth or drawcolumn.yl < 0 or drawcolumn.yh >= viewheight)
@@ -1135,6 +1137,8 @@ static forceinline void R_DrawColumnGenericARGB(argb_t* dest, const drawcolumn_t
 	}
 }
 
+} // namespace
+
 
 
 
@@ -1229,6 +1233,8 @@ private:
 	int				bga;
 };
 
+namespace {
+
 //
 // R_DrawLevelColumnGeneric
 //
@@ -1246,7 +1252,7 @@ private:
 // The texel plane a plane column samples: palette indices, or the native ARGB
 // plane of a true-colour flat. The color functor takes whichever this is.
 template<typename SOURCE_T>
-static forceinline const SOURCE_T* R_PlaneColumnSource(const drawplanecol_t& d);
+forceinline const SOURCE_T* R_PlaneColumnSource(const drawplanecol_t& d);
 
 template<>
 forceinline const palindex_t* R_PlaneColumnSource<palindex_t>(const drawplanecol_t& d)
@@ -1261,7 +1267,7 @@ forceinline const argb_t* R_PlaneColumnSource<argb_t>(const drawplanecol_t& d)
 }
 
 template<bool CONSTLIGHT, typename PIXEL_T, typename COLORFUNC, typename SOURCE_T = palindex_t>
-static forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d)
+forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d)
 {
 #ifdef RANGECHECK
 	if (d.x < 0 or d.x >= viewwidth or d.yl < 0 or d.yh >= viewheight)
@@ -1318,7 +1324,9 @@ static forceinline void R_DrawLevelColumnGeneric(PIXEL_T* dest, const drawplanec
 // each pixel's are the column's top values plus a multiple of a per-row step.
 //
 // Set by R_InitVectorizedDrawers when r_optimize selects a vector stepper.
-static bool have_vector_slopes = false;
+bool have_vector_slopes = false;
+
+} // namespace
 
 #ifdef __SSE2__
 template<bool SLOPELIGHT> using SlopeColumnVector = SlopeColumnSSE2<SLOPELIGHT>;
@@ -1331,8 +1339,10 @@ template<bool SLOPELIGHT> using SlopeColumnVector = SlopeColumnNEON<SLOPELIGHT>;
 #define R_HAVE_SLOPE_COLUMN_VECTOR
 #endif
 
+namespace {
+
 template<bool SLOPELIGHT, typename PIXEL_T, typename COLORFUNC, typename SOURCE_T = palindex_t>
-static forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d)
+forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d)
 {
 #ifdef RANGECHECK
 	if (d.x < 0 or d.x >= viewwidth or d.yl < 0 or d.yh >= viewheight)
@@ -1430,7 +1440,7 @@ static forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanec
 // are passed as template parameters.
 //
 template<typename PIXEL_T, typename COLORFUNC>
-static forceinline void R_FillSpanGeneric(PIXEL_T* dest, const drawspan_t& drawspan)
+forceinline void R_FillSpanGeneric(PIXEL_T* dest, const drawspan_t& drawspan)
 {
 #ifdef RANGECHECK
 	if (drawspan.x2 < drawspan.x1 or drawspan.x1 < 0 or drawspan.x2 >= viewwidth or
@@ -1455,6 +1465,8 @@ static forceinline void R_FillSpanGeneric(PIXEL_T* dest, const drawspan_t& draws
 		dest += step;
 	} while (--count);
 }
+
+} // namespace
 
 
 /************************************/
@@ -1599,6 +1611,8 @@ private:
 	const shaderef_t& colormap;
 };
 
+namespace {
+
 //
 // R_ColumnOffset / R_SpanOffset
 //
@@ -1606,15 +1620,17 @@ private:
 // is column-major: x carries the column stride and y is the offset inside the
 // column.
 //
-static forceinline ptrdiff_t R_ColumnOffset(const drawcolumn_t& dcol)
+forceinline ptrdiff_t R_ColumnOffset(const drawcolumn_t& dcol)
 {
 	return (ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
-static forceinline ptrdiff_t R_SpanOffset(const drawspan_t& dspan)
+forceinline ptrdiff_t R_SpanOffset(const drawspan_t& dspan)
 {
 	return (ptrdiff_t(dspan.x1) * dspan.colstep) + dspan.y;
 }
+
+} // namespace
 
 // ----------------------------------------------------------------------------
 //
@@ -1955,9 +1971,11 @@ argbshadelut_t* R_NewARGBShadeLUT(const argb_t color, const argb_t fade)
 	return lut;
 }
 
+namespace {
 // White light under the level fade, which shades the default palette's maps
 // (no dynamic colormap) and NormalLight.
-static argbshadelut_t argb_default_lut;
+argbshadelut_t argb_default_lut;
+} // namespace
 
 argbshadelut_t* R_DefaultARGBShadeLUT()
 {
@@ -1973,6 +1991,8 @@ void R_UpdateARGBShadeLUT()
 	R_BuildARGBShadeLUT(&argb_default_lut, argb_t(255, 255, 255, 255), fadecolor);
 }
 
+namespace {
+
 //
 // True color plane columns
 //
@@ -1983,9 +2003,9 @@ void R_UpdateARGBShadeLUT()
 // R_PrepareARGBPlaneShading fills it once per plane, and only for planes with an
 // ARGB flat, so ordinary planes never pay the full cost.
 //
-static bool argb_plane_drawers = false;
+bool argb_plane_drawers = false;
 
-static thread_local ARGBShader argb_plane_shaders[NUMCOLORMAPS];
+} // namespace
 
 bool R_PrepareARGBPlaneShading(rendercontext_t& ctx, const shaderef_t& light)
 {
@@ -1999,6 +2019,7 @@ bool R_PrepareARGBPlaneShading(rendercontext_t& ctx, const shaderef_t& light)
 		return false;
 	}
 
+	static thread_local ARGBShader argb_plane_shaders[NUMCOLORMAPS];
 	for (int rel = 0; rel < NUMCOLORMAPS; rel++)
 		argb_plane_shaders[rel] = ARGBShader(light.m_dyncolormap, light.mapnum() + rel);
 
@@ -2035,6 +2056,8 @@ private:
 
 #define FB_COLDEST_D (reinterpret_cast<argb_t*>(dcol.destination) + R_ColumnOffset(dcol))
 
+namespace {
+
 //
 // R_ColumnHasNativeARGB
 //
@@ -2043,7 +2066,7 @@ private:
 // (e.g. invulnerability) have no RGB equivalent so those columns stay on
 // the palettized path.
 //
-static forceinline bool R_ColumnHasNativeARGB(const drawcolumn_t& dcol)
+forceinline bool R_ColumnHasNativeARGB(const drawcolumn_t& dcol)
 {
 	return dcol.argbtexturedata != nullptr and dcol.source != nullptr and
 	       dcol.colormap.mapnum() < NUMCOLORMAPS;
@@ -2051,10 +2074,12 @@ static forceinline bool R_ColumnHasNativeARGB(const drawcolumn_t& dcol)
 
 // The four-pixel column drawers r_optimize selected, or NULL where it has none.
 // Set by R_InitVectorizedDrawers, which runs long before any column is drawn.
-static void (*R_DrawColumnQuadD)(rendercontext_t&) = nullptr;
-static void (*R_DrawTranslucentColumnQuadD)(rendercontext_t&) = nullptr;
-static void (*R_DrawARGBColumnQuadD)(rendercontext_t&) = nullptr;
-static void (*R_DrawARGBTranslucentColumnQuadD)(rendercontext_t&) = nullptr;
+void (*R_DrawColumnQuadD)(rendercontext_t&) = nullptr;
+void (*R_DrawTranslucentColumnQuadD)(rendercontext_t&) = nullptr;
+void (*R_DrawARGBColumnQuadD)(rendercontext_t&) = nullptr;
+void (*R_DrawARGBTranslucentColumnQuadD)(rendercontext_t&) = nullptr;
+
+} // namespace
 
 // The shortest column worth handing to the four-pixel drawers.
 //
@@ -2065,6 +2090,8 @@ static void (*R_DrawARGBTranslucentColumnQuadD)(rendercontext_t&) = nullptr;
 // 16 for margin. The curve is flat here: 16, 32 and 64 measured within 0.4%.
 constexpr int R_QUAD_MIN_COLUMN = 16;
 
+namespace {
+
 //
 // R_ColumnWantsQuad
 //
@@ -2072,7 +2099,7 @@ constexpr int R_QUAD_MIN_COLUMN = 16;
 // the right tiling only when the height really is a power of two; otherwise
 // R_DrawColumnGeneric takes its own modulo arm and the quad drawer must not.
 //
-static forceinline bool R_ColumnWantsQuad(void (*drawer)(rendercontext_t&),
+forceinline bool R_ColumnWantsQuad(void (*drawer)(rendercontext_t&),
                                           const drawcolumn_t& dcol)
 {
 	return drawer != nullptr and
@@ -2080,6 +2107,8 @@ static forceinline bool R_ColumnWantsQuad(void (*drawer)(rendercontext_t&),
 			(dcol.masked or
 				(dcol.textureheight & (dcol.textureheight - 1)) == 0);
 }
+
+} // namespace
 
 //
 // R_FillColumnD
@@ -2709,10 +2738,14 @@ void R_ClearViewBuffer(IWindowSurface* surface, argb_t color)
 #define FB_LEVELDEST_P (static_cast<palindex_t*>(dpcol.destination) + R_LevelColumnOffset(dpcol))
 #define FB_LEVELDEST_D (reinterpret_cast<argb_t*>(dpcol.destination) + R_LevelColumnOffset(dpcol))
 
-static forceinline ptrdiff_t R_LevelColumnOffset(const drawplanecol_t& dpcol)
+namespace {
+
+forceinline ptrdiff_t R_LevelColumnOffset(const drawplanecol_t& dpcol)
 {
 	return (ptrdiff_t(dpcol.x) * dpcol.colstep) + dpcol.yl;
 }
+
+} // namespace
 
 // NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelColumnP(rendercontext_t& ctx)
@@ -2937,12 +2970,14 @@ void R_DrawLevelGroupARGBD_c(rendercontext_t& ctx)
 }
 
 
+namespace {
+
 //
 // R_SelectDrawers
 //
 // Installs the drawer table.
 //
-static void R_SelectDrawers()
+void R_SelectDrawers()
 {
 	if (I_GetPrimarySurface()->getBitsPerPixel() == 8)
 	{
@@ -2989,6 +3024,8 @@ static void R_SelectDrawers()
 		R_DrawLevelGroup		= R_DrawLevelGroupD;
 	}
 }
+
+} // namespace
 
 // [RH] Initialize the column drawer pointers
 void R_InitColumnDrawers ()

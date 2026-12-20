@@ -71,12 +71,14 @@ CVAR_FUNC_IMPL(r_threads)  // NOLINT(misc-const-correctness) - cvar callback sig
 
 rendercontext_t rctx;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
+namespace {
 // Slices 1..n-1.
 // Slice 0 is rctx (main thread), so the one slice case allocates nothing.
-static std::vector<std::unique_ptr<rendercontext_t>> extra_contexts;
+std::vector<std::unique_ptr<rendercontext_t>> extra_contexts;
 
-static int activeslices = 1;
-static int activethreads = 1;
+int activeslices = 1;
+int activethreads = 1;
+} // namespace
 
 //
 // R_ActiveSlices
@@ -281,8 +283,10 @@ private:
 	std::exception_ptr               m_error;
 };
 
+namespace {
 // Destroyed on exit, which joins the idle workers.
-static RenderWorkers renderworkers;
+RenderWorkers renderworkers;
+} // namespace
 
 //
 // R_RunSlices

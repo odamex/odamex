@@ -297,6 +297,8 @@ size_t M_ReadFile(const std::string& filename, byte **buffer)
 	return length;
 }
 
+namespace {
+
 //
 // M_AppendExtension
 //
@@ -304,7 +306,7 @@ size_t M_ReadFile(const std::string& filename, byte **buffer)
 // if_needed detects if an extension is not present in path, if it isn't, it is
 // added.
 // The extension must contain a . at the beginning
-static bool AppendExtensionInPlace(std::string& filename, const std::string& extension, bool if_needed)
+bool AppendExtensionInPlace(std::string& filename, const std::string& extension, bool if_needed)
 {
 	M_FixPathSep(filename);
 
@@ -325,6 +327,8 @@ static bool AppendExtensionInPlace(std::string& filename, const std::string& ext
 
 	return true;
 }
+
+} // namespace
 
 
 std::string M_AppendExtension(const std::string& filename, const std::string& ext, bool if_needed)

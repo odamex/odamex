@@ -953,7 +953,9 @@ fixed_t P_FindHighestCeilingSurrounding (sector_t *sec)
 
 
 
-static fixed_t P_GetDefaultTextureHeight()
+namespace {
+
+fixed_t P_GetDefaultTextureHeight()
 {
 	// [SL] This emulates the behavior of vanilla Doom where if a texture
 	// is not supplied for a wall tier, texture 0 (AASTINKY/AASHITTY) is used.
@@ -971,6 +973,8 @@ static fixed_t P_GetDefaultTextureHeight()
 		return texture->mHeight << FRACBITS;
 	return limits::MAXINT;
 }
+
+} // namespace
 
 
 //

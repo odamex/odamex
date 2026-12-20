@@ -314,16 +314,20 @@ class OZone
 } g_zone;
 
 
+namespace {
+
 //
 // ZoneMutex
 //
 // Needed for multi threaded access to zone resources.
 //
-static std::recursive_mutex& ZoneMutex()
+std::recursive_mutex& ZoneMutex()
 {
 	static auto* mutex = new std::recursive_mutex;
 	return *mutex;
 }
+
+} // namespace
 
 //
 // Z_Close

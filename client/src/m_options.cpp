@@ -1876,13 +1876,15 @@ void M_BuildKeyList(std::span<menuitem_t> items)
 	}
 }
 
+namespace {
+
 //
 // M_OptValueExtent
 //
 // Returns how far an item's value/control column reaches to the right of the
 // divider (aka 'indent').
 //
-static int M_OptValueExtent(const menuitem_t* item)
+int M_OptValueExtent(const menuitem_t* item)
 {
 	switch (item->type)
 	{
@@ -1951,6 +1953,8 @@ static int M_OptValueExtent(const menuitem_t* item)
 	}
 }
 
+} // namespace
+
 void M_SwitchMenu(menu_t* menu)
 {
 	MenuStack[MenuStackDepth].menu.newmenu = menu;
@@ -2010,12 +2014,14 @@ bool M_StartOptionsMenu()
 	return true;
 }
 
+namespace {
+
 //
 // M_OptTextVOffset
 //
 // Gets the proper vertical offset of a row's text.
 //
-static int M_OptTextVOffset()
+int M_OptTextVOffset()
 {
 	if (not V_FontsReady() or not ::menu_font)
 		return 0;
@@ -2023,6 +2029,8 @@ static int M_OptTextVOffset()
 	const int cleany = std::max(1, CleanYfac);
 	return ((8 * cleany) - ::menu_font->getHeight()) / (2 * cleany);
 }
+
+} // namespace
 
 //
 // M_GetHeaderFont
@@ -2039,13 +2047,15 @@ OFont* M_GetHeaderFont()
 	return V_GetFont("FONT_BIG", size);
 }
 
+namespace {
+
 //
 // M_DrawOptCursor
 //
 // Draws a row marker, but positioned in real pixels so it is vertically
 // centered on the row's text rather than on the row box.
 //
-static void M_DrawOptCursor(const Texture* texture, int vx, int y)
+void M_DrawOptCursor(const Texture* texture, int vx, int y)
 {
 	const int cleanx = std::max(1, CleanXfac);
 	const int cleany = std::max(1, CleanYfac);
@@ -2059,6 +2069,8 @@ static void M_DrawOptCursor(const Texture* texture, int vx, int y)
 	screen->DrawTextureStretched(texture, screen->getCleanX(vx), text_center - (cursor_height / 2),
 	                             texture->mWidth * cleanx, cursor_height);
 }
+
+} // namespace
 
 void M_DrawSlider (int x, int y, float leftval, float rightval, float cur, float step)
 {

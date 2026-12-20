@@ -313,10 +313,14 @@ std::vector<std::string> M_FileSearchDirs()
  * @param wanted Wanted file to resolve.
  * @return True if the file was resolved, otherwise false.
  */
-static bool IsArchiveExt(const std::string& ext)
+namespace {
+
+bool IsArchiveExt(const std::string& ext)
 {
 	return iequals(ext, ".ZIP") or iequals(ext, ".PK3");
 }
+
+} // namespace
 
 /**
  * @brief Check that a file named as a WAD or archive really is one.

@@ -251,7 +251,9 @@ static v2int_t f;
 static int f_w;
 static int f_h;
 static int f_p; // [RH] # of bytes from start of a line to start of next
-static int f_cs; // # of bytes from one pixel to the next along a row
+namespace {
+int f_cs; // # of bytes from one pixel to the next along a row
+} // namespace
 
 static byte* fb; // pseudo-frame buffer
 static int amclock;
@@ -286,7 +288,9 @@ static fixed64_t scale_mtof = static_cast<fixed64_t>(INITSCALEMTOF);
 // used by FTOM to scale from frame-buffer-to-map coords (=1/scale_mtof)
 static fixed64_t scale_ftom;
 
-static const Texture* marknums[10]; // numbers used for marking by the automap
+namespace {
+const Texture* marknums[10]; // numbers used for marking by the automap
+} // namespace
 static mpoint_t markpoints[AM_NUMMARKPOINTS]; // where the points are
 static int markpointnum = 0;                  // next point to be assigned
 

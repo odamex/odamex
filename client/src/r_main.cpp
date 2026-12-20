@@ -622,16 +622,20 @@ bool R_CheckProjectionY(int &y1, int &y2)
 }
 
 
+namespace {
+
 //
 // R_DrawPixel
 //
-static inline void R_DrawPixel(const rendercontext_t& ctx, int x, int y, byte color)
+inline void R_DrawPixel(const rendercontext_t& ctx, int x, int y, byte color)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	byte* dest = dcol.destination + (y * dcol.pitch_in_pixels) + (x * dcol.colstep);
 	*dest = color;
 }
+
+} // namespace
 
 
 //

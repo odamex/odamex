@@ -374,7 +374,9 @@ static void ParseAlias(OScanner& os)
 	g_aliasMap.emplace(alias, otype);
 }
 
-static void ParseHordeDef(const ResourceId res, const OLumpName& name)
+namespace {
+
+void ParseHordeDef(const ResourceId res, const OLumpName& name)
 {
 	const char* buffer = Res_LoadResource<char>(res, PU_STATIC);
 
@@ -407,6 +409,8 @@ static void ParseHordeDef(const ResourceId res, const OLumpName& name)
 		}
 	}
 }
+
+} // namespace
 
 /**
  * @brief Cmp function for sorting defines by max group health.

@@ -57,11 +57,13 @@ EXTERN_CVAR(r_linearsky)
 
 
 
+namespace {
 //
 // sky mapping
 //
-static const Texture* sky1texture;
-static const Texture* sky2texture;
+const Texture* sky1texture;
+const Texture* sky2texture;
+} // namespace
 
 fixed_t		skytexturemid;
 fixed_t		skyscale;
@@ -71,15 +73,15 @@ fixed_t		skyiscale;
 
 int			sky1shift,		sky2shift;
 
-static ResourceId sky_flat_resource_id = ResourceId::INVALID_ID;
+namespace {
+ResourceId sky_flat_resource_id = ResourceId::INVALID_ID;
+} // namespace
 
 // The xtoviewangleangle[] table maps a screen pixel
 // to the lowest viewangle that maps back to x ranges
 // from clipangle to -clipangle.
 static angle_t xtoviewangle[MAXWIDTH + 1];
 static angle_t linearskyangle[MAXWIDTH + 1];
-
-static const palindex_t* skyposts[MAXWIDTH];
 
 CVAR_FUNC_IMPL(r_stretchsky)
 {
@@ -146,13 +148,17 @@ bool R_ResourceIdIsSkyFlat(const ResourceId res_id)
 	return skyflatlookup.contains(res_id);
 }
 
+namespace {
+
 //
 // cache the Texture for a skytex_t, honoring texture animation
 //
-static const Texture* R_SkyTexTexture(const skytex_t* skytex)
+const Texture* R_SkyTexTexture(const skytex_t* skytex)
 {
 	return Res_CacheTexture(Res_GetAnimatedTextureResourceId(skytex->res_id));
 }
+
+} // namespace
 
 /**
  * @brief Used by OInterpolation::beginGameInterpolation
@@ -358,12 +364,14 @@ void R_InitSkyMap()
 	R_InitXToViewAngle();
 }
 
+namespace {
+
 //
 // R_GetSky
 //
 // Finds or creates the sky definition for the given texture name.
 //
-static sky_t* R_GetSky(const OLumpName& name, bool create)
+sky_t* R_GetSky(const OLumpName& name, bool create)
 {
 	const ResourceId tex_res_id = Res_GetTextureResourceId(OStringToUpper(name.c_str()), WALL);
 	if (not Res_CheckResource(tex_res_id))
@@ -414,12 +422,14 @@ static sky_t* R_GetSky(const OLumpName& name, bool create)
 // Returns the ResourceId of the default sky flat (F_SKY1, or F_SKY for
 // Hexen-format maps).
 //
-static ResourceId R_SkyFlatResourceId()
+ResourceId R_SkyFlatResourceId()
 {
 	if (HexenHack)
 		return Res_GetTextureResourceId("F_SKY", FLOOR);
 	return Res_GetTextureResourceId(SKYFLATNAME.c_str(), FLOOR);
 }
+
+} // namespace
 
 // [EB] adapted from Rum and Raisin r_sky.cpp
 void R_InitSkyDefs()
@@ -563,7 +573,9 @@ void R_ClearSkyDefs()
 	skyflatlookup.clear();
 }
 
-static void spreadFire(int src, byte* firepixels, int width)
+namespace {
+
+void spreadFire(int src, byte* firepixels, int width)
 {
 	const byte pixel = firepixels[src];
 	const int copyloc0 = src - width;
@@ -577,6 +589,8 @@ static void spreadFire(int src, byte* firepixels, int width)
 			firepixels[copyloc1] = pixel - (rand & 1);
 	}
 }
+
+} // namespace
 
 static void R_UpdateFireSky(sky_t* sky, bool init = false)
 {
@@ -604,7 +618,9 @@ static void R_UpdateFireSky(sky_t* sky, bool init = false)
 	}
 }
 
-static void R_InitFireSky(sky_t* sky)
+namespace {
+
+void R_InitFireSky(sky_t* sky)
 {
 	const Texture* tex = R_SkyTexTexture(&sky->background);
 	if (not tex) return;
@@ -623,6 +639,8 @@ static void R_InitFireSky(sky_t* sky)
 		R_UpdateFireSky(sky, true);
 	}
 }
+
+} // namespace
 
 static void R_UpdateSky(sky_t* sky)
 {
@@ -650,7 +668,9 @@ void R_UpdateSkies()
 	}
 }
 
-static void R_ActivateSky(sky_t* sky)
+namespace {
+
+void R_ActivateSky(sky_t* sky)
 {
 	if (sky->type == skytype_t::FIRE)
 	{
@@ -666,6 +686,8 @@ static void R_ActivateSky(sky_t* sky)
 	}
 	sky->active = true;
 }
+
+} // namespace
 
 //
 // R_ActivateSkies
@@ -778,10 +800,12 @@ void R_SetSkyTextures(const char* sky1_name, const char* sky2_name)
 }
 
 
+namespace {
+
 //
 // R_BlastSkyColumn
 //
-static inline void R_BlastSkyColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
+inline void R_BlastSkyColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
 {
 	drawcolumn_t& dcol = ctx.draw.dcol;
 
@@ -792,6 +816,8 @@ static inline void R_BlastSkyColumn(rendercontext_t& ctx, void (*drawfunc)(rende
 		drawfunc(ctx);
 	}
 }
+
+} // namespace
 
 inline void SkyColumnBlaster(rendercontext_t& ctx)
 {
@@ -842,6 +868,8 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 {
 	if (pl->minx > pl->maxx)
 		return;
+
+	static const palindex_t* skyposts[MAXWIDTH];
 
 	const Texture* frontskytex = nullptr;
 	const Texture* backskytex = nullptr;

@@ -132,12 +132,14 @@ std::string Res_CleanseFilename(const std::string& filename)
 }
 
 
+namespace {
+
 //
 // Res_AddOneSearchDir
 //
 // Appends a single directory, honouring the missing-directory policy.
 //
-static void Res_AddOneSearchDir(std::vector<std::string>& search_dirs, std::string dir,
+void Res_AddOneSearchDir(std::vector<std::string>& search_dirs, std::string dir,
                                 missing_dir_policy_t policy)
 {
 	if (dir.empty())
@@ -164,6 +166,8 @@ static void Res_AddOneSearchDir(std::vector<std::string>& search_dirs, std::stri
 
 	search_dirs.push_back(dir);
 }
+
+} // namespace
 
 //
 // Res_AddSearchDir

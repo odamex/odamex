@@ -57,13 +57,15 @@ static const palindex_t DOOM_FONT_RANGE_START	= 0x50;
 static const palindex_t DOOM_FONT_RANGE_END		= 0x5F;
 
 
+namespace {
+
 //
 // V_FindDecorationColor
 //
 // Picks the darkest palette entry usable for an outline or drop shadow,
 // avoiding translation colors.
 //
-static palindex_t V_FindDecorationColor()
+palindex_t V_FindDecorationColor()
 {
 	const palette_t* palette = V_GetDefaultPalette();
 
@@ -99,7 +101,7 @@ static palindex_t V_FindDecorationColor()
 // recolored when it is drawn.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
-static void V_TranslateFontChar(Texture* texture)
+void V_TranslateFontChar(Texture* texture)
 {
 	palindex_t* data = texture->mData;
 	const int count = texture->mWidth * texture->mHeight;
@@ -118,7 +120,7 @@ static void V_TranslateFontChar(Texture* texture)
 // Fills dest_texture with source_texture, starting from a random x and y
 // offset and tiling.
 //
-static void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
+void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 {
 	if (not source_texture or source_texture->mWidth == 0 or source_texture->mHeight == 0)
 		return;
@@ -155,7 +157,7 @@ static void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 // start_color at the top to end_color at the bottom over dist rows.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
-static void V_FillGradient(Texture* dest_texture, palindex_t start_color, palindex_t end_color, int dist)
+void V_FillGradient(Texture* dest_texture, palindex_t start_color, palindex_t end_color, int dist)
 {
 	palindex_t* dest = dest_texture->mData;
 	memset(dest, end_color, dest_texture->mWidth * dest_texture->mHeight * sizeof(palindex_t));
@@ -189,7 +191,7 @@ static void V_FillGradient(Texture* dest_texture, palindex_t start_color, palind
 // colors, not the translation ramp, so the glyph keeps them at draw time.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
-static void V_FillGradientRGB(Texture* dest_texture, argb_t top, argb_t bottom, int dist)
+void V_FillGradientRGB(Texture* dest_texture, argb_t top, argb_t bottom, int dist)
 {
 	const int w = dest_texture->mWidth;
 	const int h = dest_texture->mHeight;
@@ -224,11 +226,13 @@ static void V_FillGradientRGB(Texture* dest_texture, argb_t top, argb_t bottom, 
 // The set of live fonts. Kept in a function-local static so that a font
 // constructed during static initialization still finds a valid list.
 //
-static std::vector<OFont*>& V_FontRegistry()
+std::vector<OFont*>& V_FontRegistry()
 {
 	static std::vector<OFont*> registry;
 	return registry;
 }
+
+} // namespace
 
 //
 // Stock scale providers
@@ -798,6 +802,8 @@ uint32_t V_FontAxisTag(const char* tag)
 	       (static_cast<uint32_t>(c[2]) << 8)  |  static_cast<uint32_t>(c[3]);
 }
 
+namespace {
+
 //
 // V_ApplyFontVariations
 //
@@ -805,7 +811,7 @@ uint32_t V_FontAxisTag(const char* tag)
 // Unspecified axes keep their default, requested values are clamped to each
 // axis's range. Non-variable faces are left untouched.
 //
-static void V_ApplyFontVariations(FT_Library library, FT_Face face,
+void V_ApplyFontVariations(FT_Library library, FT_Face face,
 		const char* lumpname, const std::vector<OFontVariation>& variations)
 {
 	if (not (face->face_flags & FT_FACE_FLAG_MULTIPLE_MASTERS))
@@ -846,6 +852,8 @@ static void V_ApplyFontVariations(FT_Library library, FT_Face face,
 	FT_Set_Var_Design_Coordinates(face, mmvar->num_axis, coords.data());
 	FT_Done_MM_Var(library, mmvar);
 }
+
+} // namespace
 
 void TrueTypeFont::buildGlyphs()
 {

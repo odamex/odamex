@@ -105,7 +105,9 @@ struct switchdef_t
 	int32_t pair = -1;	// index into switchdefs
 };
 
-static std::vector<switchdef_t> switchdefs;
+namespace {
+std::vector<switchdef_t> switchdefs;
+} // namespace
 
 // As in ZDoom, a sound that doesn't exist gets the usual switch sound instead.
 bool P_SwitchSoundExists(const switchdef_t& def)

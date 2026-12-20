@@ -204,8 +204,10 @@ int GetLineHeight(const float scale, const fontface_t face)
 }
 
 
+namespace {
+
 // Width of the widest digit, so that a clock's digits can be given equal cells.
-static int digitCellWidth(const OFont* font)
+int digitCellWidth(const OFont* font)
 {
 	int cell = 0;
 
@@ -216,12 +218,14 @@ static int digitCellWidth(const OFont* font)
 }
 
 // Width of one character's cell - digits are padded out to a common width.
-static int charCellWidth(const OFont* font, const char c, const int cell)
+int charCellWidth(const OFont* font, const char c, const int cell)
 {
 	const int width = font->getTextWidth(c);
 
 	return (c >= '0' and c <= '9') ? std::max(width, cell) : width;
 }
+
+} // namespace
 
 // Width of a string laid out on the fixed digit pitch, in real pixels.
 int StringWidthMono(const OFont* font, const char* str)

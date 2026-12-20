@@ -43,6 +43,8 @@
 #include "i_system.h"
 
 
+namespace {
+
 //
 // Res_WarpPixels
 //
@@ -50,7 +52,7 @@
 // columns, as the two passes of the warp would leave it (see Res_WarpTexture).
 //
 template<typename PIXEL>
-static void Res_WarpPixels(PIXEL* dest, const PIXEL* source, const int width, const int height,
+void Res_WarpPixels(PIXEL* dest, const PIXEL* source, const int width, const int height,
                            const int* rowshift, const int* colshift)
 {
 	for (int x = 0; x < width; x++)
@@ -80,7 +82,7 @@ static void Res_WarpPixels(PIXEL* dest, const PIXEL* source, const int width, co
 // that 32-bit mode draws.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
-static void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
+void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 {
 	const int width = source_texture->mWidth;
 	const int height = source_texture->mHeight;
@@ -115,6 +117,8 @@ static void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture
 		               rowshift, colshift);
 	}
 }
+
+} // namespace
 
 
 // ============================================================================
@@ -285,8 +289,10 @@ void Res_CopySubimage(Texture* dest_texture, const Texture* source_texture,
 //
 // ============================================================================
 
+namespace {
 // TextureManager singleton.
-static TextureManager* texture_manager_instance = nullptr;
+TextureManager* texture_manager_instance = nullptr;
+} // namespace
 
 TextureManager::TextureManager(ResourceManager* manager) :
 	mResourceLoaderLookup(1024)
@@ -310,12 +316,14 @@ TextureManager::~TextureManager()
 }
 
 
+namespace {
 // The first composite texture found to reference a patch that does not
 // resolve, recorded while TEXTURE1/TEXTURE2 are parsed. A missing patch is
 // non-fatal (the patch simply draws as blank), so this only exists so that
 // D_DoomWadReboot can judge whether a WAD stands on its own as an IWAD.
 //
-static std::string missing_patch_texture;
+std::string missing_patch_texture;
+} // namespace
 
 
 // Power-of-two copies of textures whose own dimensions are not, built on demand
@@ -336,10 +344,12 @@ struct planetexture_t
 };
 
 using PlaneTextureTable = OHashTable<ResourceId, planetexture_t>;
-static PlaneTextureTable plane_textures;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
-static std::shared_mutex plane_textures_mutex;
+namespace {
+PlaneTextureTable plane_textures;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+std::shared_mutex plane_textures_mutex;
 
-static void Res_ClearPlaneTextures();
+void Res_ClearPlaneTextures();
+} // namespace
 
 
 //
@@ -388,13 +398,15 @@ void TextureManager::addResources(ResourceManager* manager)
 }
 
 
+namespace {
+
 //
 // Res_CreateTexturesDirectoryLoader
 //
 // Creates the loader for a non-PNG resource in the textures directory: a lump
 // between TX_START and TX_END, or a file in textures/ in an archive.
 //
-static ResourceLoader* Res_CreateTexturesDirectoryLoader(const RawResourceAccessor* accessor,
+ResourceLoader* Res_CreateTexturesDirectoryLoader(const RawResourceAccessor* accessor,
                                                          const ResourceId res_id,
                                                          const ResourcePath& path)
 {
@@ -411,6 +423,8 @@ static ResourceLoader* Res_CreateTexturesDirectoryLoader(const RawResourceAccess
 	PrintFmt(PRINT_HIGH, "Unsupported image format for {}.\n", path.c_str());
 	return nullptr;
 }
+
+} // namespace
 
 
 //
@@ -804,6 +818,8 @@ ResourceId AnimatedTextureManager::getResourceId(const ResourceId res_id) const
 
 uint32_t Res_GetTextureCandidateRecency(const ResourceId res_id);
 
+namespace {
+
 //
 // Res_GetAnimationFrame
 //
@@ -822,7 +838,7 @@ uint32_t Res_GetTextureCandidateRecency(const ResourceId res_id);
 // come from the base's file and not be replaced by a later one. Composite
 // textures have no lump of their own, so they follow their definition order.
 //
-static ResourceId Res_GetAnimationFrame(const ResourceId base_res_id, const uint32_t offset,
+ResourceId Res_GetAnimationFrame(const ResourceId base_res_id, const uint32_t offset,
                                         TextureSearchOrdering search_ordering)
 {
 	if (not Res_CheckResource(base_res_id))
@@ -860,7 +876,7 @@ static ResourceId Res_GetAnimationFrame(const ResourceId base_res_id, const uint
 // Returns false when the last one isn't found after the first within the
 // frame limit, or a frame between them is missing or replaced.
 //
-static bool Res_GetAnimationRangeFrames(const ResourceId start_res_id, const ResourceId end_res_id,
+bool Res_GetAnimationRangeFrames(const ResourceId start_res_id, const ResourceId end_res_id,
                                         TextureSearchOrdering search_ordering,
                                         const uint32_t max_frames, std::vector<ResourceId>& frames)
 {
@@ -877,6 +893,8 @@ static bool Res_GetAnimationRangeFrames(const ResourceId start_res_id, const Res
 	}
 	return false;
 }
+
+} // namespace
 
 
 //
@@ -973,12 +991,14 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 // p_switch.cpp
 void P_ProcessSwitchDef(OScanner& os);
 
+namespace {
+
 //
 // Res_ParseAnimDuration
 //
 // Reads an ANIMDEFS frame duration: "tics N" or "rand MIN MAX".
 //
-static void Res_ParseAnimDuration(OScanner& os, byte& duration_min, byte& duration_max)
+void Res_ParseAnimDuration(OScanner& os, byte& duration_min, byte& duration_max)
 {
 	os.mustScan();
 	if (os.compareTokenNoCase("tics"))
@@ -1000,6 +1020,8 @@ static void Res_ParseAnimDuration(OScanner& os, byte& duration_min, byte& durati
 		os.error("Must specify a duration for animation frame");
 	}
 }
+
+} // namespace
 
 
 //
@@ -1386,6 +1408,8 @@ bool Res_IsTextureResource(const ResourceId res_id)
 }
 
 
+namespace {
+
 //
 // Res_TextureLookupCandidate
 //
@@ -1395,12 +1419,14 @@ bool Res_IsTextureResource(const ResourceId res_id)
 // bytes as a Texture, so reject any candidate the TextureManager does not
 // own.
 //
-static ResourceId Res_TextureLookupCandidate(const ResourceId res_id)
+ResourceId Res_TextureLookupCandidate(const ResourceId res_id)
 {
 	if (Res_CheckResource(res_id) and not Res_IsTextureResource(res_id))
 		return ResourceId::INVALID_ID;
 	return res_id;
 }
+
+} // namespace
 
 
 //
@@ -1477,7 +1503,9 @@ ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering o
 }
 
 
-static AnimatedTextureManager animated_texture_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+namespace {
+AnimatedTextureManager animated_texture_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+} // namespace
 
 //
 // Res_ReadAnimationDefinition
@@ -1546,13 +1574,15 @@ const Texture* Res_CacheTexture(const OString& lump_name, TextureSearchOrdering 
 //
 // ============================================================================
 
+namespace {
+
 //
 // Res_IsPlaneSafeTexture
 //
 // True when a texture's dimensions match the power-of-two masks the plane
 // drawers tile with, so they can sample it directly.
 //
-static bool Res_IsPlaneSafeTexture(const Texture* texture)
+bool Res_IsPlaneSafeTexture(const Texture* texture)
 {
 	return texture->mWidthMask + 1 == texture->mWidth and
 	       texture->mHeightMask + 1 == texture->mHeight;
@@ -1566,7 +1596,7 @@ static bool Res_IsPlaneSafeTexture(const Texture* texture)
 // distorts the image as little as it can. Capped at the largest power of two a
 // texture dimension can hold.
 //
-static uint16_t Res_NearestPowerOfTwo(const uint16_t value)
+uint16_t Res_NearestPowerOfTwo(const uint16_t value)
 {
 	static constexpr uint32_t max_dimension = 1 << 15;
 
@@ -1592,7 +1622,7 @@ static uint16_t Res_NearestPowerOfTwo(const uint16_t value)
 // whose own dimensions are not, with a native ARGB plane where the source has
 // one. Res_FillPlaneTexture supplies the pixels.
 //
-static Texture* Res_AllocatePlaneTexture(const Texture* source)
+Texture* Res_AllocatePlaneTexture(const Texture* source)
 {
 	const uint16_t width = Res_NearestPowerOfTwo(source->mWidth);
 	const uint16_t height = Res_NearestPowerOfTwo(source->mHeight);
@@ -1620,7 +1650,7 @@ static Texture* Res_AllocatePlaneTexture(const Texture* source)
 // both the palettized plane and, where there is one, the ARGB plane.
 //
 // NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
-static void Res_FillPlaneTexture(Texture* dest, const Texture* source)
+void Res_FillPlaneTexture(Texture* dest, const Texture* source)
 {
 	const int width = dest->mWidth;
 	const int height = dest->mHeight;
@@ -1659,7 +1689,7 @@ static void Res_FillPlaneTexture(Texture* dest, const Texture* source)
 //
 // Res_ClearPlaneTextures
 //
-static void Res_ClearPlaneTextures()
+void Res_ClearPlaneTextures()
 {
 	const std::unique_lock lock(plane_textures_mutex);
 
@@ -1667,6 +1697,8 @@ static void Res_ClearPlaneTextures()
 		delete[] reinterpret_cast<uint8_t*>(plane_texture.second.texture);
 	plane_textures.clear();
 }
+
+} // namespace
 
 
 //

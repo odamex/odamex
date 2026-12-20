@@ -47,7 +47,9 @@
 
 #include "i_system.h"
 
-static ResourceManager resource_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+namespace {
+
+ResourceManager resource_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
 //
 // Res_CheckFileHelper
@@ -56,7 +58,7 @@ static ResourceManager resource_manager;	// NOLINT(bugprone-throwing-static-init
 // the file and then passes the data to the function func and returns the
 // result.
 //
-static bool Res_CheckFileHelper(const OString& filename, bool (*func)(const uint8_t*, size_t), size_t length=0)
+bool Res_CheckFileHelper(const OString& filename, bool (*func)(const uint8_t*, size_t), size_t length=0)
 {
 	const std::filesystem::path path(filename.c_str());
 
@@ -82,6 +84,8 @@ static bool Res_CheckFileHelper(const OString& filename, bool (*func)(const uint
 
 	return func(data.data(), length);
 }
+
+} // namespace
 
 
 //
@@ -858,13 +862,15 @@ bool Res_IsUDMFMap(const OString& mapname)
 }
 
 
+namespace {
+
 //
 // Res_GetResourceFileBaseName
 //
 // The name, without its directory, of the file the resource was loaded
 // from. A WAD embedded in a zip gives the zip's name.
 //
-static std::string Res_GetResourceFileBaseName(const ResourceId res_id)
+std::string Res_GetResourceFileBaseName(const ResourceId res_id)
 {
 	const std::optional<size_t> index = resource_manager.getResourceContainerIndex(res_id);
 	const std::vector<std::string>& files = resource_manager.getResourceFileNames();
@@ -872,6 +878,8 @@ static std::string Res_GetResourceFileBaseName(const ResourceId res_id)
 		return {};
 	return std::filesystem::path(files[*index]).filename().string();
 }
+
+} // namespace
 
 
 //

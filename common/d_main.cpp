@@ -635,7 +635,9 @@ void D_LoadResourceFiles(const OWantFiles& newwadfiles, const OWantFiles& newpat
  * @param newpatchfiles Patch files to check.
  * @return True if everything checks out.
  */
-static bool WantMatchesLoaded(const OWantFile& want, const OResFile& loaded)
+namespace {
+
+bool WantMatchesLoaded(const OWantFile& want, const OResFile& loaded)
 {
 	// A known content digest is authoritative: it identifies the logical
 	// contents of an archive or directory regardless of container form, and
@@ -666,6 +668,8 @@ static bool WantMatchesLoaded(const OWantFile& want, const OResFile& loaded)
 
 	return false;
 }
+
+} // namespace
 
 static bool CheckWantedMatchesLoaded(const OWantFiles& newwadfiles,
                                      const OWantFiles& newpatchfiles)

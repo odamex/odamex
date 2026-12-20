@@ -68,19 +68,23 @@
 void SV_PreservePlayer(player_t &player);
 void P_SpawnMapThing (mapthing2_t& mthing, int position);
 
+namespace {
+
 //
 // Local helpers that map the old lump API onto the resource manager.
 //
-static uint32_t P_MapLumpLength(const ResourceId res_id)
+uint32_t P_MapLumpLength(const ResourceId res_id)
 {
 	return Res_CheckResource(res_id) ? Res_GetResourceSize(res_id) : 0;
 }
 
 template <typename T>
-static T* P_CacheMapLump(const ResourceId res_id, zoneTag_e tag = PU_STATIC)
+T* P_CacheMapLump(const ResourceId res_id, zoneTag_e tag = PU_STATIC)
 {
 	return const_cast<T*>(Res_LoadResource<T>(res_id, tag));
 }
+
+} // namespace
 void P_SpawnAvatars();
 void P_TranslateTeleportThings();
 

@@ -37,6 +37,8 @@
 #include "zlib.h"
 
 
+namespace {
+
 //
 // Res_NormalizeManifestPath
 //
@@ -45,7 +47,7 @@
 // same file compare equal. Paths are separated by a /, no leading separator,
 // uppercase.
 //
-static std::string Res_NormalizeManifestPath(const std::string& path)
+std::string Res_NormalizeManifestPath(const std::string& path)
 {
 	std::string normalized(path);
 	for (auto& c : normalized)
@@ -69,7 +71,7 @@ static std::string Res_NormalizeManifestPath(const std::string& path)
 // is sorted into a canonical order first, so the digest is independent of
 // the order entries were discovered in.
 //
-static OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& manifest)
+OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& manifest)
 {
 	std::ranges::sort(manifest,
 	          [](const ContentManifestEntry& a, const ContentManifestEntry& b) {
@@ -103,17 +105,21 @@ static OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& man
 	return hash;
 }
 
+} // namespace
+
 
 constexpr const char* udmf_textmap_lump_name = "TEXTMAP";
 constexpr const char* udmf_endmap_lump_name = "ENDMAP";
 
+
+namespace {
 
 //
 // Res_IsMapLumpName
 //
 // Returns true if the given lump name is a name reserved for map lumps.
 //
-static bool Res_IsMapLumpName(const OString& name)
+bool Res_IsMapLumpName(const OString& name)
 {
 	static const OString things_lump_name("THINGS");
 	static const OString linedefs_lump_name("LINEDEFS");
@@ -145,7 +151,7 @@ static bool Res_IsMapLumpName(const OString& name)
 // Pass truncate_lump_name = false to keep the full-length lump name, used
 // for the long-name aliases of files that don't fit in 8 characters.
 //
-static ResourcePath Res_TransformResourcePath(const std::string& path,
+ResourcePath Res_TransformResourcePath(const std::string& path,
                                               bool truncate_lump_name = true)
 {
 	std::string new_path(path);
@@ -213,7 +219,7 @@ static ResourcePath Res_TransformResourcePath(const std::string& path,
 // "long name" of the resource, emulating the long file name support of the
 // ZDoom family of ports.
 //
-static ResourcePath Res_LongResourcePath(const std::string& path)
+ResourcePath Res_LongResourcePath(const std::string& path)
 {
 	std::string new_path(path);
 
@@ -236,7 +242,7 @@ static ResourcePath Res_LongResourcePath(const std::string& path)
 // names are recorded under their full path, with their full and truncated
 // lump names as aliases.
 //
-static bool Res_PathHasShortLumpName(const std::string& path)
+bool Res_PathHasShortLumpName(const std::string& path)
 {
 	size_t start = path.find_last_of("/\\");
 	start = (start == std::string::npos) ? 0 : start + 1;
@@ -247,6 +253,8 @@ static bool Res_PathHasShortLumpName(const std::string& path)
 
 	return end - start <= 8;
 }
+
+} // namespace
 
 
 // ============================================================================

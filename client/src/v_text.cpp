@@ -58,14 +58,16 @@ extern byte *Ranges;
 OFont* menu_font = nullptr;
 OFont* hud_font = nullptr;
 
-static const char* TTF_LUMP_NAME = "FONT_SM";
+constexpr const char* TTF_LUMP_NAME = "FONT_SM";
 
+namespace {
 // Fonts need the resource system and the palette, neither of which exists
 // during early startup -- and the console prints long before then.
-static bool fonts_ready = false;
+bool fonts_ready = false;
 
 // Don't signal font ready until all font build calls have returned.
-static int font_build_depth = 0;
+int font_build_depth = 0;
+} // namespace
 
 struct FontBuildScope
 {
@@ -80,6 +82,8 @@ bool V_FontsReady()
 	return fonts_ready and font_build_depth == 0;
 }
 
+namespace {
+
 //
 // V_CreateFont
 //
@@ -87,7 +91,7 @@ bool V_FontsReady()
 // TrueType lump is missing or unusable -- text disappearing entirely is a far
 // worse failure mode than text in the wrong typeface.
 //
-static OFont* V_CreateFont(unsigned int stylemask, OFont::ScaleFunc scale_func, bool bitmap)
+OFont* V_CreateFont(unsigned int stylemask, OFont::ScaleFunc scale_func, bool bitmap)
 {
 	const FontBuildScope building;
 
@@ -112,7 +116,7 @@ static OFont* V_CreateFont(unsigned int stylemask, OFont::ScaleFunc scale_func, 
 // cannot find its lump, and a face that is simply not shipped should not
 // report that on every font rebuild.
 //
-static bool V_FontLumpExists(const char* lumpname)
+bool V_FontLumpExists(const char* lumpname)
 {
 	return Res_CheckResource(Res_GetResourceId(lumpname, global_directory_name));
 }
@@ -124,7 +128,7 @@ static bool V_FontLumpExists(const char* lumpname)
 // As V_CreateFont, but pinned to an absolute pixel size and a named face
 // rather than following a scale provider.
 //
-static OFont* V_CreateFontAtSize(unsigned int stylemask, int size, const char* lumpname)
+OFont* V_CreateFontAtSize(unsigned int stylemask, int size, const char* lumpname)
 {
 	const FontBuildScope building;
 
@@ -138,6 +142,8 @@ static OFont* V_CreateFontAtSize(unsigned int stylemask, int size, const char* l
 	delete font;
 	return new SmallDoomFont(std::max(1, size / 8) * FRACUNIT);
 }
+
+} // namespace
 
 
 //
@@ -387,8 +393,10 @@ static const hudfacedef_t hud_faces[] =
 };
 
 
+namespace {
 // The face each face is currently drawn as -- see V_FaceSubstitution.
-static fontface_t face_substitutes[] = { FACE_SMALL, FACE_BIG, FACE_DIGITS, FACE_SCOREBOARD };
+fontface_t face_substitutes[] = { FACE_SMALL, FACE_BIG, FACE_DIGITS, FACE_SCOREBOARD };
+} // namespace
 
 V_FaceSubstitution::V_FaceSubstitution(fontface_t from, fontface_t to) :
 	mFrom(from), mPrevious(face_substitutes[from])
@@ -402,6 +410,8 @@ V_FaceSubstitution::~V_FaceSubstitution()
 }
 
 
+namespace {
+
 //
 // V_GetScoreboardFont
 //
@@ -412,7 +422,7 @@ V_FaceSubstitution::~V_FaceSubstitution()
 // openings of S and 3. It is then narrowed until its 0 is as wide as the
 // HUD face's, so the scoreboard's text takes the room it always has.
 //
-static OFont* V_GetScoreboardFont(int pixel_scale)
+OFont* V_GetScoreboardFont(int pixel_scale)
 {
 	using FontCache = std::map<int, OFont*>;
 	static FontCache cache;
@@ -454,6 +464,8 @@ static OFont* V_GetScoreboardFont(int pixel_scale)
 	return font;
 }
 
+} // namespace
+
 
 //
 // V_GetFaceFont
@@ -485,13 +497,15 @@ OFont* V_GetHudFont(int pixel_scale)
 }
 
 
+namespace {
+
 //
 // V_BuildGlobalFonts
 //
 // Recreates the global menu_font and hud_font, choosing the bitmap or
 // TrueType typeface for each from its ui_font_* cvar.
 //
-static void V_BuildGlobalFonts()
+void V_BuildGlobalFonts()
 {
 	const bool menu_bitmap = ui_font_menu.asInt() == FONT_BITMAP;
 	const bool hud_bitmap = ui_font_hud.asInt() == FONT_BITMAP;
@@ -503,6 +517,8 @@ static void V_BuildGlobalFonts()
 	delete ::hud_font;
 	::hud_font = V_CreateFont(TrueTypeFont::TTF_TEXTURE, V_FontScaleHudText, hud_bitmap);
 }
+
+} // namespace
 
 //
 // V_FontApplyPreferences
@@ -753,6 +769,8 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 //
 // ----------------------------------------------------------------------------
 
+namespace {
+
 //
 // V_DrawRuleChar
 //
@@ -760,7 +778,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 // middle run and a right cap that CONCHARS draws as a solid coloured bar.
 // No TrueType face carries them, so reproduce the bar directly.
 //
-static bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
+bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
 		int advance, int line_height)
 {
 	if (c < RULE_CHAR_FIRST or c > RULE_CHAR_LAST or ::ConChars.empty() or advance <= 0)
@@ -818,6 +836,8 @@ static bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
 	}
 	return true;
 }
+
+} // namespace
 
 
 //
@@ -963,13 +983,15 @@ int V_FontLineHeightClean(const OFont* font)
 }
 
 
+namespace {
+
 //
 // breakitFont
 //
 // The same as breakit, but measures with an OFont. Reported widths are in virtual
 // units so that callers can keep centering in 320x200 space.
 //
-static void breakitFont(const OFont* font, brokenlines_t* line, const byte* start,
+void breakitFont(const OFont* font, brokenlines_t* line, const byte* start,
 		const byte* string, const char* prefix = nullptr)
 {
 	// Leave out trailing white space
@@ -987,6 +1009,8 @@ static void breakitFont(const OFont* font, brokenlines_t* line, const byte* star
 	line->string[string - start + prefix_len] = 0;
 	line->width = V_FontStringWidthClean(font, line->string);
 }
+
+} // namespace
 
 
 //

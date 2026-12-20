@@ -1459,7 +1459,9 @@ void WI_Ticker()
 	}
 }
 
-static int WI_CalcWidth(const char *str)
+namespace {
+
+int WI_CalcWidth(const char *str)
 {
 	int w = 0;
 
@@ -1490,6 +1492,8 @@ static int WI_CalcWidth(const char *str)
 
 	return w;
 }
+
+} // namespace
 
 void WI_loadData()
 {

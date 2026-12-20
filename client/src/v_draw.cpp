@@ -903,6 +903,8 @@ void DCanvas::DrawGlyphClipped(EWrapperCode drawer, const Texture* glyph, int x,
 }
 
 
+namespace {
+
 //
 // V_DrawARGBColumn
 //
@@ -911,7 +913,7 @@ void DCanvas::DrawGlyphClipped(EWrapperCode drawer, const Texture* glyph, int x,
 // pixel's own alpha. 'level' (0-255) scales the overall opacity for
 // lucent drawing.
 //
-static void V_DrawARGBColumn(const argb_t* source, byte* dest, int count, int pitch, int level)
+void V_DrawARGBColumn(const argb_t* source, byte* dest, int count, int pitch, int level)
 {
 	if (count <= 0)
 		return;
@@ -939,7 +941,7 @@ static void V_DrawARGBColumn(const argb_t* source, byte* dest, int count, int pi
 //
 // Scaled version of V_DrawARGBColumn.
 //
-static void V_DrawARGBColumnS(const argb_t* source, byte* dest, int count, int pitch, int yinc, int level)
+void V_DrawARGBColumnS(const argb_t* source, byte* dest, int count, int pitch, int yinc, int level)
 {
 	if (count <= 0)
 		return;
@@ -974,7 +976,7 @@ static void V_DrawARGBColumnS(const argb_t* source, byte* dest, int count, int p
 // drawer with no true-color equivalent) and 0 when the patch is fully
 // transparent and should not be drawn at all.
 //
-static int V_ARGBDrawLevel(const DCanvas::EWrapperCode drawer, const Texture* texture,
+int V_ARGBDrawLevel(const DCanvas::EWrapperCode drawer, const Texture* texture,
                            const IWindowSurface* surface)
 {
 	if (not texture->mARGBData or surface->getBitsPerPixel() != 32)
@@ -988,6 +990,8 @@ static int V_ARGBDrawLevel(const DCanvas::EWrapperCode drawer, const Texture* te
 
 	return -1;
 }
+
+} // namespace
 
 
 /******************************/

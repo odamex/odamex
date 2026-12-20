@@ -49,13 +49,15 @@
 
 #if CLIENT_APP
 
+namespace {
+
 //
 // Res_TransposeImage
 //
 // Converts an image buffer from row-major format to column-major format.
 // TODO: Use cache-blocking to optimize
 //
-static void Res_TransposeImage(palindex_t* dest, const palindex_t* source, int width, int height)
+void Res_TransposeImage(palindex_t* dest, const palindex_t* source, int width, int height)
 {
 	for (int x = 0; x < width; x++)
 	{
@@ -78,7 +80,7 @@ static void Res_TransposeImage(palindex_t* dest, const palindex_t* source, int w
 // the pixels its posts cover in the texture's mask plane. A texture with an
 // ARGB plane gets the patch's palette colors there too.
 //
-static void Res_DrawPatchIntoTexture(
+void Res_DrawPatchIntoTexture(
 		Texture* texture,  // NOLINT(misc-const-correctness) - writes the texture's pixels
 		const uint8_t* lump_data, uint32_t lump_length,
 		int xoffs, int yoffs)
@@ -155,6 +157,8 @@ static void Res_DrawPatchIntoTexture(
 		}
 	}
 }
+
+} // namespace
 
 #endif	// CLIENT_APP
 
@@ -549,12 +553,16 @@ void InMemoryTextureLoader::load(uint8_t* data) const
 // a memory buffer.
 //
 #ifdef USE_PNG
+namespace {
+
 // NOLINTNEXTLINE(misc-const-correctness) - libpng read callback signature is fixed
-static void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t length)
+void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t length)
 {
 	auto* mfp = static_cast<MEMFILE*>(png_get_io_ptr(png_ptr));
 	mem_fread(dest, sizeof(byte), length, mfp);
 }
+
+} // namespace
 #endif
 
 
@@ -566,7 +574,9 @@ static void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t 
 // can be called in the event of success or failure when reading the image.
 //
 #ifdef USE_PNG
-static void Res_PNGCleanup(png_struct** png_ptr, png_info** info_ptr, byte** lump_data, MEMFILE** mfp)
+namespace {
+
+void Res_PNGCleanup(png_struct** png_ptr, png_info** info_ptr, byte** lump_data, MEMFILE** mfp)
 {
 	png_destroy_read_struct(png_ptr, info_ptr, nullptr);
 	*png_ptr = nullptr;
@@ -579,6 +589,8 @@ static void Res_PNGCleanup(png_struct** png_ptr, png_info** info_ptr, byte** lum
 		mem_fclose(*mfp);
 	*mfp = nullptr;
 }
+
+} // namespace
 #endif
 
 
@@ -590,7 +602,9 @@ static void Res_PNGCleanup(png_struct** png_ptr, png_info** info_ptr, byte** lum
 // required to appear before the image data.
 //
 #if defined(USE_PNG) && defined(CLIENT_APP)
-static bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xoffs, int16_t& yoffs)
+namespace {
+
+bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xoffs, int16_t& yoffs)
 {
 	// walk the chunk list: 8-byte signature, then chunks laid out as
 	// [4-byte length][4-byte type][data][4-byte CRC]
@@ -614,6 +628,8 @@ static bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xo
 	}
 	return false;
 }
+
+} // namespace
 #endif	// USE_PNG && CLIENT_APP
 
 
@@ -662,6 +678,8 @@ uint32_t PngTextureLoader::size() const
 
 #if defined(USE_PNG) && defined(CLIENT_APP)
 
+namespace {
+
 //
 // Res_DitherAlphaThreshold
 //
@@ -672,7 +690,7 @@ uint32_t PngTextureLoader::size() const
 // matrix over the texel position -- partial alpha get a screen door look,
 // with the fraction of opaque texels tracking the alpha value.
 //
-static forceinline int Res_DitherAlphaThreshold(int x, int y)
+forceinline int Res_DitherAlphaThreshold(int x, int y)
 {
 	static const uint8_t bayer4x4[4][4] = {
 		{  0,  8,  2, 10 },
@@ -685,6 +703,8 @@ static forceinline int Res_DitherAlphaThreshold(int x, int y)
 	// transparent and alpha 255 is always opaque
 	return (bayer4x4[y & 3][x & 3] * 16) + 8;
 }
+
+} // namespace
 
 #endif	// USE_PNG && CLIENT_APP
 

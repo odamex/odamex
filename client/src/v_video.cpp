@@ -66,7 +66,9 @@ DCanvas *screen;
 static DBoundingBox dirtybox;
 
 static bool V_DoSetResolution();
-static void BuildTransTable(const palette_t* pal);
+namespace {
+void BuildTransTable(const palette_t* pal);
+} // namespace
 
 // flag to indicate that V_AdjustVideoMode should try to change the video mode
 static bool setmodeneeded = false;
@@ -828,12 +830,14 @@ void V_DrawFPSTicker()
 }
 
 
+namespace {
+
 //
 // V_TransposeTextureData
 //
 // Transposes column-major data to row-major and vice-versa
 //
-static void V_TransposeTextureData(byte* dest, const byte* source, int width, int height, int pitch)
+void V_TransposeTextureData(byte* dest, const byte* source, int width, int height, int pitch)
 {
 	for (int x = 0; x < width; x++)
 	{
@@ -847,6 +851,8 @@ static void V_TransposeTextureData(byte* dest, const byte* source, int width, in
 		}
 	}
 }
+
+} // namespace
 
 
 //
@@ -1129,8 +1135,10 @@ void DCanvas::Dim(int x1, int y1, int w, int h) const
 	Dim(x1, y1, w, h, ui_dimcolor.str(), ui_dimamount);
 }
 
+namespace {
+
 // Build the tables necessary for translucency
-static void BuildTransTable(const palette_t* pal)
+void BuildTransTable(const palette_t* pal)
 {
 	const argb_t* palette_colors = pal->basecolors;
 
@@ -1153,4 +1161,6 @@ static void BuildTransTable(const palette_t* pal)
 		}
 	}
 }
+
+} // namespace
 

@@ -449,6 +449,8 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 }
 
 
+namespace {
+
 //
 // BlitStoredLines
 //
@@ -457,7 +459,7 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 // without it the 8bpp-to-32bpp presentation pass is strided on both sides.
 //
 template <typename SOURCE_PIXEL_T, typename DEST_PIXEL_T>
-static void BlitStoredLines(DEST_PIXEL_T* dest, const SOURCE_PIXEL_T* source,
+void BlitStoredLines(DEST_PIXEL_T* dest, const SOURCE_PIXEL_T* source,
 					int destpitchpixels, int srcpitchpixels,
 					int line_length, int line_count, const argb_t* palette)
 {
@@ -477,6 +479,8 @@ static void BlitStoredLines(DEST_PIXEL_T* dest, const SOURCE_PIXEL_T* source,
 		source += srcpitchpixels;
 	}
 }
+
+} // namespace
 
 //
 // IWindowSurface::copyLinesTo32

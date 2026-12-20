@@ -82,7 +82,9 @@ EXTERN_CVAR(g_lives)
 EXTERN_CVAR(sv_allowcrosshair)
 
 
-static ResourceId crosshair_res_id = ResourceId::INVALID_ID;
+namespace {
+ResourceId crosshair_res_id = ResourceId::INVALID_ID;
+} // namespace
 
 static void HU_InitCrosshair();
 static byte crosshair_trans[256];
