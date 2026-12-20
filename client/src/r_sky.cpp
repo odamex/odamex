@@ -316,11 +316,11 @@ void R_InitSkyMap()
 
 	// Prefer the SKYDEFS sky attached to the default sky flat, if one exists.
 	const Texture* defaultskytex = sky1texture;
-	auto it = skyflatlookup.find(sky_flat_resource_id);
+	const auto it = skyflatlookup.find(sky_flat_resource_id);
 	if (it != skyflatlookup.end() and it->second)
 		defaultskytex = R_SkyTexTexture(&it->second->background);
 
-	fixed_t fskyheight = defaultskytex ? defaultskytex->getScaledHeight() : 0;
+	const fixed_t fskyheight = defaultskytex ? defaultskytex->getScaledHeight() : 0;
 
 	if (fskyheight <= (128 << FRACBITS))
 	{
@@ -369,7 +369,7 @@ static sky_t* R_GetSky(const OLumpName& name, bool create)
 	if (not Res_CheckResource(tex_res_id))
 		return nullptr;
 
-	auto found = skylookup.find(tex_res_id);
+	const auto found = skylookup.find(tex_res_id);
 	if (found != skylookup.end())
 	{
 		return found->second;
@@ -658,7 +658,7 @@ static void R_ActivateSky(sky_t* sky)
 	}
 	if (sky->type == skytype_t::DOUBLESKY)
 	{
-		auto skypair = skylookup.find(sky->foreground.res_id);
+		const auto skypair = skylookup.find(sky->foreground.res_id);
 		if (skypair != skylookup.end())
 		{
 			R_ActivateSky(skypair->second);
@@ -860,7 +860,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 	fixed_t sky1mid = skytexturemid;
 	fixed_t sky2mid = skytexturemid;
 
-	auto skyflat = skyflatlookup.find(pl->res_id);
+	const auto skyflat = skyflatlookup.find(pl->res_id);
 
 	if (pl->sky_transfer == PL_SKYFLAT)
 	{

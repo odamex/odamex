@@ -463,10 +463,10 @@ template<>
 forceinline palindex_t rt_blend2(const palindex_t bg, const int bga, const palindex_t fg, const int fga)
 {
 	// Crazy 8bpp alpha-blending using lookup tables and bit twiddling magic
-	argb_t bgARGB = Col2RGB8[bga >> 2][bg];
-	argb_t fgARGB = Col2RGB8[fga >> 2][fg];
+	const argb_t bgARGB = Col2RGB8[bga >> 2][bg];
+	const argb_t fgARGB = Col2RGB8[fga >> 2][fg];
 
-	argb_t mix = (fgARGB + bgARGB) | 0x1f07c1f;
+	const argb_t mix = (fgARGB + bgARGB) | 0x1f07c1f;
 	return RGB32k[0][0][mix & (mix >> 15)];
 }
 

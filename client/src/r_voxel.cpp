@@ -939,7 +939,7 @@ fixed_t VX_LerpScale(const fixed_t s0, const fixed_t s1, const int64_t x0, const
 	return static_cast<fixed_t>(s0 + FixedMulWide(static_cast<int64_t>(s1) - s0, t));
 }
 
-void VX_DrawSolidShadedColumn(rendercontext_t& ctx, vissprite_t* spr, const int screenX,
+void VX_DrawSolidShadedColumn(rendercontext_t& ctx, const vissprite_t* spr, const int screenX,
                               const int yl, const int yh, const byte color)
 {
 	if (yl > yh)
@@ -1335,7 +1335,7 @@ void VX_Init()
 	         g_voxels.size(), g_voxelOptions.size());
 }
 
-void VX_ClearVoxels(rendercontext_t& ctx)
+void VX_ClearVoxels(const rendercontext_t& ctx)
 {
 	g_visibleVoxels[ctx.index].clear();
 }
@@ -1355,7 +1355,7 @@ bool VX_HasVoxel(const AActor* thing, const int frame)
 	return v and (sv_allowvoxels or not v->fromLocalDirectory);
 }
 
-bool VX_ProjectVoxel(rendercontext_t& ctx, const AActor* thing, const int frame, vissprite_t* vis)
+bool VX_ProjectVoxel(const rendercontext_t& ctx, const AActor* thing, const int frame, vissprite_t* vis)
 {
 	if (not r_voxels or not thing or not vis or not thing->subsector or
 	    not thing->subsector->sector)

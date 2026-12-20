@@ -152,7 +152,7 @@ OFont* V_GetFont(const char* lumpname, int pixel_size)
 
 	const std::string key = fmt::format("{}:{}", lumpname, pixel_size);
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -196,7 +196,7 @@ OFont* V_GetBitmapFontScaled(const char* lumpname, int scale)
 	scale = std::clamp(scale, 1, 16);
 	const std::string key = fmt::format("{}:{}", lumpname, scale);
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -243,7 +243,7 @@ OFont* V_GetStyledFont(const char* lumpname, int pixel_size, unsigned int stylem
 	pixel_size = std::clamp(pixel_size, 4, 128);
 	const std::string key = fmt::format("{}:{}:{}", lumpname, pixel_size, stylemask);
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -266,7 +266,7 @@ OFont* V_GetCellFont(const char* lumpname, int pixel_size, int cell_width,
 	cell_width = std::clamp(cell_width, 1, 128);
 	const std::string key = fmt::format("{}:{}:{}:{}", lumpname, pixel_size, cell_width, stylemask);
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -316,7 +316,7 @@ OFont* V_GetGradientFont(const char* lumpname, int pixel_size, argb_t top, argb_
 	const std::string key = fmt::format("{}:{}:{:08x}:{:08x}", lumpname, pixel_size,
 	                                    static_cast<uint32_t>(top), static_cast<uint32_t>(bottom));
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -351,7 +351,7 @@ OFont* V_GetVariableFont(const char* lumpname, int pixel_size, unsigned int styl
 	for (const OFontVariation& v : variations)
 		key += fmt::format(":{:08x}={}", v.tag, v.value);
 
-	auto it = cache.find(key);
+	const auto it = cache.find(key);
 	if (it != cache.end())
 		return it->second;
 
@@ -417,7 +417,7 @@ static OFont* V_GetScoreboardFont(int pixel_scale)
 	using FontCache = std::map<int, OFont*>;
 	static FontCache cache;
 
-	auto it = cache.find(pixel_scale);
+	const auto it = cache.find(pixel_scale);
 	if (it != cache.end())
 		return it->second;
 
@@ -525,12 +525,12 @@ void V_TextInit()
 	::fonts_ready = true;
 }
 
-CVAR_FUNC_IMPL(ui_font_menu)
+CVAR_FUNC_IMPL(ui_font_menu)  // NOLINT(misc-const-correctness) - cvar callback signature is fixed
 {
 	V_FontApplyPreferences();
 }
 
-CVAR_FUNC_IMPL(ui_font_hud)
+CVAR_FUNC_IMPL(ui_font_hud)  // NOLINT(misc-const-correctness) - cvar callback signature is fixed
 {
 	V_FontApplyPreferences();
 }
@@ -609,7 +609,7 @@ int V_GetTextColor(std::string_view str)
 
 	if (str.size() >= 2 and str[0] == TEXTCOLOR_ESCAPE and static_cast<unsigned char>(str[1]) < 128)
 	{
-		switch (int c = static_cast<unsigned char>(str[1]))
+		switch (const int c = static_cast<unsigned char>(str[1]))
 		{
 			case '-':
 				return msg2color; // use print color

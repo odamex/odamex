@@ -25,6 +25,7 @@
 #include "resources/res_resourceid.h"
 
 struct rendercontext_t;
+class IWindowSurface;
 
 extern std::unique_ptr<int[]> floorclipinitial;
 extern std::unique_ptr<int[]> ceilingclipinitial;
@@ -56,4 +57,4 @@ visplane_t* R_FindPlane(
 visplane_t *R_CheckPlane (rendercontext_t& ctx, visplane_t *pl, int start, int stop);
 
 // [RH] Added for multires support
-bool R_PlaneInitData(rendercontext_t& ctx, IWindowSurface* surface);
+bool R_PlaneInitData(rendercontext_t& ctx, const IWindowSurface* surface);

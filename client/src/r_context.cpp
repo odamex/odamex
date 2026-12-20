@@ -62,7 +62,7 @@ int R_RenderThreadCount()
 	return std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, MAXRENDERSLICES);
 }
 
-CVAR_FUNC_IMPL(r_threads)
+CVAR_FUNC_IMPL(r_threads)  // NOLINT(misc-const-correctness) - cvar callback signature is fixed
 {
 	if (var.asInt() == 0)
 		PrintFmt(PRINT_HIGH, "Automatic Render Worker Count: rendering with {} threads\n",
@@ -434,7 +434,7 @@ void R_ShowContexts()
 		return;
 
 	IWindowSurface* surface = R_GetRenderingSurface();
-	DCanvas* canvas = surface->getDefaultCanvas();
+	const DCanvas* canvas = surface->getDefaultCanvas();
 
 	const argb_t slicecolor(255, 0, 255);		// pink: nothing else draws it
 	const int y1 = viewwindowy;

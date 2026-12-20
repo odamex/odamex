@@ -59,7 +59,7 @@ EXTERN_CVAR(r_clipmaskedspecial)
 //
 // R_OrthogonalLightnumAdjustment
 //
-int R_OrthogonalLightnumAdjustment(rendercontext_t& ctx)
+int R_OrthogonalLightnumAdjustment(const rendercontext_t& ctx)
 {
 	// [RH] Only do it if not foggy and allowed
     if (not ctx.bsp.foggy and not (level.flags & LEVEL_EVENLIGHTING))
@@ -80,7 +80,7 @@ int R_OrthogonalLightnumAdjustment(rendercontext_t& ctx)
 // Calculates the wall-texture screen coordinates for a span of columns.
 //
 static void R_FillWallHeightArray(
-	rendercontext_t& ctx,
+	const rendercontext_t& ctx,
 	int *array,
 	int start, int stop,
 	fixed_t val1, fixed_t val2)
@@ -142,7 +142,7 @@ static inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)
 //
 static inline void R_BlastSolidSegColumn(rendercontext_t& ctx, void (*drawfunc)(rendercontext_t&))
 {
-	fixed_t scale = ctx.seg.wallscalex[ctx.draw.dcol.x];
+	const fixed_t scale = ctx.seg.wallscalex[ctx.draw.dcol.x];
 	if (scale <= 0)
 		return;
 
@@ -189,7 +189,7 @@ static inline int R_ColumnRangeMaximumHeight(int start, int stop, const int* bot
 //
 //
 void R_RenderColumnRange(rendercontext_t& ctx, int start, int stop, const int* top, const int* bottom,
-		const palindex_t** posts, void (*colblast)(rendercontext_t&), bool calc_light, int columnmethod)
+		const palindex_t* const* posts, void (*colblast)(rendercontext_t&), bool calc_light, int columnmethod)
 {
 	if (start > stop)
 		return;
@@ -219,7 +219,7 @@ void R_RenderColumnRange(rendercontext_t& ctx, int start, int stop, const int* t
 		{
 			if (calc_light)
 			{
-				int light_index = std::clamp(ctx.seg.rw_light >> LIGHTSCALESHIFT, 0, MAXLIGHTSCALE - 1);
+				const int light_index = std::clamp(ctx.seg.rw_light >> LIGHTSCALESHIFT, 0, MAXLIGHTSCALE - 1);
 				ctx.draw.dcol.colormap = ctx.draw.basecolormap.with(ctx.seg.walllights[light_index]);
 				ctx.seg.rw_light += ctx.seg.rw_lightstep;
 			}
@@ -421,7 +421,7 @@ void R_RenderSolidSegRange(rendercontext_t& ctx, int start, int stop)
 			// save texturecol for backdrawing of masked mid texture
 			for (int x = start; x <= stop; x++)
 			{
-				int colnum = ctx.seg.maskedtexture->wrapColumn(FixedMul(ctx.seg.texoffs[x], ctx.seg.maskedtexture->mScaleX) >> FRACBITS);
+				const int colnum = ctx.seg.maskedtexture->wrapColumn(FixedMul(ctx.seg.texoffs[x], ctx.seg.maskedtexture->mScaleX) >> FRACBITS);
 				ctx.seg.masked_midposts[x] = ctx.seg.maskedtexture->getColumn(colnum);
 			}
 		}
@@ -445,6 +445,7 @@ void R_RenderSolidSegRange(rendercontext_t& ctx, int start, int stop)
 //
 // Renders a masked seg
 //
+// NOLINTNEXTLINE(misc-const-correctness) - clears ds->midposts
 void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 {
 	sector_t	tempsec;		// killough 4/13/98
@@ -476,7 +477,7 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	ctx.bsp.foggy = R_SectorIsFoggy(ctx.bsp.frontsector);
 
 	const Texture* texture = Res_CacheTexture(Res_GetAnimatedTextureResourceId(ctx.bsp.curline->sidedef->midtexture));
-	fixed_t texheight = FixedMul(texture->mHeight << FRACBITS, texture->mScaleY);
+	const fixed_t texheight = FixedMul(texture->mHeight << FRACBITS, texture->mScaleY);
 
 	// find texture positioning
 	if (ctx.bsp.curline->linedef->flags & ML_DONTPEGBOTTOM)
@@ -489,8 +490,8 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	ctx.draw.dcol.texturemid = FixedMul(ctx.draw.dcol.texturemid - viewz, texture->mScaleY) +
 	                  ctx.bsp.curline->sidedef->rowoffset;
 	
-	int64_t topscreenclip = static_cast<int64_t>(centeryfrac) << FRACBITS;
-	int64_t botscreenclip = static_cast<int64_t>(centeryfrac - (viewheight << FRACBITS)) << FRACBITS;
+	const int64_t topscreenclip = static_cast<int64_t>(centeryfrac) << FRACBITS;
+	const int64_t botscreenclip = static_cast<int64_t>(centeryfrac - (viewheight << FRACBITS)) << FRACBITS;
  
 	// top of texture entirely below screen?
 	if (static_cast<int64_t>(ctx.draw.dcol.texturemid) * ds->scale1 <= botscreenclip and
@@ -598,7 +599,7 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 		v1 = ctx.bsp.curline->linedef->v1;
 	else
 		v1 = ctx.bsp.curline->linedef->v2;
-	fixed_t segoffs = R_LineLength(v1->x, v1->y, px1, py1) + ctx.bsp.curline->sidedef->textureoffset;
+	const fixed_t segoffs = R_LineLength(v1->x, v1->y, px1, py1) + ctx.bsp.curline->sidedef->textureoffset;
 
 	// clipped lineseg endpoints in camera space
 	const double cx1 = static_cast<double>(tx1) / FRACUNIT;
@@ -716,17 +717,17 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 
 		if (ctx.seg.toptexture)
 		{
-			int colnum = ctx.seg.toptexture->wrapColumn(FixedMul(colfrac, ctx.seg.toptexture->mScaleX) >> FRACBITS);
+			const int colnum = ctx.seg.toptexture->wrapColumn(FixedMul(colfrac, ctx.seg.toptexture->mScaleX) >> FRACBITS);
 			ctx.seg.topposts[i] = ctx.seg.toptexture->getColumn(colnum);
 		}
 		if (ctx.seg.midtexture)
 		{
-			int colnum = ctx.seg.midtexture->wrapColumn(FixedMul(colfrac, ctx.seg.midtexture->mScaleX) >> FRACBITS);
+			const int colnum = ctx.seg.midtexture->wrapColumn(FixedMul(colfrac, ctx.seg.midtexture->mScaleX) >> FRACBITS);
 			ctx.seg.midposts[i] = ctx.seg.midtexture->getColumn(colnum);
 		}
 		if (ctx.seg.bottomtexture)
 		{
-			int colnum = ctx.seg.bottomtexture->wrapColumn(FixedMul(colfrac, ctx.seg.bottomtexture->mScaleX) >> FRACBITS);
+			const int colnum = ctx.seg.bottomtexture->wrapColumn(FixedMul(colfrac, ctx.seg.bottomtexture->mScaleX) >> FRACBITS);
 			ctx.seg.bottomposts[i] = ctx.seg.bottomtexture->getColumn(colnum);
 		}
 	}
@@ -815,7 +816,7 @@ void R_StoreWallRange(rendercontext_t& ctx, int start, int stop)
 			if (ctx.seg.midtexture)
 			{
 				// world-space height of one tile: texel height divided by y-scale
-				fixed_t texheight = FixedDiv(ctx.seg.midtexture->mHeight << FRACBITS, ctx.seg.midtexture->mScaleY);
+				const fixed_t texheight = FixedDiv(ctx.seg.midtexture->mHeight << FRACBITS, ctx.seg.midtexture->mScaleY);
 				ctx.seg.rw_midtexturemid = ctx.bsp.frontsector->floortexz - viewz + texheight;
 			}
 		}
@@ -945,7 +946,7 @@ void R_StoreWallRange(rendercontext_t& ctx, int start, int stop)
 			{
 				// bottom of texture
 				// world-space height of one tile: texel height divided by y-scale
-				fixed_t texheight = FixedDiv(ctx.seg.toptexture->mHeight << FRACBITS, ctx.seg.toptexture->mScaleY);
+				const fixed_t texheight = FixedDiv(ctx.seg.toptexture->mHeight << FRACBITS, ctx.seg.toptexture->mScaleY);
 				ctx.seg.rw_toptexturemid = ctx.bsp.backsector->ceilingtexz - viewz + texheight;
 			}
 		}

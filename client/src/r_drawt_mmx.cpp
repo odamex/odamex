@@ -51,7 +51,7 @@
 //
 // R_GetBytesUntilAligned
 //
-inline uintptr_t R_GetBytesUntilAligned(void* data, uintptr_t alignment)
+inline uintptr_t R_GetBytesUntilAligned(const void* data, uintptr_t alignment)
 {
 	uintptr_t mask = alignment - 1;
 	return (alignment - (reinterpret_cast<uintptr_t>(data) & mask)) & mask;
@@ -351,9 +351,10 @@ forceinline argb_t* R_QuadColumnDestMMX(const drawcolumn_t& dcol)
 			(ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawColumnD_MMX(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (dcol.masked)
 		R_DrawColumnQuadGenericMMX<QuadColormapFuncMMX, true, true>(R_QuadColumnDestMMX(dcol), dcol);
@@ -363,9 +364,10 @@ void R_DrawColumnD_MMX(rendercontext_t& ctx)
 	_mm_empty();
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentColumnD_MMX(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (dcol.masked)
 		R_DrawColumnQuadGenericMMX<QuadTranslucentFuncMMX, true, true>(R_QuadColumnDestMMX(dcol), dcol);
@@ -383,6 +385,7 @@ void R_DrawTranslucentColumnD_MMX(rendercontext_t& ctx)
 // in one and y0 + 2, y0 + 3 in the other. The DDA, the shifts and the masks are
 // vector work; the four lookups are not, as in every form of this drawer.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 {
 	const drawplanegroup_t& g = ctx.draw.dpgroup;
@@ -627,6 +630,7 @@ private:
 #pragma warning(pop)
 #endif
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawARGBColumnD_MMX(rendercontext_t& ctx)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
@@ -639,6 +643,7 @@ void R_DrawARGBColumnD_MMX(rendercontext_t& ctx)
 	_mm_empty();
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawARGBTranslucentColumnD_MMX(rendercontext_t& ctx)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
@@ -656,6 +661,7 @@ void R_DrawARGBTranslucentColumnD_MMX(rendercontext_t& ctx)
 //
 // R_DrawLevelGroupD_MMX for a true-color flat, ported from R_DrawLevelGroupARGBD_SSE2.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupARGBD_MMX(rendercontext_t& ctx)
 {
 	const drawplanegroup_t& g = ctx.draw.dpgroup;

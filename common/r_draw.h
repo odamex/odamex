@@ -309,7 +309,7 @@ static inline int R_PixelCeil(fixed_t num, fixed_t den)
 struct rendercontext_t;
 
 void R_RenderColumnRange(rendercontext_t& ctx, int start, int stop, const int* top, const int* bottom,
-		const palindex_t** posts, void (*colblast)(rendercontext_t&), bool calc_light, int columnmethod);
+		const palindex_t* const* posts, void (*colblast)(rendercontext_t&), bool calc_light, int columnmethod);
 
 // [RH] Pointers to the different column and span drawers...
 

@@ -152,8 +152,8 @@ void R_ClearSprites(rendercontext_t& ctx)
 vissprite_t *R_NewVisSprite(rendercontext_t& ctx)
 {
 	if (ctx.sprite.vissprite_p == ctx.sprite.lastvissprite) {
-		int firstvisspritenum = ctx.sprite.firstvissprite - ctx.sprite.vissprites;
-		int prevvisspritenum = ctx.sprite.vissprite_p - ctx.sprite.vissprites;
+		const int firstvisspritenum = ctx.sprite.firstvissprite - ctx.sprite.vissprites;
+		const int prevvisspritenum = ctx.sprite.vissprite_p - ctx.sprite.vissprites;
 
 		ctx.sprite.maxvissprites *= 2;
 		ctx.sprite.vissprites = static_cast<vissprite_t*>(M_Realloc(ctx.sprite.vissprites, ctx.sprite.maxvissprites * sizeof(vissprite_t)));
@@ -706,12 +706,12 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 
 	const Texture* texture = Res_CacheTexture(res_id);
 
-	bool flip = sprframe->flip[rot];
-	sector_t* sector = thing->subsector->sector;
-	fixed_t topoffs = texture->mOffsetY << FRACBITS;
-	fixed_t sideoffs = texture->mOffsetX << FRACBITS;
-	fixed_t height = texture->mHeight << FRACBITS;
-	fixed_t width = texture->mWidth << FRACBITS;
+	const bool flip = sprframe->flip[rot];
+	const sector_t* sector = thing->subsector->sector;
+	const fixed_t topoffs = texture->mOffsetY << FRACBITS;
+	const fixed_t sideoffs = texture->mOffsetX << FRACBITS;
+	const fixed_t height = texture->mHeight << FRACBITS;
+	const fixed_t width = texture->mWidth << FRACBITS;
 
 	const int frame = thing->frame & FF_FRAMEMASK;
 	const bool hasvoxel = VX_HasVoxel(thing, frame);
@@ -896,7 +896,7 @@ void R_AddParticles(rendercontext_t& ctx, int num, int fakeside)
 //
 // killough 9/18/98: add lightlevel as parameter, fixing underwater lighting
 //
-void R_AddSprites (rendercontext_t& ctx, sector_t *sec, int lightlevel, int fakeside)
+void R_AddSprites (rendercontext_t& ctx, const sector_t *sec, int lightlevel, int fakeside)
 {
 	// BSP is traversed by subsector.
 	// A sector might have been split into several
@@ -906,7 +906,7 @@ void R_AddSprites (rendercontext_t& ctx, sector_t *sec, int lightlevel, int fake
 	if (not R_ClaimSectorSprites(sec))
 		return;
 
-	int lightnum = (lightlevel >> LIGHTSEGSHIFT) + (ctx.bsp.foggy ? 0 : extralight);
+	const int lightnum = (lightlevel >> LIGHTSEGSHIFT) + (ctx.bsp.foggy ? 0 : extralight);
 
 	if (lightnum < 0)
 		ctx.sprite.spritelights = scalelight[0];
@@ -959,23 +959,23 @@ void R_DrawPSprite(rendercontext_t& ctx, const pspdef_t& psp, ActorFlags1 flags)
 	const Texture* texture = Res_CacheTexture(res_id);
 	const bool flip = sprframe->flip[0];
 
-	fixed_t topoffs = texture->mOffsetY << FRACBITS;
-	fixed_t sideoffs = texture->mOffsetX << FRACBITS;
-	fixed_t width = texture->mWidth << FRACBITS;
+	const fixed_t topoffs = texture->mOffsetY << FRACBITS;
+	const fixed_t sideoffs = texture->mOffsetX << FRACBITS;
+	const fixed_t width = texture->mWidth << FRACBITS;
 
 	// calculate the positional offset due to weapon bobbing
-	fixed_t sx = ctx.sprite.bobx;
-	fixed_t sy = ctx.sprite.boby;
+	const fixed_t sx = ctx.sprite.bobx;
+	const fixed_t sy = ctx.sprite.boby;
 
 	// calculate edges of the shape
 	fixed_t tx = sx - ((320 / 2) << FRACBITS) - sideoffs;
-	int x1 = (centerxfrac + FixedMul(tx, pspritexscale)) >> FRACBITS;
+	const int x1 = (centerxfrac + FixedMul(tx, pspritexscale)) >> FRACBITS;
 
 	if (x1 > viewwidth)		// off the right side
 		return;
 
 	tx += width;
-	int x2 = ((centerxfrac + FixedMul(tx, pspritexscale)) >> FRACBITS) - 1;
+	const int x2 = ((centerxfrac + FixedMul(tx, pspritexscale)) >> FRACBITS) - 1;
 
 	if (x2 < 0)		// off the left side
 		return;
@@ -1134,7 +1134,7 @@ void R_DrawPlayerSprites(rendercontext_t& ctx)
 
 static thread_local std::vector<vissprite_t*> spritesorter;
 
-void R_SortVisSprites(rendercontext_t& ctx, std::span<rendercontext_t* const> gather)
+void R_SortVisSprites(const rendercontext_t& ctx, std::span<rendercontext_t* const> gather)
 {
 	spritesorter.clear();
 
@@ -1230,7 +1230,7 @@ thread_local std::vector<drawseg_t*>   clipseg_drawsegs;
 // Collects the drawsegs that can clip a sprite, newest first so the scan
 // visits them in the same order a backwards walk of the drawseg array would.
 //
-void R_BuildClipSegs(rendercontext_t& ctx)
+void R_BuildClipSegs(const rendercontext_t& ctx)
 {
 	clipseg_extents.clear();
 	clipseg_drawsegs.clear();
@@ -1258,7 +1258,7 @@ void R_BuildClipSegs(rendercontext_t& ctx)
 //
 // R_DrawSprite
 //
-void R_DrawSprite (rendercontext_t& ctx, vissprite_t *shared)
+void R_DrawSprite (rendercontext_t& ctx, const vissprite_t *shared)
 {
 	static int			cliptop[MAXWIDTH];
 	static int			clipbot[MAXWIDTH];
@@ -1536,7 +1536,7 @@ void R_FindParticleSubsectors ()
 	}
 }
 
-void R_ProjectParticle (rendercontext_t& ctx, particle_t *particle, const sector_t *sector, int fakeside)
+void R_ProjectParticle (rendercontext_t& ctx, const particle_t *particle, const sector_t *sector, int fakeside)
 {
 	if (sector == NULL)
 		return;
@@ -1621,7 +1621,7 @@ void R_ProjectParticle (rendercontext_t& ctx, particle_t *particle, const sector
 	}
 }
 
-void R_DrawParticle(rendercontext_t& ctx, vissprite_t* vis)
+void R_DrawParticle(rendercontext_t& ctx, const vissprite_t* vis)
 {
 	// Don't bother clipping each individual column
 	const int x1 = vis->x1;

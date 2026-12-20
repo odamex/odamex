@@ -323,7 +323,7 @@ static int V_SavePNG(const std::string& filename, IWindowSurface* surface)
 			{
 				// gather color components from current pixel of SDL surface
 				// note: SDL surface's alpha channel is ignored if present
-				argb_t pixel = *source;
+				const argb_t pixel = *source;
 
 				// write color components to current pixel of PNG row
 				// note: PNG is a big-endian file format

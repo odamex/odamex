@@ -68,9 +68,9 @@ void R_ReallocDrawSegs(rendercontext_t& ctx)
 {
 	if (ctx.bsp.ds_p == ctx.bsp.drawsegs+ctx.bsp.maxdrawsegs)		// killough 1/98 -- fix 2s line HOM
 	{
-		unsigned pos = ctx.bsp.ds_p - ctx.bsp.drawsegs;	// jff 8/9/98 fix from ZDOOM1.14a
-		unsigned firstofs = ctx.bsp.firstdrawseg - ctx.bsp.drawsegs;
-		unsigned newmax = ctx.bsp.maxdrawsegs ? ctx.bsp.maxdrawsegs*2 : 128; // killough
+		const unsigned pos = ctx.bsp.ds_p - ctx.bsp.drawsegs;	// jff 8/9/98 fix from ZDOOM1.14a
+		const unsigned firstofs = ctx.bsp.firstdrawseg - ctx.bsp.drawsegs;
+		const unsigned newmax = ctx.bsp.maxdrawsegs ? ctx.bsp.maxdrawsegs*2 : 128; // killough
 		ctx.bsp.drawsegs = static_cast<drawseg_t*>(M_Realloc(ctx.bsp.drawsegs, newmax*sizeof(*ctx.bsp.drawsegs)));
 		ctx.bsp.firstdrawseg = ctx.bsp.drawsegs + firstofs;
 		ctx.bsp.ds_p = ctx.bsp.drawsegs + pos;				// jff 8/9/98 fix from ZDOOM1.14a
@@ -110,7 +110,7 @@ static void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool ma
 		{
 			// find the first remaining non-solid column
 			// if all columns remaining are solid, we're done
-			byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 0, last - first + 1));
+			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 0, last - first + 1));
 			if (p == NULL)
 				return;
 
@@ -120,7 +120,7 @@ static void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool ma
 		{
 			int to;
 			// find where the span of non-solid columns ends
-			byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 1, last - first + 1));
+			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 1, last - first + 1));
 			if (p == NULL)
 				to = last;
 			else
@@ -292,8 +292,8 @@ sector_t *R_FakeFlat(rendercontext_t& ctx, sector_t *sec, sector_t *tempsec,
 	if (back and not ctx.bsp.r_fakingunderwater and ctx.bsp.curline->frontsector->heightsec == nullptr and
 		P_FloorHeight(s) > P_FloorHeight(sec))
 	{
-		fixed_t fcz1 = P_CeilingHeight(ctx.bsp.curline->v1->x, ctx.bsp.curline->v1->y, ctx.bsp.frontsector);
-		fixed_t fcz2 = P_CeilingHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, ctx.bsp.frontsector);
+		const fixed_t fcz1 = P_CeilingHeight(ctx.bsp.curline->v1->x, ctx.bsp.curline->v1->y, ctx.bsp.frontsector);
+		const fixed_t fcz2 = P_CeilingHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, ctx.bsp.frontsector);
 
 		// will any columns of this window be visible or will they be blocked
 		// by 1s lines and closed doors?

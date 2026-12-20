@@ -802,6 +802,7 @@ void R_RebuildTranslations()
 // [SL] - Does nothing (obviously). Used when a column drawing function
 // pointer should not draw anything.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_BlankColumn(rendercontext_t& ctx)
 {
 }
@@ -812,6 +813,7 @@ void R_BlankColumn(rendercontext_t& ctx)
 // [SL] - Does nothing (obviously). Used when a span drawing function
 // pointer should not draw anything.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_BlankSpan(rendercontext_t& ctx)
 {
 }
@@ -1439,7 +1441,7 @@ static forceinline void R_FillSpanGeneric(PIXEL_T* dest, const drawspan_t& draws
 	}
 #endif
 
-	int color = drawspan.color;
+	const int color = drawspan.color;
 	int count = drawspan.x2 - drawspan.x1 + 1;
 	if (count <= 0)
 		return;
@@ -1628,9 +1630,10 @@ static forceinline ptrdiff_t R_SpanOffset(const drawspan_t& dspan)
 // Fills a column in the 8bpp palettized screen buffer with a solid color,
 // determined by dcol.color. Performs no shading.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_FillColumnGeneric<palindex_t, PaletteFunc>(FB_COLDEST_P, dcol);
 }
@@ -1641,9 +1644,10 @@ void R_FillColumnP(rendercontext_t& ctx)
 // Renders a column to the 8bpp palettized screen buffer from the source buffer
 // dcol.source and scaled by dcol.iscale. Shading is performed using dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<palindex_t, PaletteColormapFunc>(FB_COLDEST_P, dcol);
 }
@@ -1677,9 +1681,10 @@ void R_DrawFuzzColumnP(rendercontext_t& ctx)
 // translucency is controlled by dcol.translevel. Shading is performed using
 // dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<palindex_t, PaletteTranslucentColormapFunc>(FB_COLDEST_P, dcol);
 }
@@ -1691,9 +1696,10 @@ void R_DrawTranslucentColumnP(rendercontext_t& ctx)
 // from the source buffer dcol.source and scaled by dcol.iscale. The translation
 // table is supplied by dcol.translation. Shading is performed using dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslatedColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<palindex_t, PaletteTranslatedColormapFunc>(FB_COLDEST_P, dcol);
 }
@@ -1707,9 +1713,10 @@ void R_DrawTranslatedColumnP(rendercontext_t& ctx)
 // translucency is controlled by dcol.translevel. Shading is performed using
 // dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTlatedLucentColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<palindex_t, PaletteTranslatedTranslucentColormapFunc>(FB_COLDEST_P, dcol);
 }
@@ -1722,9 +1729,10 @@ void R_DrawTlatedLucentColumnP(rendercontext_t& ctx)
 // Palette index 0 is treated as transparent.
 // This is because we can't use SKYTRAN.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawSkyForegroundColumnP(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<palindex_t, PaletteSkyForegroundColormapFunc>(FB_COLDEST_P, dcol);
 }
@@ -1743,9 +1751,10 @@ void R_DrawSkyForegroundColumnP(rendercontext_t& ctx)
 // Fills a span in the 8bpp palettized screen buffer with a solid color,
 // determined by dspan.color. Performs no shading.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillSpanP(rendercontext_t& ctx)
 {
-	drawspan_t& dspan = ctx.draw.dspan;
+	const drawspan_t& dspan = ctx.draw.dspan;
 
 	R_FillSpanGeneric<palindex_t, PaletteFunc>(FB_SPANDEST_P, dspan);
 }
@@ -1757,9 +1766,10 @@ void R_FillSpanP(rendercontext_t& ctx)
 // determined by dspan.color using translucency. Shading is performed
 // using dspan.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillTranslucentSpanP(rendercontext_t& ctx)
 {
-	drawspan_t& dspan = ctx.draw.dspan;
+	const drawspan_t& dspan = ctx.draw.dspan;
 
 	R_FillSpanGeneric<palindex_t, PaletteTranslucentColormapFunc>(FB_SPANDEST_P, dspan);
 }
@@ -2077,9 +2087,10 @@ static forceinline bool R_ColumnWantsQuad(void (*drawer)(rendercontext_t&),
 // Fills a column in the 32bpp ARGB8888 screen buffer with a solid color,
 // determined by dcol.color. Performs no shading.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_FillColumnGeneric<argb_t, DirectFunc>(FB_COLDEST_D, dcol);
 }
@@ -2092,7 +2103,7 @@ void R_FillColumnD(rendercontext_t& ctx)
 //
 void R_DrawColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (R_ColumnHasNativeARGB(dcol))
 	{
@@ -2149,7 +2160,7 @@ void R_DrawFuzzColumnD(rendercontext_t& ctx)
 //
 void R_DrawTranslucentColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (R_ColumnHasNativeARGB(dcol))
 	{
@@ -2175,9 +2186,10 @@ void R_DrawTranslucentColumnD(rendercontext_t& ctx)
 // from the source buffer dcol.source and scaled by dcol.iscale. The translation
 // table is supplied by dcol.translation. Shading is performed using dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslatedColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<argb_t, DirectTranslatedColormapFunc>(FB_COLDEST_D, dcol);
 }
@@ -2191,9 +2203,10 @@ void R_DrawTranslatedColumnD(rendercontext_t& ctx)
 // translucency is controlled by dcol.translevel. Shading is performed using
 // dcol.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTlatedLucentColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<argb_t, DirectTranslatedTranslucentColormapFunc>(FB_COLDEST_D, dcol);
 }
@@ -2206,9 +2219,10 @@ void R_DrawTlatedLucentColumnD(rendercontext_t& ctx)
 // Palette index 0 is treated as transparent.
 // This is because we can't use SKYTRAN.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawSkyForegroundColumnD(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	R_DrawColumnGeneric<argb_t, DirectSkyForegroundColormapFunc>(FB_COLDEST_D, dcol);
 }
@@ -2227,9 +2241,10 @@ void R_DrawSkyForegroundColumnD(rendercontext_t& ctx)
 // Fills a span in the 32bpp ARGB8888 screen buffer with a solid color,
 // determined by dspan.color. Performs no shading.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillSpanD(rendercontext_t& ctx)
 {
-	drawspan_t& dspan = ctx.draw.dspan;
+	const drawspan_t& dspan = ctx.draw.dspan;
 
 	R_FillSpanGeneric<argb_t, DirectFunc>(FB_SPANDEST_D, dspan);
 }
@@ -2241,9 +2256,10 @@ void R_FillSpanD(rendercontext_t& ctx)
 // determined by dspan.color using translucency. Shading is performed
 // using dspan.colormap.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_FillTranslucentSpanD(rendercontext_t& ctx)
 {
-	drawspan_t& dspan = ctx.draw.dspan;
+	const drawspan_t& dspan = ctx.draw.dspan;
 
 	R_FillSpanGeneric<argb_t, DirectTranslucentColormapFunc>(FB_SPANDEST_D, dspan);
 }
@@ -2698,9 +2714,10 @@ static forceinline ptrdiff_t R_LevelColumnOffset(const drawplanecol_t& dpcol)
 	return (ptrdiff_t(dpcol.x) * dpcol.colstep) + dpcol.yl;
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelColumnP(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.lightoff == nullptr)
 		R_DrawLevelColumnGeneric<true, palindex_t, PaletteLevelFunc>(FB_LEVELDEST_P, dpcol);
@@ -2708,9 +2725,10 @@ void R_DrawLevelColumnP(rendercontext_t& ctx)
 		R_DrawLevelColumnGeneric<false, palindex_t, PaletteLevelFunc>(FB_LEVELDEST_P, dpcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentLevelColumnP(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.lightoff == nullptr)
 		R_DrawLevelColumnGeneric<true, palindex_t, PaletteTranslucentLevelFunc>(FB_LEVELDEST_P, dpcol);
@@ -2718,9 +2736,10 @@ void R_DrawTranslucentLevelColumnP(rendercontext_t& ctx)
 		R_DrawLevelColumnGeneric<false, palindex_t, PaletteTranslucentLevelFunc>(FB_LEVELDEST_P, dpcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelColumnD(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.argbshade != nullptr)
 	{
@@ -2739,9 +2758,10 @@ void R_DrawLevelColumnD(rendercontext_t& ctx)
 	}
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentLevelColumnD(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.lightoff == nullptr)
 		R_DrawLevelColumnGeneric<true, argb_t, DirectTranslucentLevelFunc>(FB_LEVELDEST_D, dpcol);
@@ -2755,9 +2775,10 @@ void R_DrawTranslucentLevelColumnD(rendercontext_t& ctx)
 // slopelight is false when the plane resolves to one colormap -- fixedlightlev
 // or an active fixedcolormap -- and cbase/sbase already point at it.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawSlopeColumnP(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.slopelight)
 		R_DrawSlopeColumnGeneric<true, palindex_t, PaletteLevelFunc>(FB_LEVELDEST_P, dpcol);
@@ -2765,9 +2786,10 @@ void R_DrawSlopeColumnP(rendercontext_t& ctx)
 		R_DrawSlopeColumnGeneric<false, palindex_t, PaletteLevelFunc>(FB_LEVELDEST_P, dpcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentSlopeColumnP(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.slopelight)
 		R_DrawSlopeColumnGeneric<true, palindex_t, PaletteTranslucentLevelFunc>(FB_LEVELDEST_P, dpcol);
@@ -2775,9 +2797,10 @@ void R_DrawTranslucentSlopeColumnP(rendercontext_t& ctx)
 		R_DrawSlopeColumnGeneric<false, palindex_t, PaletteTranslucentLevelFunc>(FB_LEVELDEST_P, dpcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawSlopeColumnD(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.argbshade != nullptr)
 	{
@@ -2796,9 +2819,10 @@ void R_DrawSlopeColumnD(rendercontext_t& ctx)
 	}
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentSlopeColumnD(rendercontext_t& ctx)
 {
-	drawplanecol_t& dpcol = ctx.draw.dpcol;
+	const drawplanecol_t& dpcol = ctx.draw.dpcol;
 
 	if (dpcol.slopelight)
 		R_DrawSlopeColumnGeneric<true, argb_t, DirectTranslucentLevelFunc>(FB_LEVELDEST_D, dpcol);
@@ -2814,9 +2838,10 @@ void R_DrawTranslucentSlopeColumnD(rendercontext_t& ctx)
 // double multiplies and the per-y colormap load out of the inner loop, which is
 // most of the scalar column drawer's cost.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupD_c(rendercontext_t& ctx)
 {
-	drawplanegroup_t& dpgroup = ctx.draw.dpgroup;
+	const drawplanegroup_t& dpgroup = ctx.draw.dpgroup;
 
 	const drawplanegroup_t& g = dpgroup;
 
@@ -2865,6 +2890,7 @@ void R_DrawLevelGroupD_c(rendercontext_t& ctx)
 // ARGB plane and shading each lane with its band's shader, which is as
 // loop-invariant as shade[i] is there.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupARGBD_c(rendercontext_t& ctx)
 {
 	const drawplanegroup_t& g = ctx.draw.dpgroup;

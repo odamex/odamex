@@ -98,6 +98,7 @@ static palindex_t V_FindDecorationColor()
 // graphics uses into the translation range, so that the glyph can be
 // recolored when it is drawn.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
 static void V_TranslateFontChar(Texture* texture)
 {
 	palindex_t* data = texture->mData;
@@ -127,11 +128,11 @@ static void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 
 	for (int ty = 0; std::cmp_less(ty, dest_texture->mHeight); )
 	{
-		int block_height = std::min(dest_texture->mHeight - ty, source_texture->mHeight - bgy);
+		const int block_height = std::min(dest_texture->mHeight - ty, source_texture->mHeight - bgy);
 
 		for (int tx = 0; std::cmp_less(tx, dest_texture->mWidth); )
 		{
-			int block_width = std::min(dest_texture->mWidth - tx, source_texture->mWidth - bgx);
+			const int block_width = std::min(dest_texture->mWidth - tx, source_texture->mWidth - bgx);
 
 			Res_CopySubimage(dest_texture, source_texture,
 				tx, ty, tx + block_width - 1, ty + block_height - 1,
@@ -153,6 +154,7 @@ static void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 // Fills a texture's color plane with a vertical gradient running from
 // start_color at the top to end_color at the bottom over dist rows.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
 static void V_FillGradient(Texture* dest_texture, palindex_t start_color, palindex_t end_color, int dist)
 {
 	palindex_t* dest = dest_texture->mData;
@@ -186,6 +188,7 @@ static void V_FillGradient(Texture* dest_texture, palindex_t start_color, palind
 // palette entry per row. Unlike V_FillGradient these indices are literal
 // colors, not the translation ramp, so the glyph keeps them at draw time.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes the texture's pixels
 static void V_FillGradientRGB(Texture* dest_texture, argb_t top, argb_t bottom, int dist)
 {
 	const int w = dest_texture->mWidth;
@@ -207,8 +210,7 @@ static void V_FillGradientRGB(Texture* dest_texture, argb_t top, argb_t bottom, 
 	// column-major: the inner loop walks a column
 	palindex_t* dest = dest_texture->mData;
 	for (int x = 0; x < w; x++)
-		for (int y = 0; y < h; y++)
-			*dest++ = rowcolor[y];
+		dest = std::ranges::copy(rowcolor, dest).out;
 }
 
 
@@ -358,6 +360,7 @@ void V_FontRebuild()
 //
 // Rebuild scaled fonts when the text scale cvar changes.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - cvar callback signature is fixed
 CVAR_FUNC_IMPL(hud_scaletext)
 {
 	V_FontRebuild();
@@ -822,7 +825,7 @@ static void V_ApplyFontVariations(FT_Library library, FT_Face face,
 		{
 			if (v.tag == static_cast<uint32_t>(axis.tag))
 			{
-				auto value = static_cast<FT_Fixed>(v.value * 65536.0f);
+				const auto value = static_cast<FT_Fixed>(v.value * 65536.0f);
 				coords[i] = std::clamp(value, axis.minimum, axis.maximum);
 				break;
 			}

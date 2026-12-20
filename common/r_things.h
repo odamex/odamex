@@ -67,10 +67,10 @@ struct rendercontext_t;
 
 void R_InitParticles ();
 void R_ClearParticles ();
-void R_DrawParticle(rendercontext_t& ctx, vissprite_t*);
+void R_DrawParticle(rendercontext_t& ctx, const vissprite_t*);
 void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottomscreen,
                         void (*drawfunc)(rendercontext_t&));
-void R_ProjectParticle (rendercontext_t& ctx, particle_t *, const sector_t* sector, int fakeside);
+void R_ProjectParticle (rendercontext_t& ctx, const particle_t *, const sector_t* sector, int fakeside);
 void R_FindParticleSubsectors();
 
 extern fixed_t		pspritexscale;
@@ -82,8 +82,8 @@ extern vissprite_t* closestNonCredibleVisSprite;
 void R_BeginSpriteClaims();
 
 void R_DrawPlayerSprites(rendercontext_t& ctx);
-void R_SortVisSprites(rendercontext_t& ctx, std::span<rendercontext_t* const> gather = {});
-void R_AddSprites(rendercontext_t& ctx, sector_t *sec, int lightlevel, int fakeside);
+void R_SortVisSprites(const rendercontext_t& ctx, std::span<rendercontext_t* const> gather = {});
+void R_AddSprites(rendercontext_t& ctx, const sector_t *sec, int lightlevel, int fakeside);
 void R_AddParticles(rendercontext_t& ctx, int num, int fakeside);
 void R_ClearSprites(rendercontext_t& ctx);
 void R_DrawMasked(rendercontext_t& ctx, std::span<rendercontext_t* const> gather = {});

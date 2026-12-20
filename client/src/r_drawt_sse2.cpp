@@ -50,7 +50,7 @@
 //
 // R_GetBytesUntilAligned
 //
-inline uintptr_t R_GetBytesUntilAligned(void* data, uintptr_t alignment)
+inline uintptr_t R_GetBytesUntilAligned(const void* data, uintptr_t alignment)
 {
 	uintptr_t mask = alignment - 1;
 	return (alignment - (reinterpret_cast<uintptr_t>(data) & mask)) & mask;
@@ -294,9 +294,10 @@ forceinline argb_t* R_QuadColumnDest(const drawcolumn_t& dcol)
 			(ptrdiff_t(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawColumnD_SSE2(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (dcol.masked)
 		R_DrawColumnQuadGeneric<QuadColormapFunc, true, true>(R_QuadColumnDest(dcol), dcol);
@@ -304,9 +305,10 @@ void R_DrawColumnD_SSE2(rendercontext_t& ctx)
 		R_DrawColumnQuadGeneric<QuadColormapFunc, false, false>(R_QuadColumnDest(dcol), dcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawTranslucentColumnD_SSE2(rendercontext_t& ctx)
 {
-	drawcolumn_t& dcol = ctx.draw.dcol;
+	const drawcolumn_t& dcol = ctx.draw.dcol;
 
 	if (dcol.masked)
 		R_DrawColumnQuadGeneric<QuadTranslucentFunc, true, true>(R_QuadColumnDest(dcol), dcol);
@@ -327,9 +329,10 @@ void R_DrawTranslucentColumnD_SSE2(rendercontext_t& ctx)
 // aligned at 32bpp for an arbitrary y. The pitch is a multiple of 64, so the phase
 // is constant down a run -- all-or-nothing, never fixable by a prologue.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 {
-	drawplanegroup_t& dpgroup = ctx.draw.dpgroup;
+	const drawplanegroup_t& dpgroup = ctx.draw.dpgroup;
 
 	const drawplanegroup_t& g = dpgroup;
 
@@ -571,6 +574,7 @@ private:
 	const __m128i                 fga;
 };
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawARGBColumnD_SSE2(rendercontext_t& ctx)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
@@ -581,6 +585,7 @@ void R_DrawARGBColumnD_SSE2(rendercontext_t& ctx)
 		R_DrawARGBColumnQuadGeneric<QuadARGBColormapFunc<false>, false>(R_QuadColumnDest(dcol), dcol);
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawARGBTranslucentColumnD_SSE2(rendercontext_t& ctx)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
@@ -598,6 +603,7 @@ void R_DrawARGBTranslucentColumnD_SSE2(rendercontext_t& ctx)
 // the ARGB plane shaded by their rows' band shaders, and R_ShadeOpaqueARGB's
 // composite onto black done four lanes at once.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - drawer signature is fixed by its function pointer
 void R_DrawLevelGroupARGBD_SSE2(rendercontext_t& ctx)
 {
 	const drawplanegroup_t& g = ctx.draw.dpgroup;
@@ -753,7 +759,7 @@ void R_StreamStoredLines8_SSE2(argb_t* dest, const palindex_t* source, int destp
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		auto* out = reinterpret_cast<__m128i*>(dest);
+		auto* out = reinterpret_cast<__m128i*>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)
@@ -783,7 +789,7 @@ void R_StreamStoredLines32_SSE2(argb_t* dest, const argb_t* source, int destpitc
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		auto* out = reinterpret_cast<__m128i*>(dest);
+		auto* out = reinterpret_cast<__m128i*>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)

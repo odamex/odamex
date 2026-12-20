@@ -875,12 +875,12 @@ int DCanvas::getCleanY(int y) const
 //		right and bottom are one pixel *past* the boundaries they describe.
 void DCanvas::FlatFill(const Texture* texture, int left, int top, int right, int bottom) const
 {
-	int tex_width_bits = std::min<int>(texture->mWidthBits, 8);
-	int tex_height_bits = std::min<int>(texture->mHeightBits, 8);
-	int tex_width = 1 << tex_width_bits;
-	int tex_height = 1 << tex_height_bits;
-	int tex_width_mask = tex_width - 1;
-	int tex_height_mask = tex_height - 1;
+	const int tex_width_bits = std::min<int>(texture->mWidthBits, 8);
+	const int tex_height_bits = std::min<int>(texture->mHeightBits, 8);
+	const int tex_width = 1 << tex_width_bits;
+	const int tex_height = 1 << tex_height_bits;
+	const int tex_width_mask = tex_width - 1;
+	const int tex_height_mask = tex_height - 1;
 
 	// [SL] Now that flats are stored column major instead of row-major,
 	// transpose the texture so that we can use row-major blitting (faster)

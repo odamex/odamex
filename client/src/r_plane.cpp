@@ -273,7 +273,7 @@ static visplane_t *new_visplane(rendercontext_t& ctx, unsigned hash)
 // rather than a second copy of it.
 //
 static forceinline bool R_PlaneMatches(
-		rendercontext_t& ctx,
+		const rendercontext_t& ctx,
 		const visplane_t* check,
 		bool isskybox,
 		const plane_t& secplane,
@@ -283,7 +283,7 @@ static forceinline bool R_PlaneMatches(
 		fixed_t xoffs, fixed_t yoffs,
 		fixed_t xscale, fixed_t yscale,
 		angle_t angle,
-		AActor* skybox)
+		const AActor* skybox)
 {
 	if (isskybox)
 		return skybox == check->skybox;
@@ -379,6 +379,7 @@ visplane_t* R_FindPlane(
 // use -- a plane covers a small part of the screen and the rest was never read.
 // Measured at 5.52 MB/frame on a heavy scene.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes pl->top
 static forceinline void R_MarkPlaneColumnsFree(visplane_t* pl, int first, int last)
 {
 	if (first > last)
@@ -500,6 +501,7 @@ static void R_MapSpan(rendercontext_t& ctx, int y, int x1, int x2)
 // Classic Doom span emission over the plane's own columns. The sentinel at
 // each end is what opens every row at minx and flushes every row at maxx.
 //
+// NOLINTNEXTLINE(misc-const-correctness) - writes pl->top
 static void R_MakeSpans(rendercontext_t& ctx, visplane_t* pl)
 {
 	const int minx = pl->minx;
@@ -647,7 +649,7 @@ static shaderef_t R_BuildPlaneLighting(rendercontext_t& ctx, int miny, int maxy)
 //
 // R_DrawLevelPlaneColumns
 //
-void R_DrawLevelPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
+void R_DrawLevelPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 {
 	// The plane's own row range, so the lighting table costs O(rows covered)
 	// rather than O(viewheight) per plane.
@@ -732,7 +734,7 @@ static thread_local std::vector<int> group_last;
 // second walks the groups, and within each one walks x emitting maximal runs of
 // columns that cover all four of its rows.
 //
-void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
+void R_DrawLevelPlaneGroups(rendercontext_t& ctx, const visplane_t* pl)
 {
 	int miny = viewheight;
 	int maxy = -1;
@@ -956,7 +958,7 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, visplane_t* pl)
 //
 // with the colormap index (lmap >> FRACBITS) + 1, less extralight, clamped.
 //
-static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, visplane_t* pl)
+static void R_DrawSlopedPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 {
 	drawplanecol_t& d = ctx.draw.dpcol;
 
@@ -1111,7 +1113,7 @@ void R_DrawSlopedPlane(rendercontext_t& ctx, visplane_t *pl)
 	const double viewyd = FIXED2DOUBLE(viewy);
 	const double viewzd = FIXED2DOUBLE(viewz);
 
-	auto translate = [&](double& x, double& y, double& z)
+	const auto translate = [&](double& x, double& y, double& z)
 	{
 		const double dx = x - viewxd;
 		const double dy = viewzd - y;
@@ -1153,7 +1155,7 @@ void R_DrawSlopedPlane(rendercontext_t& ctx, visplane_t *pl)
 
 	angle_t fovang = ANG(consoleplayer().fov / 2.0f);
 	float slopetan = FIXED2FLOAT(finetangent[fovang >> ANGLETOFINESHIFT]);
-	float slopevis = 8.0 * slopetan * 16.0 * 320.0 / static_cast<float>(I_GetSurfaceWidth());
+	const float slopevis = 8.0 * slopetan * 16.0 * 320.0 / static_cast<float>(I_GetSurfaceWidth());
 
 	ctx.plane.plight = (slopevis * ixscale * iyscale) / (zat - viewzd);
 	ctx.plane.shade = (256.0 * 2.0) - ((pl->lightlevel + 16.0) * 256.0 / 128.0);
@@ -1497,7 +1499,7 @@ static void R_LeavePortalView(const portalview_t& saved)
 //
 static void R_OpenPortalWindow(rendercontext_t& ctx, portalslice_t& step)
 {
-	visplane_t* const pl = step.pl;
+	const visplane_t* const pl = step.pl;
 
 	step.vissprite_p = ctx.sprite.vissprite_p - ctx.sprite.vissprites;
 	step.firstvissprite = ctx.sprite.firstvissprite - ctx.sprite.vissprites;
@@ -1602,7 +1604,7 @@ static void R_DrawPortalLevel(const int nslices)
 		// thread timing.
 		std::vector<AActor*> portals;
 		for (int i = 0; i < nslices; i++)
-			for (visplane_t* pl : queues[i])
+			for (const visplane_t* pl : queues[i])
 				if (std::ranges::find(portals, pl->skybox) == portals.end())
 					portals.push_back(pl->skybox);
 
@@ -1728,7 +1730,7 @@ void R_DrawPortals(const int nslices)
 //
 // R_PlaneInitData
 //
-bool R_PlaneInitData(rendercontext_t& ctx, IWindowSurface* surface)
+bool R_PlaneInitData(rendercontext_t& ctx, const IWindowSurface* surface)
 {
 	int surface_width = surface->getWidth();
 	int surface_height = surface->getHeight();

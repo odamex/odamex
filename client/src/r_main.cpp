@@ -625,7 +625,7 @@ bool R_CheckProjectionY(int &y1, int &y2)
 //
 // R_DrawPixel
 //
-static inline void R_DrawPixel(rendercontext_t& ctx, int x, int y, byte color)
+static inline void R_DrawPixel(const rendercontext_t& ctx, int x, int y, byte color)
 {
 	const drawcolumn_t& dcol = ctx.draw.dcol;
 
@@ -928,7 +928,7 @@ argb_t R_GetSectorBlend()
 // R_SetupFrame
 //
 //
-void R_SetupFrame (rendercontext_t& ctx, AActor::AActorPtr *cam, bool interpEnabled)
+void R_SetupFrame (rendercontext_t& ctx, const AActor::AActorPtr *cam, bool interpEnabled)
 {
 	camera = cam->get();	// [RH] Use camera instead of viewplayer
 
@@ -1629,7 +1629,7 @@ BenchSummary R_SummariseFrameTimes(std::vector<double>& ms)
 	out.p95 = ms[std::min(ms.size() - 1, ms.size() * 95 / 100)];
 
 	double total = 0.0;
-	for (double v : ms)
+	for (const double v : ms)
 		total += v;
 	out.mean = total / static_cast<double>(ms.size());
 

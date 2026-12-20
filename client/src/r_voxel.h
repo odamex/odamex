@@ -46,7 +46,7 @@ void VX_Init();
  *         points into memory released by this function. Each slice keeps its
  *         own projections, so the slices can project at the same time.
  */
-void VX_ClearVoxels(rendercontext_t& ctx);
+void VX_ClearVoxels(const rendercontext_t& ctx);
 
 /**
  * @brief  Project the sprites of sectors near the viewer that the BSP walk
@@ -91,7 +91,7 @@ bool VX_HasVoxel(const AActor* thing, int frame);
  * @param vis Vissprite generated for thing.
  * @return true if vis will be drawn as a voxel.
  */
-bool VX_ProjectVoxel(rendercontext_t& ctx, const AActor* thing, int frame, vissprite_t* vis);
+bool VX_ProjectVoxel(const rendercontext_t& ctx, const AActor* thing, int frame, vissprite_t* vis);
 
 /**
  * @brief  Draw a vissprite whose voxel field was set by VX_ProjectVoxel.

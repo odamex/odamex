@@ -723,11 +723,11 @@ void BuildDefaultColorAndShademap(const palette_t* pal, shademap_t& maps)
 		{
 			const argb_t& base = palette[c];
 
-			unsigned int r = ((base.getr() * (NUMCOLORMAPS - i)) + (fadecolor.getr() * i)
+			const unsigned int r = ((base.getr() * (NUMCOLORMAPS - i)) + (fadecolor.getr() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
-			unsigned int g = ((base.getg() * (NUMCOLORMAPS - i)) + (fadecolor.getg() * i)
+			const unsigned int g = ((base.getg() * (NUMCOLORMAPS - i)) + (fadecolor.getg() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
-			unsigned int b = ((base.getb() * (NUMCOLORMAPS - i)) + (fadecolor.getb() * i)
+			const unsigned int b = ((base.getb() * (NUMCOLORMAPS - i)) + (fadecolor.getb() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
 
 			argb_t color(255, r, g, b);
@@ -770,11 +770,11 @@ void BuildDefaultShademap(const palette_t* pal, shademap_t& maps)
 		{
 			const argb_t& base = palette[c];
 
-			unsigned int r = ((base.getr() * (NUMCOLORMAPS - i)) + (fadecolor.getr() * i)
+			const unsigned int r = ((base.getr() * (NUMCOLORMAPS - i)) + (fadecolor.getr() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
-			unsigned int g = ((base.getg() * (NUMCOLORMAPS - i)) + (fadecolor.getg() * i)
+			const unsigned int g = ((base.getg() * (NUMCOLORMAPS - i)) + (fadecolor.getg() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
-			unsigned int b = ((base.getb() * (NUMCOLORMAPS - i)) + (fadecolor.getb() * i)
+			const unsigned int b = ((base.getb() * (NUMCOLORMAPS - i)) + (fadecolor.getb() * i)
 					+ NUMCOLORMAPS/2) / NUMCOLORMAPS;
 
 			argb_t color(255, r, g, b);
