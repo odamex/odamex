@@ -104,8 +104,8 @@ static OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& man
 }
 
 
-static const OString udmf_textmap_lump_name("TEXTMAP");
-static const OString udmf_endmap_lump_name("ENDMAP");
+constexpr const char* udmf_textmap_lump_name = "TEXTMAP";
+constexpr const char* udmf_endmap_lump_name = "ENDMAP";
 
 
 //
@@ -498,10 +498,7 @@ void WadResourceContainer::buildMarkerRecords()
 
 			if (getMarkerType(entry.path) == END_MARKER)
 			{
-				MarkerRange range;
-				range.start = last_lump_id;
-				range.end = current_lump_id;
-				mMarkers[current_marker_prefix] = range;
+				mMarkers[current_marker_prefix] = MarkerRange{.start = last_lump_id, .end = current_lump_id};
 			}
 			last_marker_prefix = current_marker_prefix;
 			last_lump_id = current_lump_id;

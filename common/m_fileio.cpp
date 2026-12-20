@@ -749,7 +749,7 @@ bool M_IsDirectory(const std::string& path)
 	#define S_ISDIR(mode)  (((mode) & S_IFMT) == S_IFDIR)
 	#endif
 
-	struct stat sb;
+	struct stat sb{};
 	return (stat(path.c_str(), &sb) == 0) and S_ISDIR(sb.st_mode);
 }
 
@@ -763,7 +763,7 @@ bool M_IsFile(const std::string& path)
 	#define S_ISREG(mode)  (((mode) & S_IFMT) == S_IFREG)
 	#endif
 
-	struct stat sb;
+	struct stat sb{};
 	return (stat(path.c_str(), &sb) == 0) and S_ISREG(sb.st_mode);
 }
 

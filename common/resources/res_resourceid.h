@@ -64,6 +64,8 @@ private:
 	uint32_t mValue = std::numeric_limits<uint32_t>::max();
 };
 
+inline constexpr ResourceId ResourceId::INVALID_ID{};
+
 using ResourceIdList = std::vector<ResourceId>;
 
 // A ResourceKey is a hash of the resource's path instead of

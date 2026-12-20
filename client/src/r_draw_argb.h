@@ -179,9 +179,8 @@ class DirectARGBTranslucentColormapFunc
 {
 public:
 	explicit DirectARGBTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
-	    shader(drawcolumn.colormap)
+	    shader(drawcolumn.colormap), fga(calculate_alpha(drawcolumn.translevel))
 	{
-		calculate_alpha(drawcolumn.translevel);
 	}
 
 	forceinline void operator()(argb_t c, argb_t* dest) const
@@ -201,9 +200,9 @@ public:
 	}
 
 private:
-	void calculate_alpha(fixed_t translevel)
+	static int calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
+		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 	}
 
 	const ARGBShader shader;

@@ -128,14 +128,14 @@ private:
 class QuadTranslucentFunc
 {
 public:
-	explicit QuadTranslucentFunc(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
+	explicit QuadTranslucentFunc(const drawcolumn_t& d) :
+			shademap(d.colormap.m_shademap),
+			fga(std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255)),
+			bga(255 - fga),
+			mfga(_mm_set1_epi16(static_cast<short>(fga))),
+			mbga(_mm_set1_epi16(static_cast<short>(bga))),
+			mamask(_mm_set1_epi32(argb_t::alphaMask()))
 	{
-		fga = std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255);
-		bga = 255 - fga;
-
-		mfga = _mm_set1_epi16(static_cast<short>(fga));
-		mbga = _mm_set1_epi16(static_cast<short>(bga));
-		mamask = _mm_set1_epi32(argb_t::alphaMask());
 	}
 
 	template<bool MASKED>
@@ -183,11 +183,11 @@ public:
 
 private:
 	const argb_t*	shademap;
+	int           fga;
+	int           bga;
 	__m128i       mfga;
 	__m128i       mbga;
 	__m128i       mamask;
-	int           fga;
-	int           bga;
 };
 
 

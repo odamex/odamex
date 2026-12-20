@@ -332,7 +332,7 @@ struct planetexture_t
 };
 
 using PlaneTextureTable = OHashTable<ResourceId, planetexture_t>;
-static PlaneTextureTable plane_textures;
+static PlaneTextureTable plane_textures;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 static std::shared_mutex plane_textures_mutex;
 
 static void Res_ClearPlaneTextures();
@@ -1473,7 +1473,7 @@ ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering o
 }
 
 
-static AnimatedTextureManager animated_texture_manager;
+static AnimatedTextureManager animated_texture_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
 //
 // Res_ReadAnimationDefinition

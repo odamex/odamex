@@ -1202,9 +1202,9 @@ private:
 class DirectTranslucentLevelFunc
 {
 public:
-	explicit DirectTranslucentLevelFunc(const drawplanecol_t& d) : sbase(d.sbase)
+	explicit DirectTranslucentLevelFunc(const drawplanecol_t& d) :
+			sbase(d.sbase), fga(calculate_alpha(d.translevel)), bga(255 - fga)
 	{
-		calculate_alpha(d.translevel);
 	}
 
 	forceinline void operator()(palindex_t c, unsigned int lightoff, argb_t* dest) const
@@ -1217,10 +1217,9 @@ private:
 	// An unpaired stack boundary gives translevel == FRACUNIT, i.e. fga 256
 	// and bga -1, and a weight out of range does not saturate one channel --
 	// it carries into the next.
-	void calculate_alpha(fixed_t translevel)
+	static int calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
-		bga = 255 - fga;
+		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 	}
 
 	const argb_t*	sbase;
@@ -1525,15 +1524,13 @@ class PaletteTranslucentColormapFunc
 {
 public:
 	explicit PaletteTranslucentColormapFunc(const drawcolumn_t& drawcolumn) :
-			colormap(drawcolumn.colormap)
+			colormap(drawcolumn.colormap), fga(calculate_alpha(drawcolumn.translevel)), bga(255 - fga)
 	{
-		calculate_alpha(drawcolumn.translevel);
 	}
 
 	explicit PaletteTranslucentColormapFunc(const drawspan_t& drawspan) :
-			colormap(drawspan.colormap)
+			colormap(drawspan.colormap), fga(calculate_alpha(drawspan.translevel)), bga(255 - fga)
 	{
-		calculate_alpha(drawspan.translevel);
 	}
 
 	forceinline void operator()(byte c, palindex_t* dest) const
@@ -1545,10 +1542,9 @@ public:
 	}
 
 private:
-	void calculate_alpha(fixed_t translevel)
+	static int calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
-		bga = 255 - fga;
+		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
 	}
 
 	const shaderef_t& colormap;

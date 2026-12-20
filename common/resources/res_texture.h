@@ -317,24 +317,24 @@ public:
 		return mMask ? mMask + (mHeight * col) : nullptr;
 	}
 
-	fixed_t				mScaleX;
-	fixed_t				mScaleY;
+	fixed_t				mScaleX{};
+	fixed_t				mScaleY{};
 
-	unsigned short		mWidth;
-	unsigned short		mHeight;
+	unsigned short		mWidth{};
+	unsigned short		mHeight{};
 	
-	short				mOffsetX;
-	short				mOffsetY;
+	short				mOffsetX{};
+	short				mOffsetY{};
 
-	byte				mWidthBits;
-	byte				mHeightBits;
+	byte				mWidthBits{};
+	byte				mHeightBits{};
 
-	unsigned short		mWidthMask;
-	unsigned short		mHeightMask;
+	unsigned short		mWidthMask{};
+	unsigned short		mHeightMask{};
 
-	palindex_t*			mData;
-	uint8_t*			mMask;
-	argb_t*				mARGBData;
+	palindex_t*			mData{};
+	uint8_t*			mMask{};
+	argb_t*				mARGBData{};
 
 private:
 	static constexpr uint32_t calculateHeaderSize(int /*width*/, int /*height*/)

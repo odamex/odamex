@@ -1644,7 +1644,7 @@ static void R_DrawPortalLevel(const int nslices)
 				if (not more)
 					break;
 
-				portalview_t saved;
+				portalview_t saved{};
 				if (not gather.empty() and R_EnterPortalView(sky, saved))
 				{
 					R_RunSlices(nslices, [&](int i)

@@ -1355,7 +1355,7 @@ std::array<menuitem_t, 4> FontItems = {{
 // NOLINTEND(readability-magic-numbers)
 } // namespace
 
-menu_t FontMenu = {
+menu_t FontMenu = {	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 	.title       = "M_FONTS",
 	.lastOn      = 0,
 	.indent      = 0,

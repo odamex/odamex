@@ -27,6 +27,11 @@
 #include "i_input.h"
 #include "i_music.h"
 
+// Every CVAR below builds a cvar_t, which allocates.
+// We skip every cvar init since its due for a rewrite,
+// but the linter is right in that init errors here could fail silently.
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+
 // Automap
 // -------
 
@@ -924,3 +929,5 @@ CVAR_RANGE_FUNC_DECL(screenblocks, "10", "Selects the size of the visible window
 CVAR_RANGE_FUNC_DECL(vid_overscan, "1.0", "Overscan matting (as a percentage of the screen area)",
 				CVARTYPE_FLOAT, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.5f, 1.0f)
 
+
+// NOLINTEND(bugprone-throwing-static-initialization)

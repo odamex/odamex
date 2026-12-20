@@ -93,8 +93,8 @@ private:
 struct switchframe_t
 {
 	ResourceId texture;
-	int32_t time_min;
-	int32_t time_rnd;	// adds 0 to time_rnd - 1 tics
+	int32_t time_min{};
+	int32_t time_rnd{};	// adds 0 to time_rnd - 1 tics
 };
 
 struct switchdef_t

@@ -236,7 +236,7 @@ public:
 private:
 	void init(FileAccessor* file);
 
-	FileAccessor*			mFile;
+	FileAccessor*			mFile = nullptr;
 	ResourceId				mResourceId;
 };
 
@@ -276,7 +276,7 @@ private:
 	void init(FileAccessor* file);
 
 protected:
-	FileAccessor* mFile;
+	FileAccessor* mFile = nullptr;
 
 	ContainerDirectory<WadDirectoryEntry> mDirectory;
 
@@ -468,7 +468,7 @@ private:
         METHOD_PPMD    = 98,
     };
 
-    FileAccessor*  mFile;
+    FileAccessor*  mFile = nullptr;
 	ContainerDirectory<ZipDirectoryEntry> mDirectory;
 
 	std::vector<ContentManifestEntry> mManifest;

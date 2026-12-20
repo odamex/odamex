@@ -45,27 +45,30 @@ class RawResourceAccessor;
 // Default directory names for ZDoom zipped resource files.
 // See: http://zdoom.org/wiki/Using_ZIPs_as_WAD_replacement
 //
-static const ResourcePath global_directory_name("/GLOBAL/");
-static const ResourcePath patches_directory_name("/PATCHES/");
-static const ResourcePath graphics_directory_name("/GRAPHICS/");
-static const ResourcePath sounds_directory_name("/SOUNDS/");
-static const ResourcePath music_directory_name("/MUSIC/");
-static const ResourcePath maps_directory_name("/MAPS/");
-static const ResourcePath flats_directory_name("/FLATS/");
-static const ResourcePath sprites_directory_name("/SPRITES/");
-static const ResourcePath textures_directory_name("/TEXTURES/");
-static const ResourcePath hires_directory_name("/HIRES/");
-static const ResourcePath colormaps_directory_name("/COLORMAPS/");
-static const ResourcePath acs_directory_name("/ACS/");
-static const ResourcePath scripts_directory_name("/SCRIPTS/");
-static const ResourcePath voices_directory_name("/VOICES/");
-static const ResourcePath voxels_directory_name("/VOXELS/");
+// Parsed paths, so they allocate -- a failure this early can't be handled.
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+inline const ResourcePath global_directory_name("/GLOBAL/");
+inline const ResourcePath patches_directory_name("/PATCHES/");
+inline const ResourcePath graphics_directory_name("/GRAPHICS/");
+inline const ResourcePath sounds_directory_name("/SOUNDS/");
+inline const ResourcePath music_directory_name("/MUSIC/");
+inline const ResourcePath maps_directory_name("/MAPS/");
+inline const ResourcePath flats_directory_name("/FLATS/");
+inline const ResourcePath sprites_directory_name("/SPRITES/");
+inline const ResourcePath textures_directory_name("/TEXTURES/");
+inline const ResourcePath hires_directory_name("/HIRES/");
+inline const ResourcePath colormaps_directory_name("/COLORMAPS/");
+inline const ResourcePath acs_directory_name("/ACS/");
+inline const ResourcePath scripts_directory_name("/SCRIPTS/");
+inline const ResourcePath voices_directory_name("/VOICES/");
+inline const ResourcePath voxels_directory_name("/VOXELS/");
 
 // UDMF maps can't be loaded yet. Their lumps are kept here, away from the
 // maps directory, so that a map command can say why the map is unavailable.
 
 // TODO: When we support UDMF maps, move them to the maps directory and remove this.
-static const ResourcePath udmf_maps_directory_name("/UDMFMAPS/");
+inline const ResourcePath udmf_maps_directory_name("/UDMFMAPS/");
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 bool Res_IsWadFile(const OString& filename);
 bool Res_IsZipFile(const OString& filename);

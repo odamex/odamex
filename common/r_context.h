@@ -55,7 +55,7 @@ struct planecontext_t
 {
 	// visplane hash table and free list -- killough
 	visplane_t*   visplanes[MAXVISPLANES + 1];
-	visplane_t*   freetail;
+	visplane_t*   freetail{};
 	visplane_t**  freehead = &freetail;
 
 	// the block allocator behind the hash table
@@ -63,9 +63,9 @@ struct planecontext_t
 	size_t                      visplane_block_used = VISPLANE_BLOCK;
 	std::vector<unsigned int*>  visplane_spans;
 
-	visplane_t* floorplane;
-	visplane_t* ceilingplane;
-	visplane_t* skyplane;
+	visplane_t* floorplane{};
+	visplane_t* ceilingplane{};
+	visplane_t* skyplane{};
 
 	// clip values are the solid pixel bounding the range:
 	// floorclip starts out viewheight, ceilingclip starts out -1
@@ -75,19 +75,19 @@ struct planecontext_t
 	// spanstart holds the start of a plane span at each row
 	std::unique_ptr<int[]> spanstart;
 
-	int*        planezlight;
-	float       plight;
-	float       shade;
+	int*        planezlight{};
+	float       plight{};
+	float       shade{};
 
-	double      pl_xscale;
-	double      pl_yscale;
-	double      pl_viewsin;
-	double      pl_viewcos;
-	double      pl_viewxtrans;
-	double      pl_viewytrans;
-	double      pl_xstepscale;
-	double      pl_ystepscale;
-	double      pl_planeheight;
+	double      pl_xscale{};
+	double      pl_yscale{};
+	double      pl_viewsin{};
+	double      pl_viewcos{};
+	double      pl_viewxtrans{};
+	double      pl_viewytrans{};
+	double      pl_xstepscale{};
+	double      pl_ystepscale{};
+	double      pl_planeheight{};
 
 	// sloped plane texture-mapping vectors
 	v3float_t   slope_a;
@@ -95,7 +95,7 @@ struct planecontext_t
 	v3float_t   slope_c;
 
 	std::vector<uint16_t> plane_lightoff;
-	bool                  plane_constlight;
+	bool                  plane_constlight{};
 
 	std::vector<int>      group_runstart;
 
@@ -121,45 +121,45 @@ struct segcontext_t
 	Pool<int>               sprclip_pool{4096};
 	Pool<fixed_t>           midscales_pool{4096};
 
-	bool    segtextured;    // true if any of the seg's textures might be visible
-	bool    markfloor;      // false if the back side is the same plane
-	bool    markceiling;
-	bool    didsolidcol;
+	bool    segtextured{};  // true if any of the seg's textures might be visible
+	bool    markfloor{};    // false if the back side is the same plane
+	bool    markceiling{};
+	bool    didsolidcol{};
 
-	const Texture* toptexture;
-	const Texture* bottomtexture;
-	const Texture* midtexture;
-	const Texture* maskedtexture;
+	const Texture* toptexture{};
+	const Texture* bottomtexture{};
+	const Texture* midtexture{};
+	const Texture* maskedtexture{};
 
-	int*    walllights;
+	int*    walllights{};
 
-	fixed_t rw_light;       // [RH] use different scaling for lights
-	fixed_t rw_lightstep;
-	fixed_t rw_scale;
-	fixed_t rw_scalestep;
+	fixed_t rw_light{};     // [RH] use different scaling for lights
+	fixed_t rw_lightstep{};
+	fixed_t rw_scale{};
+	fixed_t rw_scalestep{};
 
 	// The wall's scale at both ends of its projection.
-	fixed_t rw_startscale;
-	fixed_t rw_stopscale;
-	fixed_t rw_midtexturemid;
-	fixed_t rw_toptexturemid;
-	fixed_t rw_bottomtexturemid;
+	fixed_t rw_startscale{};
+	fixed_t rw_stopscale{};
+	fixed_t rw_midtexturemid{};
+	fixed_t rw_toptexturemid{};
+	fixed_t rw_bottomtexturemid{};
 
 	// floor and ceiling heights at the end points of a seg_t,
 	// set by r_bsp and read by r_segs
-	fixed_t rw_backcz1;
-	fixed_t rw_backcz2;
-	fixed_t rw_backfz1;
-	fixed_t rw_backfz2;
-	fixed_t rw_frontcz1;
-	fixed_t rw_frontcz2;
-	fixed_t rw_frontfz1;
-	fixed_t rw_frontfz2;
+	fixed_t rw_backcz1{};
+	fixed_t rw_backcz2{};
+	fixed_t rw_backfz1{};
+	fixed_t rw_backfz2{};
+	fixed_t rw_frontcz1{};
+	fixed_t rw_frontcz2{};
+	fixed_t rw_frontfz1{};
+	fixed_t rw_frontfz2{};
 
-	int     rw_start;
-	int     rw_stop;
-	bool    rw_hashigh;
-	bool    rw_haslow;
+	int     rw_start{};
+	int     rw_stop{};
+	bool    rw_hashigh{};
+	bool    rw_haslow{};
 
 	int     walltopf[MAXWIDTH];
 	int     walltopb[MAXWIDTH];
@@ -170,8 +170,8 @@ struct segcontext_t
 	const palindex_t* midposts[MAXWIDTH];
 	const palindex_t* bottomposts[MAXWIDTH];
 
-	const palindex_t** masked_midposts;
-	const fixed_t*     masked_midscales;  // used to know where to draw masked post positions
+	const palindex_t** masked_midposts{};
+	const fixed_t*     masked_midscales{};  // used to know where to draw masked post positions
 
 	// y-scale of the texture tier currently being drawn by the solid column blaster
 	fixed_t wallscaley = FRACUNIT;

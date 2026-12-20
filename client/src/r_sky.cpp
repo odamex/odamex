@@ -131,8 +131,8 @@ struct sky_t
 	bool usedefaultmid;
 };
 
-OHashTable<ResourceId, sky_t*> skylookup;
-OHashTable<ResourceId, sky_t*> skyflatlookup;
+OHashTable<ResourceId, sky_t*> skylookup;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
+OHashTable<ResourceId, sky_t*> skyflatlookup;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
 //
 // R_ResourceIdIsSkyFlat

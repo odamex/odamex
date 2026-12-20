@@ -1623,7 +1623,7 @@ BenchSummary R_SummariseFrameTimes(std::vector<double>& ms)
 {
 	std::ranges::sort(ms);
 
-	BenchSummary out;
+	BenchSummary out{};
 	out.min = ms.front();
 	out.median = ms[ms.size() / 2];
 	out.p95 = ms[std::min(ms.size() - 1, ms.size() * 95 / 100)];

@@ -47,7 +47,7 @@
 
 #include "i_system.h"
 
-static ResourceManager resource_manager;
+static ResourceManager resource_manager;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
 //
 // Res_CheckFileHelper

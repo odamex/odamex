@@ -69,7 +69,7 @@ CVAR_FUNC_IMPL(r_threads)
 		         R_RenderThreadCount());
 }
 
-rendercontext_t rctx;
+rendercontext_t rctx;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 
 // Slices 1..n-1.
 // Slice 0 is rctx (main thread), so the one slice case allocates nothing.

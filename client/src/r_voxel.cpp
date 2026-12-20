@@ -138,7 +138,7 @@ std::unordered_map<uint64_t, VoxelRenderOptions> g_voxelOptions;
 // Each slice's projections for the current view, indexed by
 // rendercontext_t::index. A slice only ever adds to its own, so the slices can
 // project at the same time; the masked pass reads every slice's.
-std::array<std::deque<voxelvis_t>, MAXRENDERSLICES> g_visibleVoxels;
+std::array<std::deque<voxelvis_t>, MAXRENDERSLICES> g_visibleVoxels;	// NOLINT(bugprone-throwing-static-initialization) - allocates at startup, where failure is fatal anyway
 std::string g_voxelDir;
 std::unordered_map<std::string, std::string> g_voxelFiles;
 

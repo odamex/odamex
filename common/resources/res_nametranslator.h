@@ -54,7 +54,7 @@ enum ResourceNamespace
 struct NamespacedResourceName
 {
 	OString			name;
-	ResourceNamespace	ns;
+	ResourceNamespace	ns{};
 
 	bool operator!=(const NamespacedResourceName& other) const
 	{	return name != other.name or ns != other.ns;	}
