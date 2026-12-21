@@ -583,13 +583,14 @@ bool ISDL20TextureWindowSurfaceManager::presentDue()
 	if (mPresentVSync)
 		return true;
 
+	constexpr int FALLBACK_REFRESH_RATE = 60; // Hz, when the display doesn't report one
 	int refresh = 0;
 	SDL_DisplayMode mode;
 	const int display = SDL_GetWindowDisplayIndex(mWindow->mSDLWindow);
 	if (display >= 0 and SDL_GetCurrentDisplayMode(display, &mode) == 0)
 		refresh = mode.refresh_rate;
 	if (refresh <= 0)
-		refresh = 60;
+		refresh = FALLBACK_REFRESH_RATE;
 
 	const auto interval = std::chrono::nanoseconds(1000000000LL / (static_cast<int64_t>(refresh) * PRESENTS_PER_REFRESH));
 	const auto now = std::chrono::steady_clock::now();
@@ -712,8 +713,9 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 			.h = mWidth,
 		};
 
+		const double angle = 90.0; // degrees clockwise
 		result = SDL_RenderCopyEx(mSDLRenderer, mSDLTexture, nullptr, &dest,
-						90.0, nullptr, SDL_FLIP_VERTICAL);
+						angle, nullptr, SDL_FLIP_VERTICAL);
 	}
 
 	// SDL_RenderPresent returns nothing, so the only sign that presenting

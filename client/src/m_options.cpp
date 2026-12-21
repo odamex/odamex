@@ -258,7 +258,6 @@ constexpr int MAX_OPT_MOUSE_ROWS = 32;
 
 // The menu lays itself out in the 320x200 "clean" coordinate space.
 constexpr int MENU_CENTER_X = 160;
-constexpr int MENU_TITLE_Y = 10;
 
 // Video modes are listed in three columns of resolution strings.
 constexpr int RESCOLUMN_WIDTH = 104;
@@ -268,6 +267,20 @@ constexpr int RESCOLUMN_CURSOR_X = 8;
 // Menu item text indents.
 constexpr int MENU_HALFPASTINDENT = 177;
 constexpr int MENU_LONGTEXTINDENT = 240;
+
+// Values start this far right of the label/value divider.
+constexpr int MENU_VALUE_INDENT = 14;
+
+// Gap between a menu's title and its first item.
+constexpr int MENU_TITLE_GAP = 5;
+
+// A slider is LSLIDE, ten MSLIDE segments and RSLIDE, 8 units each, followed
+// by its value.
+constexpr int SLIDER_RIGHT_X = 88; // x of the RSLIDE end cap
+constexpr int SLIDER_WIDTH = 96;   // where the value text starts
+
+// Slider steps at least this big show one decimal place, smaller steps two.
+constexpr float SLIDER_TENTHS_STEP = 0.1f;
 
 struct optmouserow_t
 {
@@ -1899,15 +1912,15 @@ int M_OptValueExtent(const menuitem_t* item)
 			const int tw = V_FontStringWidthClean(::menu_font, item->e.values[v].name);
 			w = std::max(tw, w);
 		}
-		return 14 + w;
+		return MENU_VALUE_INDENT + w;
 	}
 
 	case nochoice:
-		return 14 + V_FontStringWidthClean(::menu_font,
+		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
 		            item->e.values[static_cast<int>(item->b.leftval)].name);
 
 	case bitflag:
-		return 14 + std::max(V_FontStringWidthClean(::menu_font, "Yes"),
+		return MENU_VALUE_INDENT + std::max(V_FontStringWidthClean(::menu_font, "Yes"),
 		                V_FontStringWidthClean(::menu_font, "No"));
 
 	case slider:
@@ -1920,33 +1933,33 @@ int M_OptValueExtent(const menuitem_t* item)
 			const char* f = "%.2f";
 			if (item->d.step >= 1.0f)
 				f = "%.0f";
-			else if (item->d.step >= 0.1f)
+			else if (item->d.step >= SLIDER_TENTHS_STEP)
 				f = "%.1f";
 			const std::string lo = fmt::sprintf(f, item->b.leftval);
 			const std::string hi = fmt::sprintf(f, item->c.rightval);
 			w = std::max(V_FontStringWidthClean(::menu_font, lo.c_str()),
 			        V_FontStringWidthClean(::menu_font, hi.c_str()));
 		}
-		return 8 + 96 + w;
+		return 8 + SLIDER_WIDTH + w;
 	}
 
 	case redslider:
 	case greenslider:
 	case blueslider:
-		return 8 + 96;
+		return 8 + SLIDER_WIDTH;
 
 	case control:
-		return 14 + V_FontStringWidthClean(::menu_font,
+		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
 		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case mapcontrol:
-		return 14 + V_FontStringWidthClean(::menu_font,
+		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
 		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case netdemocontrol:
-		return 14 + V_FontStringWidthClean(::menu_font,
+		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
 		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 
 	case listelement:
-		return 14 + V_FontStringWidthClean(::menu_font, item->label);
+		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font, item->label);
 
 	default:
 		return 0;
@@ -1994,7 +2007,7 @@ void M_SwitchMenu(menu_t* menu)
 		rightExtent = std::max(rw, rightExtent);
 	}
 
-	int indent = 160 - ((rightExtent - leftExtent) / 2);
+	int indent = MENU_CENTER_X - ((rightExtent - leftExtent) / 2);
 
 	// Keep the block on-screen when it fits: labels off the left edge, values
 	// off the right. If it is wider than the screen, leave it centered.
@@ -2089,20 +2102,23 @@ void M_DrawSlider (int x, int y, float leftval, float rightval, float cur, float
 	screen->DrawTextureClean(l_texture, x, y);
 	for (int i = 1; i < 11; i++)
 		screen->DrawTextureClean(m_texture, x + (i*8), y);
-	screen->DrawTextureClean(r_texture, x + 88, y);
+	screen->DrawTextureClean(r_texture, x + SLIDER_RIGHT_X, y);
 
-	screen->DrawTextureClean(c_texture, x + 5 + static_cast<int>(dist * 78.0), y);
+	const int thumb_x =
+	    x + SLIDER_TRACK_X + static_cast<int>(double{dist} * SLIDER_TRACK_WIDTH);
+	screen->DrawTextureClean(c_texture, thumb_x, y);
 
 	std::string buf;
 	if (step == 0.0f)
 		return;
 	if (step >= 1.0f)
 		buf = fmt::sprintf("%.0f", cur);
-	else if (step >= 0.1f)
+	else if (step >= SLIDER_TENTHS_STEP)
 		buf = fmt::sprintf("%.1f", cur);
 	else
 		buf = fmt::sprintf("%.2f", cur);
-	screen->DrawFontTextCleanMove(::menu_font, CR_GREEN, x + 96, y + M_OptTextVOffset(), buf.c_str());
+	screen->DrawFontTextCleanMove(::menu_font, CR_GREEN, x + SLIDER_WIDTH, y + M_OptTextVOffset(),
+	                              buf.c_str());
 }
 
 void M_DrawColoredSlider(int x, int y, float leftval, float rightval, float cur, argb_t color)
@@ -2125,13 +2141,15 @@ void M_DrawColoredSlider(int x, int y, float leftval, float rightval, float cur,
 	for (int i = 1; i < 11; i++)
 		screen->DrawTextureClean(m_texture, x + (i*8), y);
 
-	screen->DrawTextureClean(r_texture, x + 88, y);
+	screen->DrawTextureClean(r_texture, x + SLIDER_RIGHT_X, y);
 
-	screen->DrawTextureClean(g_texture, x + 5 + static_cast<int>(dist * 78.0), y);
+	const int thumb_x =
+	    x + SLIDER_TRACK_X + static_cast<int>(double{dist} * SLIDER_TRACK_WIDTH);
+	screen->DrawTextureClean(g_texture, thumb_x, y);
 
 	V_ColorFill = V_BestColor(V_GetDefaultPalette()->basecolors, color);
 
-	screen->DrawColoredTextureClean(o_texture, x + 5 + static_cast<int>(dist * 78.0), y);
+	screen->DrawColoredTextureClean(o_texture, thumb_x, y);
 }
 
 int M_FindCurVal (float cur, value_t *values, int numvals)
@@ -2172,7 +2190,7 @@ void M_OptDrawer()
 		screen->DrawFontText(hfont, CR_RED, (I_GetSurfaceWidth() - tw) / 2,
 		                     screen->getCleanY(MENU_TITLE_Y), CurrentMenu->titletext, true);
 
-		y = MENU_TITLE_Y + (hfont->getHeight() / cleany) + 5;
+		y = MENU_TITLE_Y + (hfont->getHeight() / cleany) + MENU_TITLE_GAP;
 	}
 	else
 	{
@@ -2180,7 +2198,7 @@ void M_OptDrawer()
 		screen->DrawTextureClean(title_texture,
 		                         MENU_CENTER_X - (title_texture->mWidth / 2), MENU_TITLE_Y);
 
-		y = 15 + title_texture->mHeight;
+		y = MENU_TITLE_Y + title_texture->mHeight + MENU_TITLE_GAP;
 	}
 	const int ytop = y + (CurrentMenu->scrolltop * 8);
 
@@ -2272,7 +2290,7 @@ void M_OptDrawer()
 				break;
 
 			case listelement:
-				x = CurrentMenu->indent + 14;
+				x = CurrentMenu->indent + MENU_VALUE_INDENT;
 				color = CR_RED;
 				break;
 
@@ -2283,6 +2301,7 @@ void M_OptDrawer()
 			}
 			screen->DrawFontTextCleanMove(::menu_font, color, x, ty, item->label);
 
+			const int valuex = CurrentMenu->indent + MENU_VALUE_INDENT;
 			switch (item->type)
 			{
 			case discrete:
@@ -2294,7 +2313,7 @@ void M_OptDrawer()
 
 				if (v == vals)
 				{
-					screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, "Unknown");
+					screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, "Unknown");
 				}
 				else
 				{
@@ -2302,14 +2321,14 @@ void M_OptDrawer()
 					if (item->type == cdiscrete)
 						color_num = item->a.cvar->asInt();
 
-					screen->DrawFontTextCleanMove(::menu_font, color_num, CurrentMenu->indent + 14, ty, item->e.values[v].name);
+					screen->DrawFontTextCleanMove(::menu_font, color_num, valuex, ty, item->e.values[v].name);
 				}
 
 			}
 			break;
 
 			case nochoice:
-				screen->DrawFontTextCleanMove(::menu_font, CR_GOLD, CurrentMenu->indent + 14, ty,
+				screen->DrawFontTextCleanMove(::menu_font, CR_GOLD, valuex, ty,
 										   (item->e.values[static_cast<int>(item->b.leftval)]).name);
 				break;
 
@@ -2339,21 +2358,21 @@ void M_OptDrawer()
 			case control:
 			{
 				const std::string desc = Bindings.GetNameKeys(item->b.key1, item->c.key2);
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, desc.c_str());
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, desc.c_str());
 			}
 			break;
 
 			case mapcontrol:
 			{
 				const std::string desc = AutomapBindings.GetNameKeys(item->b.key1, item->c.key2);
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, desc.c_str());
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, desc.c_str());
 			}
 			break;
 
 			case netdemocontrol:
 			{
 				const std::string desc = NetDemoBindings.GetNameKeys(item->b.key1, item->c.key2);
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, desc.c_str());
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, desc.c_str());
 			}
 			break;
 
@@ -2372,7 +2391,7 @@ void M_OptDrawer()
 				else
 					str = value[0].name;
 
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, str);
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, str);
 			}
 			break;
 
@@ -2393,13 +2412,13 @@ void M_OptDrawer()
 					joyname += ": " + I_GetJoystickNameFromIndex(item->a.cvar->asInt());
 				}
 
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, joyname.c_str());
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, joyname.c_str());
 			}
 			break;
 
 			case joyaxis:
 			{
-				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, CurrentMenu->indent + 14, ty, item->a.cvar->cstring());
+				screen->DrawFontTextCleanMove(::menu_font, CR_GREY, valuex, ty, item->a.cvar->cstring());
 			}
 			break;
 
@@ -2428,7 +2447,8 @@ void M_OptDrawer()
 	if (CanScrollDown)
 	{
 		const Texture* texture = Res_CacheTexture("LITLDN", GRAPHICS);
-		screen->DrawTextureClean(texture, 3, 190);
+		const int arrowY = VIRTUAL_HEIGHT - 10;
+		screen->DrawTextureClean(texture, 3, arrowY);
 	}
 }
 namespace

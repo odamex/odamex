@@ -626,6 +626,7 @@ CVAR(			hud_scalescoreboard, "0", "Scoreboard scaling",
 				CVARTYPE_FLOAT, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE)
 
 CVAR_RANGE_FUNC_DECL(	hud_scaletext, "2", "Scaling multiplier for chat and midprint (0 = auto).",
+				// NOLINTNEXTLINE(readability-magic-numbers) - cvar range
                 CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 4.0f)
 
 CVAR_RANGE(		hud_targetcount, "2", "Number of players to reveal",
@@ -793,9 +794,11 @@ CVAR(			r_flashhom, "0", "Draws flashing colors where there is HOM",
 				CVARTYPE_BOOL, CVAR_NULL)
 
 CVAR_RANGE_FUNC_DECL(r_threads, "0", "Number of render threads -- specify 0 to automatically determine the optimal thread count.",
+				// NOLINTNEXTLINE(readability-magic-numbers) - cvar range
 				CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 64.0f)
 
 CVAR_RANGE(		r_slicesperthread, "1", "Render slices per render thread -- more lets threads that start late or run fast take up each other's slack",
+				// NOLINTNEXTLINE(readability-magic-numbers) - cvar range
 				CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 1.0f, 4.0f)
 
 CVAR(			r_balanceslices, "1", "Sizes the render slices by how long each takes, so they finish together",

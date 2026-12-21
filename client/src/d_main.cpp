@@ -359,7 +359,8 @@ void D_Display()
 		if (Res_CheckResource(icon_res_id))
 		{
 			const Texture* texture = Res_CacheTexture(icon_res_id);
-			screen->DrawTextureIndirect(texture, 160 - (texture->mWidth / 2), 100 - (texture->mHeight / 2));
+			screen->DrawTextureIndirect(texture, (VIRTUAL_WIDTH / 2) - (texture->mWidth / 2),
+			                            (VIRTUAL_HEIGHT / 2) - (texture->mHeight / 2));
 		}
 		NoWipe = 10;
 	}
@@ -565,8 +566,10 @@ void D_DoAdvanceDemo (void)
 		const Texture* texture =
 		    Res_CacheTexture(W_CheckWidescreenPatch(pagename), PATCH);
 
+		// 320x200 pixels are drawn 20% taller than they are wide.
+		const int aspect_stretch = texture->mHeight / 5;
 		page_width = texture->mWidth;
-		page_height = texture->mHeight + (texture->mHeight / 5);
+		page_height = texture->mHeight + aspect_stretch;
 
 		if (gameinfo.flags & GI_PAGESARERAW)
 		{

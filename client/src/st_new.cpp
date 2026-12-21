@@ -254,8 +254,8 @@ void ST_DrawNumRight (int x, int y, DCanvas *scrn, int num)
 	const int xscale = hud_scale ? CleanXfac : 1;
 
 	do {
-		x -= W_ResolvePatchHandle(tallnum[d%10])->mWidth * xscale;
-	} while (d /= 10);
+		x -= W_ResolvePatchHandle(tallnum[d % DECIMAL_BASE])->mWidth * xscale;
+	} while (d /= DECIMAL_BASE);
 
 	if (num < 0)
 		x -= W_ResolvePatchHandle(negminus)->mWidth * xscale;
@@ -423,7 +423,7 @@ void ST_voteDraw (int y) {
 
 	// Votestring - Break lines
 	brokenlines_t *votestring = V_BreakLinesFontPixels(
-	    font, 320 * xscale, vote_state.votestring.c_str());
+	    font, VIRTUAL_WIDTH * xscale, vote_state.votestring.c_str());
 	for (byte i = 0;i < 4;i++) {
 		if (votestring[i].width == -1) {
 			break;
@@ -1020,6 +1020,14 @@ static void drawLevelStats()
 
 // [ML] 9/29/2011: New fullscreen HUD, based on Ralphis's work
 void OdamexHUD() {
+	// Layout, in HUD units from the bottom corners of the screen.
+	static constexpr int NUMBER_X = 48;   // right edge of the health and armor numbers
+	static constexpr int ICON_SIZE = 20;  // box the armor icon and face are scaled into
+	static constexpr int ICON_X = NUMBER_X + 2 + (ICON_SIZE / 2); // center of that box
+	static constexpr int AMMO_ICON_CENTER = 12; // center of the 16x16 ammo icon box
+	static constexpr int STATS_Y = 24;    // bottom of the armor number
+	static constexpr int KEY_SPACING = 10;
+
 	std::string buf;
 	const player_t *plyr = &displayplayer();
 
@@ -1049,21 +1057,22 @@ void OdamexHUD() {
 
 		if (current_armor) {
 			// Draw Armor type.  Vertically centered against armor number.
-			hud::DrawTextureScaled(patch_ax + 48 + 2 + 10, 32, 20, 20, hud_scale,
+			hud::DrawTextureScaled(patch_ax + ICON_X, 32, ICON_SIZE, ICON_SIZE, hud_scale,
 			                     hud::X_LEFT, hud::Y_BOTTOM,
 			                     hud::X_CENTER, hud::Y_MIDDLE,
 			                     current_armor);
 		}
-		ST_DrawNumRight(num_ax + 48 * xscale, y - 20 * yscale, screen, plyr->armorpoints);
+		ST_DrawNumRight(num_ax + (NUMBER_X * xscale), y - (ICON_SIZE * yscale), screen,
+		                plyr->armorpoints);
 	}
 
 	// Draw Doomguy.  Vertically scaled to an area two pixels above and
 	// below the health number, and horizontally centered below the armor.
-	hud::DrawTextureScaled(patch_ax + 48 + 2 + 10, 2, 20, 20, hud_scale,
+	hud::DrawTextureScaled(patch_ax + ICON_X, 2, ICON_SIZE, ICON_SIZE, hud_scale,
 	                     hud::X_LEFT, hud::Y_BOTTOM,
 	                     hud::X_CENTER, hud::Y_BOTTOM,
 	                     faces[st_faceindex]);
-	ST_DrawNumRight(num_ax + 48 * xscale, y, screen, plyr->health);
+	ST_DrawNumRight(num_ax + (NUMBER_X * xscale), y, screen, plyr->health);
 
 	if (g_lives)
 	{
@@ -1073,7 +1082,8 @@ void OdamexHUD() {
 			lives_color = CR_DARKGREY;
 
 		buf = fmt::sprintf("x%d", plyr->lives);
-		hud::DrawText(text_ax + 48 + 2 + 20 + 2, 10 + 2, hud_scale, hud::X_LEFT, hud::Y_BOTTOM,
+		hud::DrawText(text_ax + NUMBER_X + 2 + ICON_SIZE + 2, 2 + (ICON_SIZE / 2), hud_scale,
+		              hud::X_LEFT, hud::Y_BOTTOM,
 		              hud::X_LEFT, hud::Y_MIDDLE, buf.c_str(), lives_color, false);
 	}
 
@@ -1094,12 +1104,13 @@ void OdamexHUD() {
 		//       probably be commonized, along with "scale only if
 		//       smaller than bounding box".
 		if (ammopatch->mWidth > 16 or ammopatch->mHeight > 16) {
-			hud::DrawTextureScaled(patch_ax + 12, 12, 16, 16, hud_scale,
+			hud::DrawTextureScaled(patch_ax + AMMO_ICON_CENTER, AMMO_ICON_CENTER, 16, 16,
+			                     hud_scale,
 			                     hud::X_RIGHT, hud::Y_BOTTOM,
 			                     hud::X_CENTER, hud::Y_MIDDLE,
 			                     ammopatch);
 		} else {
-			hud::DrawTexture(patch_ax + 12, 12, hud_scale,
+			hud::DrawTexture(patch_ax + AMMO_ICON_CENTER, AMMO_ICON_CENTER, hud_scale,
 			               hud::X_RIGHT, hud::Y_BOTTOM,
 			               hud::X_CENTER, hud::Y_MIDDLE,
 			               ammopatch);
@@ -1149,14 +1160,14 @@ void OdamexHUD() {
 
 	if (G_IsMatchDuelGame())
 	{
-		spreadheight = 24 + (hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) * 2) + 2;
-		scoreheight = 24 + hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) + 1;
-		placeheight = 24;
+		spreadheight = STATS_Y + (hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) * 2) + 2;
+		scoreheight = STATS_Y + hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) + 1;
+		placeheight = STATS_Y;
 	}
 	else
 	{
-		spreadheight = 24 + hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) + 1;
-		scoreheight = 24;
+		spreadheight = STATS_Y + hud::GetLineHeight(::hud_scale, ::hud_bigfont ? FACE_BIG : FACE_SMALL) + 1;
+		scoreheight = STATS_Y;
 		placeheight = 0; // No place height drawn if not match duel
 	}
 
@@ -1177,7 +1188,7 @@ void OdamexHUD() {
 	if (G_IsCoopGame()) {
 		for (byte i = 0;i < NUMCARDS;i++) {
 			if (plyr->cards[i]) {
-				hud::DrawTexture(patch_ax + 4 + (i * 10), 24, hud_scale,
+				hud::DrawTexture(patch_ax + 4 + (i * KEY_SPACING), STATS_Y, hud_scale,
 				               hud::X_RIGHT, hud::Y_BOTTOM,
 				               hud::X_RIGHT, hud::Y_BOTTOM,
 				               keys[i]);

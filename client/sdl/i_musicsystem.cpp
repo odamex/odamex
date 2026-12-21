@@ -49,7 +49,8 @@ static double I_CalculateMsPerMidiClock(int timeDivision, double tempo = 120.0)
 	if (timeDivision & 0x8000)
 	{
 		// timeDivision is in SMPTE frames per second format
-		auto framespersecond = static_cast<double>((timeDivision & 0x7F00) >> 8);
+		constexpr int SMPTE_FPS_MASK = 0x7F00;
+		auto framespersecond = static_cast<double>((timeDivision & SMPTE_FPS_MASK) >> 8);
 		const auto ticksperframe = static_cast<double>((timeDivision & 0xFF));
 
 		// [SL] 2011-12-23 - An fps value of 29 in timeDivision really implies

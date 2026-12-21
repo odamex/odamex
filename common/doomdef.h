@@ -189,6 +189,9 @@ inline bool IsChexMission(GameMission_t mission)
 // State updates, number of tics / second.
 #define TICRATE 		35
 
+// Base for splitting a number into decimal digits.
+inline constexpr int DECIMAL_BASE = 10;
+
 #define SPEED(a) ((a) * (FRACUNIT / 8))
 #define TICS(a) (((a)*TICRATE) / 35)
 #define OCTICS(a) (((a)*TICRATE) / 8)

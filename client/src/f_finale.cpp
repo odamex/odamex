@@ -346,14 +346,14 @@ void F_TextWrite ()
 		if (Res_CheckResource(res_id))
 		{
 			I_FreeSurface(finale_surface);
-			finale_surface = I_AllocateSurface(320, 200, 8);
+			finale_surface = I_AllocateSurface(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, 8);
 
 			finale_surface->lock();
 
 			finale_surface->getDefaultCanvas()->FlatFill(
-			    Res_CacheTexture(res_id, PU_CACHE), 0, 0, 320, 200);
+			    Res_CacheTexture(res_id, PU_CACHE), 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
-			primary_surface->blitcrop(finale_surface, 0, 0, 320, 200,
+			primary_surface->blitcrop(finale_surface, 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT,
 			    x, y, screenblockWidth, screenblockHeight);
 
 			finale_surface->unlock();
@@ -618,8 +618,10 @@ void F_CastDrawer()
 	const Texture* background_texture =
 	    Res_CacheTexture(W_CheckWidescreenPatch("BOSSBACK"), PATCH);
 
+	// 320x200 pixels are drawn 20% taller than they are wide.
+	const int aspect_stretch = background_texture->height() / 5;
 	finale_width = background_texture->width();
-	finale_height = background_texture->height() + (background_texture->height() / 5);
+	finale_height = background_texture->height() + aspect_stretch;
 
 	I_FreeSurface(cast_surface);
 	cast_surface =
@@ -660,9 +662,11 @@ void F_CastDrawer()
 
 	if (V_FontsReady() and ::menu_font)
 	{
+		// The name sits at y 180 of the 320x200 cast screen.
+		const int name_y = y + (height * 180 / VIRTUAL_HEIGHT);
 		screen->DrawFontText(::menu_font, CR_RED,
 			x + ((width - ::menu_font->getTextWidth(castorder[castnum].name)) / 2),
-			y + (height * 180 / 200),
+			name_y,
 			castorder[castnum].name);
 	}
 }
@@ -777,8 +781,11 @@ void F_BunnyScroll()
 	}
 	if (finalecount < 1180)
 	{
+		// Center END0, which is 13 by 8 characters of 8x8 pixels.
 		const Texture* end_texture = Res_CacheTexture("END0", PATCH);
-		screen->DrawTextureIndirect(end_texture, (320-(13*8))/2, (200-(8*8))/2);
+		const int end_x = (VIRTUAL_WIDTH - (13 * 8)) / 2;
+		const int end_y = (VIRTUAL_HEIGHT - (8 * 8)) / 2;
+		screen->DrawTextureIndirect(end_texture, end_x, end_y);
 		laststage = 0;
 		return;
 	}

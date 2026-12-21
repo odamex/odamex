@@ -40,6 +40,9 @@ OFont* M_GetHeaderFont();
 #define SLIDER_TRACK_X		5
 #define SLIDER_TRACK_WIDTH	78
 
+// y of a menu's title, in the 320x200 "clean" coordinate space.
+inline constexpr int MENU_TITLE_Y = 10;
+
 //
 // MENUS
 //

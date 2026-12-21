@@ -685,7 +685,7 @@ void WI_drawLF()
 	if (lnames[0])
 	{
 		// draw <LevelName>
-		screen->DrawTextureClean(lnames[0], (320 - lnames[0]->mWidth) / 2, y);
+		screen->DrawTextureClean(lnames[0], (VIRTUAL_WIDTH - lnames[0]->mWidth) / 2, y);
 		nameheight = lnames[0]->mHeight;
 		y += nameheight + (nameheight / 4);
 	}
@@ -702,7 +702,7 @@ void WI_drawLF()
 
 	// draw "Finished!"
 	//if (!multiplayer || sv_maxplayers <= 1)
-	screen->DrawTextureClean(finished, (320 - finished->mWidth)/2, y);  // (Removed) Dan - Causes GUI Issues |FIX-ME|
+	screen->DrawTextureClean(finished, (VIRTUAL_WIDTH - finished->mWidth)/2, y);  // (Removed) Dan - Causes GUI Issues |FIX-ME|
 }
 
 
@@ -716,10 +716,10 @@ void WI_drawEL()
 	int y = WI_TITLEY;
 
 	// draw "Entering"
-	screen->DrawTextureClean(entering, (320 - entering->mWidth)/2, y);
+	screen->DrawTextureClean(entering, (VIRTUAL_WIDTH - entering->mWidth)/2, y);
 
 	// [RH] Changed to adjust by height of entering patch instead of title
-	if (entering->mHeight < 200)
+	if (entering->mHeight < VIRTUAL_HEIGHT)
 		y += entering->mHeight + (entering->mHeight / 4);
 
 	int nameheight;
@@ -727,7 +727,7 @@ void WI_drawEL()
 	if (lnames[1])
 	{
 		// draw level
-		screen->DrawTextureClean(lnames[1], (320 - lnames[1]->mWidth) / 2, y);
+		screen->DrawTextureClean(lnames[1], (VIRTUAL_WIDTH - lnames[1]->mWidth) / 2, y);
 		nameheight = lnames[1]->mHeight;
 		y += nameheight + (nameheight / 4);
 	}
@@ -785,8 +785,8 @@ int WI_drawNum(int n, int x, int y, int digits)
 	while (digits--)
 	{
 		x -= fontwidth;
-		screen->DrawTextureClean(num[ n % 10 ], x, y);
-		n /= 10;
+		screen->DrawTextureClean(num[ n % DECIMAL_BASE ], x, y);
+		n /= DECIMAL_BASE;
 	}
 
 	// draw a minus sign if necessary
@@ -821,12 +821,12 @@ void WI_drawTime (int t, int x, int y)
 
 	do
 	{
-	    const int n = (t / div) % 60;
+	    const int n = (t / div) % SECONDS_PER_MINUTE;
 	    x = WI_drawNum(n, x, y, 2) - colon->mWidth;
-	    div *= 60;
+	    div *= SECONDS_PER_MINUTE;
 
 	    // draw
-	    if (div==60 or t / div)
+	    if (div==SECONDS_PER_MINUTE or t / div)
 		screen->DrawTextureClean(colon, x, y);
 
 		} while (t / div);
@@ -1346,13 +1346,13 @@ void WI_drawStats()
 	WI_drawLF();
 
     screen->DrawTextureClean(kills, SP_STATSX, SP_STATSY);
-    WI_drawPercent(cnt_kills, 320 - SP_STATSX, SP_STATSY);
+    WI_drawPercent(cnt_kills, VIRTUAL_WIDTH - SP_STATSX, SP_STATSY);
 
     screen->DrawTextureClean(items, SP_STATSX, SP_STATSY+lh);
-    WI_drawPercent(cnt_items, 320 - SP_STATSX, SP_STATSY+lh);
+    WI_drawPercent(cnt_items, VIRTUAL_WIDTH - SP_STATSX, SP_STATSY+lh);
 
     screen->DrawTextureClean(secret, SP_STATSX, SP_STATSY+(2*lh));
-    WI_drawPercent(cnt_secret, 320 - SP_STATSX, SP_STATSY+(2*lh));
+    WI_drawPercent(cnt_secret, VIRTUAL_WIDTH - SP_STATSX, SP_STATSY+(2*lh));
 
 	screen->DrawTextureClean(timepatch, SP_TIMEX, SP_TIMEY);
 	WI_drawTime(cnt_time, WI_CENTERX - SP_TIMEX, SP_TIMEY);

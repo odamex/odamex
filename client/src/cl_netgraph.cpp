@@ -367,6 +367,8 @@ void NetGraph::draw()
 {
 	static constexpr int textcolor = CR_GREY;
 	static constexpr int fontheight = 8;
+	static constexpr int SERVER_QUEUE_X = 290; // x of the server queue depth graph
+	static constexpr int THROTTLE_ROW = 20;    // text row of the server throttle graph
 
 	if (not V_FontsReady())
 		return;
@@ -384,14 +386,14 @@ void NetGraph::draw()
 	screen->DrawFontText(font, textcolor, mX + 128, mY, ("Reliable Send PIF: " + std::to_string(mReliableSendDepth[nowIndex])).c_str());
 	drawReliableSendDepth(mX + 128, mY + fontheight);
 
-	screen->DrawFontText(font, textcolor, mX + 290, mY, ("Server Reliable PIF: " + BlankIfNegative(mServerQueueDepth[nowIndex])).c_str());
-	drawServerQueueDepth(mX + 290, mY + fontheight);
+	screen->DrawFontText(font, textcolor, mX + SERVER_QUEUE_X, mY, ("Server Reliable PIF: " + BlankIfNegative(mServerQueueDepth[nowIndex])).c_str());
+	drawServerQueueDepth(mX + SERVER_QUEUE_X, mY + fontheight);
 
 	drawTrafficIn       (mX, mY + 128 + fontheight);
 	drawTrafficOut      (mX, mY + 128 + fontheight * 3);
 	drawPackets         (mX, mY + 128 + fontheight * 6);
-	drawServerThrottle  (mX, mY + 128 + fontheight * 20);
+	drawServerThrottle  (mX, mY + 128 + (fontheight * THROTTLE_ROW));
 
-	screen->DrawFontText(font, textcolor, mX, mY + 128 + (fontheight * 19), ("Server Throttle: " + BlankIfNegative(mThrottle[nowIndex])).c_str());
+	screen->DrawFontText(font, textcolor, mX, mY + 128 + (fontheight * (THROTTLE_ROW - 1)), ("Server Throttle: " + BlankIfNegative(mThrottle[nowIndex])).c_str());
 
 }

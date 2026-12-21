@@ -142,8 +142,8 @@ void StatusBarWidgetNumber::update(bool force_refresh, bool cleararea)
 	for (int numdigits = maxdigits; number && numdigits; numdigits--)
 	{
 		drawx -= w;
-		drawPatch(drawx, m_y, p[number % 10]);
-		number /= 10;
+		drawPatch(drawx, m_y, p[number % DECIMAL_BASE]);
+		number /= DECIMAL_BASE;
 	}
 
 	// draw a minus sign if necessary

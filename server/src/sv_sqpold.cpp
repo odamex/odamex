@@ -281,7 +281,7 @@ void SV_SendServerInfo()
 		                D_CleanseFileName(file.getBasename()));
 	}
 
-	MSG_WriteLong(&ml_message, 0x01020306_u32);
+	MSG_WriteLong(&ml_message, RESOURCE_DIGESTS_MARKER);
 	for (size_t i = 1; i < resource_file_count; ++i)
 	{
 		if (i < ::wadfiles.size())

@@ -200,6 +200,21 @@ static IWindowSurface* fire_surface;
 static constexpr int fire_surface_width = 72;
 static constexpr int fire_surface_height = 77;
 
+// Player setup: the fire's left edge, and the x that the player sprite and the
+// box around the fire are centered on.
+constexpr int PSETUP_FIRE_X = VIRTUAL_WIDTH - 88 - 32;
+constexpr int PSETUP_PREVIEW_X = PSETUP_FIRE_X + (fire_surface_width / 2);
+
+// Player setup: the name box starts this far right of the menu's labels.
+constexpr int PSETUP_NAME_X = 56;
+
+// y of the Load Game and Save Game titles.
+constexpr int SAVELOAD_TITLE_Y = 20;
+
+// Offsets of the skull cursor and the checkbox cells from a menu item.
+constexpr int SKULL_Y_OFFSET = -5;
+constexpr int CELL_X_OFFSET = -10;
+
 static int PSetupSliderX1 = 0;
 static int PSetupSliderX2 = 0;
 
@@ -709,10 +724,10 @@ void M_DrawMenuTitleText(const char* text, int y)
 //
 void M_DrawLoad ()
 {
-	M_DrawMenuTitleText("Load Game", 20);
+	M_DrawMenuTitleText("Load Game", SAVELOAD_TITLE_Y);
 	for (int i = 0; i < load_end; i++)
 	{
-		M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y+(LINEHEIGHT*i), 24);
+		M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y+(LINEHEIGHT*i), SAVESTRINGSIZE);
 		screen->DrawFontTextCleanMove(::menu_font, CR_RED, LoadDef.x, LoadDef.y+(LINEHEIGHT*i), savegamestrings[i]);
 	}
 }
@@ -754,10 +769,10 @@ void M_DrawSave()
 {
 	int i;
 
-	M_DrawMenuTitleText("Save Game", 20);
+	M_DrawMenuTitleText("Save Game", SAVELOAD_TITLE_Y);
 	for (i = 0; i < load_end; i++)
 	{
-		M_DrawSaveLoadBorder(LoadDef.x,LoadDef.y+LINEHEIGHT*i,24);
+		M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + (LINEHEIGHT * i), SAVESTRINGSIZE);
 		screen->DrawFontTextCleanMove(::menu_font, CR_RED, LoadDef.x, LoadDef.y+(LINEHEIGHT*i), savegamestrings[i]);
 	}
 
@@ -1237,6 +1252,7 @@ void M_DrawReadThis3()
 void M_DrawOptions()
 {
 	const Texture* texture = Res_CacheTexture("M_OPTTL", GRAPHICS);
+	// NOLINTNEXTLINE(readability-magic-numbers) - title position from vanilla Doom
 	screen->DrawTextureClean(texture, 108, 15);
 }
 
@@ -1461,16 +1477,17 @@ static void M_PlayerSetupDrawer()
 	OdamexEffect(x1,y1,x2,y2);
 
 	// Draw title
-	M_DrawMenuTitleText("Player Setup", 10);
+	M_DrawMenuTitleText("Player Setup", MENU_TITLE_Y);
 
 	// Draw player name box
 	screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y, "Name");
-	M_DrawSaveLoadBorder (PSetupDef.x + 56, PSetupDef.y, MAXPLAYERNAME+1);
-	screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x + 56, PSetupDef.y, savegamestrings[0]);
+	M_DrawSaveLoadBorder (PSetupDef.x + PSETUP_NAME_X, PSetupDef.y, MAXPLAYERNAME+1);
+	screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x + PSETUP_NAME_X, PSetupDef.y,
+	                              savegamestrings[0]);
 
 	// Draw cursor for either of the above
 	if (genStringEnter != oldmenustring_t::NONE)
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x + V_FontStringWidthClean(::menu_font, savegamestrings[saveSlot]) + 56,
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x + V_FontStringWidthClean(::menu_font, savegamestrings[saveSlot]) + PSETUP_NAME_X,
 							PSetupDef.y + ((saveSlot == 0) ? 0 : LINEHEIGHT), "_");
 
 	// Draw player character
@@ -1608,13 +1625,15 @@ static void M_PlayerSetupDrawer()
 		V_ColorMap = translationref_t(translationtables, menuplayer_id);
 
 		const Texture* texture = Res_CacheTexture(sprframe->resource[0]);
-		screen->DrawTranslatedTextureClean(texture, 320 - 52 - 32, PSetupDef.y + (LINEHEIGHT*3) + 46);
+		const int spriteY = PSetupDef.y + (LINEHEIGHT * 3) + 46;
+		screen->DrawTranslatedTextureClean(texture, PSETUP_PREVIEW_X, spriteY);
 	}
 
 	{
 		// Draw box surrounding fire and player:
 		const Texture* texture = Res_CacheTexture("M_PBOX", GRAPHICS);
-		screen->DrawTextureClean(texture, 320 - 88 - 32 + 36, PSetupDef.y + (LINEHEIGHT*3) + 22);
+		const int boxY = PSetupDef.y + (LINEHEIGHT * 3) + 22;
+		screen->DrawTextureClean(texture, PSETUP_PREVIEW_X, boxY);
 	}
 
 	// Draw team setting
@@ -1629,8 +1648,8 @@ static void M_PlayerSetupDrawer()
 	{
 		const gender_t gender = D_GenderByName(cl_gender.str());
 		const int x = V_FontStringWidthClean(::menu_font, "Gender") + 8 + PSetupDef.x;
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*2), "Gender");
-		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT*2), genders[gender]);
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playersex), "Gender");
+		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT * playersex), genders[gender]);
 	}
 
 	// Draw autoaim setting
@@ -1638,8 +1657,8 @@ static void M_PlayerSetupDrawer()
 		const int x = V_FontStringWidthClean(::menu_font, "Autoaim") + 8 + PSetupDef.x;
 		const float aim = cl_autoaim;
 
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*3), "Autoaim");
-		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT*3),
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playeraim), "Autoaim");
+		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT * playeraim),
 			aim == 0 ? "Never" :
 			aim <= 0.25 ? "Very Low" :
 			aim <= 0.5 ? "Low" :
@@ -1651,8 +1670,8 @@ static void M_PlayerSetupDrawer()
 	// Draw color setting
 	{
 		const int x = V_FontStringWidthClean(::menu_font, "Color") + 8 + PSetupDef.x;
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*4), "Color");
-		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT*4), colorpresets[colorpreset]);
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playercolorpreset), "Color");
+		screen->DrawFontTextCleanMove(::menu_font, CR_GREY, x, PSetupDef.y + (LINEHEIGHT * playercolorpreset), colorpresets[colorpreset]);
 	}
 
 	int PSetupSize = sizeof(PlayerSetupMenu) / sizeof(PlayerSetupMenu[0]);
@@ -1666,9 +1685,9 @@ static void M_PlayerSetupDrawer()
 
 	if (colorpreset == COLOR_CUSTOM)
 	{
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*5), "Red");
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*6), "Green");
-		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT*7), "Blue");
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playerred), "Red");
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playergreen), "Green");
+		screen->DrawFontTextCleanMove(::menu_font, CR_RED, PSetupDef.x, PSetupDef.y + (LINEHEIGHT * playerblue), "Blue");
 
 		{
 			const int x = V_FontStringWidthClean(::menu_font, "Green") + 8 + PSetupDef.x;
@@ -1677,9 +1696,9 @@ static void M_PlayerSetupDrawer()
 			PSetupSliderX1 = screen->getCleanX(x + SLIDER_TRACK_X);
 			PSetupSliderX2 = screen->getCleanX(x + SLIDER_TRACK_X + SLIDER_TRACK_WIDTH);
 
-			M_DrawSlider(x, PSetupDef.y + LINEHEIGHT*5, 0.0f, 255.0f, playercolor.getr(), 0.0f);
-			M_DrawSlider(x, PSetupDef.y + LINEHEIGHT*6, 0.0f, 255.0f, playercolor.getg(), 0.0f);
-			M_DrawSlider(x, PSetupDef.y + LINEHEIGHT*7, 0.0f, 255.0f, playercolor.getb(), 0.0f);
+			M_DrawSlider(x, PSetupDef.y + (LINEHEIGHT * playerred), 0.0f, 255.0f, playercolor.getr(), 0.0f);
+			M_DrawSlider(x, PSetupDef.y + (LINEHEIGHT * playergreen), 0.0f, 255.0f, playercolor.getg(), 0.0f);
+			M_DrawSlider(x, PSetupDef.y + (LINEHEIGHT * playerblue), 0.0f, 255.0f, playercolor.getb(), 0.0f);
 		}
 	}
 }
@@ -1885,13 +1904,13 @@ static void M_SlidePlayerBlue (int choice)
 void M_DrawEmptyCell(const oldmenu_t *menu, int item)
 {
 	const Texture* texture = Res_CacheTexture("M_CELL1", GRAPHICS);
-	screen->DrawTextureClean(texture, menu->x - 10, menu->y+(item*LINEHEIGHT) - 1);
+	screen->DrawTextureClean(texture, menu->x + CELL_X_OFFSET, menu->y+(item*LINEHEIGHT) - 1);
 }
 
 void M_DrawSelCell(const oldmenu_t *menu, int item)
 {
 	const Texture* texture = Res_CacheTexture("M_CELL2", GRAPHICS);
-	screen->DrawTextureClean(texture, menu->x - 10, menu->y+(item*LINEHEIGHT) - 1);
+	screen->DrawTextureClean(texture, menu->x + CELL_X_OFFSET, menu->y+(item*LINEHEIGHT) - 1);
 }
 
 
@@ -2112,11 +2131,11 @@ static bool M_MouseOverEditField()
 	{
 		box_x = LoadDef.x;
 		box_y = LoadDef.y + LINEHEIGHT * saveSlot;
-		len = 24;
+		len = SAVESTRINGSIZE;
 	}
 	else if (genStringEnter == oldmenustring_t::PLAYERNAME)
 	{
-		box_x = PSetupDef.x + 56;
+		box_x = PSetupDef.x + PSETUP_NAME_X;
 		box_y = PSetupDef.y;
 		len = MAXPLAYERNAME + 1;
 	}
@@ -2608,16 +2627,17 @@ void M_Drawer()
 	if (messageToPrint and ::menu_font)
 	{
 		// Horiz. & Vertically center string and print it.
-		brokenlines_t *lines = V_BreakLinesFont(::menu_font, 320, messageString);
+		brokenlines_t *lines = V_BreakLinesFont(::menu_font, VIRTUAL_WIDTH, messageString);
 		const int lineheight = V_FontLineHeightClean(::menu_font);
-		int y = 100;
+		int y = VIRTUAL_HEIGHT / 2;
 
 		for (int i = 0; lines[i].width != -1; i++)
 			y -= lineheight / 2;
 
 		for (int i = 0; lines[i].width != -1; i++)
 		{
-			screen->DrawFontTextCleanMove(::menu_font, CR_RED, 160 - (lines[i].width/2), y,
+			screen->DrawFontTextCleanMove(::menu_font, CR_RED,
+			                              (VIRTUAL_WIDTH / 2) - (lines[i].width / 2), y,
 			                              lines[i].string);
 			y += lineheight;
 		}
@@ -2660,7 +2680,8 @@ void M_Drawer()
 			if (drawSkull)
 			{
 				const Texture* texture = Res_CacheTexture(skullName[whichSkull], GRAPHICS);
-				screen->DrawTextureClean(texture, x + SKULLXOFF, currentMenu->y - 5 + (itemOn*LINEHEIGHT));
+				screen->DrawTextureClean(texture, x + SKULLXOFF,
+				                         currentMenu->y + SKULL_Y_OFFSET + (itemOn * LINEHEIGHT));
 			}
 		}
 	}

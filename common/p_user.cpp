@@ -1127,11 +1127,11 @@ void P_PlayerThink (player_t& player)
 	if (player.cmd.buttons & BT_SPECIAL)
 		player.cmd.buttons = 0;
 
-	if ((player.cmd.buttons & BT_CHANGE) || player.cmd.impulse >= 50)
+	if ((player.cmd.buttons & BT_CHANGE) or player.cmd.impulse >= IMPULSE_WEAPON_BASE)
 	{
 		// [RH] Support direct weapon changes
 		if (player.cmd.impulse) {
-			newweapon = static_cast<weapontype_t>(player.cmd.impulse - 50);
+			newweapon = static_cast<weapontype_t>(player.cmd.impulse - IMPULSE_WEAPON_BASE);
 		} else {
 			// The actual changing of the weapon is done
 			//	when the weapon psprite can do it

@@ -970,13 +970,15 @@ void I_SetVideoMode(const IVideoMode& requested_mode)
 	// primary surface while vid_320x200 or vid_640x400 is set.
 	if (vid_320x200)
 	{
-		emulated_surface = new IWindowSurface(320, 200, primary_surface->getPixelFormat(),
+		emulated_surface = new IWindowSurface(VIRTUAL_WIDTH, VIRTUAL_HEIGHT,
+		                                      primary_surface->getPixelFormat(),
 											nullptr, 0);
 		emulated_surface->clear();
 	}
 	else if (vid_640x400)
 	{
-		emulated_surface = new IWindowSurface(640, 400, primary_surface->getPixelFormat(),
+		emulated_surface = new IWindowSurface(2 * VIRTUAL_WIDTH, 2 * VIRTUAL_HEIGHT,
+		                                      primary_surface->getPixelFormat(),
 											nullptr, 0);
 		emulated_surface->clear();
 	}

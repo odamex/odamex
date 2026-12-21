@@ -958,8 +958,9 @@ void CL_RunTics()
 		CL_RequestConnectInfo();
 
 	// Re-send resource digests until the server acknowledges receipt.
+	static constexpr int DIGEST_RESEND_TICS = 5 * TICRATE;
 	if (::resource_digests_unacked and ::connected and not ::simulated_connection and
-	    ::gametic - ::resource_digests_sent_tic > 5 * TICRATE)
+	    ::gametic - ::resource_digests_sent_tic > DIGEST_RESEND_TICS)
 	{
 		CL_SendResourceDigests();
 	}
@@ -2227,7 +2228,7 @@ bool CL_PrepareConnect()
 		PrintFmt("> {}\n", file.getBasename());
 	}
 
-	if (MSG_BytesLeft() >= 4 and MSG_ReadLong() == 0x01020306)
+	if (MSG_BytesLeft() >= 4 and MSG_ReadLong() == RESOURCE_DIGESTS_MARKER)
 	{
 		for (byte i = 0; i < server_wads; i++)
 		{

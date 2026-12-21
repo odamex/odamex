@@ -101,7 +101,7 @@ const OFont* C_Font()
 	// Built a quarter taller than the cell, which gives the TrueType
 	// capitals about the height of CONCHARS', then widened until every
 	// character advances one cell -- the same grid CONCHARS lays out on.
-	return V_GetCellFont("FONT_CON", cell * 5 / 4, cell,
+	return V_GetCellFont("FONT_CON", cell + (cell / 4), cell,
 	                     TrueTypeFont::TTF_TEXTURE | TrueTypeFont::TTF_SHADOW);
 }
 

@@ -539,10 +539,12 @@ interlevel_t* WI_GetIntermissionScript(const OLumpName& lumpname)
 			x, y
 		);
 		pointers.emplace_back(
+			// NOLINTBEGIN(readability-magic-numbers) - frame durations in tics
 			std::vector<interlevelframe_t>{
 				{intermissionscript.ptr1, intermissionscript.ptr1resourceid, intermissionscript.ptr2, intermissionscript.ptr2resourceid, interlevelframe_t::DurationFixed, 20, 0},
 				{"TNT1A0", tnt1, "", ResourceId::INVALID_ID, interlevelframe_t::DurationFixed, 12, 0},
 			},
+			// NOLINTEND(readability-magic-numbers)
 			std::vector<interlevelcond_t>{{animcondition_t::CurrMapEqual, map}},
 			x, y
 		);

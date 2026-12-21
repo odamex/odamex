@@ -343,7 +343,7 @@ BEGIN_COMMAND (weapnext)
 {
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), true);
 	if (newweapon != wp_nochange)
-		Impulse = static_cast<int>(newweapon) + 50;
+		Impulse = static_cast<int>(newweapon) + IMPULSE_WEAPON_BASE;
 }
 END_COMMAND (weapnext)
 
@@ -351,7 +351,7 @@ BEGIN_COMMAND (weapprev)
 {
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), false);
 	if (newweapon != wp_nochange)
-		Impulse = static_cast<int>(newweapon) + 50;
+		Impulse = static_cast<int>(newweapon) + IMPULSE_WEAPON_BASE;
 }
 END_COMMAND (weapprev)
 
@@ -544,7 +544,7 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		        or player.pendingweapon == wp_nochange
 		        or (player.mo != nullptr and player.mo->oflags & MFO_ISAWAITINGSPAWN)))
 		{
-			cmd.impulse = 50 + static_cast<int>(player.pendingweapon);
+			cmd.impulse = IMPULSE_WEAPON_BASE + static_cast<int>(player.pendingweapon);
 		}
 	}
 

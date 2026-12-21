@@ -35,6 +35,11 @@ class OFont;
 
 extern int CleanXfac, CleanYfac;
 
+// The original 320x200 screen, which menus, the HUD and full-screen graphics
+// are laid out on and then scaled up by CleanXfac and CleanYfac.
+inline constexpr int VIRTUAL_WIDTH = 320;
+inline constexpr int VIRTUAL_HEIGHT = 200;
+
 //
 // VIDEO
 //

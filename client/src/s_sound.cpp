@@ -155,6 +155,14 @@ void S_NoiseDebug()
 	if (not V_FontsReady())
 		return;
 
+	// x of each column after the name.
+	constexpr int X_COLUMN = 70;
+	constexpr int Y_COLUMN = 120;
+	constexpr int VOL_COLUMN = 170;
+	constexpr int PRI_COLUMN = 200;
+	constexpr int DIST_COLUMN = 240;
+	constexpr int CHAN_COLUMN = 280;
+
 	const OFont* font = V_GetHudFontSized(8);
 	const AActor *camera = CL_GetDisplayCamera();
 
@@ -166,12 +174,12 @@ void S_NoiseDebug()
 	y += 8;
 
 	screen->DrawFontText (font, CR_GREY, 0, y, "name");
-	screen->DrawFontText (font, CR_GREY, 70, y, "x");
-	screen->DrawFontText (font, CR_GREY, 120, y, "y");
-	screen->DrawFontText (font, CR_GREY, 170, y, "vol");
-	screen->DrawFontText (font, CR_GREY, 200, y, "pri");
-	screen->DrawFontText (font, CR_GREY, 240, y, "dist");
-	screen->DrawFontText (font, CR_GREY, 280, y, "chan");
+	screen->DrawFontText (font, CR_GREY, X_COLUMN, y, "x");
+	screen->DrawFontText (font, CR_GREY, Y_COLUMN, y, "y");
+	screen->DrawFontText (font, CR_GREY, VOL_COLUMN, y, "vol");
+	screen->DrawFontText (font, CR_GREY, PRI_COLUMN, y, "pri");
+	screen->DrawFontText (font, CR_GREY, DIST_COLUMN, y, "dist");
+	screen->DrawFontText (font, CR_GREY, CHAN_COLUMN, y, "chan");
 	y += 8;
 
 	for (unsigned int i = 0; ((i < numChannels) && (y < I_GetVideoHeight() - 16)); i++, y += 8)
@@ -203,17 +211,17 @@ void S_NoiseDebug()
 			screen->DrawFontText (font, color, 0, y, lump_name.c_str());
 
 			snprintf(temp, 16, "%d", ox / FRACUNIT);
-			screen->DrawFontText (font, color, 70, y, temp);
+			screen->DrawFontText (font, color, X_COLUMN, y, temp);
 			snprintf(temp, 16, "%d", oy / FRACUNIT);
-			screen->DrawFontText (font, color, 120, y, temp);
+			screen->DrawFontText (font, color, Y_COLUMN, y, temp);
 			snprintf(temp, 16, "%.2f", Channel[i].volume);
-			screen->DrawFontText (font, color, 170, y, temp);
+			screen->DrawFontText (font, color, VOL_COLUMN, y, temp);
 			snprintf(temp, 16, "%d", Channel[i].priority);
-			screen->DrawFontText (font, color, 200, y, temp);
+			screen->DrawFontText (font, color, PRI_COLUMN, y, temp);
 			snprintf(temp, 16, "%d", P_AproxDistance2 (camera, ox, oy) / FRACUNIT);
-			screen->DrawFontText (font, color, 240, y, temp);
+			screen->DrawFontText (font, color, DIST_COLUMN, y, temp);
 			snprintf(temp, 16, "%d", Channel[i].entchannel);
-			screen->DrawFontText (font, color, 280, y, temp);
+			screen->DrawFontText (font, color, CHAN_COLUMN, y, temp);
 		}
 		else
 		{
