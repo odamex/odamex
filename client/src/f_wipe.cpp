@@ -132,7 +132,7 @@ static inline void Wipe_DrawMeltLoop(int x, int starty)
 	int surface_height = surface->getHeight();
 	const int rowstep = surface->getRowStepInPixels();
 
-	PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer())
+	PIXEL_T* to = surface->getBuffer<PIXEL_T>()
 					+ (starty * rowstep) + (x * surface->getColStepInPixels());
 	const PIXEL_T* from = reinterpret_cast<PIXEL_T*>(wipe_screen) + surface_height * x;
 

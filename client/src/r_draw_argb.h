@@ -22,6 +22,7 @@
 #pragma once
 
 #include "r_intrin.h"
+#include "m_ptrcast.h"
 #include "r_draw.h"
 #include "r_main.h"
 #include "v_palette.h"
@@ -301,7 +302,7 @@ forceinline void R_DrawARGBColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d
 
 	if constexpr (ALIGN > alignof(argb_t))
 	{
-		for (; count > 0 and (reinterpret_cast<uintptr_t>(dest) & (ALIGN - 1)) != 0; count--)
+		for (; count > 0 and not is_aligned<ALIGN>(dest); count--)
 			single();
 	}
 

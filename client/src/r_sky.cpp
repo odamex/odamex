@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "r_context.h"
+#include "m_ptrcast.h"
 
 #include "m_fixed.h"
 #include "m_jsonlump.h"
@@ -1016,7 +1017,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 			skyposts[x] = backskytex->getColumn(colnum);
 		}
 
-		R_RenderColumnRange(ctx, pl->minx, pl->maxx, reinterpret_cast<int*>(pl->top), reinterpret_cast<int*>(pl->bottom),
+		R_RenderColumnRange(ctx, pl->minx, pl->maxx, ptr_cast<int>(pl->top), ptr_cast<int>(pl->bottom),
 				skyposts, SkyColumnBlaster, false, 2);
 	}
 
@@ -1037,7 +1038,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 
 	// When compositing over a background layer, palette index 0 in the
 	// foreground texture is treated as transparent (ID24 convention).
-	R_RenderColumnRange(ctx, pl->minx, pl->maxx, reinterpret_cast<int*>(pl->top), reinterpret_cast<int*>(pl->bottom), skyposts,
+	R_RenderColumnRange(ctx, pl->minx, pl->maxx, ptr_cast<int>(pl->top), ptr_cast<int>(pl->bottom), skyposts,
 			backskytex ? SkyForegroundColumnBlaster : SkyColumnBlaster, false, 2);
 
 	R_ResetDrawFuncs(ctx);

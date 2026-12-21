@@ -25,6 +25,7 @@
 #include <cmath>
 
 #include "m_alloc.h"
+#include "m_ptrcast.h"
 #include "m_memio.h"
 #include "g_game.h"
 #include "c_console.h"
@@ -1348,13 +1349,11 @@ void C_AddNotifyString(printlevel_t printlevel, const char* /* color_code */, co
 	if (addtype == APPENDLINE && NotifyStrings[NUMNOTIFIES-1].printlevel == printlevel)
 	{
 		snprintf(work, MAX_LINE_LENGTH, "%s%s", NotifyStrings[NUMNOTIFIES - 1].text, source);
-		lines = V_BreakLinesFontPixels(C_MessageFont(), width,
-		                               reinterpret_cast<const byte*>(work));
+		lines = V_BreakLinesFontPixels(C_MessageFont(), width, work);
 	}
 	else
 	{
-		lines = V_BreakLinesFontPixels(C_MessageFont(), width,
-		                               reinterpret_cast<const byte*>(source));
+		lines = V_BreakLinesFontPixels(C_MessageFont(), width, source);
 		addtype = (addtype == APPENDLINE) ? NEWLINE : addtype;
 	}
 
@@ -1718,8 +1717,7 @@ static void C_DrawNotifyText()
 			else
 				color = PrintColors[static_cast<std::size_t>(notify.printlevel)];
 
-			screen->DrawFontText(font, color, 0, ypos,
-			                     reinterpret_cast<const char*>(notify.text));
+			screen->DrawFontText(font, color, 0, ypos, ptr_cast<const char>(notify.text));
 			ypos += font->getHeight();
 		}
 	}
@@ -2581,7 +2579,7 @@ void C_MidPrint(const char *msg, player_t *p, int msgtime)
 		PrintFmt(PRINT_HIGH, "{}\n", newmsg);
 		midprinting = false;
 
-		MidMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg));
+		MidMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), newmsg);
 		if (MidMsg)
 		{
 			MidTicker = static_cast<int>(fmsgtime * TICRATE) + gametic;
@@ -2663,7 +2661,7 @@ void C_GMidPrint(const char* msg, int color, int msgtime)
 
 		char *newmsg = strdup(str.c_str());
 
-		GameMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), reinterpret_cast<byte*>(newmsg));
+		GameMsg = V_BreakLinesFontPixels(C_MessageFont(), I_GetSurfaceWidth(), newmsg);
 		if (GameMsg)
 		{
 			GameTicker = static_cast<int>(fmsgtime * TICRATE) + gametic;

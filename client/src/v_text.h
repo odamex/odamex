@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "v_textcolors.h"	// Ch0wW : Colorized textcodes
+#include "m_ptrcast.h"
 #include "hu_stuff.h"
 #include "r_defs.h"
 #include "w_wad.h"
@@ -226,5 +227,10 @@ brokenlines_t* V_BreakLinesFont(const OFont* font, int maxwidth, const byte* str
 brokenlines_t* V_BreakLinesFontPixels(const OFont* font, int maxwidth_px, const byte* str);
 inline brokenlines_t* V_BreakLinesFont(const OFont* font, int maxwidth, const char* str)
 {
-	return V_BreakLinesFont(font, maxwidth, reinterpret_cast<const byte*>(str));
+	return V_BreakLinesFont(font, maxwidth, ptr_cast<const byte>(str));
+}
+inline brokenlines_t* V_BreakLinesFontPixels(const OFont* font, int maxwidth_px,
+                                             const char* str)
+{
+	return V_BreakLinesFontPixels(font, maxwidth_px, ptr_cast<const byte>(str));
 }

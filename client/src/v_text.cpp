@@ -28,6 +28,7 @@
 #include <map>
 
 #include "v_text.h"
+#include "m_ptrcast.h"
 
 #include "i_video.h"
 #include "v_video.h"
@@ -733,7 +734,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 		else
 		{
 			byte* source = &ConChars[c * 128];
-			argb_t* dest = reinterpret_cast<argb_t*>(destline) + (static_cast<ptrdiff_t>(x) * colstep);
+			argb_t* dest = ptr_cast<argb_t>(destline) + (static_cast<ptrdiff_t>(x) * colstep);
 			for (int z = 0; z < 8; z++)
 			{
 				// repeat each scanline based on scale

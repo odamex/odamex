@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "v_video.h"
+#include "m_ptrcast.h"
 #include "i_video.h"
 #include "r_main.h"
 
@@ -491,7 +492,7 @@ void DCanvas::DrawPatchD (const byte *source, const byte *mask, byte *dest, int 
 		const palindex_t pixel = *source;
 		if (not mask or *mask)
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = V_Palette.shade(pixel);
+			*ptr_cast<argb_t>(dest) = V_Palette.shade(pixel);
 		}
 		source++;
 		if (mask)
@@ -512,7 +513,7 @@ void DCanvas::DrawPatchSD (const byte *source, const byte *mask, byte *dest, int
 		const palindex_t pixel = source[c >> 16];
 		if (not mask or mask[c >> 16])
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = V_Palette.shade(pixel);
+			*ptr_cast<argb_t>(dest) = V_Palette.shade(pixel);
 		}
 		dest += pitch;
 		c += yinc;
@@ -541,8 +542,8 @@ void DCanvas::DrawLucentPatchD (const byte *source, const byte *mask, byte *dest
 		if (not mask or *mask)
 		{
 			const argb_t fg = V_Palette.shade(pixel);
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		source++;
 		if (mask)
@@ -573,8 +574,8 @@ void DCanvas::DrawLucentPatchSD (const byte *source, const byte *mask, byte *des
 		if (not mask or mask[c >> 16])
 		{
 			const argb_t fg = V_Palette.shade(pixel);
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		dest += pitch;
 		c += yinc;
@@ -593,7 +594,7 @@ void DCanvas::DrawTranslatedPatchD (const byte *source, const byte *mask, byte *
 		const palindex_t pixel = *source;
 		if (not mask or *mask)
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = V_Palette.tlate(V_ColorMap, pixel);
+			*ptr_cast<argb_t>(dest) = V_Palette.tlate(V_ColorMap, pixel);
 		}
 		source++;
 		if (mask)
@@ -614,7 +615,7 @@ void DCanvas::DrawTranslatedPatchSD (const byte *source, const byte *mask, byte 
 		const palindex_t pixel = source[c >> 16];
 		if (not mask or mask[c >> 16])
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = V_Palette.tlate(V_ColorMap, pixel);
+			*ptr_cast<argb_t>(dest) = V_Palette.tlate(V_ColorMap, pixel);
 		}
 		dest += pitch;
 		c += yinc;
@@ -643,8 +644,8 @@ void DCanvas::DrawTlatedLucentPatchD (const byte *source, const byte *mask, byte
 		if (not mask or *mask)
 		{
 			const argb_t fg = V_Palette.tlate(V_ColorMap, pixel);
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		source++;
 		if (mask)
@@ -675,8 +676,8 @@ void DCanvas::DrawTlatedLucentPatchSD (const byte *source, const byte *mask, byt
 		if (not mask or mask[c >> 16])
 		{
 			const argb_t fg = V_Palette.tlate(V_ColorMap, pixel);
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		dest += pitch;
 		c += yinc;
@@ -698,7 +699,7 @@ void DCanvas::DrawColoredPatchD (const byte* /*source*/, const byte *mask, byte 
 	{
 		if (not mask or *mask)
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = color;
+			*ptr_cast<argb_t>(dest) = color;
 		}
 		if (mask)
 			mask++;
@@ -719,7 +720,7 @@ void DCanvas::DrawColoredPatchSD(const byte* /*source*/, const byte *mask, byte 
 	{
 		if (not mask or mask[c >> 16])
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = color;
+			*ptr_cast<argb_t>(dest) = color;
 		}
 		dest += pitch;
 		c += yinc;
@@ -751,8 +752,8 @@ void DCanvas::DrawColorLucentPatchD (const byte *source, const byte *mask, byte 
 	{
 		if (not mask or *mask)
 		{
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		source++;
 		if (mask)
@@ -783,8 +784,8 @@ void DCanvas::DrawColorLucentPatchSD(const byte *source, const byte *mask, byte 
 	{
 		if (not mask or mask[c >> 16])
 		{
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, invAlpha, fg, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, invAlpha, fg, alpha);
 		}
 		dest += pitch;
 		c += yinc;
@@ -839,7 +840,7 @@ void DCanvas::DrawGlyphBlended(const palindex_t* fill, const byte* coverage,
 	{
 		// the planes are column-major, matching the glyph's texture
 		const int plane_column = (col - x) * height;
-		byte* dest = buffer + (y1 * surface_pitch) + (static_cast<ptrdiff_t>(col) * mSurface->getColStepInBytes());
+		byte* dest = buffer + (static_cast<ptrdiff_t>(y1) * surface_pitch) + (static_cast<ptrdiff_t>(col) * mSurface->getColStepInBytes());
 
 		for (int row = y1; row < y2; row++)
 		{
@@ -849,7 +850,7 @@ void DCanvas::DrawGlyphBlended(const palindex_t* fill, const byte* coverage,
 			if (alpha > 0)
 			{
 				const argb_t color = V_Palette.tlate(V_ColorMap, fill[plane_index]);
-				auto* pixel = reinterpret_cast<argb_t*>(dest);
+				auto* pixel = ptr_cast<argb_t>(dest);
 
 				if (alpha >= 255)
 					*pixel = color;
@@ -893,7 +894,7 @@ void DCanvas::DrawGlyphClipped(EWrapperCode drawer, const Texture* glyph, int x,
 	if (mSurface == I_GetPrimarySurface())
 		V_MarkRect(x1, y1, x2 - x1, y2 - y1);
 
-	byte* dest = mSurface->getBuffer() + (y1 * surface_pitch) + (static_cast<ptrdiff_t>(x1) * colstep);
+	byte* dest = mSurface->getBuffer() + (static_cast<ptrdiff_t>(y1) * surface_pitch) + (static_cast<ptrdiff_t>(x1) * colstep);
 	for (int col = x1; col < x2; col++, dest += colstep)
 	{
 		const uint8_t* mask = glyph->getMaskColumn(col - x);
@@ -924,12 +925,12 @@ void V_DrawARGBColumn(const argb_t* source, byte* dest, int count, int pitch, in
 		const int alpha = (pixel.geta() * level) / 255;
 		if (alpha >= 255)
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = pixel;
+			*ptr_cast<argb_t>(dest) = pixel;
 		}
 		else if (alpha > 0)
 		{
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, 255 - alpha, pixel, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, 255 - alpha, pixel, alpha);
 		}
 		source++;
 		dest += pitch;
@@ -954,12 +955,12 @@ void V_DrawARGBColumnS(const argb_t* source, byte* dest, int count, int pitch, i
 		const int alpha = (pixel.geta() * level) / 255;
 		if (alpha >= 255)
 		{
-			*(reinterpret_cast<argb_t*>(dest)) = pixel;
+			*ptr_cast<argb_t>(dest) = pixel;
 		}
 		else if (alpha > 0)
 		{
-			const argb_t bg = *(reinterpret_cast<argb_t*>(dest));
-			*(reinterpret_cast<argb_t*>(dest)) = alphablend2a(bg, 255 - alpha, pixel, alpha);
+			const argb_t bg = *ptr_cast<argb_t>(dest);
+			*ptr_cast<argb_t>(dest) = alphablend2a(bg, 255 - alpha, pixel, alpha);
 		}
 		dest += pitch;
 		c += yinc;
@@ -1363,7 +1364,7 @@ template<typename PIXEL_T>
 static inline void V_GetTransposedBlockGeneric(byte* destbuffer, const byte* sourcebuffer,
 			int x, int y, int width, int height, int rowstep, int colstep)
 {
-	const PIXEL_T* source = reinterpret_cast<const PIXEL_T*>(sourcebuffer) + (y * rowstep) + (x * colstep);
+	const PIXEL_T* source = ptr_cast<const PIXEL_T>(sourcebuffer) + (y * rowstep) + (x * colstep);
 	PIXEL_T* dest = reinterpret_cast<PIXEL_T*>(destbuffer);
 
 	for (int col = x; col < x + width; col++)

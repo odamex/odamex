@@ -25,6 +25,7 @@
 #include "odamex.h"
 
 #include "r_context.h"
+#include "m_ptrcast.h"
 
 #include <assert.h>
 #include <cmath>
@@ -2054,7 +2055,7 @@ private:
 //
 // ----------------------------------------------------------------------------
 
-#define FB_COLDEST_D (reinterpret_cast<argb_t*>(dcol.destination) + R_ColumnOffset(dcol))
+#define FB_COLDEST_D (ptr_cast<argb_t>(dcol.destination) + R_ColumnOffset(dcol))
 
 namespace {
 
@@ -2262,7 +2263,7 @@ void R_DrawSkyForegroundColumnD(rendercontext_t& ctx)
 //
 // ----------------------------------------------------------------------------
 
-#define FB_SPANDEST_D (reinterpret_cast<argb_t*>(dspan.destination) + R_SpanOffset(dspan))
+#define FB_SPANDEST_D (ptr_cast<argb_t>(dspan.destination) + R_SpanOffset(dspan))
 
 //
 // R_FillSpanD
@@ -2736,7 +2737,7 @@ void R_ClearViewBuffer(IWindowSurface* surface, argb_t color)
 // fixedcolormap, or a plane shallow enough to land in one light band.
 //
 #define FB_LEVELDEST_P (static_cast<palindex_t*>(dpcol.destination) + R_LevelColumnOffset(dpcol))
-#define FB_LEVELDEST_D (reinterpret_cast<argb_t*>(dpcol.destination) + R_LevelColumnOffset(dpcol))
+#define FB_LEVELDEST_D (ptr_cast<argb_t>(dpcol.destination) + R_LevelColumnOffset(dpcol))
 
 namespace {
 
@@ -2899,7 +2900,7 @@ void R_DrawLevelGroupD_c(rendercontext_t& ctx)
 	dsfixed_t v2 = g.vfrac[2];
 	dsfixed_t v3 = g.vfrac[3];
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 
 	for (int n = g.xb - g.xa + 1; n; --n)
@@ -2952,7 +2953,7 @@ void R_DrawLevelGroupARGBD_c(rendercontext_t& ctx)
 	dsfixed_t v2 = g.vfrac[2];
 	dsfixed_t v3 = g.vfrac[3];
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 
 	for (int n = g.xb - g.xa + 1; n; --n)

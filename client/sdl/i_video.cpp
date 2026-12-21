@@ -27,6 +27,7 @@
 #include <algorithm>
 
 #include "i_sdl.h"
+#include "m_ptrcast.h"
 
 #include "i_video.h"
 #include "v_video.h"
@@ -408,8 +409,8 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 	if (srcbits == 8 && destbits == 8)
 	{
 		const palindex_t* source =
-		    static_cast<const palindex_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		palindex_t* dest = static_cast<palindex_t*>(getBuffer()) + (buffery * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
+		    static_cast<const palindex_t*>(source_surface->getBuffer()) + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		palindex_t* dest = static_cast<palindex_t*>(getBuffer()) + (static_cast<ptrdiff_t>(buffery) * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
 
 		BlitLoopCrop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 			destw, desth,
@@ -422,8 +423,8 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 			return;
 
 		const palindex_t* source =
-		    static_cast<const palindex_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		argb_t* dest = reinterpret_cast<argb_t*>(getBuffer()) + (buffery * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
+		    static_cast<const palindex_t*>(source_surface->getBuffer()) + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		argb_t* dest = getBuffer<argb_t>() + (static_cast<ptrdiff_t>(buffery) * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
 
 		BlitLoopCrop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 				destw, desth,
@@ -438,8 +439,8 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 	else if (srcbits == 32 && destbits == 32)
 	{
 		const argb_t* source =
-		    reinterpret_cast<const argb_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		argb_t* dest = reinterpret_cast<argb_t*>(getBuffer()) + (buffery * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
+		    source_surface->getBuffer<const argb_t>() + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		argb_t* dest = getBuffer<argb_t>() + (static_cast<ptrdiff_t>(buffery) * destrowstep) + (static_cast<ptrdiff_t>(bufferx) * destcolstep);
 
 		BlitLoopCrop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 			destw, desth,
@@ -490,12 +491,12 @@ void BlitStoredLines(DEST_PIXEL_T* dest, const SOURCE_PIXEL_T* source,
 //
 void IWindowSurface::copyLinesTo32(void* dest, int destpitch, int first, int count) const
 {
-	auto* const out = reinterpret_cast<argb_t*>(dest);
+	auto* const out = ptr_cast<argb_t>(dest);
 	const int destpitchpixels = destpitch / static_cast<int>(sizeof(argb_t));
 	const int line_length = getHeight();
 
 	// The vectorized copies need 16-byte aligned stores, and r_optimize picks them.
-	const bool aligned = (reinterpret_cast<uintptr_t>(dest) & 15) == 0 and (destpitch & 15) == 0;
+	const bool aligned = is_aligned<16>(dest) and (destpitch & 15) == 0;
 
 	if (getBitsPerPixel() == 8)
 	{
@@ -507,7 +508,7 @@ void IWindowSurface::copyLinesTo32(void* dest, int destpitch, int first, int cou
 	}
 	else
 	{
-		const argb_t* source = reinterpret_cast<const argb_t*>(getBuffer()) + (static_cast<ptrdiff_t>(first) * getPitchInPixels());
+		const argb_t* source = getBuffer<const argb_t>() + (static_cast<ptrdiff_t>(first) * getPitchInPixels());
 		if (aligned and R_StreamStoredLines32)
 			R_StreamStoredLines32(out, source, destpitchpixels, getPitchInPixels(), line_length, count);
 		else
@@ -548,7 +549,7 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 		}
 		if (srcbits == 8 and destbits == 32 and palette != nullptr)
 		{
-			BlitStoredLines(reinterpret_cast<argb_t*>(getBuffer()),
+			BlitStoredLines(getBuffer<argb_t>(),
 					static_cast<const palindex_t*>(source_surface->getBuffer()),
 					getPitchInPixels(), source_surface->getPitchInPixels(),
 					line_length, line_count, palette);
@@ -556,8 +557,8 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 		}
 		if (srcbits == 32 and destbits == 32)
 		{
-			BlitStoredLines(reinterpret_cast<argb_t*>(getBuffer()),
-					reinterpret_cast<const argb_t*>(source_surface->getBuffer()),
+			BlitStoredLines(getBuffer<argb_t>(),
+					source_surface->getBuffer<const argb_t>(),
 					getPitchInPixels(), source_surface->getPitchInPixels(),
 					line_length, line_count, palette);
 			return;
@@ -620,8 +621,8 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 
 	if (srcbits == 8 && destbits == 8)
 	{
-		const palindex_t* source = static_cast<const palindex_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		palindex_t* dest = static_cast<palindex_t*>(getBuffer()) + (desty * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
+		const palindex_t* source = static_cast<const palindex_t*>(source_surface->getBuffer()) + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		palindex_t* dest = static_cast<palindex_t*>(getBuffer()) + (static_cast<ptrdiff_t>(desty) * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
 
 		BlitLoop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 				destw, desth, xstep, ystep, palette);
@@ -631,8 +632,8 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 		if (palette == NULL)
 			return;
 
-		const palindex_t* source = static_cast<const palindex_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		argb_t* dest = reinterpret_cast<argb_t*>(getBuffer()) + (desty * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
+		const palindex_t* source = static_cast<const palindex_t*>(source_surface->getBuffer()) + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		argb_t* dest = getBuffer<argb_t>() + (static_cast<ptrdiff_t>(desty) * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
 
 		BlitLoop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 				destw, desth, xstep, ystep, palette);
@@ -644,8 +645,8 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 	}
 	else if (srcbits == 32 && destbits == 32)
 	{
-		const argb_t* source = reinterpret_cast<const argb_t*>(source_surface->getBuffer()) + (srcy * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
-		argb_t* dest = reinterpret_cast<argb_t*>(getBuffer()) + (desty * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
+		const argb_t* source = source_surface->getBuffer<const argb_t>() + (static_cast<ptrdiff_t>(srcy) * srcrowstep) + (static_cast<ptrdiff_t>(srcx) * srccolstep);
+		argb_t* dest = getBuffer<argb_t>() + (static_cast<ptrdiff_t>(desty) * destrowstep) + (static_cast<ptrdiff_t>(destx) * destcolstep);
 
 		BlitLoop(dest, source, destrowstep, srcrowstep, destcolstep, srccolstep,
 				destw, desth, xstep, ystep, palette);

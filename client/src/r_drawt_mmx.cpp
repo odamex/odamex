@@ -25,6 +25,7 @@
 
 #include "i_sdl.h"
 #include "r_intrin.h"
+#include "m_ptrcast.h"
 
 #ifdef __MMX__
 
@@ -82,7 +83,7 @@ void r_dimpatchD_MMX(IWindowSurface* surface, argb_t color, int alpha, int x1, i
 	const __m64 vec_alphacolor	= _mm_mullo_pi16(vec_color, _mm_set1_pi16(alpha));
 	const __m64 vec_invalpha	= _mm_set1_pi16(256 - alpha);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
+	argb_t* dest = surface->getBuffer<argb_t>() + (static_cast<ptrdiff_t>(y1) * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
 
 	for (int rowcount = count; rowcount > 0; --rowcount)
 	{
@@ -173,7 +174,7 @@ public:
 	template<bool MASKED>
 	forceinline void half(uint32_t i0, uint32_t i1, argb_t* dest, const __m64 keep) const
 	{
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		const __m64 fg = _mm_setr_pi32(shademap[i0], shademap[i1]);
 
 		if (not MASKED)
@@ -220,7 +221,7 @@ public:
 	{
 		const __m64 zero = _mm_setzero_si64();
 
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		const __m64 fg = _mm_setr_pi32(shademap[i0], shademap[i1]);
 		const __m64 bg = *d;
 
@@ -347,7 +348,7 @@ forceinline void R_DrawColumnQuadGenericMMX(argb_t* dest, const drawcolumn_t& d)
 //
 forceinline argb_t* R_QuadColumnDestMMX(const drawcolumn_t& dcol)
 {
-	return reinterpret_cast<argb_t*>(dcol.destination) +
+	return ptr_cast<argb_t>(dcol.destination) +
 			(static_cast<ptrdiff_t>(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
@@ -412,7 +413,7 @@ void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 	const __m64 cu = _mm_cvtsi32_si64(g.ushift);
 	const __m64 cv = _mm_cvtsi32_si64(g.vshift);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
@@ -430,7 +431,7 @@ void R_DrawLevelGroupD_MMX(rendercontext_t& ctx)
 		const auto spot2 = static_cast<uint32_t>(_mm_cvtsi64_si32(spots23));
 		const auto spot3 = static_cast<uint32_t>(_mm_cvtsi64_si32(_mm_srli_si64(spots23, 32)));
 
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		d[0] = _mm_setr_pi32(s0[source[spot0]], s1[source[spot1]]);
 		d[1] = _mm_setr_pi32(s2[source[spot2]], s3[source[spot3]]);
 
@@ -545,7 +546,7 @@ public:
 		if (MASKED and not R_ARGBAnyAlpha(t0, t1, t2, t3, amaskbits))
 			return;
 
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		const __m64 fg01 = R_ARGBHalfMMX(shader.shade(t0), shader.shade(t1));
 		const __m64 fg23 = R_ARGBHalfMMX(shader.shade(t2), shader.shade(t3));
 
@@ -595,7 +596,7 @@ public:
 		if (not R_ARGBAnyAlpha(t0, t1, t2, t3, amaskbits))
 			return;
 
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		d[0] = half(R_ARGBHalfMMX(shader.shade(t0), shader.shade(t1)), d[0]);
 		d[1] = half(R_ARGBHalfMMX(shader.shade(t2), shader.shade(t3)), d[1]);
 	}
@@ -693,7 +694,7 @@ void R_DrawLevelGroupARGBD_MMX(rendercontext_t& ctx)
 	const __m64 cu = _mm_cvtsi32_si64(g.ushift);
 	const __m64 cv = _mm_cvtsi32_si64(g.vshift);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 			(static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
@@ -711,7 +712,7 @@ void R_DrawLevelGroupARGBD_MMX(rendercontext_t& ctx)
 		const argb_t t2 = source[static_cast<uint32_t>(_mm_cvtsi64_si32(spots23))];
 		const argb_t t3 = source[static_cast<uint32_t>(_mm_cvtsi64_si32(_mm_srli_si64(spots23, 32)))];
 
-		auto* const d = reinterpret_cast<__m64*>(dest);
+		auto* const d = ptr_cast<__m64>(dest);
 		const __m64 fg01 = R_ARGBHalfMMX(s0.shade(t0), s1.shade(t1));
 		const __m64 fg23 = R_ARGBHalfMMX(s2.shade(t2), s3.shade(t3));
 

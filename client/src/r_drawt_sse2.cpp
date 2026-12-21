@@ -25,6 +25,7 @@
 
 #include "i_sdl.h"
 #include "r_intrin.h"
+#include "m_ptrcast.h"
 
 #ifdef __SSE2__
 
@@ -99,13 +100,13 @@ public:
 
 		if (not MASKED)
 		{
-			_mm_storeu_si128(reinterpret_cast<__m128i*>(dest), fg);
+			_mm_storeu_si128(ptr_cast<__m128i>(dest), fg);
 			return;
 		}
 
-		const __m128i bg = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dest));
+		const __m128i bg = _mm_loadu_si128(ptr_cast<const __m128i>(dest));
 
-		_mm_storeu_si128(reinterpret_cast<__m128i*>(dest),
+		_mm_storeu_si128(ptr_cast<__m128i>(dest),
 		    _mm_or_si128(_mm_and_si128(keep, bg), _mm_andnot_si128(keep, fg)));
 	}
 
@@ -146,7 +147,7 @@ public:
 
 		const __m128i fg = _mm_setr_epi32(shademap[i0], shademap[i1],
 										shademap[i2], shademap[i3]);
-		const __m128i bg = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dest));
+		const __m128i bg = _mm_loadu_si128(ptr_cast<const __m128i>(dest));
 
 		// bga + fga == 255 and bytes are at most 255, so a 16-bit lane holds at
 		// most 65025: mullo is exact and paddw cannot carry into its neighbour.
@@ -168,11 +169,11 @@ public:
 
 		if (not MASKED)
 		{
-			_mm_storeu_si128(reinterpret_cast<__m128i*>(dest), res);
+			_mm_storeu_si128(ptr_cast<__m128i>(dest), res);
 			return;
 		}
 
-		_mm_storeu_si128(reinterpret_cast<__m128i*>(dest),
+		_mm_storeu_si128(ptr_cast<__m128i>(dest),
 		    _mm_or_si128(_mm_and_si128(keep, bg), _mm_andnot_si128(keep, res)));
 	}
 
@@ -291,7 +292,7 @@ forceinline void R_DrawColumnQuadGeneric(argb_t* dest, const drawcolumn_t& d)
 //
 forceinline argb_t* R_QuadColumnDest(const drawcolumn_t& dcol)
 {
-	return reinterpret_cast<argb_t*>(dcol.destination) +
+	return ptr_cast<argb_t>(dcol.destination) +
 			(static_cast<ptrdiff_t>(dcol.x) * dcol.colstep) + dcol.yl;
 }
 
@@ -343,10 +344,10 @@ void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 	const argb_t* const s2 = g.shade[2];
 	const argb_t* const s3 = g.shade[3];
 
-	__m128i mu = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.ufrac));
-	__m128i mv = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.vfrac));
-	const __m128i mus = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.ustep));
-	const __m128i mvs = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.vstep));
+	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac));
+	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac));
+	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep));
+	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep));
 
 	const __m128i mumask = _mm_set1_epi32(g.umask);
 	const __m128i mvmask = _mm_set1_epi32(g.vmask);
@@ -357,7 +358,7 @@ void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 	const __m128i cu = _mm_cvtsi32_si128(g.ushift);
 	const __m128i cv = _mm_cvtsi32_si128(g.vshift);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 	    (static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
@@ -369,7 +370,7 @@ void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 
 		const auto spots = std::bit_cast<std::array<uint32_t, 4>>(mspots);
 
-		_mm_storeu_si128(reinterpret_cast<__m128i*>(dest), _mm_setr_epi32(
+		_mm_storeu_si128(ptr_cast<__m128i>(dest), _mm_setr_epi32(
 		    s0[source[spots[0]]], s1[source[spots[1]]],
 		    s2[source[spots[2]]], s3[source[spots[3]]]));
 
@@ -503,14 +504,14 @@ public:
 		// All four opaque, the common case for most of a texture: a plain store.
 		if (R_ARGBAllOpaque(t0, t1, t2, t3, amaskbits))
 		{
-			_mm_storeu_si128(reinterpret_cast<__m128i*>(dest), fg);
+			_mm_storeu_si128(ptr_cast<__m128i>(dest), fg);
 			return;
 		}
 
-		const __m128i bg = MASKED ? _mm_loadu_si128(reinterpret_cast<const __m128i*>(dest))
+		const __m128i bg = MASKED ? _mm_loadu_si128(ptr_cast<const __m128i>(dest))
 		                          : _mm_setzero_si128();
 
-		_mm_storeu_si128(reinterpret_cast<__m128i*>(dest),
+		_mm_storeu_si128(ptr_cast<__m128i>(dest),
 		    R_ShadeOpaqueARGBQuad<MASKED>(fg, bg, ashift, amask));
 	}
 
@@ -550,13 +551,13 @@ public:
 
 		const __m128i fg = R_ARGBQuad(shader.shade(t0), shader.shade(t1),
 		                              shader.shade(t2), shader.shade(t3));
-		const __m128i bg = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dest));
+		const __m128i bg = _mm_loadu_si128(ptr_cast<const __m128i>(dest));
 
 		// alpha * fga / 255.
 		const __m128i prod = _mm_mullo_epi16(R_ARGBQuadAlpha(fg, ashift), fga);
 		const __m128i a = _mm_srli_epi16(_mm_mulhi_epu16(prod, _mm_set1_epi16(static_cast<int16_t>(0x8081))), 7);
 
-		_mm_storeu_si128(reinterpret_cast<__m128i*>(dest),
+		_mm_storeu_si128(ptr_cast<__m128i>(dest),
 		    R_SelectQuad(_mm_cmpeq_epi32(a, _mm_setzero_si128()), bg,
 		        R_ARGBQuadBlend(bg, fg, a, amask)));
 	}
@@ -620,10 +621,10 @@ void R_DrawLevelGroupARGBD_SSE2(rendercontext_t& ctx)
 	const __m128i amask = _mm_set1_epi32(static_cast<int32_t>(amaskbits));
 	const __m128i ashift = _mm_cvtsi32_si128(argb_t::alphaShift());
 
-	__m128i mu = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.ufrac));
-	__m128i mv = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.vfrac));
-	const __m128i mus = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.ustep));
-	const __m128i mvs = _mm_loadu_si128(reinterpret_cast<const __m128i*>(g.vstep));
+	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac));
+	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac));
+	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep));
+	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep));
 
 	const __m128i mumask = _mm_set1_epi32(g.umask);
 	const __m128i mvmask = _mm_set1_epi32(g.vmask);
@@ -631,7 +632,7 @@ void R_DrawLevelGroupARGBD_SSE2(rendercontext_t& ctx)
 	const __m128i cu = _mm_cvtsi32_si128(g.ushift);
 	const __m128i cv = _mm_cvtsi32_si128(g.vshift);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(g.destination) +
+	argb_t* dest = ptr_cast<argb_t>(g.destination) +
 	    (static_cast<ptrdiff_t>(g.xa) * g.colstep) + g.y0;
 	const int colstep = g.colstep;
 
@@ -651,9 +652,9 @@ void R_DrawLevelGroupARGBD_SSE2(rendercontext_t& ctx)
 		const __m128i fg = R_ARGBQuad(s0.shade(t0), s1.shade(t1), s2.shade(t2), s3.shade(t3));
 
 		if (R_ARGBAllOpaque(t0, t1, t2, t3, amaskbits))
-			_mm_storeu_si128(reinterpret_cast<__m128i*>(dest), fg);
+			_mm_storeu_si128(ptr_cast<__m128i>(dest), fg);
 		else
-			_mm_storeu_si128(reinterpret_cast<__m128i*>(dest),
+			_mm_storeu_si128(ptr_cast<__m128i>(dest),
 			    R_ShadeOpaqueARGBQuad<false>(fg, _mm_setzero_si128(), ashift, amask));
 
 		mu = _mm_add_epi32(mu, mus);
@@ -682,7 +683,7 @@ void r_dimpatchD_SSE2(IWindowSurface* surface, argb_t color, int alpha, int x1, 
 	const __m128i vec_alphacolor	= _mm_mullo_epi16(vec_color, _mm_set1_epi16(alpha));
 	const __m128i vec_invalpha		= _mm_set1_epi16(256 - alpha);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
+	argb_t* dest = surface->getBuffer<argb_t>() + (static_cast<ptrdiff_t>(y1) * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
 
 	for (int rowcount = count; rowcount > 0; --rowcount)
 	{
@@ -760,7 +761,7 @@ void R_StreamStoredLines8_SSE2(argb_t* dest, const palindex_t* source, int destp
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		auto* out = reinterpret_cast<__m128i*>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
+		auto* out = ptr_cast<__m128i>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)
@@ -790,11 +791,11 @@ void R_StreamStoredLines32_SSE2(argb_t* dest, const argb_t* source, int destpitc
 {
 	for (int line = 0; line < line_count; line++)
 	{
-		auto* out = reinterpret_cast<__m128i*>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
+		auto* out = ptr_cast<__m128i>(dest);  // NOLINT(misc-const-correctness) - written by _mm_stream_si128
 		int i = 0;
 
 		for (; i + 4 <= line_length; i += 4)
-			_mm_stream_si128(out++, _mm_loadu_si128(reinterpret_cast<const __m128i*>(source + i)));
+			_mm_stream_si128(out++, _mm_loadu_si128(ptr_cast<const __m128i>(source + i)));
 
 		for (; i < line_length; i++)
 			dest[i] = source[i];

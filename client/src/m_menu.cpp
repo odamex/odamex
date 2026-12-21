@@ -1398,7 +1398,7 @@ static forceinline void R_RenderFire(int x, int y)
 
 	for (int b = 0; b < fire_surface_height; b++)
 	{
-		PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer()) + (y * rowstep) + (x * colstep);
+		PIXEL_T* to = surface->getBuffer<PIXEL_T>() + (y * rowstep) + (x * colstep);
 		const palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +
 								(static_cast<ptrdiff_t>(b) * IWindowSurface::getRowStepInPixels());
 		y += CleanYfac;
@@ -1428,7 +1428,7 @@ static forceinline void R_RenderFire(int x, int y)
 
 	for (int b = 0; b < fire_surface_height; b++)
 	{
-		PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer()) + (y * rowstep) + (x * colstep);
+		PIXEL_T* to = surface->getBuffer<PIXEL_T>() + (y * rowstep) + (x * colstep);
 		const palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +
 								(static_cast<ptrdiff_t>(b) * IWindowSurface::getRowStepInPixels());
 		y += CleanYfac;

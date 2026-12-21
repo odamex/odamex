@@ -192,8 +192,7 @@ brokenlines_t* BreakLines(const char* str, const int maxwidth, const float scale
                           const fontface_t face)
 {
 	const int x_scale = std::max(1, static_cast<int>(scale * CleanXfac));
-	return V_BreakLinesFontPixels(V_GetFaceFont(face, x_scale), maxwidth * x_scale,
-	                              reinterpret_cast<const byte*>(str));
+	return V_BreakLinesFontPixels(V_GetFaceFont(face, x_scale), maxwidth * x_scale, str);
 }
 
 // Height of a line of text in HUD units, matching what DrawText will produce.

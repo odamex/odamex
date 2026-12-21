@@ -310,7 +310,7 @@ static int V_SavePNG(const std::string& filename, IWindowSurface* surface)
 	}
 	else
 	{
-		const argb_t* base = reinterpret_cast<argb_t*>(surface->getBuffer());
+		const argb_t* base = surface->getBuffer<argb_t>();
 		const int rowstep = surface->getRowStepInPixels();
 		const int colstep = surface->getColStepInPixels();
 

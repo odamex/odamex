@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "i_system.h"
+#include "m_ptrcast.h"
 #include "c_cvars.h"
 #include "doomfunc.h"
 #include "v_video.h"
@@ -404,11 +405,11 @@ Texture* OFont::createGlyph(int width, int height,
 	if (with_planes)
 	{
 		// the planes follow the texture, inside the same allocation
-		byte* extra = reinterpret_cast<byte*>(texture) + base_size;
+		byte* extra = ptr_cast<byte>(texture) + base_size;
 		memset(extra, 0, size_t{2} * pixels);
 
 		*coverage_plane = extra;
-		*fill_plane = reinterpret_cast<palindex_t*>(extra + pixels);
+		*fill_plane = extra + pixels;
 	}
 
 	mOwnedTextures.push_back(texture);
@@ -1097,7 +1098,7 @@ void TrueTypeFont::buildGlyphs()
 		// decoration gets a fixed dark color, and everything else becomes
 		// transparent. The body is drawn whatever a background graphic's own
 		// mask says, so its holes cannot punch through the glyph.
-		const byte* source = reinterpret_cast<const byte*>(face->glyph->bitmap.buffer);
+		const byte* source = face->glyph->bitmap.buffer;
 
 		if (fill_plane)
 			memcpy(fill_plane, texture->mData, static_cast<size_t>(tex_width) * tex_height * sizeof(palindex_t));

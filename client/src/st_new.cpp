@@ -426,7 +426,7 @@ void ST_voteDraw (int y) {
 
 	// Votestring - Break lines
 	brokenlines_t *votestring = V_BreakLinesFontPixels(
-	    font, 320 * xscale, reinterpret_cast<const byte*>(vote_state.votestring.c_str()));
+	    font, 320 * xscale, vote_state.votestring.c_str());
 	for (byte i = 0;i < 4;i++) {
 		if (votestring[i].width == -1) {
 			break;
@@ -1591,7 +1591,7 @@ StringTokens BreakSpreeLine(const OFont* font, const std::string& text)
 	const int maxwidth = I_GetSurfaceWidth() - (8 * ::CleanYfac);
 
 	brokenlines_t* broken =
-	    V_BreakLinesFontPixels(font, maxwidth, reinterpret_cast<const byte*>(text.c_str()));
+	    V_BreakLinesFontPixels(font, maxwidth, text.c_str());
 	if (broken == nullptr)
 	{
 		lines.push_back(text);

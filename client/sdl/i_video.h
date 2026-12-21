@@ -23,6 +23,7 @@
 #pragma once
 
 #include "v_pixelformat.h"
+#include "m_ptrcast.h"
 
 #include <cassert>
 #include <cstdlib>
@@ -275,6 +276,19 @@ public:
 	inline uint8_t* getBuffer(uint16_t x, uint16_t y)
 	{
 		return const_cast<uint8_t*>(std::as_const(*this).getBuffer(x, y));
+	}
+
+	// The buffer viewed as pixels of type PIXEL_T (palindex_t or argb_t).
+	template <typename PIXEL_T>
+	[[nodiscard]] const PIXEL_T* getBuffer() const
+	{
+		return ptr_cast<const PIXEL_T>(mSurfaceBuffer);
+	}
+
+	template <typename PIXEL_T>
+	[[nodiscard]] PIXEL_T* getBuffer()
+	{
+		return ptr_cast<PIXEL_T>(mSurfaceBuffer);
 	}
 
 	inline uint16_t getWidth() const

@@ -21,6 +21,7 @@
 #pragma once
 
 #include "r_intrin.h"
+#include "m_ptrcast.h"
 #include "r_draw.h"
 #include "r_main.h"
 
@@ -66,7 +67,7 @@ public:
 		const __m128i ufrac = _mm_cvttps_epi32(_mm_mul_ps(_mm_add_ps(iu, _mm_mul_ps(ius, fi)), mul));
 		const __m128i vfrac = _mm_cvttps_epi32(_mm_mul_ps(_mm_add_ps(iv, _mm_mul_ps(ivs, fi)), mul));
 
-		_mm_store_si128(reinterpret_cast<__m128i*>(spots), _mm_or_si128(
+		_mm_store_si128(ptr_cast<__m128i>(spots), _mm_or_si128(
 				_mm_and_si128(_mm_sra_epi32(ufrac, ushift), umask),
 				_mm_and_si128(_mm_sra_epi32(vfrac, vshift), vmask)));
 
@@ -81,7 +82,7 @@ public:
 			const __m128i over = _mm_cmpgt_epi32(index, lmax);
 			index = _mm_or_si128(_mm_and_si128(over, lmax), _mm_andnot_si128(over, index));
 
-			_mm_store_si128(reinterpret_cast<__m128i*>(lights), _mm_slli_epi32(index, 8));
+			_mm_store_si128(ptr_cast<__m128i>(lights), _mm_slli_epi32(index, 8));
 			lmap = _mm_add_epi32(lmap, lstep4);
 		}
 	}
