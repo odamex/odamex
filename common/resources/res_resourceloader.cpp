@@ -314,14 +314,14 @@ uint16_t RawTextureLoader::getHeight() const
 //
 uint32_t PatchTextureLoader::size() const
 {
-	uint8_t raw_data[4];
+	std::array<uint8_t, 4> raw_data;
 	if (mRawResourceAccessor->getResourceSize(mResId) < sizeof(raw_data))
 		return calculateTextureSize(0, 0, true);
 
 	// read the patch_t header to extract width & height
-	mRawResourceAccessor->loadResource(mResId, raw_data, 4);
-	const int16_t width = LESHORT(read_unaligned<int16_t>(raw_data + 0));
-	const int16_t height = LESHORT(read_unaligned<int16_t>(raw_data + 2));
+	mRawResourceAccessor->loadResource(mResId, raw_data.data(), 4);
+	const int16_t width = LESHORT(read_unaligned<int16_t>(raw_data.data() + 0));
+	const int16_t height = LESHORT(read_unaligned<int16_t>(raw_data.data() + 2));
 
 	// nonsense dimensions mean load() will reject the patch data and create
 	// an empty texture, so don't let them inflate the allocation either
@@ -383,9 +383,9 @@ void Res_DrawPngIntoTexture(
 #ifdef USE_PNG
 	const PngTextureLoader loader(accessor, res_id);
 
-	const std::unique_ptr<uint8_t[]> buffer(new uint8_t[loader.size()]);
-	loader.load(buffer.get());
-	const auto* patch = ptr_cast<const Texture>(buffer.get());
+	std::vector<uint8_t> buffer(loader.size());
+	loader.load(buffer.data());
+	const auto* patch = ptr_cast<const Texture>(buffer.data());
 
 	const int x1 = std::max(xoffs, 0);
 	const int x2 = std::min(xoffs + patch->mWidth - 1, texture->mWidth - 1);
@@ -443,12 +443,12 @@ bool CompositeTextureLoader::hasPngPatch() const
 		if (not Res_CheckResource(patch_def.mResId))
 			continue;
 
-		uint8_t header[16];
+		std::array<uint8_t, 16> header;
 		if (mRawResourceAccessor->getResourceSize(patch_def.mResId) < sizeof(header))
 			continue;
 
-		mRawResourceAccessor->loadResource(patch_def.mResId, header, sizeof(header));
-		if (Res_ValidatePngData(header, sizeof(header)))
+		mRawResourceAccessor->loadResource(patch_def.mResId, header.data(), header.size());
+		if (Res_ValidatePngData(header.data(), header.size()))
 			return true;
 	}
 #endif
@@ -647,10 +647,10 @@ void PngTextureLoader::readHeader()
 	const uint32_t data_size = 26;
 	if (mRawResourceAccessor->getResourceSize(mResId) >= data_size)
 	{
-		uint8_t data[data_size];
-		mRawResourceAccessor->loadResource(mResId, data, data_size);
-		mWidth = BELONG(read_unaligned<uint32_t>(data + 16));
-		mHeight = BELONG(read_unaligned<uint32_t>(data + 20));
+		std::array<uint8_t, data_size> data;
+		mRawResourceAccessor->loadResource(mResId, data.data(), data_size);
+		mWidth = BELONG(read_unaligned<uint32_t>(data.data() + 16));
+		mHeight = BELONG(read_unaligned<uint32_t>(data.data() + 20));
 		mBitDepth = data[24];
 		mColorType = data[25];
 	}
@@ -693,12 +693,12 @@ namespace {
 //
 forceinline int Res_DitherAlphaThreshold(int x, int y)
 {
-	static const uint8_t bayer4x4[4][4] = {
+	static constexpr auto bayer4x4 = std::to_array<std::array<uint8_t, 4>>({
 		{  0,  8,  2, 10 },
 		{ 12,  4, 14,  6 },
 		{  3, 11,  1,  9 },
 		{ 15,  7, 13,  5 },
-	};
+	});
 
 	// spread the 16 dither levels across 8..248 so alpha 0 is always
 	// transparent and alpha 255 is always opaque
@@ -853,8 +853,8 @@ void PngTextureLoader::load(uint8_t* data) const
 		int num_trans = 0;
 		png_get_tRNS(png_ptr, info_ptr, &trans_alpha, &num_trans, nullptr);
 
-		palindex_t lut[256];
-		argb_t argb_lut[256];
+		std::array<palindex_t, 256> lut;
+		std::array<argb_t, 256> argb_lut;
 		for (int i = 0; i < 256; i++)
 		{
 			const int alpha = (i < num_trans and trans_alpha) ? trans_alpha[i] : 255;

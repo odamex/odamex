@@ -93,10 +93,7 @@ static lumpHandle_t ToastSpreeM;
 static lumpHandle_t ToastSpreeL;
 static lumpHandle_t ToastSpreeArrow;
 
-extern const Texture*	tallnum[10];
-extern const Texture*	faces[];
 extern int		st_faceindex;
-extern const Texture*	keys[NUMCARDS+(NUMCARDS/2)];
 extern byte		*Ranges;
 
 extern NetDemo netdemo;

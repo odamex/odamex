@@ -353,7 +353,7 @@ void R_BalanceSlices(int nslices)
 	static constexpr float MOVE_THRESHOLD = 0.9f;
 
 	// first group of each slice, then the group count
-	static int bounds[MAXRENDERSLICES + 1];
+	static std::array<int, MAXRENDERSLICES + 1> bounds;
 	static std::vector<float> groupcost;
 	static int boundslices = 0;
 	static int boundgroups = 0;

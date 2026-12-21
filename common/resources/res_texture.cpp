@@ -96,8 +96,8 @@ void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 		return wrapped < 0 ? wrapped + size : wrapped;
 	};
 
-	int rowshift[Texture::MAX_TEXTURE_HEIGHT];
-	int colshift[Texture::MAX_TEXTURE_WIDTH];
+	std::array<int, Texture::MAX_TEXTURE_HEIGHT> rowshift;
+	std::array<int, Texture::MAX_TEXTURE_WIDTH> colshift;
 
 	const int rowtimebase = level.time * 23;
 	for (int y = 0; y < height; y++)
@@ -107,15 +107,15 @@ void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 	for (int x = 0; x < width; x++)
 		colshift[x] = wrap(finesine[(coltimebase + (x << 7)) & FINEMASK] >> 13, height);
 
-	Res_WarpPixels(dest_texture->mData, source_texture->mData, width, height, rowshift, colshift);
+	Res_WarpPixels(dest_texture->mData, source_texture->mData, width, height, rowshift.data(), colshift.data());
 
 	if (dest_texture->mMask and source_texture->mMask)
-		Res_WarpPixels(dest_texture->mMask, source_texture->mMask, width, height, rowshift, colshift);
+		Res_WarpPixels(dest_texture->mMask, source_texture->mMask, width, height, rowshift.data(), colshift.data());
 
 	if (dest_texture->mARGBData and source_texture->mARGBData)
 	{
 		Res_WarpPixels(dest_texture->mARGBData, source_texture->mARGBData, width, height,
-		               rowshift, colshift);
+		               rowshift.data(), colshift.data());
 	}
 }
 
@@ -449,12 +449,12 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 
 		bool is_png = false;
 		const uint32_t header_data_size = 32;
-		uint8_t header_data[header_data_size];
+		std::array<uint8_t, header_data_size> header_data;
 		const bool has_header = accessor->getResourceSize(raw_res_id) >= header_data_size;
 		if (has_header)
 		{
-			accessor->loadResource(raw_res_id, header_data, header_data_size);
-			is_png = Res_ValidatePngData(header_data, header_data_size);
+			accessor->loadResource(raw_res_id, header_data.data(), header_data_size);
+			is_png = Res_ValidatePngData(header_data.data(), header_data_size);
 		}
 
 		if (is_png)
@@ -708,8 +708,8 @@ ResourceId TextureManager::addMissingTexturePlaceholder(ResourceManager* manager
 	const palindex_t color1 = 200;
 	const palindex_t color2 = 231;
 
-	palindex_t data[width * height];
-	palindex_t* ptr = data;
+	std::array<palindex_t, size_t{width} * height> data;
+	palindex_t* ptr = data.data();
 	const uintptr_t checker_width = width / 2;
 	
 	for (int y = 0; y < height / 2; y++)
@@ -727,7 +727,7 @@ ResourceId TextureManager::addMissingTexturePlaceholder(ResourceManager* manager
 		ptr += checker_width;
 	}
 
-	ResourceLoader* loader = new InMemoryTextureLoader(data, width, height);
+	ResourceLoader* loader = new InMemoryTextureLoader(data.data(), width, height);
 	const ResourcePath path = textures_directory_name + ResourcePath("-MISSING-");
 	const ResourceId res_id = manager->addResource(path, this, loader);
 
@@ -973,7 +973,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 			anim.numframes = static_cast<int16_t>(frames.size());
 			anim.uniqueframes = false;
 			anim.curframe = 0;
-			std::ranges::copy(frames, anim.framepic);
+			std::ranges::copy(frames, anim.framepic.begin());
 			const int speed = LELONG(read_unaligned<int>(ptr + 19));
 			anim.speedmin[0] = anim.speedmax[0] = speed;
 			anim.countdown = speed - 1;
@@ -1046,10 +1046,8 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 	anim.curframe = 0;
 	anim.numframes = 0;
 	anim.uniqueframes = true;
-	memset(anim.speedmin, 1,
-	       AnimatedTextureManager::anim_t::MAX_ANIM_FRAMES * sizeof(*anim.speedmin));
-	memset(anim.speedmax, 1,
-	       AnimatedTextureManager::anim_t::MAX_ANIM_FRAMES * sizeof(*anim.speedmax));
+	anim.speedmin.fill(1);
+	anim.speedmax.fill(1);
 
 	bool is_range = false;
 	OString range_end_name;
@@ -1157,7 +1155,7 @@ void AnimatedTextureManager::parseAnim(OScanner& os, TextureSearchOrdering searc
 		// Like an ANIMATED lump cycle, every frame of the range animates.
 		anim.uniqueframes = false;
 		anim.numframes = static_cast<int16_t>(frames.size());
-		std::ranges::copy(frames, anim.framepic);
+		std::ranges::copy(frames, anim.framepic.begin());
 	}
 	else
 	{
@@ -1467,7 +1465,7 @@ ResourceId Res_GetTextureResourceId(const OString& name, TextureSearchOrdering o
 	// several namespaces.
 	if (not Res_CheckResource(res_id) and (ordering == WALL or ordering == FLOOR))
 	{
-		const ResourceNamespace fallbacks[] =
+		const std::array<ResourceNamespace, 2> fallbacks =
 			{ ordering == WALL ? NS_FLATS : NS_NEWTEXTURES, NS_PATCHES };
 		for (size_t i = 0; i < ARRAY_LENGTH(fallbacks) and not Res_CheckResource(res_id); i++)
 			res_id = Res_TextureLookupCandidate(Res_GetResourceId(name, fallbacks[i], true));

@@ -890,8 +890,8 @@ void DCanvas::FlatFill(const Texture* texture, int left, int top, int right, int
 
 	// [SL] Now that flats are stored column major instead of row-major,
 	// transpose the texture so that we can use row-major blitting (faster)
-	palindex_t source[256 * 256];
-	V_TransposeTextureData(source, texture->mData, tex_width, tex_height, texture->mHeight);
+	std::array<palindex_t, size_t{256} * 256> source;
+	V_TransposeTextureData(source.data(), texture->mData, tex_width, tex_height, texture->mHeight);
 
 	const int rowstep = mSurface->getRowStepInPixels();
 	const int colstep = mSurface->getColStepInPixels();

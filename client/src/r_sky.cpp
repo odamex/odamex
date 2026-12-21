@@ -871,7 +871,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 	if (pl->minx > pl->maxx)
 		return;
 
-	static const palindex_t* skyposts[MAXWIDTH];
+	static std::array<const palindex_t*, MAXWIDTH> skyposts;
 
 	const Texture* frontskytex = nullptr;
 	const Texture* backskytex = nullptr;
@@ -1018,7 +1018,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 		}
 
 		R_RenderColumnRange(ctx, pl->minx, pl->maxx, ptr_cast<int>(pl->top), ptr_cast<int>(pl->bottom),
-				skyposts, SkyColumnBlaster, false, 2);
+				skyposts.data(), SkyColumnBlaster, false, 2);
 	}
 
 	// Foreground (or only) sky layer.
@@ -1038,7 +1038,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 
 	// When compositing over a background layer, palette index 0 in the
 	// foreground texture is treated as transparent (ID24 convention).
-	R_RenderColumnRange(ctx, pl->minx, pl->maxx, ptr_cast<int>(pl->top), ptr_cast<int>(pl->bottom), skyposts,
+	R_RenderColumnRange(ctx, pl->minx, pl->maxx, ptr_cast<int>(pl->top), ptr_cast<int>(pl->bottom), skyposts.data(),
 			backskytex ? SkyForegroundColumnBlaster : SkyColumnBlaster, false, 2);
 
 	R_ResetDrawFuncs(ctx);

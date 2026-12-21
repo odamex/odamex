@@ -1243,12 +1243,12 @@ void R_RenderView(AActor::AActorPtr *cam)
 	// take the heaviest and a late one is left a light slice.
 	R_BalanceSlices(nslices);
 
-	int pass1order[MAXRENDERSLICES];
+	std::array<int, MAXRENDERSLICES> pass1order;
 
 	const auto pass1 = [&](bool fakingunderwater)
 	{
-		std::iota(pass1order, pass1order + nslices, 0);
-		std::stable_sort(pass1order, pass1order + nslices, [](int a, int b) {
+		std::iota(pass1order.begin(), pass1order.begin() + nslices, 0);
+		std::stable_sort(pass1order.begin(), pass1order.begin() + nslices, [](int a, int b) {
 			return R_SliceContext(a).pass1time > R_SliceContext(b).pass1time;
 		});
 
@@ -1279,7 +1279,7 @@ void R_RenderView(AActor::AActorPtr *cam)
 
 			ctx.pass1time = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
 			    std::chrono::steady_clock::now() - slicestart).count());
-		}, pass1order);
+		}, pass1order.data());
 	};
 
 	R_PrepareBSPNodes();
@@ -1492,8 +1492,6 @@ static void R_InitViewWindow()
 
 	focratio = yfoc / xfoc;
 	ifocratio = xfoc / yfoc;
-
-	R_InitWallRays();
 
 	// psprite scales
 	// [AM] Using centerxfrac will make our sprite too fat, so we

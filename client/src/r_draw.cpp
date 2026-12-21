@@ -1365,12 +1365,12 @@ forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d
 	if (have_vector_slopes)
 	{
 		SlopeColumnVector<SLOPELIGHT> quad(d);
-		alignas(16) uint32_t spots[4];
-		alignas(16) uint32_t lights[4];
+		alignas(16) std::array<uint32_t, 4> spots;
+		alignas(16) std::array<uint32_t, 4> lights;
 
 		for (int i = 0; i < count; i += 4)
 		{
-			quad.next(spots, lights);
+			quad.next(spots.data(), lights.data());
 
 			const int n = count - i < 4 ? count - i : 4;
 			for (int k = 0; k < n; k++)
@@ -1398,8 +1398,8 @@ forceinline void R_DrawSlopeColumnGeneric(PIXEL_T* dest, const drawplanecol_t& d
 	const auto lstep = static_cast<uint32_t>(d.lmapstep);
 
 	static constexpr int RUN = 16;
-	unsigned int spots[RUN];
-	unsigned int lights[RUN];
+	std::array<unsigned int, RUN> spots;
+	std::array<unsigned int, RUN> lights;
 
 	for (int i0 = 0; i0 < count; i0 += RUN)
 	{
@@ -2020,11 +2020,11 @@ bool R_PrepareARGBPlaneShading(rendercontext_t& ctx, const shaderef_t& light)
 		return false;
 	}
 
-	static thread_local ARGBShader argb_plane_shaders[NUMCOLORMAPS];
+	static thread_local std::array<ARGBShader, NUMCOLORMAPS> argb_plane_shaders;
 	for (int rel = 0; rel < NUMCOLORMAPS; rel++)
 		argb_plane_shaders[rel] = ARGBShader(light.m_dyncolormap, light.mapnum() + rel);
 
-	dpcol.argbshade = argb_plane_shaders;
+	dpcol.argbshade = argb_plane_shaders.data();
 	return true;
 }
 

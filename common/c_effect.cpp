@@ -291,7 +291,7 @@ void P_ThinkParticles (void)
 		oldtrans = particle->trans;
 		particle->trans -= particle->fade;
 		if (oldtrans < particle->trans || --particle->ttl == 0) {
-			memset (particle, 0, sizeof(particle_t));
+			*particle = particle_t{};
 			if (prev)
 				prev->next = i;
 			else
@@ -304,7 +304,7 @@ void P_ThinkParticles (void)
 		particle->y += particle->vely;
 		particle->z += particle->velz;
 
-		if (particle->sprite != ResourceId(0))
+		if (particle->sprite != NO_PARTICLE_SPRITE)
 		{
 			int timefrac = ::level.time % 35;
 			if (timefrac > 16)

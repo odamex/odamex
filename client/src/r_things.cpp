@@ -379,7 +379,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 		colfrac += vis->xiscale;
 	}
 
-	R_RenderColumnRange(ctx, vis->x1, vis->x2, negonearray, viewheightarray, ctx.sprite.spriteposts, SpriteColumnBlaster, false, 0);
+	R_RenderColumnRange(ctx, vis->x1, vis->x2, negonearray, viewheightarray, ctx.sprite.spriteposts.data(), SpriteColumnBlaster, false, 0);
 
 	R_ResetDrawFuncs(ctx);
 }
@@ -831,19 +831,19 @@ namespace {
 // Particles are listed by subsector rather than sector, so they are claimed
 // by subsector, with the same stamp.
 //
-std::unique_ptr<std::atomic<uint32_t>[]> sectorclaims;
+std::vector<std::atomic<uint32_t>> sectorclaims;
 size_t sectorclaimcount;
-std::unique_ptr<std::atomic<uint32_t>[]> subsectorclaims;
+std::vector<std::atomic<uint32_t>> subsectorclaims;
 size_t subsectorclaimcount;
 uint32_t sectorclaimstamp;
 
-void R_GrowClaims(std::unique_ptr<std::atomic<uint32_t>[]>& claims, size_t& count, size_t want)
+void R_GrowClaims(std::vector<std::atomic<uint32_t>>& claims, size_t& count, size_t want)
 {
 	if (count >= want)
 		return;
 
 	count = want;
-	claims = std::make_unique<std::atomic<uint32_t>[]>(count);
+	claims = std::vector<std::atomic<uint32_t>>(count);
 	for (size_t i = 0; i < count; i++)
 		claims[i].store(0, std::memory_order_relaxed);
 }
@@ -1515,7 +1515,7 @@ void R_InitParticles (void)
 	if(Particles)
 		delete[] Particles;
 
-	Particles = new particle_t[NumParticles * sizeof(particle_t)];
+	Particles = new particle_t[NumParticles];
 	R_ClearParticles ();
 }
 
@@ -1523,7 +1523,7 @@ void R_ClearParticles (void)
 {
 	int i;
 
-	memset (Particles, 0, NumParticles * sizeof(particle_t));
+	std::fill_n(Particles, NumParticles, particle_t{});
 	ActiveParticles = NO_PARTICLE;
 	InactiveParticles = 0;
 	for (i = 0; i < NumParticles-1; i++)

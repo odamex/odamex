@@ -385,18 +385,17 @@ struct hudfacedef_t
 	int			base_size;
 };
 
-static const hudfacedef_t hud_faces[] =
-{
+constexpr auto hud_faces = std::to_array<hudfacedef_t>({
 	{ .lumpname = "FONT_SM",  .base_size = 8 },   // FACE_SMALL
 	{ .lumpname = "FONT_BIG", .base_size = 12 },  // FACE_BIG
 	{ .lumpname = "FONT_DIG", .base_size = 8 },   // FACE_DIGITS
 	{ .lumpname = "FONT_SM",  .base_size = 8 },   // FACE_SCOREBOARD
-};
+});
 
 
 namespace {
 // The face each face is currently drawn as -- see V_FaceSubstitution.
-fontface_t face_substitutes[] = { FACE_SMALL, FACE_BIG, FACE_DIGITS, FACE_SCOREBOARD };
+std::array<fontface_t, 4> face_substitutes = { FACE_SMALL, FACE_BIG, FACE_DIGITS, FACE_SCOREBOARD };
 } // namespace
 
 V_FaceSubstitution::V_FaceSubstitution(fontface_t from, fontface_t to) :

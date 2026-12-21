@@ -79,28 +79,31 @@ int R_OrthogonalLightnumAdjustment(const rendercontext_t& ctx)
 //
 // Calculates the wall-texture screen coordinates for a span of columns.
 //
+// h1 and h2 are the screen heights above the view center at the centers of
+// columns start and stop + 1.
+// Each column in first..last is evaluated from start on its own, so a slice
+// that only fills part of the wall gets the same rows as one that fills all of it.
+//
 static void R_FillWallHeightArray(
-	const rendercontext_t& ctx,
 	int *array,
 	int start, int stop,
-	fixed_t val1, fixed_t val2)
+	int first, int last,
+	double h1, double h2)
 {
-	if (start > stop)
+	if (first > last)
 		return;
 
-	const double z1 = FIXED2DOUBLE(val1 - viewz);
-	const double z2 = FIXED2DOUBLE(val2 - viewz);
+	const double step = (h2 - h1) / (stop - start + 1);
 
 	// Project from the fractional view center and round to the NEAREST row so
 	// a boundary row belongs to the tier its pixel center falls in.
-	const double horizon = FIXED2DOUBLE(centeryfrac) + 0.5;
+	const double frac = FIXED2DOUBLE(centeryfrac) - h1 + 0.5;
 
-	for (int i = start; i <= stop; i++)
-	{
-		const double z = z1 + ((z2 - z1) * ctx.seg.wallufrac[i]);
-		const double frac = horizon - (z * ctx.seg.wallscaled[i]);
-		array[i] = std::clamp(static_cast<int>(frac), ceilingclipinitial[0], floorclipinitial[0]);
-	}
+	const auto top = static_cast<double>(ceilingclipinitial[0]);
+	const auto bottom = static_cast<double>(floorclipinitial[0]);
+
+	for (int i = first; i <= last; i++)
+		array[i] = static_cast<int>(std::clamp(frac - (step * (i - start)), top, bottom));
 }
 
 
@@ -362,7 +365,7 @@ void R_RenderSolidSegRange(rendercontext_t& ctx, int start, int stop)
 		ctx.draw.dcol.texturedata = ctx.seg.midtexture->mData;
 		ctx.draw.dcol.argbtexturedata = ctx.seg.midtexture->mARGBData;
 
-		R_RenderColumnRange(ctx, start, stop, ctx.seg.walltopf, lower, ctx.seg.midposts, SolidColumnBlaster, true, 0);
+		R_RenderColumnRange(ctx, start, stop, ctx.seg.walltopf.data(), lower, ctx.seg.midposts.data(), SolidColumnBlaster, true, 0);
 
 		// indicate that no further drawing can be done in this column
 		memcpy(&ctx.plane.ceilingclip[start], &floorclipinitial[start], count * sizeof(ctx.plane.ceilingclip[0]));
@@ -387,14 +390,14 @@ void R_RenderSolidSegRange(rendercontext_t& ctx, int start, int stop)
 			ctx.draw.dcol.texturedata = ctx.seg.toptexture->mData;
 			ctx.draw.dcol.argbtexturedata = ctx.seg.toptexture->mARGBData;
 
-			R_RenderColumnRange(ctx, start, stop, ctx.seg.walltopf, lower, ctx.seg.topposts, SolidColumnBlaster, true, 0);
+			R_RenderColumnRange(ctx, start, stop, ctx.seg.walltopf.data(), lower, ctx.seg.topposts.data(), SolidColumnBlaster, true, 0);
 
-			memcpy(&ctx.plane.ceilingclip[start], ctx.seg.walltopb + start, count * sizeof(ctx.plane.ceilingclip[0]));
+			memcpy(&ctx.plane.ceilingclip[start], ctx.seg.walltopb.data() + start, count * sizeof(ctx.plane.ceilingclip[0]));
 		}
 		else if (ctx.seg.markceiling)
 		{
 			// no upper wall
-			memcpy(&ctx.plane.ceilingclip[start], ctx.seg.walltopf + start, count * sizeof(ctx.plane.ceilingclip[0]));
+			memcpy(&ctx.plane.ceilingclip[start], ctx.seg.walltopf.data() + start, count * sizeof(ctx.plane.ceilingclip[0]));
 		}
 
 		if (ctx.seg.bottomtexture)
@@ -414,14 +417,14 @@ void R_RenderSolidSegRange(rendercontext_t& ctx, int start, int stop)
 			ctx.draw.dcol.texturedata = ctx.seg.bottomtexture->mData;
 			ctx.draw.dcol.argbtexturedata = ctx.seg.bottomtexture->mARGBData;
 
-			R_RenderColumnRange(ctx, start, stop, ctx.seg.wallbottomb, lower, ctx.seg.bottomposts, SolidColumnBlaster, true, 0);
+			R_RenderColumnRange(ctx, start, stop, ctx.seg.wallbottomb.data(), lower, ctx.seg.bottomposts.data(), SolidColumnBlaster, true, 0);
 
-			memcpy(&ctx.plane.floorclip[start], ctx.seg.wallbottomb + start, count * sizeof(ctx.plane.floorclip[0]));
+			memcpy(&ctx.plane.floorclip[start], ctx.seg.wallbottomb.data() + start, count * sizeof(ctx.plane.floorclip[0]));
 		}
 		else if (ctx.seg.markfloor)
 		{
 			// no lower wall
-			memcpy(&ctx.plane.floorclip[start], ctx.seg.wallbottomf + start, count * sizeof(ctx.plane.floorclip[0]));
+			memcpy(&ctx.plane.floorclip[start], ctx.seg.wallbottomf.data() + start, count * sizeof(ctx.plane.floorclip[0]));
 		}
 
 		if (ctx.seg.maskedtexture)
@@ -536,7 +539,7 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	// [SL] pre-calculate scaling for each column
 	if (ctx.seg.masked_midscales)
 	{
-		memcpy(ctx.seg.wallscalex + x1, ctx.seg.masked_midscales + x1, (x2 - x1 + 1) * sizeof(*ctx.seg.wallscalex));
+		memcpy(ctx.seg.wallscalex.data() + x1, ctx.seg.masked_midscales + x1, (x2 - x1 + 1) * sizeof(ctx.seg.wallscalex[0]));
 	}
 	else
 	{
@@ -566,26 +569,6 @@ static constexpr fixed_t R_LineLength(fixed_t px1, fixed_t py1, fixed_t px2, fix
 }
 
 
-namespace {
-
-//
-// R_InitWallRays
-//
-// The view ray through the center of each screen column, as its x-slope
-// against depth. It depends only on the view size and field of view, so it is
-// built when those change, and every slice reads it.
-//
-double wallraydx[MAXWIDTH];
-
-} // namespace
-
-void R_InitWallRays()
-{
-	for (int i = 0; i < viewwidth; i++)
-		wallraydx[i] = (i + 0.5 - centerx) / xfoc;
-}
-
-
 //
 // R_PrepWall
 //
@@ -597,13 +580,20 @@ void R_InitWallRays()
 // scaling for each column and the horizontal texture offset for each column
 // respectively.
 //
+// Only the columns first..last, the ones still open in this slice, are
+// filled. Each is evaluated from start directly rather than stepped to, so
+// the values do not depend on where the slice begins.
+//
 void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2,
-                int64_t tx1, int64_t ty1, int64_t tx2, int64_t ty2, int start, int stop,
-                int first, int last)
+                fixed_t dist1, fixed_t dist2, double fracscreenx1, double fracscreenx2,
+                int start, int stop, int first, int last)
 {
 	const int width = stop - start + 1;
 	if (width <= 0 or first > last)
 		return;
+
+	// clipped lineseg length
+	const fixed_t seglen = R_LineLength(px1, py1, px2, py2);
 
 	// Calculate distance from lineseg start to start of clipped lineseg
 	vertex_t *v1;			// determine which vertex of the linedef should be used for texture alignment
@@ -613,57 +603,83 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 		v1 = ctx.bsp.curline->linedef->v2;
 	const fixed_t segoffs = R_LineLength(v1->x, v1->y, px1, py1) + ctx.bsp.curline->sidedef->textureoffset;
 
-	// clipped lineseg endpoints in camera space
-	const double cx1 = static_cast<double>(tx1) / FRACUNIT;
-	const double cy1 = static_cast<double>(ty1) / FRACUNIT;
+	const fixed_t mindist = NEARCLIP;
+	static constexpr fixed_t maxdist = 16384 * FRACUNIT;
+	dist1 = std::clamp(dist1, mindist, maxdist);
+	dist2 = std::clamp(dist2, mindist, maxdist);
 
-	const double cx2 = static_cast<double>(tx2) / FRACUNIT;
-	const double cy2 = static_cast<double>(ty2) / FRACUNIT;
+	// [SL] Quick note on texture mapping: we can not linearly interpolate along the length of the seg
+	// as it will yield evenly spaced texels instead of correct perspective (taking depth Z into account).
+	// We also can not linearly interpolate Z, but we can linearly interpolate 1/Z (scale), so we linearly
+	// interpolate the texture coordinates u / Z and then divide by 1/Z to get the correct u for each column.
 
-	const double wdx = cx2 - cx1;
-	const double wdy = cy2 - cy1;
+	// The clipped endpoints project to screen x fracscreenx1 and fracscreenx2, which lie up to
+	// half a column away from the centers of columns start and stop + 1 that
+	// the stepping below anchors them to.
+	//
+	// Since 1/Z and u/Z are linear in screen x, evaluate both anchors at those
+	// column centers instead, so every column carries the values through its own center
+	// (the wall heights follow, being proportional to 1/Z).
+	const double invz1 = 1.0 / FIXED2DOUBLE(dist1);
+	const double invz2 = 1.0 / FIXED2DOUBLE(dist2);
 
-	// camera space is a rigid rotation of world space, so this is also the
-	// world-space length of the clipped seg
-	const double seglen = sqrt((wdx * wdx) + (wdy * wdy));
-	const double invseglen = seglen > 0.0 ? 1.0 / seglen : 0.0;
-
-	// constant of the wall's line equation: cross(P, W) = cross(P1, W)
-	const double wallconst = (cx1 * wdy) - (cy1 * wdx);
-
-	const double mindepth = FIXED2DOUBLE(NEARCLIP);
-	const double maxdepth = 16384.0;
-
-	// how deep the view ray through the center of screen column i meets the
-	// wall
-	const auto walldepth = [&](int i)
+	// anchorstart and anchorend are where the centers of columns start and
+	// stop + 1 fall between the clipped endpoints, as a fraction of the way
+	// from fracscreenx1 to fracscreenx2.
+	const double delta = fracscreenx2 - fracscreenx1;
+	double anchorstart = 0.0;
+	double anchorend = 1.0;
+	if (delta > 0.0)
 	{
-		const double den = (wallraydx[i] * wdy) - wdx;
-		const double depth = den != 0.0 ? wallconst / den : maxdepth;
-		return std::clamp(depth, mindepth, maxdepth);
+		anchorstart = (start + 0.5 - fracscreenx1) / delta;
+		anchorend = ((stop + 1) + 0.5 - fracscreenx1) / delta;
+	}
+	const double scale1 = yfoc * (invz1 + ((invz2 - invz1) * anchorstart));
+	const double scale2 = yfoc * (invz1 + ((invz2 - invz1) * anchorend));
+
+	// u/Z (in the same units as scale) is 0 at fracscreenx1 and seglen * yfoc / dist2 at fracscreenx2
+	const double uinvzend = FIXED2DOUBLE(seglen) * yfoc * invz2;
+	const double uinvzstart = anchorstart * uinvzend;
+
+	const double scalestep = (scale2 - scale1) / width;
+	const double uinvzstep = ((anchorend - anchorstart) * uinvzend) / width;
+
+	// The centers of the end columns can lie just past the clipped endpoints,
+	// and on a seg seen nearly edge-on that carries 1/Z well past either
+	// end. Keep each column's scale within the depths a wall can have.
+	const double minscale = yfoc / FIXED2DOUBLE(maxdist);
+	const double maxscale = yfoc / FIXED2DOUBLE(mindist);
+	const auto columnscale = [&](int i)
+	{
+		return std::clamp(scale1 + (scalestep * (i - start)), minscale, maxscale);
 	};
 
 	for (int i = first; i <= last; i++)
 	{
-		const double raydx = wallraydx[i];
-		const double depth = walldepth(i);
+		const double curscale = columnscale(i);
+		const double uinvz = uinvzstart + (uinvzstep * (i - start));
 
-		const double scale = yfoc / depth;
-		ctx.seg.wallscaled[i] = scale;
-		ctx.seg.wallscalex[i] = DOUBLE2FIXED(scale);
-
-		const double uunits = ((((depth * raydx) - cx1) * wdx) + ((depth - cy1) * wdy)) * invseglen;
-		ctx.seg.wallufrac[i] = uunits * invseglen;
+		ctx.seg.wallscalex[i] = DOUBLE2FIXED(curscale);
 		ctx.seg.texoffs[i] = segoffs +
-		             static_cast<fixed_t>(static_cast<int64_t>(uunits * 65536.0));
+		             static_cast<fixed_t>(static_cast<int64_t>((uinvz / curscale) * FRACUNIT));
 	}
 
 	// the step spans the whole seg, whichever part of it was filled
-	const double startscale = yfoc / walldepth(start);
-	const double stopscale = yfoc / walldepth(stop);
-	ctx.seg.rw_scalestep = FLOAT2FIXED((stopscale - startscale) / width);
-	ctx.seg.rw_startscale = DOUBLE2FIXED(startscale);
-	ctx.seg.rw_stopscale = DOUBLE2FIXED(stopscale);
+	ctx.seg.rw_scalestep = DOUBLE2FIXED(scalestep);
+	ctx.seg.rw_startscale = DOUBLE2FIXED(columnscale(start));
+	ctx.seg.rw_stopscale = DOUBLE2FIXED(columnscale(stop));
+
+	// The screen height of a point on the wall is its height over Z, which is
+	// also linear in screen x, so take it at the same two column centers. A
+	// sloped plane's height changes along the seg, and this keeps it exact.
+	const auto wallheights = [&](int* array, fixed_t z1, fixed_t z2)
+	{
+		const double zinvz1 = FIXED2DOUBLE(z1 - viewz) * invz1;
+		const double zinvz2 = FIXED2DOUBLE(z2 - viewz) * invz2;
+		const double h1 = yfoc * (zinvz1 + ((zinvz2 - zinvz1) * anchorstart));
+		const double h2 = yfoc * (zinvz1 + ((zinvz2 - zinvz1) * anchorend));
+		R_FillWallHeightArray(array, start, stop, first, last, h1, h2);
+	};
 
 	// get the z coordinates of the line's vertices on each side of the line
 	ctx.seg.rw_frontcz1 = P_CeilingHeight(px1, py1, ctx.bsp.frontsector);
@@ -672,8 +688,8 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 	ctx.seg.rw_frontfz2 = P_FloorHeight(px2, py2, ctx.bsp.frontsector);
 
 	// calculate the upper and lower heights of the walls in the front
-	R_FillWallHeightArray(ctx, ctx.seg.walltopf, first, last, ctx.seg.rw_frontcz1, ctx.seg.rw_frontcz2);
-	R_FillWallHeightArray(ctx, ctx.seg.wallbottomf, first, last, ctx.seg.rw_frontfz1, ctx.seg.rw_frontfz2);
+	wallheights(ctx.seg.walltopf.data(), ctx.seg.rw_frontcz1, ctx.seg.rw_frontcz2);
+	wallheights(ctx.seg.wallbottomf.data(), ctx.seg.rw_frontfz1, ctx.seg.rw_frontfz2);
 
 	ctx.seg.rw_hashigh = ctx.seg.rw_haslow = false;
 
@@ -685,8 +701,8 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 		ctx.seg.rw_backfz2 = P_FloorHeight(px2, py2, ctx.bsp.backsector);
 
 		// calculate the upper and lower heights of the walls in the back
-		R_FillWallHeightArray(ctx, ctx.seg.walltopb, first, last, ctx.seg.rw_backcz1, ctx.seg.rw_backcz2);
-		R_FillWallHeightArray(ctx, ctx.seg.wallbottomb, first, last, ctx.seg.rw_backfz1, ctx.seg.rw_backfz2);
+		wallheights(ctx.seg.walltopb.data(), ctx.seg.rw_backcz1, ctx.seg.rw_backcz2);
+		wallheights(ctx.seg.wallbottomb.data(), ctx.seg.rw_backfz1, ctx.seg.rw_backfz2);
 
 		static constexpr fixed_t tolerance = FRACUNIT / 2;
 
@@ -706,7 +722,7 @@ void R_PrepWall(rendercontext_t& ctx, fixed_t px1, fixed_t py1, fixed_t px2, fix
 		// copy back ceiling height array to front ceiling height array
 		if (R_ResourceIdIsSkyFlat(ctx.bsp.frontsector->ceiling_res_id) and
 			R_ResourceIdIsSkyFlat(ctx.bsp.backsector->ceiling_res_id))
-			memcpy(ctx.seg.walltopf+first, ctx.seg.walltopb+first, (last-first+1)*sizeof(*ctx.seg.walltopb));
+			memcpy(ctx.seg.walltopf.data()+first, ctx.seg.walltopb.data()+first, (last-first+1)*sizeof(ctx.seg.walltopb[0]));
 	}
 
 	// Cache the wall textures
@@ -994,7 +1010,7 @@ void R_StoreWallRange(rendercontext_t& ctx, int start, int stop)
 			fixed_t* midscales = ctx.seg.midscales_pool.alloc(count) - start;
 			if (ctx.seg.maskedtexture->mScaleY == FRACUNIT)
 			{
-				memcpy(midscales + start, ctx.seg.wallscalex + start, count * sizeof(*midscales));
+				memcpy(midscales + start, ctx.seg.wallscalex.data() + start, count * sizeof(*midscales));
 			}
 			else
 			{
@@ -1080,14 +1096,14 @@ void R_StoreWallRange(rendercontext_t& ctx, int start, int stop)
 	if ((ctx.bsp.ds_p->silhouette & SIL_TOP) and ctx.bsp.ds_p->sprtopclip == nullptr)
 	{
 		int* topclip = ctx.seg.sprclip_pool.alloc(count) - start;
-		memcpy(topclip + start, ctx.plane.ceilingclip.get() + start, count * sizeof(*topclip));
+		memcpy(topclip + start, ctx.plane.ceilingclip.data() + start, count * sizeof(*topclip));
 		ctx.bsp.ds_p->sprtopclip = topclip;
 	}
 
 	if ((ctx.bsp.ds_p->silhouette & SIL_BOTTOM) and ctx.bsp.ds_p->sprbottomclip == nullptr)
 	{
 		int* bottomclip = ctx.seg.sprclip_pool.alloc(count) - start;
-		memcpy(bottomclip + start, ctx.plane.floorclip.get() + start, count * sizeof(*bottomclip));
+		memcpy(bottomclip + start, ctx.plane.floorclip.data() + start, count * sizeof(*bottomclip));
 		ctx.bsp.ds_p->sprbottomclip = bottomclip;
 	}
 

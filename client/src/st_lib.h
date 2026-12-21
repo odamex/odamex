@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <span>
+
 class IWindowSurface;
 
 //
@@ -80,7 +82,7 @@ class StatusBarWidgetNumber : StatusBarWidget_Base
 	const Texture** p;
 
 	// Number widget routines
-	void init(int x, int y, const Texture** pl, int* num, int maxdigits);
+	void init(int x, int y, std::span<const Texture*> pl, int* num, int maxdigits);
 
 	void update(bool refresh, bool cleararea = true);
 };
@@ -94,7 +96,7 @@ class StatusBarWidgetPercent : StatusBarWidgetNumber
 
   public:
 	// Percent widget routines
-	void init(int x, int y, const Texture** pl, int* num, const Texture* percent);
+	void init(int x, int y, std::span<const Texture*> pl, int* num, const Texture* percent);
 
 	void update(bool refresh);
 };
@@ -117,7 +119,7 @@ class StatusBarWidgetMultiIcon : StatusBarWidget_Base
 	const Texture**		p;
 
 	// Multiple Icon widget routines
-	void init(int x, int y, const Texture** il, int* inum);
+	void init(int x, int y, std::span<const Texture*> il, int* inum);
 
 	void update(bool refresh);
 };

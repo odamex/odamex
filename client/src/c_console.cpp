@@ -2165,11 +2165,11 @@ void C_DrawConsole()
 			// Render an overflow message if necessary.
 			if (cOverflow)
 			{
-				static char rowstring[MAX_LINE_LENGTH];
-				snprintf(rowstring, ARRAY_LENGTH(rowstring), "...and %zu more...",
+				static std::array<char, MAX_LINE_LENGTH> rowstring;
+				snprintf(rowstring.data(), rowstring.size(), "...and %zu more...",
 				         ::CmdCompletions.size() - (cLines * cColumns));
 				screen->DrawFontText(cfont, CR_YELLOW, left,
-				                     row_top(lines + static_cast<int>(cLines) + 1), rowstring);
+				                     row_top(lines + static_cast<int>(cLines) + 1), rowstring.data());
 			}
 		}
 

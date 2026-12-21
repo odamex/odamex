@@ -61,6 +61,7 @@ public:
 
 private:
 	uint32_t                   mSize;
+	// NOLINTNEXTLINE(modernize-avoid-c-arrays) - left uninitialised for the loader to fill
 	std::unique_ptr<uint8_t[]> mData;
 };
 
@@ -81,7 +82,7 @@ class ResourceCache
 public:
 	explicit ResourceCache(size_t count) :
 		mResourceCount(count),
-		mSlots(new std::atomic<ResourceBlock*>[count]),
+		mSlots(count),
 		mLevelTagged(count, false)
 	{
 		for (size_t i = 0; i < mResourceCount; i++)
@@ -164,7 +165,7 @@ public:
 
 private:
 	size_t										mResourceCount;
-	std::unique_ptr<std::atomic<ResourceBlock*>[]>	mSlots;
+	std::vector<std::atomic<ResourceBlock*>>	mSlots;
 
 	// Which slots hold level-tagged data, and the order they were cached in.
 	std::vector<bool>							mLevelTagged;

@@ -373,21 +373,21 @@ void StringTable::loadStringsLump(const ResourceId language_res_id, const bool e
 		for (const uint32_t language_id : ::LanguageIDs)
 		{
 			// Deconstruct code into something less confusing.
-			char code[4];
-			UNMAKE_ID(code, language_id);
+			std::array<char, 4> code;
+			UNMAKE_ID(code.data(), language_id);
 
 			// Language codes are up to three letters long.
 			code[3] = '\0';
 
 			// Try the full language code (enu).
-			loadLanguage(code, true, pass++, language_data, len);
+			loadLanguage(code.data(), true, pass++, language_data, len);
 
 			// Try the partial language code (en).
 			code[2] = '\0';
-			loadLanguage(code, true, pass++, language_data, len);
+			loadLanguage(code.data(), true, pass++, language_data, len);
 
 			// Try an inexact match for all languages in the same family (en_).
-			loadLanguage(code, false, pass++, language_data, len);
+			loadLanguage(code.data(), false, pass++, language_data, len);
 		}
 	}
 

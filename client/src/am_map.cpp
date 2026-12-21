@@ -290,7 +290,7 @@ static fixed64_t scale_mtof = static_cast<fixed64_t>(INITSCALEMTOF);
 static fixed64_t scale_ftom;
 
 namespace {
-const Texture* marknums[10]; // numbers used for marking by the automap
+std::array<const Texture*, AM_NUMMARKPOINTS> marknums; // numbers used for marking by the automap
 } // namespace
 static mpoint_t markpoints[AM_NUMMARKPOINTS]; // where the points are
 static int markpointnum = 0;                  // next point to be assigned

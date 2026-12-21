@@ -66,7 +66,7 @@ public:
 
 private:
 	static constexpr size_t size = 64;
-	static constexpr int table[FuzzTable::size] = {
+	static constexpr std::array<int, FuzzTable::size> table = {
 			1,-1, 1,-1, 1, 1,-1, 1,
 			1,-1, 1, 1, 1,-1, 1, 1,
 			1,-1,-1,-1,-1, 1,-1,-1,
@@ -268,21 +268,23 @@ struct drawplanegroup_t
 	// Lane i carries screen row y0 + i. ufrac/vfrac are anchored at column xa
 	// with the same expression the scalar column drawer uses, so the anchor is
 	// bit-identical to it; the steps are the span mapping's.
-	dsfixed_t			ufrac[4], vfrac[4];
-	dsfixed_t			ustep[4], vstep[4];
+	std::array<dsfixed_t, 4>	ufrac;
+	std::array<dsfixed_t, 4>	vfrac;
+	std::array<dsfixed_t, 4>	ustep;
+	std::array<dsfixed_t, 4>	vstep;
 
 	int					umask, vmask;
 	int					ushift, vshift;
 
 	// Already offset by lightoff[y0 + i], so the drawer indexes them with the
 	// raw texel. NULL lightoff folds to four copies of the same base.
-	const argb_t*		shade[4];		// 32bpp
-	const palindex_t*	cmap[4];		// 8bpp
+	std::array<const argb_t*, 4>		shade;		// 32bpp
+	std::array<const palindex_t*, 4>	cmap;		// 8bpp
 
 	// True-colour flats
 	const argb_t*		argbsource;
 	const ARGBShader*	argbshade;
-	int					argbband[4];
+	std::array<int, 4>					argbband;
 };
 
 

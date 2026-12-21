@@ -1408,7 +1408,7 @@ void P_GenerateUniqueMapFingerPrint(const OString& mapname)
 	typedef std::vector<byte> LevelLumps;
 	LevelLumps levellumps;
 
-	static const char* const fingerprint_lumps[] = {
+	static constexpr std::array fingerprint_lumps = {
 		"THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS", "SECTORS",
 	};
 
@@ -2282,13 +2282,13 @@ void P_FitNodeBoundingBoxes()
 	if (numnodes <= 0)
 		return;
 
-	fixed_t root[4];
+	std::array<fixed_t, 4> root;
 	root[BOXTOP] = std::numeric_limits<fixed_t>::min();
 	root[BOXBOTTOM] = std::numeric_limits<fixed_t>::max();
 	root[BOXLEFT] = std::numeric_limits<fixed_t>::max();
 	root[BOXRIGHT] = std::numeric_limits<fixed_t>::min();
 
-	P_FitNodeBox(numnodes - 1, root);
+	P_FitNodeBox(numnodes - 1, root.data());
 }
 
 //

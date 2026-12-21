@@ -54,7 +54,7 @@ static constexpr size_t VISPLANE_BLOCK = 64;
 struct planecontext_t
 {
 	// visplane hash table and free list -- killough
-	visplane_t*   visplanes[MAXVISPLANES + 1];
+	std::array<visplane_t*, MAXVISPLANES + 1>   visplanes;
 	visplane_t*   freetail{};
 	visplane_t**  freehead = &freetail;
 
@@ -69,11 +69,11 @@ struct planecontext_t
 
 	// clip values are the solid pixel bounding the range:
 	// floorclip starts out viewheight, ceilingclip starts out -1
-	std::unique_ptr<int[]> floorclip;
-	std::unique_ptr<int[]> ceilingclip;
+	std::vector<int> floorclip;
+	std::vector<int> ceilingclip;
 
 	// spanstart holds the start of a plane span at each row
-	std::unique_ptr<int[]> spanstart;
+	std::vector<int> spanstart;
 
 	int*        planezlight{};
 	float       plight{};
@@ -161,26 +161,22 @@ struct segcontext_t
 	bool    rw_hashigh{};
 	bool    rw_haslow{};
 
-	int     walltopf[MAXWIDTH];
-	int     walltopb[MAXWIDTH];
-	int     wallbottomf[MAXWIDTH];
-	int     wallbottomb[MAXWIDTH];
+	std::array<int, MAXWIDTH>     walltopf;
+	std::array<int, MAXWIDTH>     walltopb;
+	std::array<int, MAXWIDTH>     wallbottomf;
+	std::array<int, MAXWIDTH>     wallbottomb;
 
-	const palindex_t* topposts[MAXWIDTH];
-	const palindex_t* midposts[MAXWIDTH];
-	const palindex_t* bottomposts[MAXWIDTH];
+	std::array<const palindex_t*, MAXWIDTH> topposts;
+	std::array<const palindex_t*, MAXWIDTH> midposts;
+	std::array<const palindex_t*, MAXWIDTH> bottomposts;
 
 	const palindex_t** masked_midposts{};
 	const fixed_t*     masked_midscales{};  // used to know where to draw masked post positions
 
 	// y-scale of the texture tier currently being drawn by the solid column blaster
 	fixed_t wallscaley = FRACUNIT;
-	fixed_t wallscalex[MAXWIDTH];
-	int     texoffs[MAXWIDTH];
-
-	// per-column scale and wall-parameter values
-	double  wallscaled[MAXWIDTH];
-	double  wallufrac[MAXWIDTH];
+	std::array<fixed_t, MAXWIDTH> wallscalex;
+	std::array<int, MAXWIDTH>     texoffs;
 };
 
 //
@@ -216,7 +212,7 @@ struct bspcontext_t
 	// CPhipps - instead of clipsegs, one entry per column indicating whether
 	// it is blocked by a solid wall yet.
 	// e6y: resolution limitation removed
-	byte    solidcol[MAXWIDTH];
+	std::array<byte, MAXWIDTH>    solidcol;
 };
 
 //
@@ -251,7 +247,7 @@ struct spritecontext_t
 	const spritedef_t* projsprdef = nullptr;
 	bool               projlerp = false;
 
-	const palindex_t* spriteposts[MAXWIDTH];
+	std::array<const palindex_t*, MAXWIDTH> spriteposts;
 };
 
 struct rendercontext_t;

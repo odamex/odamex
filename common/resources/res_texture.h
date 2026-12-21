@@ -514,9 +514,9 @@ private:
 		anim_type_t type = ANIM_FORWARD;
 		byte countdown;
 		byte curframe;
-		byte speedmin[MAX_ANIM_FRAMES];
-		byte speedmax[MAX_ANIM_FRAMES];
-		ResourceId framepic[MAX_ANIM_FRAMES];
+		std::array<byte, MAX_ANIM_FRAMES> speedmin;
+		std::array<byte, MAX_ANIM_FRAMES> speedmax;
+		std::array<ResourceId, MAX_ANIM_FRAMES> framepic;
 	};
 
 	std::vector<AnimatedTextureManager::anim_t> mAnimDefs;

@@ -1114,7 +1114,7 @@ public:
 	bool exists(const std::string& lumpname)
 	{
 		for (size_t i = 0; i < mNumLumps; i++)
-			if (iequals(lumpname, std::string_view(mLumps[i].name, 8)))
+			if (iequals(lumpname, std::string_view(mLumps[i].name.data(), 8)))
 				return true;
 		return false;
 	}

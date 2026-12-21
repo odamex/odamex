@@ -136,9 +136,9 @@ protected:
 	// How far the pen moves after drawing a character.
 	[[nodiscard]] virtual int getGlyphAdvance(char c) const;
 
-	const Texture*			mCharacters[256];
-	const byte*				mCharacterCoverage[256];
-	const palindex_t*		mCharacterFill[256];
+	std::array<const Texture*, 256>			mCharacters;
+	std::array<const byte*, 256>				mCharacterCoverage;
+	std::array<const palindex_t*, 256>		mCharacterFill;
 
 	// Advance used for a character the font has no glyph for.
 	int						mMissingGlyphWidth;
@@ -318,8 +318,8 @@ private:
 	int				mCellWidth;
 	int				mDigitWidth;
 
-	int				mAdvanceX[256];
-	int				mAdvanceY[256];
+	std::array<int, 256>				mAdvanceX;
+	std::array<int, 256>				mAdvanceY;
 
 	// Custom gradient endpoints (used only when mHasGradientColors).
 	bool			mHasGradientColors;

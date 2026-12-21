@@ -94,8 +94,8 @@ OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& manifest)
 		md5_append(&state, ptr_cast<const md5_byte_t>(data.data()), data.length());
 	}
 
-	md5_byte_t digest[16];
-	md5_finish(&state, digest);
+	std::array<md5_byte_t, 16> digest;
+	md5_finish(&state, digest.data());
 
 	std::string hashStr;
 	for (const unsigned char byte : digest)
@@ -443,19 +443,19 @@ bool WadResourceContainer::readWadDirectory()
 	//    char    name[8]
 	const uint32_t wad_lump_record_length = 4 + 4 + 8;
 
-	uint8_t header[wad_header_length];
-	if (mFile->read(header, wad_header_length) != wad_header_length)
+	std::array<uint8_t, wad_header_length> header;
+	if (mFile->read(header.data(), wad_header_length) != wad_header_length)
 		return false;
 
-	if (not Res_ValidateWadData(header, 4))
+	if (not Res_ValidateWadData(header.data(), 4))
 		return false;
 
-	const int32_t wad_lump_count = LELONG(read_unaligned<int32_t>(header + 4));
+	const int32_t wad_lump_count = LELONG(read_unaligned<int32_t>(header.data() + 4));
 	const uint32_t wad_table_length = wad_lump_count * wad_lump_record_length;
 	if (wad_lump_count < 1)
 		return false;
 
-	const int32_t wad_table_offset = LELONG(read_unaligned<int32_t>(header + 8));
+	const int32_t wad_table_offset = LELONG(read_unaligned<int32_t>(header.data() + 8));
 	if (std::cmp_less(wad_table_offset, wad_header_length) or wad_table_length + wad_table_offset > mFile->size())
 		return false;
 
@@ -1151,7 +1151,7 @@ void ZipResourceContainer::init(FileAccessor* file)
 size_t ZipResourceContainer::findEndOfCentralDirectory() const
 {
 	const uint32_t BUFREADCOMMENT = 0x400;
-	uint8_t buf[BUFREADCOMMENT + 4];
+	std::array<uint8_t, BUFREADCOMMENT + 4> buf;
 	size_t position_found = 0;
 	const size_t file_size = mFile->size();
 	const size_t max_back = std::min<uint32_t>(0xFFFF, file_size);
@@ -1172,12 +1172,12 @@ size_t ZipResourceContainer::findEndOfCentralDirectory() const
 		if (not mFile->seek(read_position))
 			break;
 
-		if (mFile->read(buf, read_size) != read_size)
+		if (mFile->read(buf.data(), read_size) != read_size)
 			break;
 
 		for (size_t i = read_size - 3; (i--) > 0; )
 		{
-			if (memcmp(buf + i, "PK\x05\x06", 4) == 0)
+			if (memcmp(buf.data() + i, "PK\x05\x06", 4) == 0)
 			{
 				position_found = read_position + i;
 				break;
@@ -1543,12 +1543,12 @@ uint32_t ZipResourceContainer::loadEntryData(const ZipDirectoryEntry* entry, uin
 			mStream.avail_out = static_cast<uInt>(size);
 
 			const size_t BUFF_SIZE = 4096;
-			uint8_t buf[BUFF_SIZE];
+			std::array<uint8_t, BUFF_SIZE> buf;
 
 			while (mStream.avail_out and not mFile->eof())
 			{
-				const size_t bytes_read = mFile->read(buf, BUFF_SIZE);
-				mStream.next_in  = buf;
+				const size_t bytes_read = mFile->read(buf.data(), BUFF_SIZE);
+				mStream.next_in  = buf.data();
 				mStream.avail_in = bytes_read;
 				status_code = inflate(&mStream, Z_SYNC_FLUSH);
 				if (status_code != Z_OK and status_code != Z_STREAM_END)

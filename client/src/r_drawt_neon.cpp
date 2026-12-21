@@ -295,10 +295,10 @@ void R_DrawLevelGroupD_NEON(rendercontext_t& ctx)
 	const uint32_t* const s2 = reinterpret_cast<const uint32_t*>(g.shade[2]);
 	const uint32_t* const s3 = reinterpret_cast<const uint32_t*>(g.shade[3]);
 
-	uint32x4_t mu = vld1q_u32(g.ufrac);
-	uint32x4_t mv = vld1q_u32(g.vfrac);
-	const uint32x4_t mus = vld1q_u32(g.ustep);
-	const uint32x4_t mvs = vld1q_u32(g.vstep);
+	uint32x4_t mu = vld1q_u32(g.ufrac.data());
+	uint32x4_t mv = vld1q_u32(g.vfrac.data());
+	const uint32x4_t mus = vld1q_u32(g.ustep.data());
+	const uint32x4_t mvs = vld1q_u32(g.vstep.data());
 
 	const uint32x4_t mumask = vdupq_n_u32(static_cast<uint32_t>(g.umask));
 	const uint32x4_t mvmask = vdupq_n_u32(static_cast<uint32_t>(g.vmask));
@@ -537,10 +537,10 @@ void R_DrawLevelGroupARGBD_NEON(rendercontext_t& ctx)
 	const uint32x4_t amask = vdupq_n_u32(amaskbits);
 	const int32x4_t ashift = vdupq_n_s32(-argb_t::alphaShift());
 
-	uint32x4_t mu = vld1q_u32(g.ufrac);
-	uint32x4_t mv = vld1q_u32(g.vfrac);
-	const uint32x4_t mus = vld1q_u32(g.ustep);
-	const uint32x4_t mvs = vld1q_u32(g.vstep);
+	uint32x4_t mu = vld1q_u32(g.ufrac.data());
+	uint32x4_t mv = vld1q_u32(g.vfrac.data());
+	const uint32x4_t mus = vld1q_u32(g.ustep.data());
+	const uint32x4_t mvs = vld1q_u32(g.vstep.data());
 
 	const uint32x4_t mumask = vdupq_n_u32(static_cast<uint32_t>(g.umask));
 	const uint32x4_t mvmask = vdupq_n_u32(static_cast<uint32_t>(g.vmask));

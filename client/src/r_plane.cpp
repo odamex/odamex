@@ -223,8 +223,8 @@ void R_ClearPlanes(rendercontext_t& ctx, bool fullclear)
 	if (fullclear)
 	{
 		// opening / clipping determination
-		memcpy(ctx.plane.floorclip.get(), floorclipinitial.get(), viewwidth * sizeof(ctx.plane.floorclip[0]));
-		memcpy(ctx.plane.ceilingclip.get(), ceilingclipinitial.get(), viewwidth * sizeof(ctx.plane.ceilingclip[0]));
+		memcpy(ctx.plane.floorclip.data(), floorclipinitial.get(), viewwidth * sizeof(ctx.plane.floorclip[0]));
+		memcpy(ctx.plane.ceilingclip.data(), ceilingclipinitial.get(), viewwidth * sizeof(ctx.plane.ceilingclip[0]));
 	}
 }
 
@@ -1575,8 +1575,8 @@ void R_OpenPortalWindow(rendercontext_t& ctx, portalslice_t& step)
 	// [RK] Full width clip arrays, from the visplane's clip values.
 	int* bottomclip = ctx.seg.sprclip_pool.alloc(viewwidth);
 	int* topclip = ctx.seg.sprclip_pool.alloc(viewwidth);
-	memcpy(bottomclip, ctx.plane.floorclip.get(), viewwidth * sizeof(*bottomclip));
-	memcpy(topclip, ctx.plane.ceilingclip.get(), viewwidth * sizeof(*topclip));
+	memcpy(bottomclip, ctx.plane.floorclip.data(), viewwidth * sizeof(*bottomclip));
+	memcpy(topclip, ctx.plane.ceilingclip.data(), viewwidth * sizeof(*topclip));
 	ctx.bsp.ds_p->sprbottomclip = bottomclip;
 	ctx.bsp.ds_p->sprtopclip = topclip;
 
@@ -1769,8 +1769,8 @@ bool R_PlaneInitData(rendercontext_t& ctx, const IWindowSurface* surface)
 	int surface_width = surface->getWidth();
 	int surface_height = surface->getHeight();
 
-	ctx.plane.floorclip = std::make_unique<int[]>(surface_width);
-	ctx.plane.ceilingclip = std::make_unique<int[]>(surface_width);
+	ctx.plane.floorclip.assign(surface_width, 0);
+	ctx.plane.ceilingclip.assign(surface_width, 0);
 	floorclipinitial = std::make_unique<int[]>(surface_width);
 	ceilingclipinitial = std::make_unique<int[]>(surface_width);
 
@@ -1780,7 +1780,7 @@ bool R_PlaneInitData(rendercontext_t& ctx, const IWindowSurface* surface)
 		floorclipinitial[i] = viewheight;
 	}
 
-	ctx.plane.spanstart = std::make_unique<int[]>(surface_height);
+	ctx.plane.spanstart.assign(surface_height, 0);
 	yslope = std::make_unique<fixed_t[]>(surface_height);
 
 	// Free all visplanes and let them be re-allocated as needed. Headers are

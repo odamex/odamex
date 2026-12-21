@@ -172,6 +172,12 @@ constexpr size_t ARRAY_LENGTH(T (&)[N]) noexcept
 	return std::extent_v<T[N]>;
 }
 
+template <typename T, size_t N>
+constexpr size_t ARRAY_LENGTH(const std::array<T, N>&) noexcept
+{
+	return N;
+}
+
 // ----------------------------------------------------------------------------
 //
 // Color Management Types

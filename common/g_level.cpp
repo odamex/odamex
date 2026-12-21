@@ -737,7 +737,7 @@ void G_SerializeSnapshots(FArchive &arc)
 		LevelInfos& levels = getLevelInfos();
 		// One byte larger than the serialized name so the buffer is always
 		// NUL terminated when handed to findByName.
-		char mapname[9] = {0};
+		std::array<char, 8 + 1> mapname = {};
 
 		G_ClearSnapshots ();
 
@@ -747,7 +747,7 @@ void G_SerializeSnapshots(FArchive &arc)
 			arc.Read(&mapname[1], 7);
 
 			// FIXME: We should really serialize the full levelinfo
-			level_pwad_info_t& info = levels.findByName(mapname);
+			level_pwad_info_t& info = levels.findByName(mapname.data());
 			info.snapshot = new FLZOMemFile;
 			info.snapshot->Serialize(arc);
 			arc >> mapname[0];
@@ -784,7 +784,7 @@ void P_SerializeACSDefereds(FArchive &arc)
 		LevelInfos& levels = getLevelInfos();
 		// One byte larger than the serialized name so the buffer is always
 		// NUL terminated when handed to findByName.
-		char mapname[9] = {0};
+		std::array<char, 8 + 1> mapname = {};
 
 		P_RemoveDefereds();
 
@@ -792,11 +792,11 @@ void P_SerializeACSDefereds(FArchive &arc)
 		while (mapname[0])
 		{
 			arc.Read(&mapname[1], 7);
-			level_pwad_info_t& info = levels.findByName(mapname);
+			level_pwad_info_t& info = levels.findByName(mapname.data());
 			if (!info.exists())
 			{
 				char name[9];
-				strncpy(name, mapname, ARRAY_LENGTH(name) - 1);
+				strncpy(name, mapname.data(), ARRAY_LENGTH(name) - 1);
 				name[8] = 0;
 				I_Error("Unknown map '{}' in savegame", name);
 			}

@@ -364,8 +364,8 @@ OMD5Hash M_DirectoryMarkerHash(const std::string& basename)
 	md5_state_t state;
 	md5_init(&state);
 	md5_append(&state, ptr_cast<const md5_byte_t>(marker.data()), marker.size());
-	md5_byte_t digest[16];
-	md5_finish(&state, digest);
+	std::array<md5_byte_t, 16> digest;
+	md5_finish(&state, digest.data());
 
 	std::string hashStr;
 	for (const unsigned char byte : digest)

@@ -282,7 +282,7 @@ static short sbar_width = 0;
 
 // 0-9, tall numbers
 // [RH] no longer static
-const Texture*			tallnum[10];
+std::array<const Texture*, ST_NUMDIGITS> tallnum;
 
 // tall % sign
 // [RH] no longer static
@@ -290,14 +290,14 @@ const Texture*			tallpercent;
 
 namespace {
 // 0-9, short, yellow (,different!) numbers
-const Texture* 		shortnum[10];
+std::array<const Texture*, ST_NUMDIGITS> shortnum;
 } // namespace
 
 // 3 key-cards, 3 skulls, [RH] 3 combined
-const Texture* 			keys[NUMCARDS+(NUMCARDS/2)];
+std::array<const Texture*, NUMCARDS+(NUMCARDS/2)> 			keys;
 
 // face status patches [RH] no longer static
-const Texture* 				faces[ST_NUMFACES];
+std::array<const Texture*, ST_NUMFACES> 				faces;
 
 // negative number patch
 const Texture*				negminus;
@@ -308,7 +308,7 @@ namespace {
 const Texture* 		faceback;
 
 // classic face background
-const Texture*			faceclassic[4];
+std::array<const Texture*, 4> faceclassic;
 
  // main bar right
 const Texture* 		armsbg;
@@ -316,8 +316,9 @@ const Texture* 		armsbg;
 // score/flags
 const Texture* 		flagsbg;
 
-// weapon ownership patches
-const Texture* 		arms[6][2];
+// weapon ownership patches, one pair per slot 2-7
+constexpr size_t ST_NUMARMS = 6;
+std::array<std::array<const Texture*, 2>, ST_NUMARMS> arms;
 
 } // namespace
 

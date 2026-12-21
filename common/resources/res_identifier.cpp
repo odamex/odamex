@@ -58,7 +58,7 @@ bool Res_ValidateZipData(const uint8_t* data, size_t length)
 //
 bool Res_ValidateDehackedData(const uint8_t* data, size_t length)
 {
-	const char magic_str[] = "Patch File for DeHackEd v";
+	constexpr const char* magic_str = "Patch File for DeHackEd v";
 	const uint32_t magic_len = strlen(magic_str);
 
 	return length >= magic_len and strnicmp(ptr_cast<const char>(data), magic_str, magic_len) == 0;

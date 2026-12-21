@@ -53,19 +53,19 @@ OMD5Hash Res_MD5(const std::string& filename)
 	md5_state_t state;
 	md5_init(&state);
 
-	unsigned char buf[file_chunk_size];
+	std::array<unsigned char, file_chunk_size> buf;
 
 	// a short read is the end of the file, or an error
 	size_t n = sizeof(buf);
-	while (n == sizeof(buf))
+	while (n == sizeof(buf) and not feof(fp.get()) and not ferror(fp.get()))
 	{
-		n = fread(buf, 1, sizeof(buf), fp.get());
+		n = fread(buf.data(), 1, buf.size(), fp.get());
 		if (n > 0)
-			md5_append(&state, static_cast<byte*>(buf), static_cast<int>(n));
+			md5_append(&state, buf.data(), static_cast<int>(n));
 	}
 
-	md5_byte_t digest[16];
-	md5_finish(&state, digest);
+	std::array<md5_byte_t, 16> digest;
+	md5_finish(&state, digest.data());
 
 	std::stringstream hashStr;
 
@@ -92,16 +92,16 @@ OCRC32Sum Res_CRC32(const std::string& filename)
 	if (not fp)
 		return rvo;
 
-	unsigned char buf[file_chunk_size];
+	std::array<unsigned char, file_chunk_size> buf;
 	uint32_t crc = 0;
 
 	// a short read is the end of the file, or an error
 	size_t n = sizeof(buf);
-	while (n == sizeof(buf))
+	while (n == sizeof(buf) and not feof(fp.get()) and not ferror(fp.get()))
 	{
-		n = fread(buf, 1, sizeof(buf), fp.get());
+		n = fread(buf.data(), 1, buf.size(), fp.get());
 		if (n > 0)
-			crc = crc32_fast(buf, n, crc);
+			crc = crc32_fast(buf.data(), n, crc);
 	}
 
 	std::string hashStr;

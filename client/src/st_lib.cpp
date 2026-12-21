@@ -78,14 +78,15 @@ void StatusBarWidget_Base::drawPatch(int x, int y, const Texture* t)
 	}
 }
 
-void StatusBarWidgetNumber::init(int x_, int y_, const Texture** pl, int* num_, int maxdigits_)
+void StatusBarWidgetNumber::init(int x_, int y_, std::span<const Texture*> pl, int* num_,
+                                 int maxdigits_)
 {
 	m_x = x_;
 	m_y = y_;
 	oldnum = 0;
 	maxdigits = maxdigits_;
 	num = num_;
-	p = pl;
+	p = pl.data();
 }
 
 //
@@ -150,7 +151,8 @@ void StatusBarWidgetNumber::update(bool force_refresh, bool cleararea)
 		drawPatch(drawx - 8, m_y, negminus);
 }
 
-void StatusBarWidgetPercent::init(int x, int y, const Texture** pl, int* num, const Texture* percent_patch)
+void StatusBarWidgetPercent::init(int x, int y, std::span<const Texture*> pl, int* num,
+                                  const Texture* percent_patch)
 {
 	StatusBarWidgetNumber::init(x, y, pl, num, 3);
 	m_percentTex = percent_patch;
@@ -164,13 +166,13 @@ void StatusBarWidgetPercent::update(bool force_refresh)
 	StatusBarWidgetNumber::update(force_refresh);
 }
 
-void StatusBarWidgetMultiIcon::init(int x_, int y_, const Texture** il, int* inum_)
+void StatusBarWidgetMultiIcon::init(int x_, int y_, std::span<const Texture*> il, int* inum_)
 {
 	m_x = x_;
 	m_y = y_;
 	oldinum = -1;
 	inum = inum_;
-	p = il;
+	p = il.data();
 }
 
 void StatusBarWidgetMultiIcon::update(bool force_refresh)

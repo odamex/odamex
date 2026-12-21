@@ -565,7 +565,7 @@ ConCharsFont::ConCharsFont(ScaleFunc scale_func) :
 void ConCharsFont::buildGlyphs()
 {
 	const fixed_t scale = getScale();
-	static const char lumpname[] = "CONCHARS";
+	constexpr const char* lumpname = "CONCHARS";
 	const Texture* conchars_texture = cacheSourceTexture(lumpname);
 	if (not conchars_texture)
 		I_Error("Unable to load {} lump.", lumpname);
@@ -629,14 +629,13 @@ SmallDoomFont::SmallDoomFont(ScaleFunc scale_func) :
 void SmallDoomFont::buildGlyphs()
 {
 	const fixed_t scale = getScale();
-	char name[12];
 
 	// load the glyphs
 	for (int charnum = '!'; charnum <= '_'; charnum++)
 	{
-		snprintf(name, sizeof(name), "STCFN%.3d", charnum);
+		const std::string name = fmt::format("STCFN{:03d}", charnum);
 
-		const Texture* source_texture = cacheSourceTexture(name);
+		const Texture* source_texture = cacheSourceTexture(name.c_str());
 		if (not source_texture)
 			continue;
 
@@ -692,14 +691,13 @@ LargeDoomFont::LargeDoomFont(ScaleFunc scale_func) :
 void LargeDoomFont::buildGlyphs()
 {
 	const fixed_t scale = getScale();
-	char name[12];
 
 	// load the glyphs
 	for (int charnum = '!'; charnum <= 'Z'; charnum++)
 	{
-		snprintf(name, sizeof(name), "FONTB%02u", charnum - 32);
+		const std::string name = fmt::format("FONTB{:02d}", charnum - 32);
 
-		const Texture* source_texture = cacheSourceTexture(name);
+		const Texture* source_texture = cacheSourceTexture(name.c_str());
 		if (not source_texture)
 			continue;
 
@@ -796,7 +794,7 @@ void TrueTypeFont::setDigitWidth(int digit_width)
 //
 uint32_t V_FontAxisTag(const char* tag)
 {
-	byte c[4] = { ' ', ' ', ' ', ' ' };
+	std::array<byte, 4> c = { ' ', ' ', ' ', ' ' };
 	for (int i = 0; i < 4 and tag and tag[i]; i++)
 		c[i] = static_cast<byte>(tag[i]);
 	return (static_cast<uint32_t>(c[0]) << 24) | (static_cast<uint32_t>(c[1]) << 16) |
@@ -840,12 +838,12 @@ void V_ApplyFontVariations(FT_Library library, FT_Face face,
 
 		if (developer)
 		{
-			const char tag[5] = {
+			const std::array<char, 5> tag = {
 				static_cast<char>((axis.tag >> 24) & 0xFF), static_cast<char>((axis.tag >> 16) & 0xFF),
 				static_cast<char>((axis.tag >> 8) & 0xFF),  static_cast<char>(axis.tag & 0xFF), '\0',
 			};
 			PrintFmt(PRINT_HIGH, "font {} axis '{}': min={:.1f} def={:.1f} max={:.1f} -> {:.1f}\n",
-			         lumpname, tag, axis.minimum / 65536.0f, axis.def / 65536.0f,
+			         lumpname, tag.data(), axis.minimum / 65536.0f, axis.def / 65536.0f,
 			         axis.maximum / 65536.0f, coords[i] / 65536.0f);
 		}
 	}
@@ -868,8 +866,8 @@ void TrueTypeFont::buildGlyphs()
 	mAscent = 0;
 	mCapTop = 0;
 	mCapHeight = 0;
-	memset(mAdvanceX, 0, sizeof(mAdvanceX));
-	memset(mAdvanceY, 0, sizeof(mAdvanceY));
+	mAdvanceX.fill(0);
+	mAdvanceY.fill(0);
 
 	// read the TTF out of the engine resource file
 	const ResourceId res_id = Res_GetResourceId(lumpname, global_directory_name);

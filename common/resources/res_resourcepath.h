@@ -218,7 +218,7 @@ private:
 		mAsString = toString();
 	}
 
-	OString mItems[MAX_ITEMS];
+	std::array<OString, MAX_ITEMS> mItems;
 	unsigned char mItemCount = 0;
 	bool mAbsolute = false;
 	OString mAsString;

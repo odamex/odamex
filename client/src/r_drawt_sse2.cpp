@@ -344,10 +344,10 @@ void R_DrawLevelGroupD_SSE2(rendercontext_t& ctx)
 	const argb_t* const s2 = g.shade[2];
 	const argb_t* const s3 = g.shade[3];
 
-	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac));
-	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac));
-	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep));
-	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep));
+	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac.data()));
+	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac.data()));
+	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep.data()));
+	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep.data()));
 
 	const __m128i mumask = _mm_set1_epi32(g.umask);
 	const __m128i mvmask = _mm_set1_epi32(g.vmask);
@@ -621,10 +621,10 @@ void R_DrawLevelGroupARGBD_SSE2(rendercontext_t& ctx)
 	const __m128i amask = _mm_set1_epi32(static_cast<int32_t>(amaskbits));
 	const __m128i ashift = _mm_cvtsi32_si128(argb_t::alphaShift());
 
-	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac));
-	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac));
-	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep));
-	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep));
+	__m128i mu = _mm_loadu_si128(ptr_cast<const __m128i>(g.ufrac.data()));
+	__m128i mv = _mm_loadu_si128(ptr_cast<const __m128i>(g.vfrac.data()));
+	const __m128i mus = _mm_loadu_si128(ptr_cast<const __m128i>(g.ustep.data()));
+	const __m128i mvs = _mm_loadu_si128(ptr_cast<const __m128i>(g.vstep.data()));
 
 	const __m128i mumask = _mm_set1_epi32(g.umask);
 	const __m128i mvmask = _mm_set1_epi32(g.vmask);

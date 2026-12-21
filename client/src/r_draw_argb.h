@@ -61,9 +61,9 @@
 //
 struct argbshadelut_t
 {
-	byte r[NUMCOLORMAPS + 1][256];
-	byte g[NUMCOLORMAPS + 1][256];
-	byte b[NUMCOLORMAPS + 1][256];
+	std::array<std::array<byte, 256>, NUMCOLORMAPS + 1> r;
+	std::array<std::array<byte, 256>, NUMCOLORMAPS + 1> g;
+	std::array<std::array<byte, 256>, NUMCOLORMAPS + 1> b;
 };
 
 //
@@ -92,9 +92,9 @@ public:
 		if (dyncolormap != nullptr and dyncolormap->argblut != nullptr)
 			lut = dyncolormap->argblut;
 
-		lut_r = lut->r[mapnum];
-		lut_g = lut->g[mapnum];
-		lut_b = lut->b[mapnum];
+		lut_r = lut->r[mapnum].data();
+		lut_g = lut->g[mapnum].data();
+		lut_b = lut->b[mapnum].data();
 
 		amask = argb_t::alphaMask();
 		ashift = argb_t::alphaShift();

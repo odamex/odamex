@@ -51,13 +51,13 @@ const fixed_t NEARCLIP = 2*FRACUNIT;
 //
 void R_ClearClipSegs (rendercontext_t& ctx)
 {
-	memset(ctx.bsp.solidcol, 0, viewwidth);
+	memset(ctx.bsp.solidcol.data(), 0, viewwidth);
 
 	// Seed the columns outside this slice as solid.
 	if (ctx.slice_start > 0)
-		memset(ctx.bsp.solidcol, 1, ctx.slice_start);
+		memset(ctx.bsp.solidcol.data(), 1, ctx.slice_start);
 	if (ctx.slice_stop < viewwidth - 1)
-		memset(ctx.bsp.solidcol + ctx.slice_stop + 1, 1, viewwidth - ctx.slice_stop - 1);
+		memset(ctx.bsp.solidcol.data() + ctx.slice_stop + 1, 1, viewwidth - ctx.slice_stop - 1);
 }
 
 //
@@ -112,28 +112,28 @@ void R_ClipWallSegment(rendercontext_t& ctx, int first, int last, bool makesolid
 		{
 			// find the first remaining non-solid column
 			// if all columns remaining are solid, we're done
-			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 0, last - first + 1));
+			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol.data() + first, 0, last - first + 1));
 			if (p == NULL)
 				return;
 
-			first = p - ctx.bsp.solidcol;
+			first = p - ctx.bsp.solidcol.data();
 		}
 		else
 		{
 			int to;
 			// find where the span of non-solid columns ends
-			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol + first, 1, last - first + 1));
+			const byte* p = static_cast<byte*>(memchr(ctx.bsp.solidcol.data() + first, 1, last - first + 1));
 			if (p == NULL)
 				to = last;
 			else
-				to = p - ctx.bsp.solidcol - 1;
+				to = p - ctx.bsp.solidcol.data() - 1;
 
 			// set the range for this wall to the range of non-solid columns
 			R_StoreWallRange(ctx, first, to);
 
 			// mark the  columns as solid
 			if (makesolid)
-				memset(ctx.bsp.solidcol + first, 1, to - first + 1);
+				memset(ctx.bsp.solidcol.data() + first, 1, to - first + 1);
 
 			first = to + 1;
 		}
@@ -303,7 +303,7 @@ sector_t *R_FakeFlat(rendercontext_t& ctx, sector_t *sec, sector_t *tempsec,
 		// by 1s lines and closed doors?
 		if (fcz1 <= P_FloorHeight(ctx.bsp.curline->v1->x, ctx.bsp.curline->v1->y, s) and
 			fcz2 <= P_FloorHeight(ctx.bsp.curline->v2->x, ctx.bsp.curline->v2->y, s) and
-			memchr(ctx.bsp.solidcol + ctx.seg.rw_start, 0, ctx.seg.rw_stop - ctx.seg.rw_start + 1) != nullptr)
+			memchr(ctx.bsp.solidcol.data() + ctx.seg.rw_start, 0, ctx.seg.rw_stop - ctx.seg.rw_start + 1) != nullptr)
 		{
 			doorunderwater = true;
 			ctx.bsp.r_fakingunderwater = true;
@@ -550,7 +550,16 @@ void R_AddLine (rendercontext_t& ctx, const seg_t *line)
 	if (first > last)
 		return;
 
-	R_PrepWall(ctx, w1.x, w1.y, w2.x, w2.y, t1.x, t1.y, t2.x, t2.y, x1, x2, first, last);
+	// Clamp the max scaling distance to prevent an overflow
+	static constexpr int64_t maxwalldist = int64_t{16384} * FRACUNIT;
+	const auto d1 = static_cast<fixed_t>(std::min(t1.y, maxwalldist));
+	const auto d2 = static_cast<fixed_t>(std::min(t2.y, maxwalldist));
+
+	// within columns x1 and x2 + 1, find the clipped endpoints
+	// R_PrepWall re-anchors its per column interpolation at the column centers
+	const double fracscreenx1 = R_ProjectPointXFrac(t1.x, t1.y);
+	const double fracscreenx2 = R_ProjectPointXFrac(t2.x, t2.y);
+	R_PrepWall(ctx, w1.x, w1.y, w2.x, w2.y, d1, d2, fracscreenx1, fracscreenx2, x1, x2, first, last);
 
 	// [SL] Check for single-sided line, closed doors or other scenarios that
 	// would make this line seg solid.
@@ -704,7 +713,7 @@ bboxview_t R_BBoxView(rendercontext_t& ctx, const fixed_t *bspcoord)
 	if (not R_CheckProjectionX(sx1, sx2))
 		return bboxview_t::offscreen;
 
-	if (memchr(ctx.bsp.solidcol + sx1, 0, sx2 - sx1 + 1) != nullptr)
+	if (memchr(ctx.bsp.solidcol.data() + sx1, 0, sx2 - sx1 + 1) != nullptr)
 		return bboxview_t::open;
 
 	return bboxview_t::closed;

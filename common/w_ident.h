@@ -59,7 +59,7 @@ struct filelump_t
 {
     int         filepos;
     int         size;
-    char        name[8]; // denis - todo - string
+    std::array<char, 8>        name; // denis - todo - string
 };
 
 

@@ -739,7 +739,7 @@ struct spriteframe_t
 	bool	rotate;
 
     // Resource to use for view angles 0-15.
-	ResourceId resource[16];
+	std::array<ResourceId, 16> resource;
 
     // Flip bit (1 = flip) to use for view angles 0-15.
     bool	flip[16];
