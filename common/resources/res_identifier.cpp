@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "resources/res_identifier.h"
+#include "m_ptrcast.h"
 #include "resources/res_main.h"
 
 //
@@ -60,7 +61,7 @@ bool Res_ValidateDehackedData(const uint8_t* data, size_t length)
 	const char magic_str[] = "Patch File for DeHackEd v";
 	const uint32_t magic_len = strlen(magic_str);
 
-	return length >= magic_len and strnicmp(reinterpret_cast<const char*>(data), magic_str, magic_len) == 0;
+	return length >= magic_len and strnicmp(ptr_cast<const char>(data), magic_str, magic_len) == 0;
 }
 
 
@@ -73,15 +74,15 @@ bool Res_ValidatePatchData(const uint8_t* data, size_t length)
 {
 	if (length > 8)
 	{
-		const int16_t width = LESHORT(*reinterpret_cast<const int16_t*>(data + 0));
-		const int16_t height = LESHORT(*reinterpret_cast<const int16_t*>(data + 2));
+		const int16_t width = LESHORT(read_unaligned<int16_t>(data + 0));
+		const int16_t height = LESHORT(read_unaligned<int16_t>(data + 2));
 
 		const uint32_t column_table_offset = 8;
 		const uint32_t column_table_length = sizeof(int32_t) * width;
 
 		if (width > 0 and height > 0 and length >= column_table_offset + column_table_length)
 		{
-			const auto* column_offset = reinterpret_cast<const int32_t*>(data + column_table_offset);
+			const auto* column_offset = ptr_cast<const int32_t>(data + column_table_offset);
 			const int32_t min_column_offset = column_table_offset + column_table_length;
 			const int32_t max_column_offset = length - 1;
 
@@ -131,8 +132,8 @@ bool Res_ValidatePCSpeakerSoundData(const uint8_t* data, size_t length)
 {
 	if (length > 4)
 	{
-		const int16_t magic = LESHORT(*reinterpret_cast<const int16_t*>(data + 0));
-		const int16_t sample_length = LESHORT(*reinterpret_cast<const int16_t*>(data + 2));
+		const int16_t magic = LESHORT(read_unaligned<int16_t>(data + 0));
+		const int16_t sample_length = LESHORT(read_unaligned<int16_t>(data + 2));
 		return magic == 0x0000 and static_cast<size_t>(sample_length) + 4 == length;
 	}
 	return false;
@@ -153,7 +154,7 @@ bool Res_ValidateSoundData(const uint8_t* data, size_t length)
 {
 	if (length > 8)
 	{
-		if (LESHORT(*reinterpret_cast<const uint16_t*>(data + 0)) == 0x0003)
+		if (LESHORT(read_unaligned<uint16_t>(data + 0)) == 0x0003)
 			return true;		// DMX sound effect
 		if (data[0] == 'R' and data[1] == 'I' and data[2] == 'F' and data[3] == 'F')
 			return true;		// WAVE sound effect

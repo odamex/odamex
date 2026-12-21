@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "p_local.h"
+#include "m_ptrcast.h"
 #include "p_lnspec.h"
 #include "s_sound.h"
 #include "r_state.h"
@@ -191,8 +192,8 @@ void P_InitSwitchList(void)
 			((gameinfo.maxSwitch & ~15) == (list_p[18] & ~15)))
 		{
 			// [RH] Skip this switch if it can't be found.
-			const ResourceId texture1 = Res_GetTextureResourceId(reinterpret_cast<const char*>(list_p) + 0, WALL, false);
-			const ResourceId texture2 = Res_GetTextureResourceId(reinterpret_cast<const char*>(list_p) + 9, WALL, false);
+			const ResourceId texture1 = Res_GetTextureResourceId(ptr_cast<const char>(list_p) + 0, WALL, false);
+			const ResourceId texture2 = Res_GetTextureResourceId(ptr_cast<const char>(list_p) + 9, WALL, false);
 
 			if (Res_CheckResource(texture1) and Res_CheckResource(texture2))
 			{

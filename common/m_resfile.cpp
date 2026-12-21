@@ -29,6 +29,7 @@
 #include "m_argv.h"
 #include "m_fileio.h"
 #include "md5.h"
+#include "m_ptrcast.h"
 #include "w_ident.h"
 #include "w_wad.h"
 #include "resources/res_filelib.h"
@@ -362,7 +363,7 @@ OMD5Hash M_DirectoryMarkerHash(const std::string& basename)
 	const std::string marker = "DIR:" + StdStringToUpper(basename);
 	md5_state_t state;
 	md5_init(&state);
-	md5_append(&state, reinterpret_cast<const md5_byte_t*>(marker.data()), marker.size());
+	md5_append(&state, ptr_cast<const md5_byte_t>(marker.data()), marker.size());
 	md5_byte_t digest[16];
 	md5_finish(&state, digest);
 

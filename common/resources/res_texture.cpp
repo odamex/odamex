@@ -28,6 +28,7 @@
 #include <utility>
 #include <vector>
 #include "m_fixed.h"
+#include "m_ptrcast.h"
 
 #include "tables.h"
 #include "g_level.h"
@@ -150,7 +151,7 @@ void Texture::init(int width, int height)
 
 	#if CLIENT_APP
 	// mData follows the header in memory
-	mData = reinterpret_cast<uint8_t*>(this) + calculateHeaderSize(width, height);
+	mData = ptr_cast<uint8_t>(this) + calculateHeaderSize(width, height);
 	memset(mData, 0, calculateDataSize(width, height));
 	#endif
 }
@@ -204,11 +205,9 @@ void Texture::placeARGBPlane()
 	                             : mData + (sizeof(palindex_t) * mWidth * mHeight);
 
 	// round up to the pixel's alignment, keeping the pointer a pointer
-	const size_t misalignment = reinterpret_cast<uintptr_t>(plane_start) % sizeof(argb_t);
-	if (misalignment != 0)
-		plane_start += sizeof(argb_t) - misalignment;
+	plane_start += bytes_to_align<alignof(argb_t)>(plane_start);
 
-	mARGBData = reinterpret_cast<argb_t*>(plane_start);
+	mARGBData = ptr_cast<argb_t>(plane_start);
 }
 
 
@@ -555,7 +554,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 	if (res_size < 4)		// not long enough to store definition_count
 		return;
 
-	const int32_t definition_count = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + 0)));
+	const int32_t definition_count = LELONG(read_unaligned<int32_t>(raw_def_data + 0));
 	for (int32_t i = 0; i < definition_count; i++)
 	{
 		const int32_t def_offset = (4 * i) + 4;
@@ -564,11 +563,11 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 
 		// Read a texture definition, create a CompositeTextureDefinition,
 		// and add a new CompositeTextureLoader to the list.
-		const int32_t tex_offset = LELONG(*(reinterpret_cast<int32_t*>(raw_def_data + def_offset)));
+		const int32_t tex_offset = LELONG(read_unaligned<int32_t>(raw_def_data + def_offset));
 		if (res_size < static_cast<uint32_t>(tex_offset) + 22)
 			break;
 
-		const char* str = reinterpret_cast<const char*>((raw_def_data + tex_offset + 0));
+		const char* str = ptr_cast<const char>(raw_def_data + tex_offset + 0);
 		const OString texture_lump_name = OStringToUpper(str, 8);
 
 		// From ChocolateDoom r_data.c:
@@ -616,10 +615,10 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 
 	tex_def.mScaleX = data[10];
 	tex_def.mScaleY = data[11];
-	tex_def.mWidth = LESHORT(*reinterpret_cast<const int16_t*>(data + 12));
-	tex_def.mHeight = LESHORT(*reinterpret_cast<const int16_t*>(data + 14));
+	tex_def.mWidth = LESHORT(read_unaligned<int16_t>(data + 12));
+	tex_def.mHeight = LESHORT(read_unaligned<int16_t>(data + 14));
 
-	const int16_t patch_count = LESHORT(*reinterpret_cast<const int16_t*>(data + 20));
+	const int16_t patch_count = LESHORT(read_unaligned<int16_t>(data + 20));
 	for (int16_t j = 0; j < patch_count; j++)
 	{
 		const uint8_t* patch_data = data + 22 + (ptrdiff_t{10} * j);
@@ -627,11 +626,11 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 		tex_def.mPatchDefs.emplace_back();
 		CompositeTextureDefinition::PatchDef& patch_def = tex_def.mPatchDefs.back();
 
-		patch_def.mOriginX = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 0));
-		patch_def.mOriginY = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 2));
+		patch_def.mOriginX = LESHORT(read_unaligned<int16_t>(patch_data + 0));
+		patch_def.mOriginY = LESHORT(read_unaligned<int16_t>(patch_data + 2));
 
 		// TODO: handle invalid pnames indices
-		const int16_t patch_num = LESHORT(*reinterpret_cast<const int16_t*>(patch_data + 4));
+		const int16_t patch_num = LESHORT(read_unaligned<int16_t>(patch_data + 4));
 		if (static_cast<size_t>(patch_num) < pnames_lookup.size())
 			patch_def.mResId = pnames_lookup[patch_num];
 	}
@@ -662,7 +661,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 	auto* pnames_raw_data = new uint8_t[pnames_size];
 	accessor->loadResource(pnames_res_id, pnames_raw_data, pnames_size);
 
-	const int32_t pnames_count = LELONG(*(reinterpret_cast<int32_t*>(pnames_raw_data + 0)));
+	const int32_t pnames_count = LELONG(read_unaligned<int32_t>(pnames_raw_data + 0));
 	if ((static_cast<uint32_t>(pnames_count) * 8) + 4 != pnames_size)
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
@@ -671,7 +670,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 
 	for (int32_t i = 0; i < pnames_count; i++)
 	{
-		const char* str = reinterpret_cast<const char*>(pnames_raw_data + 4 + (ptrdiff_t{8} * i));
+		const char* str = ptr_cast<const char>(pnames_raw_data + 4 + (ptrdiff_t{8} * i));
 		const OString lump_name = OStringToUpper(str, 8);
 
 		ResourceId res_id = Res_GetResourceId(lump_name, NS_PATCHES);
@@ -749,7 +748,7 @@ void AnimatedTextureManager::clear()
 	mAnimDefs.clear();
 	#if CLIENT_APP
 	for (auto& warped : mWarpedTextures)
-		delete [] reinterpret_cast<uint8_t*>(warped.original_texture);
+		delete [] ptr_cast<uint8_t>(warped.original_texture);
 	mWarpedTextures.clear();
 	#endif
 }
@@ -948,8 +947,8 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 			break;
 
 		const bool is_wall = *ptr & 1;
-		const OString start_name = OStringToUpper(reinterpret_cast<const char*>(ptr + 10), 8);
-		const OString end_name = OStringToUpper(reinterpret_cast<const char*>(ptr + 1), 8);
+		const OString start_name = OStringToUpper(ptr_cast<const char>(ptr + 10), 8);
+		const OString end_name = OStringToUpper(ptr_cast<const char>(ptr + 1), 8);
 		const TextureSearchOrdering search_ordering = is_wall ? WALL : FLOOR;
 
 		const ResourceId start_res_id = Res_GetTextureResourceId(start_name, search_ordering, false);
@@ -975,7 +974,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimatedLump()
 			anim.uniqueframes = false;
 			anim.curframe = 0;
 			std::ranges::copy(frames, anim.framepic);
-			const int speed = LELONG(*reinterpret_cast<const int*>(ptr + 19));
+			const int speed = LELONG(read_unaligned<int>(ptr + 19));
 			anim.speedmin[0] = anim.speedmax[0] = speed;
 			anim.countdown = speed - 1;
 
@@ -1278,7 +1277,7 @@ void AnimatedTextureManager::addWarpedTexture(const ResourceId res_id)
 		size += Texture::calculateMaskPlaneSize(warp.working_texture->mWidth, warp.working_texture->mHeight);
 	if (warp.working_texture->mARGBData)
 		size += Texture::calculateARGBPlaneSize(warp.working_texture->mWidth, warp.working_texture->mHeight);
-	warp.original_texture = reinterpret_cast<Texture*>(new uint8_t[size]);
+	warp.original_texture = ptr_cast<Texture>(new uint8_t[size]);
 	copyTexture(warp.original_texture, warp.working_texture);
 	mWarpedTextures.push_back(warp);
 }
@@ -1632,7 +1631,7 @@ Texture* Res_AllocatePlaneTexture(const Texture* source)
 	if (source->mARGBData)
 		size += Texture::calculateARGBPlaneSize(width, height);
 
-	auto* dest = reinterpret_cast<Texture*>(new uint8_t[size]);
+	auto* dest = ptr_cast<Texture>(new uint8_t[size]);
 	dest->init(width, height);
 	dest->mScaleX = source->mScaleX;
 	dest->mScaleY = source->mScaleY;
@@ -1695,7 +1694,7 @@ void Res_ClearPlaneTextures()
 	const std::unique_lock lock(plane_textures_mutex);
 
 	for (auto& plane_texture : plane_textures)
-		delete[] reinterpret_cast<uint8_t*>(plane_texture.second.texture);
+		delete[] ptr_cast<uint8_t>(plane_texture.second.texture);
 	plane_textures.clear();
 }
 

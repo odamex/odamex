@@ -25,6 +25,7 @@
 #include "r_sprites.h"
 
 #include "m_alloc.h"
+#include "m_ptrcast.h"
 
 #include "i_system.h"
 #include "z_zone.h"
@@ -312,7 +313,7 @@ bool R_ScanSpriteLumps(const ResourcePathList& sprite_paths, const char* sprite,
 	}
 
 	maxframe = -1;
-	const int intname = *reinterpret_cast<const int*>(sprite);
+	const int intname = read_unaligned<int>(sprite);
 	bool wellformed = true;
 
 	// scan the sprite resources,
@@ -328,7 +329,7 @@ bool R_ScanSpriteLumps(const ResourcePathList& sprite_paths, const char* sprite,
 			continue;
 
 		const char* resource_name_array = resource_name.c_str();
-		if (*reinterpret_cast<const int*>(resource_name_array) != intname)
+		if (read_unaligned<int>(resource_name_array) != intname)
 			continue;
 
 		// Skip empty sprite lumps, they're likely just the author grouping them

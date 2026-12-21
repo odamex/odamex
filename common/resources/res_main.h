@@ -28,6 +28,7 @@
 #include <string>
 
 #include "ohash.h"
+#include "m_ptrcast.h"
 
 #include "resources/res_nametranslator.h"
 
@@ -313,9 +314,6 @@ private:
 	std::vector<std::string>			mResourceFileNames;
 	mutable std::vector<OMD5Hash>	mResourceFileHashes;
 
-	using ResourceContainerFileNameLookup = OHashTable<size_t, OString>;
-	ResourceContainerFileNameLookup		mResourceContainerFileNames;
-
 	ResourceNameTranslator			mNameTranslator;
 
 	friend class RawResourceAccessor;
@@ -440,7 +438,7 @@ template <typename T>
 requires std::is_object_v<T>
 const T* Res_LoadResource(const ResourceId res_id, zoneTag_e tag = PU_CACHE)
 {
-	return reinterpret_cast<const T*>(Res_LoadResource(res_id, tag));
+	return ptr_cast<const T>(Res_LoadResource(res_id, tag));
 }
 
 template <typename T>

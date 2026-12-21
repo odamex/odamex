@@ -31,6 +31,7 @@
 
 #include "m_ostring.h"
 #include "m_fileio.h"
+#include "m_ptrcast.h"
 
 // ============================================================================
 //
@@ -65,7 +66,7 @@ public:
 	requires std::is_integral_v<T>
 	bool read(T* value) const
 	{
-		return read(reinterpret_cast<uint8_t*>(value), sizeof(*value)) == sizeof(*value);
+		return read(ptr_cast<uint8_t>(value), sizeof(*value)) == sizeof(*value);
 	}
 };
 

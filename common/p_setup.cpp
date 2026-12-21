@@ -32,6 +32,7 @@
 #include <nonstd/scope.hpp>
 
 #include "m_alloc.h"
+#include "m_ptrcast.h"
 #include "m_vectors.h"
 #include "m_argv.h"
 #include "z_zone.h"
@@ -572,7 +573,7 @@ void P_LoadNodes(const ResourceId lump)
 
 	numnodes = (P_MapLumpLength(lump) - headerSize) / sizeof(MapNodeType);
 	nodes = static_cast<node_t*>(Z_Malloc(numnodes * sizeof(node_t), PU_LEVEL));
-	const byte* data = reinterpret_cast<byte*>(P_CacheMapLump<MapNodeType>(lump, PU_STATIC));
+	const byte* data = ptr_cast<const byte>(P_CacheMapLump<MapNodeType>(lump, PU_STATIC));
 
 	const MapNodeType* mn = reinterpret_cast<const MapNodeType*>(data + headerSize);
 	node_t* no = nodes;

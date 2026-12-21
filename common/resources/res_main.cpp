@@ -36,6 +36,7 @@
 #include <utility>
 
 #include "resources/res_main.h"
+#include "m_ptrcast.h"
 #include "resources/res_texture.h"
 #include "resources/res_fileaccessor.h"
 #include "resources/res_filelib.h"
@@ -78,7 +79,7 @@ bool Res_CheckFileHelper(const OString& filename, bool (*func)(const uint8_t*, s
 		return false;
 
 	std::vector<uint8_t> data(length);
-	ifs.read(reinterpret_cast<char*>(data.data()), length);
+	ifs.read(ptr_cast<char>(data.data()), length);
 	if (std::cmp_not_equal(ifs.gcount(), length))
 		return false;
 
@@ -239,7 +240,6 @@ void ResourceManager::openResourceFile(const OString& path)
 
 	addResourceContainer(container, nullptr, global_directory_name, path);
 
-	mResourceContainerFileNames.insert(std::make_pair(reinterpret_cast<size_t>(container), path));
 	mResourceFileNames.push_back(path);
 
 }
@@ -281,8 +281,6 @@ void ResourceManager::closeAllResourceContainers()
 	for (const auto& container : mResourceContainers)
 		delete container.mResourceContainer;
 	mResourceContainers.clear();
-
-	mResourceContainerFileNames.clear();
 
 	mResourceFileNames.clear();
 	mResourceFileHashes.clear();

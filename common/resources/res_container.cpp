@@ -25,6 +25,7 @@
 #include <utility>
 
 #include "resources/res_container.h"
+#include "m_ptrcast.h"
 #include "resources/res_main.h"
 #include "resources/res_fileaccessor.h"
 #include "resources/res_filelib.h"
@@ -87,10 +88,10 @@ OMD5Hash Res_ContentManifestDigest(std::vector<ContentManifestEntry>& manifest)
 	for (const auto& entry : manifest)
 	{
 		// Include the path's NUL terminator as a field separator.
-		md5_append(&state, reinterpret_cast<const md5_byte_t*>(entry.path.c_str()),
+		md5_append(&state, ptr_cast<const md5_byte_t>(entry.path.c_str()),
 		           entry.path.length() + 1);
 		const std::string data = fmt::sprintf("%u:%s\n", entry.length, entry.crc32);
-		md5_append(&state, reinterpret_cast<const md5_byte_t*>(data.data()), data.length());
+		md5_append(&state, ptr_cast<const md5_byte_t>(data.data()), data.length());
 	}
 
 	md5_byte_t digest[16];
@@ -449,12 +450,12 @@ bool WadResourceContainer::readWadDirectory()
 	if (not Res_ValidateWadData(header, 4))
 		return false;
 
-	const int32_t wad_lump_count = LELONG(*reinterpret_cast<int32_t*>(header + 4));
+	const int32_t wad_lump_count = LELONG(read_unaligned<int32_t>(header + 4));
 	const uint32_t wad_table_length = wad_lump_count * wad_lump_record_length;
 	if (wad_lump_count < 1)
 		return false;
 
-	const int32_t wad_table_offset = LELONG(*reinterpret_cast<int32_t*>(header + 8));
+	const int32_t wad_table_offset = LELONG(read_unaligned<int32_t>(header + 8));
 	if (std::cmp_less(wad_table_offset, wad_header_length) or wad_table_length + wad_table_offset > mFile->size())
 		return false;
 
@@ -471,9 +472,9 @@ bool WadResourceContainer::readWadDirectory()
 		for (uint32_t wad_lump_num = 0; std::cmp_less(wad_lump_num, wad_lump_count); wad_lump_num++, ptr += wad_lump_record_length)
 		{
 			WadDirectoryEntry entry;
-			entry.offset = LELONG(*reinterpret_cast<const int32_t*>(ptr + 0));
-			entry.length = LELONG(*reinterpret_cast<const int32_t*>(ptr + 4));
-			entry.path = OStringToUpper(reinterpret_cast<const char*>(ptr + 8), 8);
+			entry.offset = LELONG(read_unaligned<int32_t>(ptr + 0));
+			entry.length = LELONG(read_unaligned<int32_t>(ptr + 4));
+			entry.path = OStringToUpper(ptr_cast<const char>(ptr + 8), 8);
 			mDirectory.addEntry(entry);
 		}
 
@@ -1211,12 +1212,12 @@ bool ZipResourceContainer::readCentralDirectory()
 	if (not mFile->seek(central_dir_end) or mFile->read(buffer, ZIP_END_OF_DIR_SIZE) != ZIP_END_OF_DIR_SIZE)
 		return false;
 
-	const uint16_t disk_num = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 4));
-	const uint16_t central_directory_disk_num = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 6));
-	const uint16_t num_entries_on_disk = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 8));
-	const uint16_t num_entries_total = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 10));
-	const uint32_t dir_size = LELONG(*reinterpret_cast<uint32_t*>(buffer + 12));
-	const uint32_t dir_offset = LELONG(*reinterpret_cast<uint32_t*>(buffer + 16));
+	const uint16_t disk_num = LESHORT(read_unaligned<uint16_t>(buffer + 4));
+	const uint16_t central_directory_disk_num = LESHORT(read_unaligned<uint16_t>(buffer + 6));
+	const uint16_t num_entries_on_disk = LESHORT(read_unaligned<uint16_t>(buffer + 8));
+	const uint16_t num_entries_total = LESHORT(read_unaligned<uint16_t>(buffer + 10));
+	const uint32_t dir_size = LELONG(read_unaligned<uint32_t>(buffer + 12));
+	const uint32_t dir_offset = LELONG(read_unaligned<uint32_t>(buffer + 16));
 
     // Basic sanity checks
     // Multi-disk zips aren't supported
@@ -1257,20 +1258,20 @@ void ZipResourceContainer::addDirectoryEntries(uint32_t offset, uint32_t length,
 		if (memcmp(ptr + 0, "PK\x01\x02", 4) != 0)
 			break;
 
-		const uint16_t flags = LESHORT(*reinterpret_cast<const uint16_t*>(ptr + 8));
-		const uint16_t method = LESHORT(*reinterpret_cast<const uint16_t*>(ptr + 10));
-		const uint32_t crc32 = LELONG(*reinterpret_cast<const uint32_t*>(ptr + 16));
-		const uint32_t compressed_length = LELONG(*reinterpret_cast<const uint32_t*>(ptr + 20));
-		const uint32_t uncompressed_length = LELONG(*reinterpret_cast<const uint32_t*>(ptr + 24));
-		const uint16_t name_length = LESHORT(*reinterpret_cast<const uint16_t*>(ptr + 28));
-		const uint16_t extra_length = LESHORT(*reinterpret_cast<const uint16_t*>(ptr + 30));
-		const uint16_t comment_length = LESHORT(*reinterpret_cast<const uint16_t*>(ptr + 32));
-		const uint32_t local_offset = LELONG(*reinterpret_cast<const uint32_t*>(ptr + 42));
+		const uint16_t flags = LESHORT(read_unaligned<uint16_t>(ptr + 8));
+		const uint16_t method = LESHORT(read_unaligned<uint16_t>(ptr + 10));
+		const uint32_t crc32 = LELONG(read_unaligned<uint32_t>(ptr + 16));
+		const uint32_t compressed_length = LELONG(read_unaligned<uint32_t>(ptr + 20));
+		const uint32_t uncompressed_length = LELONG(read_unaligned<uint32_t>(ptr + 24));
+		const uint16_t name_length = LESHORT(read_unaligned<uint16_t>(ptr + 28));
+		const uint16_t extra_length = LESHORT(read_unaligned<uint16_t>(ptr + 30));
+		const uint16_t comment_length = LESHORT(read_unaligned<uint16_t>(ptr + 32));
+		const uint32_t local_offset = LELONG(read_unaligned<uint32_t>(ptr + 42));
 	
 		if (ptr + ZIP_CENTRAL_DIR_SIZE + name_length - buffer > length)
 			break;
 
-		std::string name(reinterpret_cast<const char*>(ptr + ZIP_CENTRAL_DIR_SIZE + 0), name_length);
+		std::string name(ptr_cast<const char>(ptr + ZIP_CENTRAL_DIR_SIZE + 0), name_length);
 
 		// Convert path separators to '/'
 		for (size_t j = 0; j < name.length(); j++)
@@ -1349,8 +1350,8 @@ uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* ent
     if (mFile->seek(entry->local_offset) and mFile->read(buffer, ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE and
         memcmp(buffer + 0, "PK\x03\x04", 4) == 0)
     {
-        const uint16_t name_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 26));
-        const uint16_t extra_length = LESHORT(*reinterpret_cast<uint16_t*>(buffer + 28));
+        const uint16_t name_length = LESHORT(read_unaligned<uint16_t>(buffer + 26));
+        const uint16_t extra_length = LESHORT(read_unaligned<uint16_t>(buffer + 28));
         offset = entry->local_offset + ZIP_LOCAL_FILE_SIZE + name_length + extra_length;
     }
 

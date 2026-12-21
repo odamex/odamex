@@ -25,6 +25,7 @@
 #include "odamex.h"
 
 #include "m_argv.h"
+#include "m_ptrcast.h"
 #include "p_blockmap.h"
 #include "p_setup.h"
 #include "r_state.h"
@@ -405,12 +406,12 @@ blockmap_t blockmap_t::load(const ResourceId lump)
 	{
 		case VANILLA:
 			return loadVanilla({
-				reinterpret_cast<const int16_t*>(data),
+				ptr_cast<const int16_t>(data),
 				lump_size / sizeof(int16_t)
 			});
 		case XBM1:
 			return loadXBM1({
-				reinterpret_cast<const int32_t*>(data) + 2,
+				ptr_cast<const int32_t>(data) + 2,
 				(lump_size / sizeof(int32_t)) - 2
 			});
 		case BOOM:

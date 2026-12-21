@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 /**
@@ -45,13 +46,38 @@ template <typename T, typename U>
 }
 
 /**
+ * @brief Read a T from memory that may not be aligned for it, such as a field
+ * inside a lump.
+ * Copies the bytes rather than dereferencing a cast pointer.
+ */
+template <typename T>
+[[nodiscard]] T read_unaligned(const void* ptr) noexcept
+{
+	static_assert(std::is_trivially_copyable_v<T>,
+	              "read_unaligned only copies trivially copyable types");
+	T value{};
+	std::memcpy(&value, ptr, sizeof(T));
+	return value;
+}
+
+/**
+ * @brief Number of bytes to add to ptr to reach the next ALIGN-byte boundary.
+ */
+template <std::size_t ALIGN>
+[[nodiscard]] std::size_t bytes_to_align(const void* ptr) noexcept
+{
+	static_assert(ALIGN != 0 and (ALIGN & (ALIGN - 1)) == 0,
+	              "ALIGN must be a power of two");
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) - reads the address
+	const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
+	return (ALIGN - (addr & (ALIGN - 1))) & (ALIGN - 1);
+}
+
+/**
  * @brief Check whether ptr sits on an ALIGN-byte boundary.
  */
 template <std::size_t ALIGN>
 [[nodiscard]] bool is_aligned(const void* ptr) noexcept
 {
-	static_assert(ALIGN != 0 and (ALIGN & (ALIGN - 1)) == 0,
-	              "ALIGN must be a power of two");
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) - reads the address
-	return (reinterpret_cast<std::uintptr_t>(ptr) & (ALIGN - 1)) == 0;
+	return bytes_to_align<ALIGN>(ptr) == 0;
 }

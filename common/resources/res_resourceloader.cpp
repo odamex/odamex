@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "resources/res_main.h"
+#include "m_ptrcast.h"
 #include "resources/res_texture.h"
 
 #include "resources/res_resourceloader.h"
@@ -92,10 +93,10 @@ void Res_DrawPatchIntoTexture(
 
 	const int texwidth = texture->mWidth;
 	const int texheight = texture->mHeight;
-	const int16_t patchwidth = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 0));
-	const int16_t patchheight = LESHORT(*reinterpret_cast<const int16_t*>(lump_data + 2));
+	const int16_t patchwidth = LESHORT(read_unaligned<int16_t>(lump_data + 0));
+	const int16_t patchheight = LESHORT(read_unaligned<int16_t>(lump_data + 2));
 
-	const auto* colofs = reinterpret_cast<const int32_t*>(lump_data + 8);
+	const auto* colofs = ptr_cast<const int32_t>(lump_data + 8);
 
 	if (patchwidth <= 0 or patchheight <= 0 or
 		lump_length < 8 + (patchwidth * sizeof(*colofs)))		// long enough for column offset table?
@@ -184,7 +185,7 @@ uint32_t BaseTextureLoader::calculateTextureSize(uint16_t width, uint16_t height
 //
 Texture* BaseTextureLoader::createTexture(uint8_t* data, uint16_t width, uint16_t height, [[maybe_unused]] bool masked)
 {
-	auto* texture = reinterpret_cast<Texture*>(data);
+	auto* texture = ptr_cast<Texture>(data);
 	texture->init(width, height);
 	#if CLIENT_APP
 	if (masked)
@@ -319,8 +320,8 @@ uint32_t PatchTextureLoader::size() const
 
 	// read the patch_t header to extract width & height
 	mRawResourceAccessor->loadResource(mResId, raw_data, 4);
-	const int16_t width = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 0));
-	const int16_t height = LESHORT(*reinterpret_cast<int16_t*>(raw_data + 2));
+	const int16_t width = LESHORT(read_unaligned<int16_t>(raw_data + 0));
+	const int16_t height = LESHORT(read_unaligned<int16_t>(raw_data + 2));
 
 	// nonsense dimensions mean load() will reject the patch data and create
 	// an empty texture, so don't let them inflate the allocation either
@@ -347,10 +348,10 @@ void PatchTextureLoader::load(uint8_t* data) const
 	int16_t offsety = 0;
 	if (Res_ValidatePatchData(patch_data, patch_size))
 	{
-		width = LESHORT(*reinterpret_cast<int16_t*>(patch_data + 0));
-		height = LESHORT(*reinterpret_cast<int16_t*>(patch_data + 2));
-		offsetx = LESHORT(*reinterpret_cast<int16_t*>(patch_data + 4));
-		offsety = LESHORT(*reinterpret_cast<int16_t*>(patch_data + 6));
+		width = LESHORT(read_unaligned<int16_t>(patch_data + 0));
+		height = LESHORT(read_unaligned<int16_t>(patch_data + 2));
+		offsetx = LESHORT(read_unaligned<int16_t>(patch_data + 4));
+		offsety = LESHORT(read_unaligned<int16_t>(patch_data + 6));
 	}
 
 	Texture* texture = createTexture(data, width, height, true);
@@ -384,7 +385,7 @@ void Res_DrawPngIntoTexture(
 
 	const std::unique_ptr<uint8_t[]> buffer(new uint8_t[loader.size()]);
 	loader.load(buffer.get());
-	const auto* patch = reinterpret_cast<const Texture*>(buffer.get());
+	const auto* patch = ptr_cast<const Texture>(buffer.get());
 
 	const int x1 = std::max(xoffs, 0);
 	const int x2 = std::min(xoffs + patch->mWidth - 1, texture->mWidth - 1);
@@ -611,7 +612,7 @@ bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xoffs, in
 	uint32_t pos = 8;
 	while (pos + 8 <= size)
 	{
-		const uint32_t length = BELONG(*reinterpret_cast<const uint32_t*>(data + pos));
+		const uint32_t length = BELONG(read_unaligned<uint32_t>(data + pos));
 		const uint8_t* chunk_type = data + pos + 4;
 
 		if (memcmp(chunk_type, "IDAT", 4) == 0 or memcmp(chunk_type, "IEND", 4) == 0)
@@ -619,8 +620,8 @@ bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xoffs, in
 
 		if (memcmp(chunk_type, "grAb", 4) == 0 and length == 8 and pos + 16 <= size)
 		{
-			xoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(*reinterpret_cast<const uint32_t*>(data + pos + 8))));
-			yoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(*reinterpret_cast<const uint32_t*>(data + pos + 12))));
+			xoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + 8))));
+			yoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + 12))));
 			return true;
 		}
 
@@ -648,8 +649,8 @@ void PngTextureLoader::readHeader()
 	{
 		uint8_t data[data_size];
 		mRawResourceAccessor->loadResource(mResId, data, data_size);
-		mWidth = BELONG(*reinterpret_cast<uint32_t*>(data + 16));
-		mHeight = BELONG(*reinterpret_cast<uint32_t*>(data + 20));
+		mWidth = BELONG(read_unaligned<uint32_t>(data + 16));
+		mHeight = BELONG(read_unaligned<uint32_t>(data + 20));
 		mBitDepth = data[24];
 		mColorType = data[25];
 	}
