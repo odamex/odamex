@@ -344,11 +344,11 @@ static inline void Wipe_DrawBurnGeneric()
 			if (fgdelta > 0 && fgdelta < 63)
 			{
 				int bglevel = 64 - fgdelta;
-				Wipe_Blend(&to[x * colstep], &from[x], fgdelta, bglevel);
+				Wipe_Blend(&to[static_cast<ptrdiff_t>(x) * colstep], &from[x], fgdelta, bglevel);
 			}
 			else if (fgdelta == 0)
 			{
-				to[x * colstep] = from[x];
+				to[static_cast<ptrdiff_t>(x) * colstep] = from[x];
 			}
 		}
 
@@ -409,7 +409,7 @@ static inline void Wipe_DrawFadeGeneric()
 	for (int y = 0; y < surface_height; y++)
 	{
 		for (int x = 0; x < surface_width; x++)
-			Wipe_Blend(&to[x * colstep], &from[x], fadedelta, bglevel);
+			Wipe_Blend(&to[static_cast<ptrdiff_t>(x) * colstep], &from[x], fadedelta, bglevel);
 
 		from += surface_width;
 		to += rowstep;

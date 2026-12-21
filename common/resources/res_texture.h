@@ -291,7 +291,7 @@ public:
 
 	[[nodiscard]] const palindex_t* getColumn(int col) const
 	{
-		return mData + (mHeight * col);
+		return mData + (static_cast<ptrdiff_t>(mHeight) * col);
 	}
 
 	// Wraps a column index into the texture's width. mWidthMask only tiles
@@ -308,13 +308,13 @@ public:
 	// True color ARGB color plane.
 	[[nodiscard]] const argb_t* getARGBColumn(int col) const
 	{
-		return mARGBData ? mARGBData + (mHeight * col) : nullptr;
+		return mARGBData ? mARGBData + (static_cast<ptrdiff_t>(mHeight) * col) : nullptr;
 	}
 
 	// Transparency mask plane, or nullptr when every pixel is drawn.
 	[[nodiscard]] const uint8_t* getMaskColumn(int col) const
 	{
-		return mMask ? mMask + (mHeight * col) : nullptr;
+		return mMask ? mMask + (static_cast<ptrdiff_t>(mHeight) * col) : nullptr;
 	}
 
 	fixed_t				mScaleX{};

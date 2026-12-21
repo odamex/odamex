@@ -682,7 +682,7 @@ void r_dimpatchD_SSE2(IWindowSurface* surface, argb_t color, int alpha, int x1, 
 	const __m128i vec_alphacolor	= _mm_mullo_epi16(vec_color, _mm_set1_epi16(alpha));
 	const __m128i vec_invalpha		= _mm_set1_epi16(256 - alpha);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (x1 * colstep);
+	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
 
 	for (int rowcount = count; rowcount > 0; --rowcount)
 	{

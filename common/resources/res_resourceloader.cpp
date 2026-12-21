@@ -138,16 +138,16 @@ void Res_DrawPatchIntoTexture(
 
 			if (y1 <= y2)
 			{
-				palindex_t* dest = texture->mData + (texheight * x) + y1;
+				palindex_t* dest = texture->mData + (static_cast<ptrdiff_t>(texheight) * x) + y1;
 				const palindex_t* source = post + 3;
 				memcpy(dest, source, y2 - y1 + 1);
 
 				if (texture->mMask)
-					memset(texture->mMask + (texheight * x) + y1, 1, y2 - y1 + 1);
+					memset(texture->mMask + (static_cast<ptrdiff_t>(texheight) * x) + y1, 1, y2 - y1 + 1);
 
 				if (texture->mARGBData)
 				{
-					argb_t* argb_dest = texture->mARGBData + (texheight * x) + y1;
+					argb_t* argb_dest = texture->mARGBData + (static_cast<ptrdiff_t>(texheight) * x) + y1;
 					for (int i = 0; i < y2 - y1 + 1; i++)
 						argb_dest[i] = argb_t(static_cast<uint32_t>(palette->basecolors[dest[i]]) | argb_t::alphaMask());
 				}
@@ -407,8 +407,8 @@ void Res_DrawPngIntoTexture(
 
 		if (texture->mARGBData and patch->mARGBData)
 		{
-			const argb_t* argb_source = patch->mARGBData + (patch->mHeight * (x - xoffs)) + (y1 - yoffs);
-			argb_t* argb_dest = texture->mARGBData + (texture->mHeight * x) + y1;
+			const argb_t* argb_source = patch->mARGBData + (static_cast<ptrdiff_t>(patch->mHeight) * (x - xoffs)) + (y1 - yoffs);
+			argb_t* argb_dest = texture->mARGBData + (static_cast<ptrdiff_t>(texture->mHeight) * x) + y1;
 
 			for (int y = y1; y <= y2; y++, argb_source++, argb_dest++)
 			{
@@ -533,7 +533,7 @@ void InMemoryTextureLoader::load(uint8_t* data) const
 {
 	[[maybe_unused]] const Texture* texture = createTexture(data, mWidth, mHeight);	// read by clients only
 	#if CLIENT_APP
-	memcpy(texture->mData, mSourceData.get(), mWidth * mHeight * sizeof(palindex_t));
+	memcpy(texture->mData, mSourceData.get(), static_cast<size_t>(mWidth) * mHeight * sizeof(palindex_t));
 	#endif
 }
 

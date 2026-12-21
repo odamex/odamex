@@ -627,7 +627,7 @@ void R_InitFireSky(sky_t* sky)
 	if (not tex) return;
 	const int width = tex->mWidth;
 	const int height = tex->mHeight;
-	sky->firetexturedata = Z_Malloc<byte>(width * height, PU_LEVEL);
+	sky->firetexturedata = Z_Malloc<byte>(static_cast<size_t>(width) * height, PU_LEVEL);
 	for (int i = 0 ; i < width*height; i++)
 	{
 		sky->firetexturedata[i] = 0;

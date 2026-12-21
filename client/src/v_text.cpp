@@ -677,7 +677,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 	}
 
 	x = x / char_size * char_size;
-	byte* destline = mSurface->getBuffer() + (y * surface_pitch);
+	byte* destline = mSurface->getBuffer() + (static_cast<ptrdiff_t>(y) * surface_pitch);
 
 	while (*str && x <= (surface_width - char_size))
 	{
@@ -707,7 +707,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 		if (mSurface->getBitsPerPixel() == 8)
 		{
 			const byte* source = &ConChars[c * 128];
-			palindex_t* dest = static_cast<palindex_t*>(destline) + (x * colstep);
+			palindex_t* dest = static_cast<palindex_t*>(destline) + (static_cast<ptrdiff_t>(x) * colstep);
 			for (int z = 0; z < 8; z++)
 			{
 				// repeat each scanline based on scale
@@ -721,7 +721,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 						// repeat each pixel based on scale
 						for (int sx = 0; sx < scale; ++sx)
 						{
-							palindex_t* pixel = dest + (((a*scale) + sx) * colstep);
+							palindex_t* pixel = dest + (static_cast<ptrdiff_t>((a*scale) + sx) * colstep);
 							*pixel = (*pixel & mask) ^ color;
 						}
 					}
@@ -733,7 +733,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 		else
 		{
 			byte* source = &ConChars[c * 128];
-			argb_t* dest = reinterpret_cast<argb_t*>(destline) + (x * colstep);
+			argb_t* dest = reinterpret_cast<argb_t*>(destline) + (static_cast<ptrdiff_t>(x) * colstep);
 			for (int z = 0; z < 8; z++)
 			{
 				// repeat each scanline based on scale
@@ -748,7 +748,7 @@ void DCanvas::PrintStr(int x, int y, const char* str, int default_color, bool us
 						// repeat each pixel based on scale
 						for (int sx = 0; sx < scale; ++sx)
 						{
-							argb_t* pixel = dest + (((a*scale) + sx) * colstep);
+							argb_t* pixel = dest + (static_cast<ptrdiff_t>((a*scale) + sx) * colstep);
 							*pixel = (*pixel & mask) ^ color;
 						}
 					}
@@ -786,7 +786,7 @@ bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
 
 	// Each CONCHARS glyph is 8 rows of 8 colour bytes followed by 8 mask
 	// bytes, where a mask byte of 0 means the pixel is drawn.
-	const byte* glyph = ::ConChars.data() + (static_cast<int>(c) * 128);
+	const byte* glyph = ::ConChars.data() + (static_cast<ptrdiff_t>(c) * 128);
 
 	int first_row = -1;
 	int last_row = -1;
@@ -794,7 +794,7 @@ bool V_DrawRuleChar(const DCanvas* canvas, byte c, int x, int y,
 
 	for (int row = 0; row < 8; row++)
 	{
-		const byte* colors = glyph + (row * 16);
+		const byte* colors = glyph + (static_cast<ptrdiff_t>(row) * 16);
 		const byte* mask = colors + 8;
 
 		for (int col = 0; col < 8; col++)

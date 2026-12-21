@@ -1113,7 +1113,7 @@ void V_DoPaletteEffects()
 		{
 			// [SL] Load palette_num from disk and setup game_palette
 			current_palette_num = palette_num;
-			const byte* data = Res_LoadResource<byte>(palette_res_id, PU_CACHE) + (palette_num * 768);
+			const byte* data = Res_LoadResource<byte>(palette_res_id, PU_CACHE) + (static_cast<ptrdiff_t>(palette_num) * 768);
 
 			for (int i = 0; i < 256; i++, data += 3)
 			{

@@ -591,7 +591,7 @@ bool ISDL20TextureWindowSurfaceManager::presentDue()
 	if (refresh <= 0)
 		refresh = 60;
 
-	const auto interval = std::chrono::nanoseconds(1000000000LL / (refresh * PRESENTS_PER_REFRESH));
+	const auto interval = std::chrono::nanoseconds(1000000000LL / (static_cast<int64_t>(refresh) * PRESENTS_PER_REFRESH));
 	const auto now = std::chrono::steady_clock::now();
 
 	if (now < mNextPresent)

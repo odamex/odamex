@@ -160,7 +160,7 @@ void V_FillTexture(Texture* dest_texture, const Texture* source_texture)
 void V_FillGradient(Texture* dest_texture, palindex_t start_color, palindex_t end_color, int dist)
 {
 	palindex_t* dest = dest_texture->mData;
-	memset(dest, end_color, dest_texture->mWidth * dest_texture->mHeight * sizeof(palindex_t));
+	memset(dest, end_color, static_cast<size_t>(dest_texture->mWidth) * dest_texture->mHeight * sizeof(palindex_t));
 
 	if (dist > 0)
 	{
@@ -405,7 +405,7 @@ Texture* OFont::createGlyph(int width, int height,
 	{
 		// the planes follow the texture, inside the same allocation
 		byte* extra = reinterpret_cast<byte*>(texture) + base_size;
-		memset(extra, 0, 2 * pixels);
+		memset(extra, 0, size_t{2} * pixels);
 
 		*coverage_plane = extra;
 		*fill_plane = reinterpret_cast<palindex_t*>(extra + pixels);
@@ -450,7 +450,7 @@ void OFont::printCharacter(const DCanvas* canvas, int& x, int& y, char c) const
 
 void OFont::printText(const DCanvas* canvas, int x, int y, int color, const char* str) const
 {
-	V_ColorMap = translationref_t(Ranges + (color * 256));
+	V_ColorMap = translationref_t(Ranges + (static_cast<ptrdiff_t>(color) * 256));
 
 	while (*str)
 	{
@@ -1075,7 +1075,7 @@ void TrueTypeFont::buildGlyphs()
 		{
 			// set the color plane to a solid
 			memset(texture->mData, TRANSLATION_RANGE_START,
-			       tex_width * tex_height * sizeof(palindex_t));
+			       static_cast<size_t>(tex_width) * tex_height * sizeof(palindex_t));
 		}
 
 		// Set the glyph's bearing only after the fill: filling from a
@@ -1100,17 +1100,17 @@ void TrueTypeFont::buildGlyphs()
 		const byte* source = reinterpret_cast<const byte*>(face->glyph->bitmap.buffer);
 
 		if (fill_plane)
-			memcpy(fill_plane, texture->mData, tex_width * tex_height * sizeof(palindex_t));
+			memcpy(fill_plane, texture->mData, static_cast<size_t>(tex_width) * tex_height * sizeof(palindex_t));
 
 		// coverage masks, in the texture's column-major layout
-		body.assign(tex_width * tex_height, 0);
-		coverage.assign(tex_width * tex_height, 0);
+		body.assign(static_cast<size_t>(tex_width) * tex_height, 0);
+		coverage.assign(static_cast<size_t>(tex_width) * tex_height, 0);
 
 		// coverage of one bitmap pixel, 0 outside the bitmap
 		const auto sample = [&](int gx, int gy) -> byte {
 			if (gx < 0 or gx >= bitmap_width)
 				return 0;
-			const byte* row = source + (pitch * gy);
+			const byte* row = source + (static_cast<ptrdiff_t>(pitch) * gy);
 			if (face->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
 				return ((row[gx >> 3] >> (7 - (gx & 7))) & 1) ? 255 : 0;	// 1 bit per pixel, MSB first
 			return row[gx];
@@ -1133,7 +1133,7 @@ void TrueTypeFont::buildGlyphs()
 
 		if (decorated)
 		{
-			deco.assign(tex_width * tex_height, 0);
+			deco.assign(static_cast<size_t>(tex_width) * tex_height, 0);
 
 			for (int x = 0; x < tex_width; x++)
 			{

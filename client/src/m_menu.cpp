@@ -1400,7 +1400,7 @@ static forceinline void R_RenderFire(int x, int y)
 	{
 		PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer()) + (y * rowstep) + (x * colstep);
 		const palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +
-								(b * fire_surface->getRowStepInPixels());
+								(static_cast<ptrdiff_t>(b) * IWindowSurface::getRowStepInPixels());
 		y += CleanYfac;
 
 		for (int a = 0; a < fire_surface_width; a++, to += xscale * colstep,
@@ -1430,7 +1430,7 @@ static forceinline void R_RenderFire(int x, int y)
 	{
 		PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer()) + (y * rowstep) + (x * colstep);
 		const palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +
-								(b * fire_surface->getRowStepInPixels());
+								(static_cast<ptrdiff_t>(b) * IWindowSurface::getRowStepInPixels());
 		y += CleanYfac;
 
 		for (int a = 0; a < fire_surface_width; a++, to += CleanXfac * colstep,
@@ -1494,7 +1494,7 @@ static void M_PlayerSetupDrawer()
 			const int colstep = fire_surface->getColStepInPixels();
 
 			palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +
-								((fire_surface_height - 3) * rowstep);
+								(static_cast<ptrdiff_t>(fire_surface_height - 3) * rowstep);
 			for (int a = 0; a < fire_surface_width; a++, from += colstep)
 				*from = *(from + (rowstep << 1)) = M_Random();
 
@@ -1508,7 +1508,7 @@ static void M_PlayerSetupDrawer()
 
 				// fire_surface_width - 1 columns right is the last pixel of the
 				// same line: the horizontal wrap, not a stride.
-				unsigned int top = *p + *(p + ((fire_surface_width - 1) * colstep)) + *(p + colstep);
+				unsigned int top = *p + *(p + (static_cast<ptrdiff_t>(fire_surface_width - 1) * colstep)) + *(p + colstep);
 				unsigned int bottom = *(pixel + (rowstep << 2));
 				unsigned int c1 = (top + bottom) >> 2;
 				if (c1 > 1)
@@ -1542,7 +1542,7 @@ static void M_PlayerSetupDrawer()
 
 				// special case: last pixel on line
 				p = pixel + (rowstep << 1);
-				top = *p + *(p - colstep) + *(p - ((fire_surface_width - 1) * colstep));
+				top = *p + *(p - colstep) + *(p - (static_cast<ptrdiff_t>(fire_surface_width - 1) * colstep));
 				bottom = *(pixel + (rowstep << 2));
 				c1 = (top + bottom) >> 2;
 				if (c1 > 1)

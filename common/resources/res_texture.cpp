@@ -622,7 +622,7 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 	const int16_t patch_count = LESHORT(*reinterpret_cast<const int16_t*>(data + 20));
 	for (int16_t j = 0; j < patch_count; j++)
 	{
-		const uint8_t* patch_data = data + 22 + (10 * j);
+		const uint8_t* patch_data = data + 22 + (ptrdiff_t{10} * j);
 
 		tex_def.mPatchDefs.emplace_back();
 		CompositeTextureDefinition::PatchDef& patch_def = tex_def.mPatchDefs.back();
@@ -671,7 +671,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 
 	for (int32_t i = 0; i < pnames_count; i++)
 	{
-		const char* str = reinterpret_cast<const char*>(pnames_raw_data + 4 + (8 * i));
+		const char* str = reinterpret_cast<const char*>(pnames_raw_data + 4 + (ptrdiff_t{8} * i));
 		const OString lump_name = OStringToUpper(str, 8);
 
 		ResourceId res_id = Res_GetResourceId(lump_name, NS_PATCHES);
@@ -1667,12 +1667,12 @@ void Res_FillPlaneTexture(Texture* dest, const Texture* source)
 	{
 		const int sx = std::min<int>(xfrac >> FRACBITS, source->mWidth - 1);
 
-		const palindex_t* source_column = source->mData + (source->mHeight * sx);
-		palindex_t* dest_column = dest->mData + (height * x);
+		const palindex_t* source_column = source->mData + (static_cast<ptrdiff_t>(source->mHeight) * sx);
+		palindex_t* dest_column = dest->mData + (static_cast<ptrdiff_t>(height) * x);
 
 		const argb_t* source_argb_column =
-		    dest_argb ? source->mARGBData + (source->mHeight * sx) : nullptr;
-		argb_t* dest_argb_column = dest_argb ? dest_argb + (height * x) : nullptr;
+		    dest_argb ? source->mARGBData + (static_cast<ptrdiff_t>(source->mHeight) * sx) : nullptr;
+		argb_t* dest_argb_column = dest_argb ? dest_argb + (static_cast<ptrdiff_t>(height) * x) : nullptr;
 
 		fixed_t yfrac = 0;
 		for (int y = 0; y < height; y++, yfrac += ystep)

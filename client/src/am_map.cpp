@@ -1103,13 +1103,13 @@ void AM_clearFB(am_color_t color)
 	if (pixelsize == 1)
 	{
 		for (int i = 0; i < count; i++)
-			memset(fb + (i * stride), color.index, run);
+			memset(fb + (static_cast<ptrdiff_t>(i) * stride), color.index, run);
 	}
 	else
 	{
 		for (int i = 0; i < count; i++)
 		{
-			auto* line = reinterpret_cast<argb_t*>(fb + (i * stride));
+			auto* line = reinterpret_cast<argb_t*>(fb + (static_cast<ptrdiff_t>(i) * stride));
 			for (int j = 0; j < run; j++)
 				line[j] = color.rgb;
 		}
@@ -1299,7 +1299,7 @@ static inline void PUTDOT_THICK(
 
 static inline void PUTDOT_THICK(int x, int y, argb_t color)
 {
-	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *(reinterpret_cast<argb_t*>(fb + (y * f_p) + (x * f_cs))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2, f_cs >> 2);
+	PUTDOT_THICK<argb_t>(x, y, color, [](int x, int y, argb_t color){ *(reinterpret_cast<argb_t*>(fb + (y * f_p) + (static_cast<ptrdiff_t>(x) * f_cs))) = color; }, reinterpret_cast<argb_t*>(fb), f_p >> 2, f_cs >> 2);
 }
 
 static inline void PUTDOT_THICK(int x, int y, byte color)

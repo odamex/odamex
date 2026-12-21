@@ -839,7 +839,7 @@ void DCanvas::DrawGlyphBlended(const palindex_t* fill, const byte* coverage,
 	{
 		// the planes are column-major, matching the glyph's texture
 		const int plane_column = (col - x) * height;
-		byte* dest = buffer + (y1 * surface_pitch) + (col * mSurface->getColStepInBytes());
+		byte* dest = buffer + (y1 * surface_pitch) + (static_cast<ptrdiff_t>(col) * mSurface->getColStepInBytes());
 
 		for (int row = y1; row < y2; row++)
 		{
@@ -893,7 +893,7 @@ void DCanvas::DrawGlyphClipped(EWrapperCode drawer, const Texture* glyph, int x,
 	if (mSurface == I_GetPrimarySurface())
 		V_MarkRect(x1, y1, x2 - x1, y2 - y1);
 
-	byte* dest = mSurface->getBuffer() + (y1 * surface_pitch) + (x1 * colstep);
+	byte* dest = mSurface->getBuffer() + (y1 * surface_pitch) + (static_cast<ptrdiff_t>(x1) * colstep);
 	for (int col = x1; col < x2; col++, dest += colstep)
 	{
 		const uint8_t* mask = glyph->getMaskColumn(col - x);

@@ -82,7 +82,7 @@ void r_dimpatchD_MMX(IWindowSurface* surface, argb_t color, int alpha, int x1, i
 	const __m64 vec_alphacolor	= _mm_mullo_pi16(vec_color, _mm_set1_pi16(alpha));
 	const __m64 vec_invalpha	= _mm_set1_pi16(256 - alpha);
 
-	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (x1 * colstep);
+	argb_t* dest = reinterpret_cast<argb_t*>(surface->getBuffer()) + (y1 * rowstep) + (static_cast<ptrdiff_t>(x1) * colstep);
 
 	for (int rowcount = count; rowcount > 0; --rowcount)
 	{

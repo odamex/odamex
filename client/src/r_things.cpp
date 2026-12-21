@@ -295,7 +295,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 		//		used it, but the prefered way to change a thing's colors
 		//		is now with the palette field.
 		translated = true;
-		ctx.draw.dcol.translation = translationref_t(translationtables + ((MAXPLAYERS-1)*256) +
+		ctx.draw.dcol.translation = translationref_t(translationtables + (static_cast<ptrdiff_t>(MAXPLAYERS-1)*256) +
 			( (vis->mobjflags & mask(MF_TRANSLATION)).to_int() >> (MF_TRANSSHIFT-8) ));
 	}
 	int id = vis->mo && vis->mo->player ? vis->mo->player->id : 0;

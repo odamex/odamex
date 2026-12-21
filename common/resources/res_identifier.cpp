@@ -102,7 +102,7 @@ bool Res_ValidatePatchData(const uint8_t* data, size_t length)
 //
 bool Res_ValidateFlatData(const uint8_t* /*data*/, size_t length)
 {
-	return (length == 64 * 64 or length == 128 * 128 or length == 256 * 256);
+	return (length == size_t{64} * 64 or length == size_t{128} * 128 or length == size_t{256} * 256);
 }
 
 
