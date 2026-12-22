@@ -1991,6 +1991,15 @@ void SV_ClientFullUpdate(player_t &pl)
 		SV_SendUserInfo(*it, cl);
 	}
 
+	// Avatar configuration needs to happen ASAP following level load, so it goes into ClientFullUpdate.
+	for (auto& voodooInfo : voodoostarts)
+	{
+		if (voodooInfo.mobj)
+		{
+			SV_AwarenessUpdate(pl, voodooInfo.mobj, AwarenessEnum::ALWAYS_AWARE);
+		}
+	}
+
 	// update levelstate
 	cl->messenger->Reliable().Write (SVC_LevelState(::levelstate.serialize()));
 
