@@ -735,6 +735,24 @@ constexpr int LOW_SCOREBOARD_TIME_X = 118;
 constexpr int PLAYER_COLOR_SIZE = 7;     // width and height of a player's color box
 constexpr int NAME_INDENT = PLAYER_COLOR_SIZE + 2; // names start just past the box
 
+// Team board: right edges of the stat columns, from the left of each team's
+// panel, and the rows below the column headers.
+constexpr int TEAM_POINTS_X = 168; // PTS in CTF
+constexpr int TEAM_FRAGS_X = 164;  // FRG in the other team games
+constexpr int TEAM_STAT_X = 200;   // LIV, FRG or K/D
+constexpr int TEAM_PING_X = 232;   // PNG, and the width of the panel
+constexpr int TEAM_INFO_ROW = 11;
+constexpr int TEAM_PLAYERS_ROW = 22;
+
+// Low-resolution team board: right edges of the stat columns, and the row
+// the players start on below each team's line.
+constexpr int LOW_TEAM_CTF_PLAYERS_X = 34; // PPL in CTF
+constexpr int LOW_TEAM_PLAYERS_X = 22;     // PPL in the other team games
+constexpr int LOW_TEAM_POINTS_X = 62;      // PTS in CTF
+constexpr int LOW_TEAM_FRAGS_X = 50;       // FRG in the other team games
+constexpr int LOW_TEAM_STAT_X = 90;        // LIV, FRG or K/D
+constexpr int LOW_TEAM_PLAYERS_ROW = 14;
+
 static int GetLongestTeamWidth()
 {
 	int color;
@@ -1118,8 +1136,12 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 			break;
 		}
 
+		const int headerY = yOffset + y;
+		const int infoY = headerY + TEAM_INFO_ROW;
+		const int playersY = headerY + TEAM_PLAYERS_ROW;
+
 		// Column headers
-		hud::DrawText(xOffset + 9, yOffset + y, hud_scalescoreboard,
+		hud::DrawText(xOffset + NAME_INDENT, headerY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_LEFT, hud::Y_TOP,
 			"Name", CR_GREY, true);
@@ -1127,19 +1149,19 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::DrawText(xOffset + 168, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_POINTS_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "PTS", CR_GREY, true);
-				hud::DrawText(xOffset + 200, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "LIV", CR_GREY, true);
 			}
 			else
 			{
-				hud::DrawText(xOffset + 168, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_POINTS_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "PTS", CR_GREY, true);
-				hud::DrawText(xOffset + 200, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "FRG", CR_GREY, true);
 			}
@@ -1148,24 +1170,24 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::DrawText(xOffset + 164, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_FRAGS_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "FRG", CR_GREY, true);
-				hud::DrawText(xOffset + 200, y, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(xOffset + TEAM_STAT_X, headerY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "LIV", CR_GREY,
 				              true);
 			}
 			else
 			{
-				hud::DrawText(xOffset + 164, yOffset + y, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_FRAGS_X, headerY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              "FRG", CR_GREY, true);
-				hud::DrawText(xOffset + 200, y, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(xOffset + TEAM_STAT_X, headerY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "K/D", CR_GREY,
 				              true);
 			}
 		}
-		hud::DrawText(xOffset + 232, yOffset + y, hud_scalescoreboard,
+		hud::DrawText(xOffset + TEAM_PING_X, headerY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_RIGHT, hud::Y_TOP,
 			"PNG", CR_GREY, true);
@@ -1173,7 +1195,7 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
 
 		const int bottomLineY = y + 19;
-		for (short xi = xOffset; xi < xOffset + 232; xi += 2)
+		for (int xi = xOffset; xi < xOffset + TEAM_PING_X; xi += 2)
 		{
 			hud::DrawTranslatedTexture(xi, y + 8, hud_scalescoreboard,
 				hud::X_CENTER, hud::Y_MIDDLE,
@@ -1187,7 +1209,7 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 
 		// Team Info
 		str = hud::TeamName(color, i);
-		hud::DrawText(xOffset + 9, yOffset + y + 11, hud_scalescoreboard,
+		hud::DrawText(xOffset + NAME_INDENT, infoY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_LEFT, hud::Y_TOP,
 			str.c_str(), color, true);
@@ -1196,22 +1218,22 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 			if (g_lives)
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(xOffset + 168, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_POINTS_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 				hud::TeamLives(str, color, i);
-				hud::DrawText(xOffset + 200, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 			}
 			else
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(xOffset + 168, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_POINTS_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 				str = hud::TeamFrags(color, i);
-				hud::DrawText(xOffset + 200, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 			}
@@ -1221,39 +1243,40 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 			if (g_lives)
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(xOffset + 164, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_FRAGS_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 				hud::TeamLives(str, color, i);
-				hud::DrawText(xOffset + 200, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 			}
 			else
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(xOffset + 164, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_FRAGS_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 				str = hud::TeamKD(color, i);
-				hud::DrawText(xOffset + 200, yOffset + y + 11, hud_scalescoreboard,
+				hud::DrawText(xOffset + TEAM_STAT_X, infoY, hud_scalescoreboard,
 				              hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP,
 				              str.c_str(), color, true);
 			}
 		}
 		str = hud::TeamPing(color, i);
-		hud::DrawText(xOffset + 232, yOffset + y + 11, hud_scalescoreboard,
+		hud::DrawText(xOffset + TEAM_PING_X, infoY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_RIGHT, hud::Y_TOP,
 			str.c_str(), color, true);
 
 		// Ingame Players
 		byte limit = extra_rows + 4;
-		hud::EATeamPlayerColors(xOffset, yOffset + y + 22, 7, 7, hud_scalescoreboard,
+		hud::EATeamPlayerColors(xOffset, playersY, PLAYER_COLOR_SIZE, PLAYER_COLOR_SIZE,
+			hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_LEFT, hud::Y_TOP,
 			1, limit, i);
-		hud::EATeamPlayerNames(xOffset + 9, yOffset + y + 22, hud_scalescoreboard,
+		hud::EATeamPlayerNames(xOffset + NAME_INDENT, playersY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_LEFT, hud::Y_TOP,
 			1, limit, i, true);
@@ -1261,19 +1284,19 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::EATeamPlayerPoints(xOffset + 168, yOffset + y + 22,
+				hud::EATeamPlayerPoints(xOffset + TEAM_POINTS_X, playersY,
 				                        hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                        hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerLives(xOffset + 200, yOffset + y + 22,
+				hud::EATeamPlayerLives(xOffset + TEAM_STAT_X, playersY,
 				                       hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                       hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
 			}
 			else
 			{
-				hud::EATeamPlayerPoints(xOffset + 168, yOffset + y + 22,
+				hud::EATeamPlayerPoints(xOffset + TEAM_POINTS_X, playersY,
 				                        hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                        hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerFrags(xOffset + 200, yOffset + y + 22,
+				hud::EATeamPlayerFrags(xOffset + TEAM_STAT_X, playersY,
 				                       hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                       hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
 			}
@@ -1282,24 +1305,24 @@ void drawTeamScores(player_t *player, int& y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::EATeamPlayerFrags(xOffset + 164, yOffset + y + 22,
+				hud::EATeamPlayerFrags(xOffset + TEAM_FRAGS_X, playersY,
 				                       hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                       hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerLives(xOffset + 200, yOffset + y + 22,
+				hud::EATeamPlayerLives(xOffset + TEAM_STAT_X, playersY,
 				                       hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                       hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
 			}
 			else
 			{
-				hud::EATeamPlayerFrags(xOffset + 164, yOffset + y + 22,
+				hud::EATeamPlayerFrags(xOffset + TEAM_FRAGS_X, playersY,
 				                       hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
 				                       hud::X_RIGHT, hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerKD(xOffset + 200, yOffset + y + 22, hud_scalescoreboard,
+				hud::EATeamPlayerKD(xOffset + TEAM_STAT_X, playersY, hud_scalescoreboard,
 				                    hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                    hud::Y_TOP, 1, limit, i, true);
 			}
 		}
-		hud::EATeamPlayerPings(xOffset + 232, yOffset + y + 22, hud_scalescoreboard,
+		hud::EATeamPlayerPings(xOffset + TEAM_PING_X, playersY, hud_scalescoreboard,
 			hud::X_CENTER, hud::Y_MIDDLE,
 			hud::X_RIGHT, hud::Y_TOP,
 			1, limit, i, true);
@@ -1586,54 +1609,54 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 	std::string str;
 
 	// Column headers
-	hud::DrawText(-137, y, hud_scalescoreboard,
+	hud::DrawText(-LOW_SCOREBOARD_EDGE + NAME_INDENT, y, hud_scalescoreboard,
 	              hud::X_CENTER, hud::Y_MIDDLE,
 	              hud::X_LEFT, hud::Y_TOP,
 	              "Name", CR_GREY, true);
 
 	if (sv_gametype == GM_CTF)
 	{
-		hud::DrawText(34, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-		              hud::X_RIGHT, hud::Y_TOP, "PPL", CR_GREY, true);
+		hud::DrawText(LOW_TEAM_CTF_PLAYERS_X, y, hud_scalescoreboard, hud::X_CENTER,
+		              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "PPL", CR_GREY, true);
 		if (g_lives)
 		{
-			hud::DrawText(62, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "PTS", CR_GREY, true);
-			hud::DrawText(90, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "LIV", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_POINTS_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "PTS", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_STAT_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "LIV", CR_GREY, true);
 		}
 		else
 		{
-			hud::DrawText(62, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "PTS", CR_GREY, true);
-			hud::DrawText(90, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_POINTS_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "PTS", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_STAT_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
 		}
 	}
 	else
 	{
-		hud::DrawText(22, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-		              hud::X_RIGHT, hud::Y_TOP, "PPL", CR_GREY, true);
+		hud::DrawText(LOW_TEAM_PLAYERS_X, y, hud_scalescoreboard, hud::X_CENTER,
+		              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "PPL", CR_GREY, true);
 		if (g_lives)
 		{
-			hud::DrawText(50, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
-			hud::DrawText(90, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "LIV", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_FRAGS_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_STAT_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "LIV", CR_GREY, true);
 		}
 		else
 		{
-			hud::DrawText(50, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
-			hud::DrawText(90, y, hud_scalescoreboard, hud::X_CENTER, hud::Y_MIDDLE,
-			              hud::X_RIGHT, hud::Y_TOP, "K/D", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_FRAGS_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "FRG", CR_GREY, true);
+			hud::DrawText(LOW_TEAM_STAT_X, y, hud_scalescoreboard, hud::X_CENTER,
+			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, "K/D", CR_GREY, true);
 		}
 	}
-	hud::DrawText(118, y, hud_scalescoreboard,
+	hud::DrawText(LOW_SCOREBOARD_TIME_X, y, hud_scalescoreboard,
 	              hud::X_CENTER, hud::Y_MIDDLE,
 	              hud::X_RIGHT, hud::Y_TOP,
 	              "MIN", CR_GREY, true);
-	hud::DrawText(146, y, hud_scalescoreboard,
+	hud::DrawText(LOW_SCOREBOARD_EDGE, y, hud_scalescoreboard,
 	              hud::X_CENTER, hud::Y_MIDDLE,
 	              hud::X_RIGHT, hud::Y_TOP,
 	              "PNG", CR_GREY, true);
@@ -1643,6 +1666,8 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 	for (int i = 0; i < sv_teamsinplay; i++)
 	{
 		color = V_GetTextColor(GetTeamInfo(static_cast<team_t>(i))->TextColor);
+		const int infoY = y + yOffset + 3;
+		const int playersY = y + yOffset + LOW_TEAM_PLAYERS_ROW;
 
 		const int bottomLineY = y + yOffset + 11;
 		for (int xi = -LOW_SCOREBOARD_EDGE + 1; xi < LOW_SCOREBOARD_EDGE; xi += 2) {
@@ -1658,7 +1683,7 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 
 		// Team Info
 		str = hud::TeamName(color, i);
-		hud::DrawText(-137, y + yOffset + 3, hud_scalescoreboard,
+		hud::DrawText(-LOW_SCOREBOARD_EDGE + NAME_INDENT, infoY, hud_scalescoreboard,
 		              hud::X_CENTER, hud::Y_MIDDLE,
 		              hud::X_LEFT, hud::Y_TOP,
 		              str.c_str(), color, true);
@@ -1666,29 +1691,29 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		if (sv_gametype == GM_CTF)
 		{
 			str = hud::TeamPlayers(color, i);
-			hud::DrawText(34, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+			hud::DrawText(LOW_TEAM_CTF_PLAYERS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 			              true);
 
 			if (g_lives)
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(62, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_POINTS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 				hud::TeamLives(str, color, i);
-				hud::DrawText(90, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_STAT_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 			}
 			else
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(62, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_POINTS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 				str = hud::TeamFrags(color, i);
-				hud::DrawText(90, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_STAT_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 			}
@@ -1696,47 +1721,48 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		else
 		{
 			str = hud::TeamPlayers(color, i);
-			hud::DrawText(22, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+			hud::DrawText(LOW_TEAM_PLAYERS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 			              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 			              true);
 
 			if (g_lives)
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(50, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_FRAGS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 				hud::TeamLives(str, color, i);
-				hud::DrawText(90, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_STAT_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 			}
 			else
 			{
 				str = hud::TeamPoints(color, i);
-				hud::DrawText(50, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_FRAGS_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 				str = hud::TeamKD(color, i);
-				hud::DrawText(90, y + yOffset + 3, hud_scalescoreboard, hud::X_CENTER,
+				hud::DrawText(LOW_TEAM_STAT_X, infoY, hud_scalescoreboard, hud::X_CENTER,
 				              hud::Y_MIDDLE, hud::X_RIGHT, hud::Y_TOP, str.c_str(), color,
 				              true);
 			}
 		}
 
 		str = hud::TeamPing(color, i);
-		hud::DrawText(146, y + yOffset + 3, hud_scalescoreboard,
+		hud::DrawText(LOW_SCOREBOARD_EDGE, infoY, hud_scalescoreboard,
 		              hud::X_CENTER, hud::Y_MIDDLE,
 		              hud::X_RIGHT, hud::Y_TOP,
 		              str.c_str(), color, true);
 
 		// Ingame Players
 		byte limit = extra_rows + 4;
-		hud::EATeamPlayerColors(-146, y + yOffset + 14, 7, 7, hud_scalescoreboard,
+		hud::EATeamPlayerColors(-LOW_SCOREBOARD_EDGE, playersY, PLAYER_COLOR_SIZE,
+		                        PLAYER_COLOR_SIZE, hud_scalescoreboard,
 		                        hud::X_CENTER, hud::Y_MIDDLE,
 		                        hud::X_LEFT, hud::Y_TOP,
 		                        1, limit, i);
-		hud::EATeamPlayerNames(-137, y + yOffset + 14, hud_scalescoreboard,
+		hud::EATeamPlayerNames(-LOW_SCOREBOARD_EDGE + NAME_INDENT, playersY, hud_scalescoreboard,
 		                       hud::X_CENTER, hud::Y_MIDDLE,
 		                       hud::X_LEFT, hud::Y_TOP,
 		                       1, limit, i, true);
@@ -1745,19 +1771,19 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::EATeamPlayerPoints(62, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerPoints(LOW_TEAM_POINTS_X, playersY, hud_scalescoreboard,
 				                        hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                        hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerLives(90, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerLives(LOW_TEAM_STAT_X, playersY, hud_scalescoreboard,
 				                       hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                       hud::Y_TOP, 1, limit, i, true);
 			}
 			else
 			{
-				hud::EATeamPlayerPoints(62, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerPoints(LOW_TEAM_POINTS_X, playersY, hud_scalescoreboard,
 				                        hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                        hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerFrags(90, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerFrags(LOW_TEAM_STAT_X, playersY, hud_scalescoreboard,
 				                       hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                       hud::Y_TOP, 1, limit, i, true);
 			}
@@ -1766,35 +1792,35 @@ void drawLowTeamScores(player_t *player, int y, byte extra_rows) {
 		{
 			if (g_lives)
 			{
-				hud::EATeamPlayerFrags(50, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerFrags(LOW_TEAM_FRAGS_X, playersY, hud_scalescoreboard,
 				                       hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                       hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerLives(90, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerLives(LOW_TEAM_STAT_X, playersY, hud_scalescoreboard,
 				                       hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                       hud::Y_TOP, 1, limit, i, true);
 			}
 			else
 			{
-				hud::EATeamPlayerFrags(50, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerFrags(LOW_TEAM_FRAGS_X, playersY, hud_scalescoreboard,
 				                       hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                       hud::Y_TOP, 1, limit, i, true);
-				hud::EATeamPlayerKD(90, y + yOffset + 14, hud_scalescoreboard,
+				hud::EATeamPlayerKD(LOW_TEAM_STAT_X, playersY, hud_scalescoreboard,
 				                    hud::X_CENTER, hud::Y_MIDDLE, hud::X_RIGHT,
 				                    hud::Y_TOP, 1, limit, i, true);
 			}
 		}
 
-		hud::EATeamPlayerTimes(118, y + yOffset + 14, hud_scalescoreboard,
+		hud::EATeamPlayerTimes(LOW_SCOREBOARD_TIME_X, playersY, hud_scalescoreboard,
 		                       hud::X_CENTER, hud::Y_MIDDLE,
 		                       hud::X_RIGHT, hud::Y_TOP,
 		                       1, limit, i, true);
-		hud::EATeamPlayerPings(146, y + yOffset + 14, hud_scalescoreboard,
+		hud::EATeamPlayerPings(LOW_SCOREBOARD_EDGE, playersY, hud_scalescoreboard,
 		                       hud::X_CENTER, hud::Y_MIDDLE,
 		                       hud::X_RIGHT, hud::Y_TOP,
 		                       1, limit, i, true);
 
 		int count = std::max(hud::CountTeamPlayers(i), 4);
-		yOffset += 14 + count * 8;
+		yOffset += LOW_TEAM_PLAYERS_ROW + (count * 8);
 	}
 
 	y += yOffset;
