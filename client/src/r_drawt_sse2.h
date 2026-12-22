@@ -45,6 +45,7 @@ public:
 	explicit SlopeColumnSSE2(const drawplanecol_t& d) :
 			iu(_mm_set1_ps(d.iu)), iv(_mm_set1_ps(d.iv)), id(_mm_set1_ps(d.id)),
 			ius(_mm_set1_ps(d.iustep)), ivs(_mm_set1_ps(d.ivstep)), ids(_mm_set1_ps(d.idstep)),
+			// NOLINTNEXTLINE(readability-magic-numbers) - the row of each lane
 			fi(_mm_setr_ps(0.0f, 1.0f, 2.0f, 3.0f)),
 			umask(_mm_set1_epi32(d.umask)), vmask(_mm_set1_epi32(d.vmask)),
 			ushift(_mm_cvtsi32_si128(d.ushift)), vshift(_mm_cvtsi32_si128(d.vshift))
@@ -71,7 +72,8 @@ public:
 				_mm_and_si128(_mm_sra_epi32(ufrac, ushift), umask),
 				_mm_and_si128(_mm_sra_epi32(vfrac, vshift), vmask)));
 
-		fi = _mm_add_ps(fi, _mm_set1_ps(4.0f));
+		constexpr float ROWS_PER_STEP = 4.0f; // one per lane
+		fi = _mm_add_ps(fi, _mm_set1_ps(ROWS_PER_STEP));
 
 		if (SLOPELIGHT)
 		{

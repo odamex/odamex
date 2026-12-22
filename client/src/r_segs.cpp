@@ -124,7 +124,7 @@ inline void R_BlastMaskedSegColumn(rendercontext_t& ctx, void (*drawfunc)(render
 	if (ctx.draw.dcol.source == nullptr or ctx.sprite.spryscale <= 0)
 		return;
 
-	ctx.draw.dcol.iscale = 0xffffffffu / static_cast<unsigned>(ctx.sprite.spryscale);
+	ctx.draw.dcol.iscale = R_ScaleToIScale(ctx.sprite.spryscale);
 
 	// R_FillWallHeightArray uses centeryfrac and so should we.
 	// Otherwise we can have textures drawing at different
@@ -152,7 +152,7 @@ inline void R_BlastSolidSegColumn(rendercontext_t& ctx, void (*drawfunc)(renderc
 		return;
 
 	// TODO: move iscale calculation outside this function
-	ctx.draw.dcol.iscale = FixedMul(0xffffffffu / static_cast<unsigned>(scale), ctx.seg.wallscaley);
+	ctx.draw.dcol.iscale = FixedMul(R_ScaleToIScale(scale), ctx.seg.wallscaley);
 	ctx.draw.dcol.texturefrac = ctx.draw.dcol.texturemid +
 	                   FixedMul(((ctx.draw.dcol.yl + 1) << FRACBITS) - centeryfrac, ctx.draw.dcol.iscale);
 
@@ -473,7 +473,8 @@ void R_RenderMaskedSegRange(rendercontext_t& ctx, drawseg_t* ds, int x1, int x2)
 	// killough 4/11/98: draw translucent 2s normal textures
 	// [RH] modified because we don't use user-definable
 	//		translucency maps
-	if (ctx.bsp.curline->linedef->lucency < 240)
+	constexpr int MIN_OPAQUE_LUCENCY = 240; // from here up the line is drawn solid
+	if (ctx.bsp.curline->linedef->lucency < MIN_OPAQUE_LUCENCY)
 	{
 		R_SetLucentDrawFuncs(ctx);
 		ctx.draw.dcol.translevel = ctx.bsp.curline->linedef->lucency << 8;

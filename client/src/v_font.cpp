@@ -60,6 +60,10 @@ static const palindex_t DOOM_FONT_RANGE_END		= 0x5F;
 
 namespace {
 
+// FreeType's FT_Fixed values are 16.16 and its FT_Pos metrics are 26.6.
+constexpr float FT_FIXED_ONE = 65536.0f;
+constexpr int FT_POS_SHIFT = 6;
+
 //
 // V_FindDecorationColor
 //
@@ -656,7 +660,9 @@ void SmallDoomFont::buildGlyphs()
 		mCharacters[charnum] = mCharacters[charnum - 32];
 
 	// add blank glyphs for any not present in the font
-	const Texture* blank_texture = createGlyph((4 * scale) >> FRACBITS, (7 * scale) >> FRACBITS);
+	const int blank_width = (4 * scale) >> FRACBITS;
+	const int blank_height = (7 * scale) >> FRACBITS;
+	const Texture* blank_texture = createGlyph(blank_width, blank_height);
 
 	for (const Texture*& character : mCharacters)
 	{
@@ -718,7 +724,8 @@ void LargeDoomFont::buildGlyphs()
 		mCharacters[charnum] = mCharacters[charnum - 32];
 
 	// add blank glyphs for any not present in the font
-	const Texture* blank_texture = createGlyph((12 * scale) >> FRACBITS, (12 * scale) >> FRACBITS);
+	const int blank_size = (12 * scale) >> FRACBITS;
+	const Texture* blank_texture = createGlyph(blank_size, blank_size);
 
 	for (const Texture*& character : mCharacters)
 	{
@@ -797,8 +804,10 @@ uint32_t V_FontAxisTag(const char* tag)
 	std::array<byte, 4> c = { ' ', ' ', ' ', ' ' };
 	for (int i = 0; i < 4 and tag and tag[i]; i++)
 		c[i] = static_cast<byte>(tag[i]);
-	return (static_cast<uint32_t>(c[0]) << 24) | (static_cast<uint32_t>(c[1]) << 16) |
-	       (static_cast<uint32_t>(c[2]) << 8)  |  static_cast<uint32_t>(c[3]);
+	uint32_t value = 0;
+	for (const byte b : c)
+		value = (value << 8) | b;
+	return value;
 }
 
 namespace {
@@ -843,8 +852,8 @@ void V_ApplyFontVariations(FT_Library library, FT_Face face,
 				static_cast<char>((axis.tag >> 8) & 0xFF),  static_cast<char>(axis.tag & 0xFF), '\0',
 			};
 			PrintFmt(PRINT_HIGH, "font {} axis '{}': min={:.1f} def={:.1f} max={:.1f} -> {:.1f}\n",
-			         lumpname, tag.data(), axis.minimum / 65536.0f, axis.def / 65536.0f,
-			         axis.maximum / 65536.0f, coords[i] / 65536.0f);
+			         lumpname, tag.data(), axis.minimum / FT_FIXED_ONE, axis.def / FT_FIXED_ONE,
+			         axis.maximum / FT_FIXED_ONE, coords[i] / FT_FIXED_ONE);
 		}
 	}
 
@@ -955,7 +964,7 @@ void TrueTypeFont::buildGlyphs()
 	// Hinting rounds advances, so this converges in steps.
 	if (rescaled and FT_Load_Char(face, '0', load_flags) == 0)
 	{
-		int fit_width = (face->glyph->advance.x >> 6) - bold;
+		int fit_width = (face->glyph->advance.x >> FT_POS_SHIFT) - bold;
 		if (mCellWidth > 0)
 			fit_width = mCellWidth - std::max(1, mCellWidth / 8) - bold;
 		else if (mDigitWidth > 0)
@@ -967,7 +976,7 @@ void TrueTypeFont::buildGlyphs()
 			if (FT_Load_Char(face, '0', load_flags) != 0)
 				break;
 
-			const int advance = face->glyph->advance.x >> 6;
+			const int advance = face->glyph->advance.x >> FT_POS_SHIFT;
 			if (advance <= 0 or advance == fit_width)
 				break;
 
@@ -1037,8 +1046,8 @@ void TrueTypeFont::buildGlyphs()
 			ink_below = std::max(ink_below, height - face->glyph->bitmap_top + pad_bottom);
 		}
 
-		mAdvanceX[charnum] = (mCellWidth > 0) ? mCellWidth : (face->glyph->advance.x >> 6) + bold;
-		mAdvanceY[charnum] = face->glyph->advance.y >> 6;
+		mAdvanceX[charnum] = (mCellWidth > 0) ? mCellWidth : (face->glyph->advance.x >> FT_POS_SHIFT) + bold;
+		mAdvanceY[charnum] = face->glyph->advance.y >> FT_POS_SHIFT;
 
 		const int tex_width = (width > 0) ? width + pad_left + pad_right : 0;
 		const int tex_height = (height > 0) ? height + pad_top + pad_bottom : 0;
@@ -1111,7 +1120,7 @@ void TrueTypeFont::buildGlyphs()
 				return 0;
 			const byte* row = source + (static_cast<ptrdiff_t>(pitch) * gy);
 			if (face->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
-				return ((row[gx >> 3] >> (7 - (gx & 7))) & 1) ? 255 : 0;	// 1 bit per pixel, MSB first
+				return (row[gx / 8] & (0x80 >> (gx % 8))) ? 255 : 0;	// 1 bit per pixel, MSB first
 			return row[gx];
 		};
 
@@ -1125,7 +1134,8 @@ void TrueTypeFont::buildGlyphs()
 				const int index = ((gx + pad_left) * tex_height) + (gy + pad_top);
 
 				coverage[index] = pixel;
-				if (pixel > 127)
+				constexpr byte HALF_COVERED = 127; // above this the pixel is in the body
+				if (pixel > HALF_COVERED)
 					body[index] = 1;
 			}
 		}
@@ -1216,11 +1226,11 @@ void TrueTypeFont::buildGlyphs()
 		}
 	}
 
-	mAscent = face->size->metrics.ascender >> 6;
-	mHeight = face->size->metrics.height >> 6;
+	mAscent = face->size->metrics.ascender >> FT_POS_SHIFT;
+	mHeight = face->size->metrics.height >> FT_POS_SHIFT;
 
 	if (mHeight <= 0)
-		mHeight = mAscent - (face->size->metrics.descender >> 6);
+		mHeight = mAscent - (face->size->metrics.descender >> FT_POS_SHIFT);
 
 	if (cap_bitmap_top >= 0)
 	{

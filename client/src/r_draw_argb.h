@@ -75,6 +75,10 @@ struct argbshadelut_t
 class ARGBShader
 {
 public:
+	// The alpha channel of the standard layout, which gets the fast path.
+	static constexpr int STANDARD_ALPHA_SHIFT = 24;
+	static constexpr uint32_t STANDARD_ALPHA_MASK = 0xFF000000u;
+
 	ARGBShader() = default;
 
 	explicit ARGBShader(const shaderef_t& colormap) :
@@ -102,7 +106,7 @@ public:
 		gshift = argb_t::greenShift();
 		bshift = argb_t::blueShift();
 
-		standard = ashift == 24 and rshift == 16 and gshift == 8 and bshift == 0;
+		standard = ashift == STANDARD_ALPHA_SHIFT and rshift == 16 and gshift == 8 and bshift == 0;
 	}
 
 	// All this just to make the rgb shader LUT be one lookup per channel.
@@ -110,7 +114,7 @@ public:
 	{
 		const uint32_t v = c;
 		if (standard)
-			return {(v & 0xFF000000u) |
+			return {(v & STANDARD_ALPHA_MASK) |
 			              (static_cast<uint32_t>(lut_r[(v >> 16) & 0xFF]) << 16) |
 			              (static_cast<uint32_t>(lut_g[(v >> 8) & 0xFF]) << 8) |
 			              static_cast<uint32_t>(lut_b[v & 0xFF])};
@@ -124,7 +128,7 @@ public:
 	[[nodiscard]] forceinline int alpha(const argb_t c) const
 	{
 		if (standard)
-			return static_cast<uint32_t>(c) >> 24;
+			return static_cast<uint32_t>(c) >> STANDARD_ALPHA_SHIFT;
 		return (static_cast<uint32_t>(c) >> ashift) & 0xFF;
 	}
 
@@ -203,7 +207,7 @@ public:
 private:
 	static int calculate_alpha(fixed_t translevel)
 	{
-		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
+		return R_TranslevelToAlpha(translevel);
 	}
 
 	const ARGBShader shader;

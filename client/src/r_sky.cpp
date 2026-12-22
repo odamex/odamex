@@ -331,14 +331,14 @@ void R_InitSkyMap()
 
 	if (fskyheight <= (128 << FRACBITS))
 	{
-		skytexturemid = 200 / 2 * FRACUNIT;
+		skytexturemid = VIRTUAL_HEIGHT / 2 * FRACUNIT;
 		skystretch = ((r_stretchsky != 0) and (consoleplayer().spectator or cmdstate.IsFreecam())) or
 		             (r_stretchsky == 1) or
 		             (r_stretchsky == 2 and sv_freelook and (cl_mouselook or joy_freelook));
 	}
 	else
 	{
-		skytexturemid = 199 << FRACBITS;
+		skytexturemid = (VIRTUAL_HEIGHT - 1) << FRACBITS;
 		skystretch = 0;
 	}
 
@@ -346,8 +346,8 @@ void R_InitSkyMap()
 
 	if (viewwidth && viewheight)
 	{
-		skyiscale = (200*FRACUNIT) / ((freelookviewheight * viewwidth) / viewwidth);
-		skyscale = (((freelookviewheight * viewwidth) / viewwidth) << FRACBITS) /(200);
+		skyiscale = (VIRTUAL_HEIGHT * FRACUNIT) / ((freelookviewheight * viewwidth) / viewwidth);
+		skyscale = (((freelookviewheight * viewwidth) / viewwidth) << FRACBITS) / VIRTUAL_HEIGHT;
 
 		skyiscale = FixedMul(skyiscale, FixedDiv(FieldOfView, 2048));
 		skyscale = FixedMul(skyscale, FixedDiv(2048, FieldOfView));
@@ -357,9 +357,10 @@ void R_InitSkyMap()
 	// The Heretic sky map is 256*200*4 maps.
 	sky1shift = 22+skystretch-16;
 	sky2shift = 22+skystretch-16;
-	if (defaultskytex and defaultskytex->mWidthBits >= 7)
+	constexpr int WIDTH_BITS_128 = 7; // skies 128 or more pixels wide
+	if (defaultskytex and defaultskytex->mWidthBits >= WIDTH_BITS_128)
 		sky1shift -= skystretch;
-	if (sky2texture and sky2texture->mWidthBits >= 7)
+	if (sky2texture and sky2texture->mWidthBits >= WIDTH_BITS_128)
 		sky2shift -= skystretch;
 
 	R_InitXToViewAngle();
@@ -912,6 +913,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 		// Texture comes from upper texture of reference sidedef
 		frontskytex = Res_CacheTexture(Res_GetAnimatedTextureResourceId(side->toptexture));
 
+		// NOLINTBEGIN(readability-magic-numbers) - MBF's sky transfer offsets
 		// Horizontal offset is turned into an angle offset,
 		// to allow sky rotation as well as careful positioning.
 		// However, the offset is scaled very small, so that it
@@ -920,6 +922,7 @@ void R_RenderSkyRange(rendercontext_t& ctx, visplane_t* pl)
 
 		// Vertical offset allows careful sky positioning.
 		sky1mid = side->rowoffset - (28*FRACUNIT);
+		// NOLINTEND(readability-magic-numbers)
 
 		// We sometimes flip the picture horizontally.
 		//

@@ -321,4 +321,22 @@ inline argb_t shaderef_t::shadeargb(const argb_t c) const
 // than what finesine/finecosine can give us.
 static constexpr double ANGLE_TO_RAD = 6.28318530717958647692 / 4294967296.0;
 
+// angle_t to degrees
+inline constexpr double ANGLE_TO_DEG = 360.0 / 4294967296.0;
+
+// The 0-255 blend weight of a fixed_t translucency level, taken in whole
+// Col2RGB8 steps.
+[[nodiscard]] inline int R_TranslevelToAlpha(fixed_t translevel)
+{
+	return std::clamp((translevel & ~COL2RGB8_LEVEL_MASK) >> 8, 0, 255);
+}
+
+// The column drawers' iscale for a positive 16.16 scale: 2^32 / scale, with
+// 2^32 - 1 as the numerator so that it fits in 32 bits.
+[[nodiscard]] inline fixed_t R_ScaleToIScale(fixed_t scale)
+{
+	constexpr uint32_t NUMERATOR = 0xffffffffu;
+	return static_cast<fixed_t>(NUMERATOR / static_cast<uint32_t>(scale));
+}
+
 void R_DrawLine(rendercontext_t& ctx, const v3fixed_t* inpt1, const v3fixed_t* inpt2, byte color);

@@ -1087,7 +1087,6 @@ void DCanvas::Dim(int x1, int y1, int w, int h, const std::string& color_str, fl
 
 	if (mSurface->getBitsPerPixel() == 8)
 	{
-		int bg;
 		int x, y;
 
 		const int amount = static_cast<int>(famount * 64.0f);
@@ -1108,9 +1107,7 @@ void DCanvas::Dim(int x1, int y1, int w, int h, const std::string& color_str, fl
 		{
 			for (x = 0; x < run; x++)
 			{
-				bg = bg2rgb[line[x]];
-				bg = (fg+bg) | 0x1f07c1f;
-				line[x] = RGB32k[0][0][bg&(bg>>15)];
+				line[x] = V_RGB32kLookup(fg + bg2rgb[line[x]]);
 			}
 		}
 	}
@@ -1118,7 +1115,8 @@ void DCanvas::Dim(int x1, int y1, int w, int h, const std::string& color_str, fl
 	{
 		const argb_t color = V_GammaCorrect(V_GetColorFromString(color_str));
 
-		r_dimpatchD(mSurface, color, static_cast<int>(famount * 256.0f), x1, y1, w, h);
+		const int alpha = static_cast<int>(famount * 256.0f);
+		r_dimpatchD(mSurface, color, alpha, x1, y1, w, h);
 	}
 }
 
@@ -1155,9 +1153,9 @@ void BuildTransTable(const palette_t* pal)
 		{
 			const argb_t color = palette_colors[y];
 
-			Col2RGB8[x][y] = (((color.getr() * x) >> 4) << 20)  |
-							  ((color.getg() * x )>> 4) |
-							 (((color.getb() * x) >> 4) << 10);
+			Col2RGB8[x][y] = (((color.getr() * x) >> 4) << COL2RGB8_RED_SHIFT) |
+			                 (( color.getg() * x) >> 4) |
+			                 (((color.getb() * x) >> 4) << COL2RGB8_BLUE_SHIFT);
 		}
 	}
 }

@@ -499,6 +499,7 @@ void R_AddLine (rendercontext_t& ctx, const seg_t *line)
 		return;
 	}
 
+	// NOLINTNEXTLINE(readability-magic-numbers) - one of 32 debug colors
 	ctx.draw.dcol.color = ((line - R_GetSegs().data()) & 31) * 4;	// [RH] Color if not texturing line
 
 	// translate the line seg endpoints from world-space to camera-space,

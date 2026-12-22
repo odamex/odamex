@@ -126,7 +126,7 @@ class QuadTranslucentFuncNEON
 public:
 	QuadTranslucentFuncNEON(const drawcolumn_t& d) : shademap(d.colormap.m_shademap)
 	{
-		fga = std::clamp(static_cast<int>((d.translevel & ~0x03FF) >> 8), 0, 255);
+		fga = R_TranslevelToAlpha(d.translevel);
 		bga = 255 - fga;
 
 		mfga = vdup_n_u8(static_cast<uint8_t>(fga));

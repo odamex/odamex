@@ -366,7 +366,7 @@ void R_DrawVisSprite(rendercontext_t& ctx, vissprite_t *vis, int /*x1*/, int /*x
 	ctx.draw.dcol.masktexturedata = texture->mMask;
 
 	ctx.draw.dcol.masked = true;
-	ctx.draw.dcol.iscale = 0xffffffffu / static_cast<unsigned>(vis->yscale);
+	ctx.draw.dcol.iscale = R_ScaleToIScale(vis->yscale);
 	ctx.draw.dcol.texturemid = vis->texturemid;
 	ctx.sprite.spryscale = vis->yscale;
 	ctx.sprite.sprtopscreen = centeryfrac - FixedMulWide(ctx.draw.dcol.texturemid, ctx.sprite.spryscale);
@@ -572,6 +572,7 @@ void R_DrawHitBox(rendercontext_t& ctx, const AActor* thing)
 	vertices[7].y = thing->y - thing->radius;
 	vertices[7].z = thing->z + thing->height;
 
+	// NOLINTBEGIN(readability-magic-numbers) - the corners of the box
 	// draw bottom square
 	R_DrawLine(ctx, &vertices[0], &vertices[1], color);
 	R_DrawLine(ctx, &vertices[0], &vertices[2], color);
@@ -589,6 +590,7 @@ void R_DrawHitBox(rendercontext_t& ctx, const AActor* thing)
 	R_DrawLine(ctx, &vertices[1], &vertices[5], color);
 	R_DrawLine(ctx, &vertices[2], &vertices[6], color);
 	R_DrawLine(ctx, &vertices[3], &vertices[7], color);
+	// NOLINTEND(readability-magic-numbers)
 }
 
 
@@ -683,15 +685,18 @@ void R_ProjectSprite(rendercontext_t& ctx, AActor *thing, int fakeside)
 	{
 		const angle_t ang = R_PointToAngle(thingx, thingy);
 
-		// 16-angle sprite rotations
+		// 16-angle sprite rotations: the top four bits of the angle pick one.
+		constexpr int ROTATION_SHIFT = 28;
+		// The same offset as vanilla's 8 rotations.
+		const angle_t bias = static_cast<angle_t>(ANG45 / 2) * 9;
 		if (sprframe->resource[0] == sprframe->resource[1])
 		{
-			rot = (ang - thing->angle + static_cast<angle_t>(ANG45 / 2) * 9) >> 28;
+			rot = (ang - thing->angle + bias) >> ROTATION_SHIFT;
 		}
 		else
 		{
-			rot = (ang - thing->angle + (static_cast<angle_t>(ANG45 / 2) * 9) -
-			       static_cast<angle_t>(ANG180 / 16)) >> 28;
+			rot = (ang - thing->angle + bias - static_cast<angle_t>(ANG180 / 16)) >>
+			      ROTATION_SHIFT;
 		}
 	}
 
@@ -980,7 +985,7 @@ void R_DrawPSprite(rendercontext_t& ctx, const pspdef_t& psp, ActorFlags1 flags)
 	const fixed_t sy = ctx.sprite.boby;
 
 	// calculate edges of the shape
-	fixed_t tx = sx - ((320 / 2) << FRACBITS) - sideoffs;
+	fixed_t tx = sx - ((VIRTUAL_WIDTH / 2) << FRACBITS) - sideoffs;
 	const int x1 = (centerxfrac + FixedMul(tx, pspritexscale)) >> FRACBITS;
 
 	if (x1 > viewwidth)		// off the right side
@@ -1493,8 +1498,9 @@ BEGIN_COMMAND(drawsegstats)
 	    static_cast<double>(s.sprites) / frames, s.peak_sprites);
 	PrintFmt(PRINT_HIGH, "  clip scan        avg {:.0f} entries/frame, {:.1f}% overlap a sprite\n",
 	    scanned, overlap);
+	constexpr double BYTES_PER_MB = 1024.0 * 1024.0;
 	PrintFmt(PRINT_HIGH, "  scan traffic     {:.2f} MB/frame at {} bytes per entry\n",
-	    scanned * static_cast<double>(sizeof(clipextent_t)) / (1024.0 * 1024.0),
+	    scanned * static_cast<double>(sizeof(clipextent_t)) / BYTES_PER_MB,
 	    static_cast<uint32_t>(sizeof(clipextent_t)));
 
 	spriteclip_stats = SpriteClipStats();
@@ -1594,7 +1600,7 @@ void R_ProjectParticle (rendercontext_t& ctx, const particle_t *particle, const 
 		vis->startfrac = particle->color;
 		vis->res_id = NO_PARTICLE_SPRITE;
 		vis->texture = nullptr;
-		vis->translucency = 65535;
+		vis->translucency = FRACUNIT - 1;
 	}
 	else
 	{

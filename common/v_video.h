@@ -399,9 +399,35 @@ inline void DCanvas::DrawColoredLucentTextureCleanNoMove (const Texture* texture
 // This is the screen updated by I_FinishUpdate.
 extern	DCanvas *screen;
 
-// Translucency tables
+// Translucency tables.
+// Col2RGB8 has a row for each 1/64 step of a fixed_t blend level.
+// Its entries keep green, blue and red in 10-bit fields at bits
+// 0, 10 and 20, so two entries can be added at once.
+// V_RGB32kLookup turns such a sum back into a palette index.
+inline constexpr int COL2RGB8_LEVEL_SHIFT = FRACBITS - 6;
+inline constexpr fixed_t COL2RGB8_LEVEL_MASK = (1 << COL2RGB8_LEVEL_SHIFT) - 1;
+inline constexpr int COL2RGB8_BLUE_SHIFT = 10;
+inline constexpr int COL2RGB8_RED_SHIFT = 20;
+
 extern argb_t Col2RGB8[65][256];
 extern palindex_t RGB32k[32][32][32];
+
+// The Col2RGB8 row for a fixed_t blend level from 0 to FRACUNIT.
+[[nodiscard]] forceinline const argb_t* V_Col2RGB8Row(fixed_t level)
+{
+	return Col2RGB8[level >> COL2RGB8_LEVEL_SHIFT];
+}
+
+// The palette index for a sum of two Col2RGB8 entries.
+// The OR and the fold pack the top five bits of each 10-bit
+// field into a 15-bit RGB32k index.
+[[nodiscard]] forceinline palindex_t V_RGB32kLookup(uint32_t sum)
+{
+	constexpr uint32_t LOW_BITS = 0x1f07c1f; // the low five bits of each field
+	constexpr int FOLD_SHIFT = 15;
+	const uint32_t mix = sum | LOW_BITS;
+	return RGB32k[0][0][mix & (mix >> FOLD_SHIFT)];
+}
 
 void V_Init();
 void V_Close();
@@ -471,8 +497,7 @@ forceinline palindex_t rt_blend2(const palindex_t bg, const int bga, const palin
 	const argb_t bgARGB = Col2RGB8[bga >> 2][bg];
 	const argb_t fgARGB = Col2RGB8[fga >> 2][fg];
 
-	const argb_t mix = (fgARGB + bgARGB) | 0x1f07c1f;
-	return RGB32k[0][0][mix & (mix >> 15)];
+	return V_RGB32kLookup(fgARGB + bgARGB);
 }
 
 template<>

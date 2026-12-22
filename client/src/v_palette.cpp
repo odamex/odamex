@@ -693,6 +693,7 @@ static float lightScale(float a)
 	static float e1 = exp(1.0f);
 	static float e1sube0 = e1 - exp(-1.0f);
 
+	// NOLINTNEXTLINE(readability-magic-numbers) - the formula above
 	return std::clamp(1.0f - ((e1 - static_cast<float>(exp((a * 2.0f) - 1.0f))) / e1sube0), 0.0f, 1.0f);
 }
 

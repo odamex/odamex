@@ -429,10 +429,11 @@ void R_ClipLine(const v2fixed_t* in1, const v2fixed_t* in2,
 	const fixed_t dy = in2->y - in1->y;
 	const fixed_t x = in1->x;
 	const fixed_t y = in1->y;
-	out1->x = x + FixedMulN<30>(lclip, dx);
-	out2->x = x + FixedMulN<30>(rclip, dx);
-	out1->y = y + FixedMulN<30>(lclip, dy);
-	out2->y = y + FixedMulN<30>(rclip, dy);
+	constexpr int CLIP_FRACBITS = 30; // lclip and rclip are 2.30 fractions of the line
+	out1->x = x + FixedMulN<CLIP_FRACBITS>(lclip, dx);
+	out2->x = x + FixedMulN<CLIP_FRACBITS>(rclip, dx);
+	out1->y = y + FixedMulN<CLIP_FRACBITS>(lclip, dy);
+	out2->y = y + FixedMulN<CLIP_FRACBITS>(rclip, dy);
 }
 
 void R_ClipLine(const vertex_t* in1, const vertex_t* in2,
@@ -1465,18 +1466,19 @@ static void R_InitViewWindow()
 		yaspectmul = 320 * 3 * FRACUNIT / (200 * 4);
 
 	// Calculate FieldOfView and CorrectFieldOfView
+	constexpr float DEGREES_PER_CIRCLE = 360.0f;
 	float desired_fov = 90.0f;
 	if (consoleplayer().camera && consoleplayer().camera->player)
 		desired_fov = std::clamp(consoleplayer().camera->player->fov, 45.0f, 135.0f);
 
-	FieldOfView = static_cast<int>(desired_fov * FINEANGLES / 360.0f);
+	FieldOfView = static_cast<int>(desired_fov * FINEANGLES / DEGREES_PER_CIRCLE);
 
 	if (V_UseWidescreen())
 	{
 		float am = (3.0f * I_GetSurfaceWidth()) / (4.0f * I_GetSurfaceHeight());
 		float radfov = desired_fov * PI / 180.0f;
 		float widefov = (2 * atan(am * tan(radfov / 2))) * 180.0f / PI;
-		CorrectFieldOfView = static_cast<int>(widefov * FINEANGLES / 360.0f);
+		CorrectFieldOfView = static_cast<int>(widefov * FINEANGLES / DEGREES_PER_CIRCLE);
 	}
 	else
  	{
@@ -1628,7 +1630,8 @@ BenchSummary R_SummariseFrameTimes(std::vector<double>& ms)
 	BenchSummary out{};
 	out.min = ms.front();
 	out.median = ms[ms.size() / 2];
-	out.p95 = ms[std::min(ms.size() - 1, ms.size() * 95 / 100)];
+	const std::size_t p95_index = ms.size() * 95 / 100;
+	out.p95 = ms[std::min(ms.size() - 1, p95_index)];
 
 	double total = 0.0;
 	for (const double v : ms)
@@ -1644,7 +1647,8 @@ double R_TimeOneView(AActor::AActorPtr* cam)
 	R_RenderView(cam);
 	const auto elapsed = std::chrono::steady_clock::now() - start;
 
-	return std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count() / 1.0e6;
+	constexpr double NS_PER_MS = 1.0e6;
+	return std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count() / NS_PER_MS;
 }
 
 void R_PrintBenchLine(const char* label, const BenchSummary& b)
@@ -1663,9 +1667,12 @@ BEGIN_COMMAND(r_benchmark)
 		return;
 	}
 
-	int frames = 200;
+	constexpr int DEFAULT_FRAMES = 200;
+	constexpr int MIN_FRAMES = 10;
+	constexpr int MAX_FRAMES = 20000;
+	int frames = DEFAULT_FRAMES;
 	if (argc > 1)
-		frames = std::clamp(ParseNum<int>(argv[1]).value_or(frames), 10, 20000);
+		frames = std::clamp(ParseNum<int>(argv[1]).value_or(frames), MIN_FRAMES, MAX_FRAMES);
 
 	cvar_t* swept = nullptr;
 	std::string value_a;
@@ -1753,7 +1760,7 @@ BEGIN_COMMAND(r_benchmark)
 	// two samples rendered the same scene.
 	PrintFmt(PRINT_HIGH, "  from  {:.2f},{:.2f},{:.2f}  angle {:.2f}\n",
 			FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz),
-			360.0 * static_cast<double>(viewangle) / 4294967296.0);
+			static_cast<double>(viewangle) * ANGLE_TO_DEG);
 
 	const BenchSummary sa = R_SummariseFrameTimes(a);
 

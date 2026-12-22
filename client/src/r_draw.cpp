@@ -458,15 +458,21 @@ void R_BuildClassicPlayerTranslation (int player, int color)
 {
 	const palette_t* pal = V_GetDefaultPalette();
 
+	// The player sprites are drawn in the green ramp, 0x70 to 0x7f.
+	constexpr int PLAYER_RAMP = 0x70;
+	constexpr int RAMP_SIZE = 16;
+
 	const auto buildtranslation = [&](int base)
 	{
-		for (int i = 0x70; i < 0x80; i++)
+		for (int i = 0; i < RAMP_SIZE; i++)
 		{
-			translationtables[i + (player * 256)] = base + (i & 0xf);
-			translationRGB[player][i - 0x70] = pal->basecolors[translationtables[i + (player * 256)]];
+			const int index = PLAYER_RAMP + i + (player * 256);
+			translationtables[index] = base + i;
+			translationRGB[player][i] = pal->basecolors[translationtables[index]];
 		}
 	};
 
+	// NOLINTBEGIN(readability-magic-numbers) - the ramp of each color
 	switch (color)
 	{
 		case COLOR_GREEN:
@@ -490,6 +496,7 @@ void R_BuildClassicPlayerTranslation (int player, int color)
 		default:
 			break;
 	}
+	// NOLINTEND(readability-magic-numbers)
 }
 
 void R_RebuildPlayerTintTables(int playerid)
@@ -1173,17 +1180,16 @@ class PaletteTranslucentLevelFunc
 public:
 	explicit PaletteTranslucentLevelFunc(const drawplanecol_t& d) : cbase(d.cbase)
 	{
-		const fixed_t level = d.translevel & ~0x3ff;
-		fg2rgb = Col2RGB8[level >> 10];
-		bg2rgb = Col2RGB8[(FRACUNIT - level) >> 10];
+		const fixed_t level = d.translevel & ~COL2RGB8_LEVEL_MASK;
+		fg2rgb = V_Col2RGB8Row(level);
+		bg2rgb = V_Col2RGB8Row(FRACUNIT - level);
 	}
 
 	forceinline void operator()(palindex_t c, unsigned int lightoff, palindex_t* dest) const
 	{
 		const unsigned int fg = fg2rgb[cbase[lightoff + c]];
 		const unsigned int bg = bg2rgb[*dest];
-		const unsigned int mix = (fg + bg) | 0x1f07c1f;
-		*dest = RGB32k[0][0][mix & (mix >> 15)];
+		*dest = V_RGB32kLookup(fg + bg);
 	}
 
 private:
@@ -1226,7 +1232,7 @@ private:
 	// it carries into the next.
 	static int calculate_alpha(fixed_t translevel)
 	{
-		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
+		return R_TranslevelToAlpha(translevel);
 	}
 
 	const argb_t*	sbase;
@@ -1519,8 +1525,11 @@ private:
 class PaletteFuzzyFunc
 {
 public:
+	// Vanilla darkens what is behind a fuzzy column with colormap 6.
+	static constexpr int FUZZ_COLORMAP = 6;
+
 	explicit PaletteFuzzyFunc(const drawcolumn_t& drawcolumn) :
-			colormap(&V_GetDefaultPalette()->maps, 6),
+			colormap(&V_GetDefaultPalette()->maps, FUZZ_COLORMAP),
 			fuzz(drawcolumn.fuzz), pitch(drawcolumn.pitch_in_pixels) { }
 
 	forceinline void operator()(byte /*c*/, palindex_t* dest) const
@@ -1559,7 +1568,7 @@ public:
 private:
 	static int calculate_alpha(fixed_t translevel)
 	{
-		return std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
+		return R_TranslevelToAlpha(translevel);
 	}
 
 	const shaderef_t& colormap;
@@ -1884,7 +1893,7 @@ public:
 private:
 	void calculate_alpha(fixed_t translevel)
 	{
-		fga = std::clamp((translevel & ~0x03FF) >> 8, 0, 255);
+		fga = R_TranslevelToAlpha(translevel);
 		bga = 255 - fga;
 	}
 
@@ -2334,7 +2343,8 @@ void R_InitializeScreenblocksCanvas()
 	if (border_texture)
 	{
 		// Support high resolution flats
-		screenblocks_surface->getDefaultCanvas()->FlatFill(border_texture, 0, 0, 320, 200);
+		screenblocks_surface->getDefaultCanvas()->FlatFill(border_texture, 0, 0,
+		                                                   VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 	}
 	else
 	{

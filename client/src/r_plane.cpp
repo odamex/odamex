@@ -67,6 +67,14 @@ static constexpr float flatheight = 64.0f;
 namespace
 {
 
+// A view offset as a planes' 16.16 texture base, wrapped to one 65536-unit
+// period first to keep the drawer's sum in range.
+double WrappedPlaneBase(double trans)
+{
+	constexpr double FRAC = 65536.0;
+	return (trans - (FRAC * floor(trans / FRAC))) * FRAC;
+}
+
 } // namespace
 
 // Depth of the portal view currently being rendered.
@@ -165,6 +173,7 @@ bool R_IsSkyboxPortal(const ResourceId res_id, const AActor* skybox)
 //
 // This way, different heights of the same flat and light level hash to different chains.
 //
+// NOLINTBEGIN(readability-magic-numbers) - hash multipliers and shifts
 forceinline unsigned visplane_hash(ResourceId res_id, int lightlevel, const plane_t& secplane)
 {
 	uint32_t h = static_cast<uint32_t>(res_id) * 0x9E3779B1u;
@@ -181,6 +190,7 @@ forceinline unsigned visplane_hash(ResourceId res_id, int lightlevel, const plan
 
 	return h & (MAXVISPLANES - 1);
 }
+// NOLINTEND(readability-magic-numbers)
 
 //
 // Clip values are the solid pixel bounding the range.
@@ -705,8 +715,8 @@ void R_DrawLevelPlaneColumns(rendercontext_t& ctx, const visplane_t* pl)
 	// Already 16.16: FIXED2DOUBLE's 1/65536 and the fixed conversion's 65536
 	// cancel, so eu/ev multiply the raw yslope entry. The base is wrapped to keep
 	// the sum in range.
-	ctx.draw.dpcol.ubase = (ctx.plane.pl_viewxtrans - (65536.0 * floor(ctx.plane.pl_viewxtrans / 65536.0))) * 65536.0;
-	ctx.draw.dpcol.vbase = (ctx.plane.pl_viewytrans - (65536.0 * floor(ctx.plane.pl_viewytrans / 65536.0))) * 65536.0;
+	ctx.draw.dpcol.ubase = WrappedPlaneBase(ctx.plane.pl_viewxtrans);
+	ctx.draw.dpcol.vbase = WrappedPlaneBase(ctx.plane.pl_viewytrans);
 
 	const double eu_base = ctx.plane.pl_planeheight * ctx.plane.pl_viewcos * ctx.plane.pl_xscale;
 	const double ev_base = ctx.plane.pl_planeheight * -ctx.plane.pl_viewsin * ctx.plane.pl_yscale;
@@ -785,8 +795,8 @@ void R_DrawLevelPlaneGroups(rendercontext_t& ctx, const visplane_t* pl)
 	// it, so they pick up the same choice.
 	const bool argb = R_SelectPlaneARGBShading(ctx, light, true);
 
-	ctx.draw.dpcol.ubase = (ctx.plane.pl_viewxtrans - (65536.0 * floor(ctx.plane.pl_viewxtrans / 65536.0))) * 65536.0;
-	ctx.draw.dpcol.vbase = (ctx.plane.pl_viewytrans - (65536.0 * floor(ctx.plane.pl_viewytrans / 65536.0))) * 65536.0;
+	ctx.draw.dpcol.ubase = WrappedPlaneBase(ctx.plane.pl_viewxtrans);
+	ctx.draw.dpcol.vbase = WrappedPlaneBase(ctx.plane.pl_viewytrans);
 
 	const double eu_base = ctx.plane.pl_planeheight * ctx.plane.pl_viewcos * ctx.plane.pl_xscale;
 	const double ev_base = ctx.plane.pl_planeheight * -ctx.plane.pl_viewsin * ctx.plane.pl_yscale;
@@ -1184,6 +1194,7 @@ void R_DrawSlopedPlane(rendercontext_t& ctx, visplane_t *pl)
 	const float slopevis = 8.0 * slopetan * 16.0 * 320.0 / static_cast<float>(I_GetSurfaceWidth());
 
 	ctx.plane.plight = (slopevis * ixscale * iyscale) / (zat - viewzd);
+	// NOLINTNEXTLINE(readability-magic-numbers) - the sloped planes' light-to-shade curve
 	ctx.plane.shade = (256.0 * 2.0) - ((pl->lightlevel + 16.0) * 256.0 / 128.0);
 
 	ctx.draw.basecolormap = pl->colormap;	// [RH] set basecolormap

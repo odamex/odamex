@@ -40,6 +40,19 @@ int CleanXfac, CleanYfac;
 
 EXTERN_CVAR(hud_transparency)
 
+namespace
+{
+
+// hud_transparency as a fixed_t blend level, in whole Col2RGB8 steps.
+fixed_t HudBlendLevel()
+{
+	constexpr fixed_t MAX_LEVEL = FRACUNIT - 1;
+	const auto translevel = static_cast<fixed_t>(MAX_LEVEL * hud_transparency);
+	return translevel & ~COL2RGB8_LEVEL_MASK;
+}
+
+} // namespace
+
 // The current set of column drawers (set in V_SetResolution)
 DCanvas::vdrawfunc *DCanvas::m_Drawfuncs;
 DCanvas::vdrawsfunc *DCanvas::m_Drawsfuncs;
@@ -150,17 +163,9 @@ void DCanvas::DrawLucentPatchP (const byte *source, const byte *mask, byte *dest
 		return;
 	}
 
-	argb_t *fg2rgb, *bg2rgb;
-
-	{
-		fixed_t fglevel, bglevel, translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		fg2rgb = Col2RGB8[fglevel>>10];
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* fg2rgb = V_Col2RGB8Row(fglevel);
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 
 	do
 	{
@@ -172,8 +177,7 @@ void DCanvas::DrawLucentPatchP (const byte *source, const byte *mask, byte *dest
 
 			fg = fg2rgb[fg];
 			bg = bg2rgb[bg];
-			fg = (fg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][fg & (fg>>15)];
+			*dest = V_RGB32kLookup(fg + bg);
 		}
 		source++;
 		if (mask)
@@ -193,18 +197,10 @@ void DCanvas::DrawLucentPatchSP (const byte *source, const byte *mask, byte *des
 		return;
 	}
 
-	argb_t *fg2rgb, *bg2rgb;
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* fg2rgb = V_Col2RGB8Row(fglevel);
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 	int c = 0;
-
-	{
-		fixed_t fglevel, bglevel, translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		fg2rgb = Col2RGB8[fglevel>>10];
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
 
 	do
 	{
@@ -216,8 +212,7 @@ void DCanvas::DrawLucentPatchSP (const byte *source, const byte *mask, byte *des
 
 			fg = fg2rgb[fg];
 			bg = bg2rgb[bg];
-			fg = (fg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][fg & (fg>>15)];
+			*dest = V_RGB32kLookup(fg + bg);
 		}
 		dest += pitch;
 		c += yinc;
@@ -277,17 +272,9 @@ void DCanvas::DrawTlatedLucentPatchP (const byte *source, const byte *mask, byte
 		return;
 	}
 
-	argb_t *fg2rgb, *bg2rgb;
-
-	{
-		fixed_t fglevel, bglevel, translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		fg2rgb = Col2RGB8[fglevel>>10];
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* fg2rgb = V_Col2RGB8Row(fglevel);
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 
 	do
 	{
@@ -299,8 +286,7 @@ void DCanvas::DrawTlatedLucentPatchP (const byte *source, const byte *mask, byte
 
 			fg = fg2rgb[fg];
 			bg = bg2rgb[bg];
-			fg = (fg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][fg & (fg>>15)];
+			*dest = V_RGB32kLookup(fg + bg);
 		}
 		source++;
 		if (mask)
@@ -321,17 +307,9 @@ void DCanvas::DrawTlatedLucentPatchSP (const byte *source, const byte *mask, byt
 	}
 
 	int c = 0;
-	argb_t *fg2rgb, *bg2rgb;
-
-	{
-		fixed_t fglevel, bglevel, translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		fg2rgb = Col2RGB8[fglevel>>10];
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* fg2rgb = V_Col2RGB8Row(fglevel);
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 
 	do
 	{
@@ -343,8 +321,7 @@ void DCanvas::DrawTlatedLucentPatchSP (const byte *source, const byte *mask, byt
 
 			fg = fg2rgb[fg];
 			bg = bg2rgb[bg];
-			fg = (fg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][fg & (fg>>15)];
+			*dest = V_RGB32kLookup(fg + bg);
 		}
 		dest += pitch;
 		c += yinc;
@@ -410,24 +387,15 @@ void DCanvas::DrawColorLucentPatchP (const byte *source, const byte *mask, byte 
 		return;
 	}
 
-	argb_t *bg2rgb;
-
-	{
-		fixed_t fglevel, bglevel, translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 
 	do
 	{
 		if (not mask or *mask)
 		{
-			unsigned int bg = bg2rgb[*dest];
-			bg = (bg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][bg & (bg>>15)];
+			const unsigned int bg = bg2rgb[*dest];
+			*dest = V_RGB32kLookup(bg + bg);
 		}
 		source++;
 		if (mask)
@@ -447,18 +415,8 @@ void DCanvas::DrawColorLucentPatchSP(const byte *source, const byte *mask, byte 
 		return;
 	}
 
-	argb_t *bg2rgb;
-
-	{
-		fixed_t fglevel;
-		fixed_t bglevel;
-		fixed_t translevel;
-
-		translevel = static_cast<fixed_t>(0xFFFF * hud_transparency);
-		fglevel = translevel & ~0x3ff;
-		bglevel = FRACUNIT-fglevel;
-		bg2rgb = Col2RGB8[bglevel>>10];
-	}
+	const fixed_t fglevel = HudBlendLevel();
+	const argb_t* bg2rgb = V_Col2RGB8Row(FRACUNIT - fglevel);
 
 	int c = 0;
 
@@ -466,9 +424,8 @@ void DCanvas::DrawColorLucentPatchSP(const byte *source, const byte *mask, byte 
 	{
 		if (not mask or mask[c >> 16])
 		{
-			unsigned int bg = bg2rgb[*dest];
-			bg = (bg+bg) | 0x1f07c1f;
-			*dest = RGB32k[0][0][bg & (bg>>15)];
+			const unsigned int bg = bg2rgb[*dest];
+			*dest = V_RGB32kLookup(bg + bg);
 		}
 		dest += pitch;
 		c += yinc;
@@ -1021,8 +978,8 @@ void DCanvas::DrawWrapper(EWrapperCode drawer, const Texture* texture, int x, in
 
 	// [FG] automatically center wide patches without horizontal offset
 	// (taken from dsda but inverted since we center above this)
-	if (texture->mWidth > 320 and texture->mOffsetX != 0)
-		x += (texture->mWidth - 320) / 2;
+	if (texture->mWidth > VIRTUAL_WIDTH and texture->mOffsetX != 0)
+		x += (texture->mWidth - VIRTUAL_WIDTH) / 2;
 
 #ifdef RANGECHECK
 	if (x < 0 or x + texture->mWidth > surface_width or y < 0 or y + texture->mHeight > surface_height)
@@ -1166,12 +1123,13 @@ void DCanvas::DrawIWrapper(EWrapperCode drawer, const Texture* texture, int x0, 
 {
 	int surface_width = mSurface->getWidth(), surface_height = mSurface->getHeight();
 
-	if (surface_width == 320 && surface_height == 200)
+	if (surface_width == VIRTUAL_WIDTH and surface_height == VIRTUAL_HEIGHT)
 		DrawWrapper(drawer, texture, x0, y0);
 	else
 		DrawSWrapper(drawer, texture,
-			 (surface_width * x0) / 320, (surface_height * y0) / 200,
-			 (surface_width * texture->mWidth) / 320, (surface_height * texture->mHeight) / 200);
+			 (surface_width * x0) / VIRTUAL_WIDTH, (surface_height * y0) / VIRTUAL_HEIGHT,
+			 (surface_width * texture->mWidth) / VIRTUAL_WIDTH,
+			 (surface_height * texture->mHeight) / VIRTUAL_HEIGHT);
 }
 
 //
@@ -1183,7 +1141,8 @@ void DCanvas::DrawCWrapper(EWrapperCode drawer, const Texture* texture, int x0, 
 	int surface_width = mSurface->getWidth(), surface_height = mSurface->getHeight();
 
 	if (CleanXfac == 1 && CleanYfac == 1)
-		DrawWrapper(drawer, texture, (x0-160) + (surface_width/2), (y0-100) + (surface_height/2));
+		DrawWrapper(drawer, texture, (x0 - (VIRTUAL_WIDTH / 2)) + (surface_width / 2),
+		            (y0 - (VIRTUAL_HEIGHT / 2)) + (surface_height / 2));
 	else
 		DrawSWrapper(drawer, texture,
 			(x0-160)*CleanXfac+(surface_width/2), (y0-100)*CleanYfac+(surface_height/2),

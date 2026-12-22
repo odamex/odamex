@@ -208,7 +208,7 @@ class QuadTranslucentFuncMMX
 public:
 	explicit QuadTranslucentFuncMMX(const drawcolumn_t& d) :
 			shademap(d.colormap.m_shademap),
-			fga(std::clamp((d.translevel & ~0x03FF) >> 8, 0, 255)),
+			fga(R_TranslevelToAlpha(d.translevel)),
 			bga(255 - fga),
 			mfga(_mm_set1_pi16(static_cast<int16_t>(fga))),
 			mbga(_mm_set1_pi16(static_cast<int16_t>(bga))),

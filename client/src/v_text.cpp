@@ -188,7 +188,8 @@ OFont* V_GetBannerFont(const char* lumpname, int pixel_scale)
 	pixel_scale = std::max(1, pixel_scale);
 	if (ui_font_hud.asInt() == FONT_BITMAP)
 		return V_GetBitmapFontScaled("FONT_BIG", pixel_scale);
-	return V_GetShadowFont(lumpname, 12 * pixel_scale);
+	const int banner_size = 12; // pixels at a pixel_scale of 1
+	return V_GetShadowFont(lumpname, banner_size * pixel_scale);
 }
 
 
