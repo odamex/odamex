@@ -2114,7 +2114,8 @@ void Table_InitTanToAngle(void)
 {
    for (int i = 0; i <= SLOPERANGE; ++i)
    {
-      double angle = atan2(static_cast<double>(i), static_cast<double>(SLOPERANGE)) / 6.28318530718;
+      constexpr double TAU = 6.28318530718;
+      const double angle = atan2(static_cast<double>(i), static_cast<double>(SLOPERANGE)) / TAU;
 
       tantoangle_acc[i] = static_cast<angle_t>(angle * ANG360);
    }

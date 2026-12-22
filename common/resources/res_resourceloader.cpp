@@ -249,6 +249,7 @@ uint16_t FlatTextureLoader::getWidth() const
 	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
 
 	if (size == sizeof(palindex_t) * 64 * 64 or
+	    // NOLINTNEXTLINE(readability-magic-numbers) - the flat's size
 	    size == sizeof(palindex_t) * 64 * 65 or		// Hexen scrolling flat
 	    size == sizeof(palindex_t) * 64 * 128)		// Hexen scrolling flat
 		return 64;
@@ -279,6 +280,10 @@ uint16_t FlatTextureLoader::getHeight() const
 }
 
 
+// The size of every raw image resource.
+constexpr uint16_t RAW_WIDTH = 320;
+constexpr uint16_t RAW_HEIGHT = 200;
+
 //
 // RawTextureLoader::getWidth
 //
@@ -288,8 +293,8 @@ uint16_t FlatTextureLoader::getHeight() const
 uint16_t RawTextureLoader::getWidth() const
 {
 	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
-	if (size == sizeof(palindex_t) * 320 * 200)
-		return 320;
+	if (size == sizeof(palindex_t) * RAW_WIDTH * RAW_HEIGHT)
+		return RAW_WIDTH;
 	return 0;
 }
 
@@ -303,8 +308,8 @@ uint16_t RawTextureLoader::getWidth() const
 uint16_t RawTextureLoader::getHeight() const
 {
 	const uint32_t size = mRawResourceAccessor->getResourceSize(mResId);
-	if (size == sizeof(palindex_t) * 320 * 200)
-		return 200;
+	if (size == sizeof(palindex_t) * RAW_WIDTH * RAW_HEIGHT)
+		return RAW_HEIGHT;
 	return 0;
 }
 
@@ -348,10 +353,15 @@ void PatchTextureLoader::load(uint8_t* data) const
 	int16_t offsety = 0;
 	if (Res_ValidatePatchData(patch_data, patch_size))
 	{
-		width = LESHORT(read_unaligned<int16_t>(patch_data + 0));
-		height = LESHORT(read_unaligned<int16_t>(patch_data + 2));
-		offsetx = LESHORT(read_unaligned<int16_t>(patch_data + 4));
-		offsety = LESHORT(read_unaligned<int16_t>(patch_data + 6));
+		// The patch header's fields, by their byte offset.
+		constexpr int WIDTH = 0;
+		constexpr int HEIGHT = 2;
+		constexpr int LEFTOFFSET = 4;
+		constexpr int TOPOFFSET = 6;
+		width = LESHORT(read_unaligned<int16_t>(patch_data + WIDTH));
+		height = LESHORT(read_unaligned<int16_t>(patch_data + HEIGHT));
+		offsetx = LESHORT(read_unaligned<int16_t>(patch_data + LEFTOFFSET));
+		offsety = LESHORT(read_unaligned<int16_t>(patch_data + TOPOFFSET));
 	}
 
 	Texture* texture = createTexture(data, width, height, true);
@@ -618,14 +628,19 @@ bool Res_ReadPNGGrabChunk(const uint8_t* data, uint32_t size, int16_t& xoffs, in
 		if (memcmp(chunk_type, "IDAT", 4) == 0 or memcmp(chunk_type, "IEND", 4) == 0)
 			break;
 
+		// A grAb chunk's data is the x and then the y offset.
+		constexpr uint32_t GRAB_X = 8;
+		constexpr uint32_t GRAB_Y = 12;
+		constexpr uint32_t CHUNK_OVERHEAD = 12; // length, type and CRC
+
 		if (memcmp(chunk_type, "grAb", 4) == 0 and length == 8 and pos + 16 <= size)
 		{
-			xoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + 8))));
-			yoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + 12))));
+			xoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + GRAB_X))));
+			yoffs = static_cast<int16_t>(static_cast<int32_t>(BELONG(read_unaligned<uint32_t>(data + pos + GRAB_Y))));
 			return true;
 		}
 
-		pos += 12 + length;
+		pos += CHUNK_OVERHEAD + length;
 	}
 	return false;
 }
@@ -649,10 +664,14 @@ void PngTextureLoader::readHeader()
 	{
 		std::array<uint8_t, data_size> data;
 		mRawResourceAccessor->loadResource(mResId, data.data(), data_size);
-		mWidth = BELONG(read_unaligned<uint32_t>(data.data() + 16));
-		mHeight = BELONG(read_unaligned<uint32_t>(data.data() + 20));
-		mBitDepth = data[24];
-		mColorType = data[25];
+		constexpr int IHDR_WIDTH = 16;
+		constexpr int IHDR_HEIGHT = 20;
+		constexpr int IHDR_BIT_DEPTH = 24;
+		constexpr int IHDR_COLOR_TYPE = 25;
+		mWidth = BELONG(read_unaligned<uint32_t>(data.data() + IHDR_WIDTH));
+		mHeight = BELONG(read_unaligned<uint32_t>(data.data() + IHDR_HEIGHT));
+		mBitDepth = data[IHDR_BIT_DEPTH];
+		mColorType = data[IHDR_COLOR_TYPE];
 	}
 	#endif	// USE_PNG
 }
@@ -899,17 +918,20 @@ void PngTextureLoader::load(uint8_t* data) const
 		// Each entry holds a valid flag, the palette index and the color.
 		std::vector<uint64_t> best_color_cache(static_cast<size_t>(1) << cache_bits, 0);
 		static constexpr uint64_t CACHE_VALID = static_cast<uint64_t>(1) << 32;
+		static constexpr int INDEX_SHIFT = 24;
+		static constexpr uint32_t RGB_MASK = 0xFFFFFF;
+		static constexpr uint32_t KNUTH_MULTIPLIER = 2654435761u; // Knuth's multiplicative hash
 
 		const auto best_color = [&](const argb_t color) {
 			const uint32_t rgb = (static_cast<uint32_t>(color.getr()) << 16) |
 			                     (static_cast<uint32_t>(color.getg()) << 8) |
 			                     color.getb();
-			uint64_t& entry = best_color_cache[(rgb * 2654435761u) >> (32 - cache_bits)];
-			if ((entry & CACHE_VALID) and (entry & 0xFFFFFF) == rgb)
-				return static_cast<palindex_t>((entry >> 24) & 0xFF);
+			uint64_t& entry = best_color_cache[(rgb * KNUTH_MULTIPLIER) >> (32 - cache_bits)];
+			if ((entry & CACHE_VALID) and (entry & RGB_MASK) == rgb)
+				return static_cast<palindex_t>((entry >> INDEX_SHIFT) & 0xFF);
 
 			const palindex_t index = V_BestColor(palette->basecolors, color);
-			entry = CACHE_VALID | (static_cast<uint64_t>(index) << 24) | rgb;
+			entry = CACHE_VALID | (static_cast<uint64_t>(index) << INDEX_SHIFT) | rgb;
 			return index;
 		};
 

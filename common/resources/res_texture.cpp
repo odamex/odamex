@@ -99,6 +99,7 @@ void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 	std::array<int, Texture::MAX_TEXTURE_HEIGHT> rowshift;
 	std::array<int, Texture::MAX_TEXTURE_WIDTH> colshift;
 
+	// NOLINTBEGIN(readability-magic-numbers) - the speed and shape of the warp
 	const int rowtimebase = level.time * 23;
 	for (int y = 0; y < height; y++)
 		rowshift[y] = wrap(finesine[(rowtimebase + ((y + 17) << 7)) & FINEMASK] >> 13, width);
@@ -106,6 +107,7 @@ void Res_WarpTexture(Texture* dest_texture, const Texture* source_texture)
 	const int coltimebase = level.time * 32;
 	for (int x = 0; x < width; x++)
 		colshift[x] = wrap(finesine[(coltimebase + (x << 7)) & FINEMASK] >> 13, height);
+	// NOLINTEND(readability-magic-numbers)
 
 	Res_WarpPixels(dest_texture->mData, source_texture->mData, width, height, rowshift.data(), colshift.data());
 
@@ -530,6 +532,20 @@ const ResourceLoader* TextureManager::getResourceLoader(const ResourceId res_id)
 
 
 //
+namespace {
+
+// The fields of a TEXTURE1/TEXTURE2 entry, by their byte offset, and the size
+// of each patch that follows it.
+constexpr int MAPTEXTURE_SCALEX = 10;
+constexpr int MAPTEXTURE_SCALEY = 11;
+constexpr int MAPTEXTURE_WIDTH = 12;
+constexpr int MAPTEXTURE_HEIGHT = 14;
+constexpr int MAPTEXTURE_PATCHCOUNT = 20;
+constexpr int MAPTEXTURE_PATCHES = 22;
+constexpr ptrdiff_t MAPPATCH_SIZE = 10;
+
+} // namespace
+
 //
 // TextureManager::addCompositeTextureResources
 //
@@ -564,7 +580,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 		// Read a texture definition, create a CompositeTextureDefinition,
 		// and add a new CompositeTextureLoader to the list.
 		const int32_t tex_offset = LELONG(read_unaligned<int32_t>(raw_def_data + def_offset));
-		if (res_size < static_cast<uint32_t>(tex_offset) + 22)
+		if (res_size < static_cast<uint32_t>(tex_offset) + MAPTEXTURE_PATCHES)
 			break;
 
 		const char* str = ptr_cast<const char>(raw_def_data + tex_offset + 0);
@@ -613,15 +629,15 @@ CompositeTextureDefinition TextureManager::buildCompositeTextureDefinition(const
 {
 	CompositeTextureDefinition tex_def;
 
-	tex_def.mScaleX = data[10];
-	tex_def.mScaleY = data[11];
-	tex_def.mWidth = LESHORT(read_unaligned<int16_t>(data + 12));
-	tex_def.mHeight = LESHORT(read_unaligned<int16_t>(data + 14));
+	tex_def.mScaleX = data[MAPTEXTURE_SCALEX];
+	tex_def.mScaleY = data[MAPTEXTURE_SCALEY];
+	tex_def.mWidth = LESHORT(read_unaligned<int16_t>(data + MAPTEXTURE_WIDTH));
+	tex_def.mHeight = LESHORT(read_unaligned<int16_t>(data + MAPTEXTURE_HEIGHT));
 
-	const int16_t patch_count = LESHORT(read_unaligned<int16_t>(data + 20));
+	const int16_t patch_count = LESHORT(read_unaligned<int16_t>(data + MAPTEXTURE_PATCHCOUNT));
 	for (int16_t j = 0; j < patch_count; j++)
 	{
-		const uint8_t* patch_data = data + 22 + (ptrdiff_t{10} * j);
+		const uint8_t* patch_data = data + MAPTEXTURE_PATCHES + (MAPPATCH_SIZE * j);
 
 		tex_def.mPatchDefs.emplace_back();
 		CompositeTextureDefinition::PatchDef& patch_def = tex_def.mPatchDefs.back();

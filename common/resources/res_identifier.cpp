@@ -170,8 +170,8 @@ bool Res_ValidateSoundData(const uint8_t* data, size_t length)
 //
 bool Res_MusicIsMus(const uint8_t* data, size_t length)
 {
-	if (length > 4 and data[0] == 'M' and data[1] == 'U' and
-		data[2] == 'S' and data[3] == 0x1A)
+	// "MUS" and an MS-DOS end-of-file mark
+	if (length > 4 and memcmp(data, "MUS\x1A", 4) == 0)
 		return true;
 
 	return false;
@@ -221,7 +221,8 @@ bool Res_MusicIsMp3(const uint8_t* data, size_t length)
 		return true;
 
 	// MP3 frame sync starts the file
-	if (length > 2 and data[0] == 0xFF and (data[1] & 0xE0))
+	constexpr uint8_t FRAME_SYNC_LOW_BITS = 0xE0; // the last three of its 11 bits
+	if (length > 2 and data[0] == 0xFF and (data[1] & FRAME_SYNC_LOW_BITS))
 		return true;
 
 	return false;

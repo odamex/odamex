@@ -337,18 +337,25 @@ bool R_ScanSpriteLumps(const ResourcePathList& sprite_paths, const char* sprite,
 		if (R_IsEmptySpriteLump(sprite_paths[l]))
 			continue;
 
+		// A sprite lump is named NAMEfr, or NAMEfrFR for a second frame and
+		// rotation drawn mirrored.
+		constexpr size_t FRAME_CHAR = 4;
+		constexpr size_t ROTATION_CHAR = 5;
+		constexpr size_t FLIPPED_FRAME_CHAR = 6;
+		constexpr size_t FLIPPED_ROTATION_CHAR = 7;
+
 		const ResourceId res_id = Res_GetResourceId(resource_name, NS_SPRITES);
-		unsigned frame = resource_name_array[4] - 'A';
-		unsigned rotation = resource_name_array[5] - '0';
+		unsigned frame = resource_name_array[FRAME_CHAR] - 'A';
+		unsigned rotation = resource_name_array[ROTATION_CHAR] - '0';
 
 		if (not R_InstallSpriteLump(res_id, frame, rotation, false, tolerant))
 			wellformed = false;
 
 		// can frame can be flipped?
-		if (resource_name.size() > 6 and resource_name_array[6])
+		if (resource_name.size() > FLIPPED_FRAME_CHAR and resource_name_array[FLIPPED_FRAME_CHAR])
 		{
-			frame = resource_name_array[6] - 'A';
-			rotation = resource_name_array[7] - '0';
+			frame = resource_name_array[FLIPPED_FRAME_CHAR] - 'A';
+			rotation = resource_name_array[FLIPPED_ROTATION_CHAR] - '0';
 
 			if (not R_InstallSpriteLump(res_id, frame, rotation, true, tolerant))
 				wellformed = false;

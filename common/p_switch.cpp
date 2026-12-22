@@ -186,10 +186,17 @@ void P_InitSwitchList(void)
 	const ResourceId res_id = Res_GetResourceId("SWITCHES", NS_GLOBAL);
 	const byte *alphSwitchList = Res_LoadResource<byte>(res_id, PU_STATIC);
 
-	for (const byte* list_p = alphSwitchList; list_p[18] or list_p[19]; list_p += 20)
+	// A SWITCHES entry is two 9-byte names and a 2-byte game number, whose low
+	// nibble is the episode the switch needs.
+	constexpr int SWITCH_ENTRY_SIZE = 20;
+	constexpr int SWITCH_GAME = 18;
+	constexpr int EPISODE_MASK = 15;
+
+	for (const byte* list_p = alphSwitchList; list_p[SWITCH_GAME] or list_p[SWITCH_GAME + 1];
+	     list_p += SWITCH_ENTRY_SIZE)
 	{
-		if (((gameinfo.maxSwitch & 15) >= (list_p[18] & 15)) and
-			((gameinfo.maxSwitch & ~15) == (list_p[18] & ~15)))
+		if (((gameinfo.maxSwitch & EPISODE_MASK) >= (list_p[SWITCH_GAME] & EPISODE_MASK)) and
+			((gameinfo.maxSwitch & ~EPISODE_MASK) == (list_p[SWITCH_GAME] & ~EPISODE_MASK)))
 		{
 			// [RH] Skip this switch if it can't be found.
 			const ResourceId texture1 = Res_GetTextureResourceId(ptr_cast<const char>(list_p) + 0, WALL, false);
@@ -218,6 +225,9 @@ void P_InitSwitchList(void)
 //   [sound NAME] pic NAME tics N | range MIN MAX [pic ...]
 // Returns false if a frame's texture is missing.
 //
+// The longest frame of an ANIMDEFS switch, in tics.
+constexpr int MAX_FRAME_TICS = 65535;
+
 bool P_ParseSwitchState(OScanner& os, switchdef_t& def)
 {
 	bool frames_exist = true;
@@ -243,15 +253,15 @@ bool P_ParseSwitchState(OScanner& os, switchdef_t& def)
 			if (os.compareTokenNoCase("tics"))
 			{
 				os.mustScanInt();
-				frame.time_min = std::clamp(os.getTokenInt(), 0, 65535);
+				frame.time_min = std::clamp(os.getTokenInt(), 0, MAX_FRAME_TICS);
 				frame.time_rnd = 0;
 			}
 			else if (os.compareTokenNoCase("range") or os.compareTokenNoCase("rand"))
 			{
 				os.mustScanInt();
-				int time_min = std::clamp(os.getTokenInt(), 0, 65535);
+				int time_min = std::clamp(os.getTokenInt(), 0, MAX_FRAME_TICS);
 				os.mustScanInt();
-				int time_max = std::clamp(os.getTokenInt(), 0, 65535);
+				int time_max = std::clamp(os.getTokenInt(), 0, MAX_FRAME_TICS);
 				if (time_min > time_max)
 					std::swap(time_min, time_max);
 				frame.time_min = time_min;

@@ -1563,11 +1563,10 @@ void G_DeathMatchSpawnPlayer (player_t &player)
 
 	if (spot)
 	{
-		constexpr int PLAYER5_START = 4001; // thing type of player 5's start
 		if (player.id < 4)
 			spot->type = player.id+1;
 		else
-			spot->type = player.id + PLAYER5_START - 4; // [RH] > 4 players
+			spot->type = player.id + EXTRA_COOP_PLAYER_STARTS.low() - 4; // [RH] > 4 players
 	}
 	else if (not playerstarts.empty())
 	{

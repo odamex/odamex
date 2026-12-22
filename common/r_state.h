@@ -84,18 +84,21 @@ inline std::span<side_t>      R_GetSides() { return std::span(sides, numsides); 
 
 extern std::vector<int> originalLightLevels;
 
+// The archived index of a null sector or line.
+inline constexpr uint16_t ARCHIVE_NULL_INDEX = 0xffff;
+
 inline FArchive &operator<< (FArchive &arc, sector_t *sec)
 {
 	if (sec)
 		return arc << static_cast<uint16_t>(sec - sectors);
 	else
-		return arc << static_cast<uint16_t>(0xffff);
+		return arc << ARCHIVE_NULL_INDEX;
 }
 inline FArchive &operator>> (FArchive &arc, sector_t *&sec)
 {
 	uint16_t ofs;
 	arc >> ofs;
-	if (ofs == 0xffff)
+	if (ofs == ARCHIVE_NULL_INDEX)
 		sec = NULL;
 	else
 		sec = sectors + ofs;
@@ -107,13 +110,13 @@ inline FArchive &operator<< (FArchive &arc, line_t *line)
 	if (line)
 		return arc << static_cast<uint16_t>(line - lines);
 	else
-		return arc << static_cast<uint16_t>(0xffff);
+		return arc << ARCHIVE_NULL_INDEX;
 }
 inline FArchive &operator>> (FArchive &arc, line_t *&line)
 {
 	uint16_t ofs;
 	arc >> ofs;
-	if (ofs == 0xffff)
+	if (ofs == ARCHIVE_NULL_INDEX)
 		line = NULL;
 	else
 		line = lines + ofs;

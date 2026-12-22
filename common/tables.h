@@ -88,6 +88,29 @@ inline angle_t MapThingToAngle(const int degrees)
 	return ANG45 * (degrees / DEGREES_PER_OCTANT);
 }
 
+inline constexpr int DEGREES_PER_CIRCLE = 360;
+
+//
+// FixedDegreesToAngle
+//
+// The angle_t of a 16.16 fixed-point number of degrees, as codepointer
+// arguments give them.
+//
+[[nodiscard]] inline angle_t FixedDegreesToAngle(const fixed_t degrees)
+{
+	return static_cast<angle_t>((static_cast<int64_t>(degrees) << 16) / DEGREES_PER_CIRCLE);
+}
+
+//
+// DegreesToAngle
+//
+// The angle_t of a whole number of degrees, as A_Turn and A_Face take them.
+//
+[[nodiscard]] inline angle_t DegreesToAngle(const int degrees)
+{
+	return static_cast<angle_t>((static_cast<uint64_t>(degrees) << 32) / DEGREES_PER_CIRCLE);
+}
+
 
 // Effective size is 2049;
 // The +1 size is to handle the case when x==y without additional checking.

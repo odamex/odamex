@@ -40,6 +40,9 @@
 
 namespace {
 
+// The smallest WAD worth reading: its header and one directory entry.
+constexpr uint32_t MIN_WAD_LENGTH = 28;
+
 //
 // Res_NormalizeManifestPath
 //
@@ -928,7 +931,7 @@ bool DirectoryResourceContainer::isEmbeddedWadFile(const FileSystemDirectoryEntr
 	{
 		// will not consider any lump less than 28 in size
 		// (valid wad header, plus at least one lump in the directory)
-		if (entry.length < 28)
+		if (entry.length < MIN_WAD_LENGTH)
 			return false;
 
 		// only allow embedded WAD files in the root directory
@@ -957,7 +960,7 @@ bool DirectoryResourceContainer::isEmbeddedSingleMapWadFile(const FileSystemDire
 	{
 		// will not consider any lump less than 28 in size
 		// (valid wad header, plus at least one lump in the directory)
-		if (entry.length < 28)
+		if (entry.length < MIN_WAD_LENGTH)
 			return false;
 
 		const ResourcePath path = Res_TransformResourcePath(entry.path);
@@ -1444,7 +1447,7 @@ bool ZipResourceContainer::isEmbeddedWadFile(const ZipDirectoryEntry& entry)
 	{
 		// will not consider any lump less than 28 in size 
 		// (valid wad header, plus at least one lump in the directory)
-		if (entry.length < 28)
+		if (entry.length < MIN_WAD_LENGTH)
 			return false;
 
 		// only allow embedded WAD files in the root directory
@@ -1467,7 +1470,7 @@ bool ZipResourceContainer::isEmbeddedSingleMapWadFile(const ZipDirectoryEntry& e
 	{
 		// will not consider any lump less than 28 in size 
 		// (valid wad header, plus at least one lump in the directory)
-		if (entry.length < 28)
+		if (entry.length < MIN_WAD_LENGTH)
 			return false;
 
 		const ResourcePath path = Res_TransformResourcePath(entry.path);

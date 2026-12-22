@@ -381,6 +381,7 @@ bool PIT_FindTarget(AActor& mo, AActor& actor, bool allaround)
 	// If the monster is already engaged in a one-on-one attack
 	// with a healthy friend, don't attack around 60% the time
 	const AActor* targ = mo.target;
+	// NOLINTNEXTLINE(readability-magic-numbers) - MBF's chance
 	if (targ && targ->target == &mo && P_Random() > 100 &&
 		!P_IsFriendlyThing(targ, &mo) &&
 		targ->health * 2 >= targ->info->spawnhealth)
@@ -1104,7 +1105,8 @@ bool P_LookForMonsters(AActor* actor, bool allaround)
 				return true;
 
 			// Then we worm around a lil bit
-			for (int d = 1; d < 5; d++)
+			constexpr int SEARCH_BLOCKS = 5; // how far out the search goes
+			for (int d = 1; d < SEARCH_BLOCKS; d++)
 			{
 				int i = 1 - d;
 				do
@@ -1121,6 +1123,7 @@ bool P_LookForMonsters(AActor* actor, bool allaround)
 			}
 
 			// Random number of monsters, to prevent patterns from forming
+			// NOLINTNEXTLINE(readability-magic-numbers) - MBF's range
 			int n = (P_Random() & 31) + 15;
 
 			for (auto* opposing : {&list, rivals})
@@ -1837,6 +1840,7 @@ void A_Chase (AActor *actor)
 		A_FaceTarget(actor);
 	else if (actor->movedir < 8)
 	{
+		// NOLINTNEXTLINE(readability-magic-numbers) - the octant
 		actor->angle &= static_cast<angle_t>(7<<29);
 		delta = actor->angle - (actor->movedir << 29);
 
@@ -2025,7 +2029,8 @@ void A_MonsterRail (AActor *actor)
 									actor->target->y);
 
 	//actor->pitch = tantoangle[P_AimLineAttack (actor, actor->angle, MISSILERANGE) >> DBITS];
-	actor->pitch = -static_cast<int>(tan (static_cast<float>(P_AimLineAttack(actor, actor->angle, MISSILERANGE))/65536.0f)*ANG180/PI);
+	// NOLINTNEXTLINE(modernize-use-std-numbers) - std::numbers::pi would change the aim
+	actor->pitch = -static_cast<int>(tan(FIXED2FLOAT(P_AimLineAttack(actor, actor->angle, MISSILERANGE))) * ANG180 / PI);
 
 	// Let the aim trail behind the player
 	actor->angle = R_PointToAngle2 (actor->x,
@@ -2505,8 +2510,9 @@ void A_Fire (AActor *actor)
 
 	an = dest->angle >> ANGLETOFINESHIFT;
 
-	actor->SetOrigin (dest->x + FixedMul (24*FRACUNIT, finecosine[an]),
-	                  dest->y + FixedMul (24*FRACUNIT, finesine[an]),
+	const fixed_t ahead = 24 * FRACUNIT; // vanilla's distance in front of the target
+	actor->SetOrigin (dest->x + FixedMul (ahead, finecosine[an]),
+	                  dest->y + FixedMul (ahead, finesine[an]),
 	                  dest->z);
 }
 
@@ -2800,7 +2806,7 @@ void A_SpawnObject(AActor* actor)
 	}
 
 	// calculate position offsets
-	an = actor->angle + static_cast<unsigned int>((static_cast<int64_t>(angle) << 16) / 360);
+	an = actor->angle + FixedDegreesToAngle(angle);
 	fan = an >> ANGLETOFINESHIFT;
 	dx = FixedMul(ofs_x, finecosine[fan]) - FixedMul(ofs_y, finesine[fan]);
 	dy = FixedMul(ofs_x, finesine[fan]) + FixedMul(ofs_y, finecosine[fan]);
@@ -2888,7 +2894,7 @@ void A_MonsterProjectile(AActor* actor)
 		return;
 
 	// adjust angle
-	mo->angle += static_cast<angle_t>((static_cast<int64_t>(angle) << 16) / 360);
+	mo->angle += FixedDegreesToAngle(angle);
 	int an = mo->angle >> ANGLETOFINESHIFT;
 	mo->momx = FixedMul(mo->info->speed, finecosine[an]);
 	mo->momy = FixedMul(mo->info->speed, finesine[an]);
@@ -4127,12 +4133,12 @@ void A_Spawn(AActor* mo)
 
 void A_Turn(AActor* mo)
 {
-	mo->angle += static_cast<angle_t>((static_cast<uint64_t>(mo->state->misc1) << 32) / 360);
+	mo->angle += DegreesToAngle(mo->state->misc1);
 }
 
 void A_Face(AActor* mo)
 {
-	mo->angle = static_cast<angle_t>((static_cast<uint64_t>(mo->state->misc1) << 32) / 360);
+	mo->angle = DegreesToAngle(mo->state->misc1);
 }
 
 void A_Scratch(AActor* mo)

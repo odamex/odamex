@@ -1310,20 +1310,35 @@ public:
 		// Not a registered file.
 		// Try to identify if it's compatible with known IWADs.
 
-		static constexpr int NUM_CHECKLUMPS = 12;
+		enum CheckLump : uint8_t
+		{
+			LUMP_E1M1,
+			LUMP_E2M1,
+			LUMP_E4M1,
+			LUMP_MAP01,
+			LUMP_ANIMDEFS,
+			LUMP_FINAL2,
+			LUMP_REDTNT2,
+			LUMP_CAMO1,
+			LUMP_EXTENDED,
+			LUMP_DMENUPIC,
+			LUMP_FREEDOOM,
+			LUMP_HACX_R,
+			NUM_CHECKLUMPS
+		};
 		static constexpr char checklumps[NUM_CHECKLUMPS][8] = {
-			{ 'E','1','M','1' },					// 0
-			{ 'E','2','M','1' },					// 1
-			{ 'E','4','M','1' },					// 2
-			{ 'M','A','P','0','1' },				// 3
-			{ 'A','N','I','M','D','E','F','S' },	// 4
-			{ 'F','I','N','A','L','2' },			// 5
-			{ 'R','E','D','T','N','T','2' },		// 6
-			{ 'C','A','M','O','1' },				// 7
-			{ 'E','X','T','E','N','D','E','D' },	// 8
-			{ 'D','M','E','N','U','P','I','C' },	// 9
-			{ 'F','R','E','E','D','O','O','M' },	// 10
-			{ 'H','A','C','X','-','R'}				// 11
+			{ 'E','1','M','1' },
+			{ 'E','2','M','1' },
+			{ 'E','4','M','1' },
+			{ 'M','A','P','0','1' },
+			{ 'A','N','I','M','D','E','F','S' },
+			{ 'F','I','N','A','L','2' },
+			{ 'R','E','D','T','N','T','2' },
+			{ 'C','A','M','O','1' },
+			{ 'E','X','T','E','N','D','E','D' },
+			{ 'D','M','E','N','U','P','I','C' },
+			{ 'F','R','E','E','D','O','O','M' },
+			{ 'H','A','C','X','-','R'}
 		};
 
 		bool lumpsfound[NUM_CHECKLUMPS] = { 0 };
@@ -1334,39 +1349,39 @@ public:
 				lumpsfound[i] = true;
 
 		// [ML] Check for HACX 1.2
-		if (lumpsfound[11])
+		if (lumpsfound[LUMP_HACX_R])
 		{
 			return "HACX UNKNOWN"_os;
 		}
 
 		// [SL] Check for FreeDoom / Freedoom: Phase 1
-		if (lumpsfound[10])
+		if (lumpsfound[LUMP_FREEDOOM])
 		{
-			if (lumpsfound[0])
+			if (lumpsfound[LUMP_E1M1])
 				return OStringToUpper(OString(FREEDOOM1_PREFIX " Unknown"));
 			else
 				return "FREEDOOM UNKNOWN"_os;
 		}
 
 		// Check for Doom II: Hell on Earth or TNT / Plutonia
-		if (lumpsfound[3])
+		if (lumpsfound[LUMP_MAP01])
 		{
-			if (lumpsfound[6])
+			if (lumpsfound[LUMP_REDTNT2])
 				return OStringToUpper(OString(TNT_PREFIX " Unknown"));
-			if (lumpsfound[7])
+			if (lumpsfound[LUMP_CAMO1])
 				return OStringToUpper(OString(PLUTONIA_PREFIX " Unknown"));
-			if (lumpsfound[9])
+			if (lumpsfound[LUMP_DMENUPIC])
 				return OStringToUpper(OString(DOOM2_PREFIX " BFG Edition Unknown"));
 			else
 				return OStringToUpper(OString(DOOM2_PREFIX " Unknown"));
 		}
 
 		// Check for Registered Doom / Ultimate Doom / Chex Quest / Shareware Doom
-		if (lumpsfound[0])
+		if (lumpsfound[LUMP_E1M1])
 		{
-			if (lumpsfound[1])
+			if (lumpsfound[LUMP_E2M1])
 			{
-				if (lumpsfound[2])
+				if (lumpsfound[LUMP_E4M1])
 				{
 					// [ML] 1/7/10: HACK - There's no unique lumps in the chex quest
 					// iwad.  It's ultimate doom with their stuff replacing most things.
@@ -1378,7 +1393,7 @@ public:
 					}
 					else
 					{
-						if (lumpsfound[9])
+						if (lumpsfound[LUMP_DMENUPIC])
 							return UDOOM_PREFIX " BFG UNKNOWN"_os;
 						else
 							return UDOOM_PREFIX " UNKNOWN"_os;

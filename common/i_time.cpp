@@ -71,7 +71,8 @@ dtime_t I_GetTime()
 	{
 		LARGE_INTEGER freq;
 		QueryPerformanceFrequency(&freq);
-		nanoseconds_per_count = 1000.0 * 1000.0 * 1000.0 / static_cast<double>(freq.QuadPart);
+		constexpr double NS_PER_SECOND = 1000.0 * 1000.0 * 1000.0;
+		nanoseconds_per_count = NS_PER_SECOND / static_cast<double>(freq.QuadPart);
 
 		QueryPerformanceCounter(&initial_count);
 

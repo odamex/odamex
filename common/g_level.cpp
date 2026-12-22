@@ -605,8 +605,9 @@ void G_AirControlChanged ()
 	else
 	{
 		// Friction is inversely proportional to the amount of control
-		float fric = (static_cast<float>(level.aircontrol)/65536.f) * -0.0941f + 1.0004f;
-		level.airfriction = static_cast<fixed_t>(fric * 65536.f);
+		// NOLINTNEXTLINE(readability-magic-numbers) - ZDoom's friction line
+		const float fric = (FIXED2FLOAT(level.aircontrol) * -0.0941f) + 1.0004f;
+		level.airfriction = FLOAT2FIXED(fric);
 	}
 }
 

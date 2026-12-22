@@ -1443,7 +1443,7 @@ inline FArchive &operator<< (FArchive &arc, const state_t *state)
 	if (state)
 		return arc << static_cast<int32_t>(state->statenum);
 	else
-		return arc << static_cast<int32_t>(0xffffffff);
+		return arc << int32_t{-1}; // none
 }
 
 inline FArchive &operator>> (FArchive &arc, const state_t *&state)
@@ -1862,7 +1862,7 @@ inline FArchive &operator<< (FArchive &arc, mobjinfo_t *info)
 	if (info)
 		return arc << static_cast<int32_t>(info->type);
 	else
-		return arc << static_cast<int32_t>(0xffffffff);
+		return arc << int32_t{-1}; // none
 }
 
 inline FArchive &operator>> (FArchive &arc, mobjinfo_t *&info)

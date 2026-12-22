@@ -199,8 +199,7 @@ void D_SetupUserInfo(void)
 	coninfo->netname			= netname;
 	coninfo->team				= newteam; // [Toke - Teams]
 	coninfo->gender				= D_GenderByName (cl_gender.str());
-	const double aimdist_scale = 16384.0; // cl_autoaim to the slope units of aimdist
-	coninfo->aimdist			= static_cast<fixed_t>(cl_autoaim * aimdist_scale);
+	coninfo->aimdist			= static_cast<fixed_t>(cl_autoaim * static_cast<double>(AIMDIST_SCALE));
 	coninfo->predict_weapons	= (cl_predictweapons != 0);
 
 	// sanitize the weapon switching choice

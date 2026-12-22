@@ -420,7 +420,7 @@ bool P_CheckSightZDoom(const AActor *t1, const AActor *t2)
 	//
 	// check for trivial rejection
 	//
-	if (not rejectempty and rejectmatrix[pnum >> 3] & (1 << (pnum & 7)))
+	if (not rejectempty and rejectmatrix[pnum >> 3] & (1 << (pnum % 8)))
 	{
 		sightcounts2[0]++;
 		return false;			// can't possibly be connected
@@ -484,7 +484,7 @@ bool P_CheckSightEdgesZDoom(const AActor *t1, const AActor *t2, float radius_boo
 	//
 	// check for trivial rejection
 	//
-	if (not rejectempty and rejectmatrix[pnum >> 3] & (1 << (pnum & 7)))
+	if (not rejectempty and rejectmatrix[pnum >> 3] & (1 << (pnum % 8)))
 	{
 		sightcounts2[0]++;
 		return false;                   // can't possibly be connected
@@ -792,7 +792,7 @@ bool P_CheckSightDoom(const AActor* t1, const AActor* t2)
     s2 = (t2->subsector->sector - sectors);
     pnum = s1*numsectors + s2;
     bytenum = pnum >> 3;
-    bitnum = 1 << (pnum & 7);
+    bitnum = 1 << (pnum % 8);
 	
     // Check in REJECT table.
 	if (not rejectempty and rejectmatrix[bytenum] & bitnum)
@@ -847,7 +847,7 @@ static bool P_CheckSightDoom
     s2 = (P_PointInSubsector(x2, y2)->sector - sectors);
     pnum = s1*numsectors + s2;
     bytenum = pnum >> 3;
-    bitnum = 1 << (pnum & 7);
+    bitnum = 1 << (pnum % 8);
 	
     // Check in REJECT table.
 	if (not rejectempty and rejectmatrix[bytenum] & bitnum)

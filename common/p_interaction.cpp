@@ -82,8 +82,10 @@ EXTERN_CVAR(sv_weapondrop)
 
 // a weapon is found with two clip loads,
 // a big item has five clip loads
+// NOLINTBEGIN(readability-magic-numbers) - vanilla's ammo amounts
 std::array<int, NUMAMMO> maxammo  {200, 50, 300, 50};
 std::array<int, NUMAMMO> clipammo { 10,  4,  20,  1};
+// NOLINTEND(readability-magic-numbers)
 
 void AM_Stop();
 void SV_SpawnMobj(AActor *mobj);

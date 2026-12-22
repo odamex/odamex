@@ -418,12 +418,9 @@ void Res_AddPlatformSearchDirs(std::vector<std::string>& search_dirs)
 		{
 			for (unsigned int i = 0; i < arrlen(collectors_edition_subdirs); ++i)
 			{
-				char* subpath = static_cast<char*>(malloc(strlen(install_path)
-				                             + strlen(collectors_edition_subdirs[i])
-				                             + 5));
-				sprintf(subpath, "%s\\%s", install_path, collectors_edition_subdirs[i]);
+				const std::string subpath =
+				    std::string(install_path) + "\\" + collectors_edition_subdirs[i];
 				Res_AddSearchDir(search_dirs, subpath);
-				free(subpath);
 			}
 
 			free(install_path);
@@ -437,11 +434,9 @@ void Res_AddPlatformSearchDirs(std::vector<std::string>& search_dirs)
 		{
 			for (size_t i = 0; i < arrlen(steam_install_subdirs); ++i)
 			{
-				char* subpath = static_cast<char*>(malloc(strlen(install_path)
-				                             + strlen(steam_install_subdirs[i]) + 5));
-				sprintf(subpath, "%s\\%s", install_path, steam_install_subdirs[i]);
+				const std::string subpath =
+				    std::string(install_path) + "\\" + steam_install_subdirs[i];
 				Res_AddSearchDir(search_dirs, subpath);
-				free(subpath);
 			}
 
 			free(install_path);

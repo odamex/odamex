@@ -29,6 +29,9 @@
 
 #include <json/json.h>
 
+// Damage that kills a player who changes teams mid-game.
+inline constexpr int TEAM_CHANGE_DAMAGE = 1000;
+
 extern std::array<bool, NUMCARDS> keysfound;
 
 // The server tracks ping up until 999 msec.  This is the most that we record into

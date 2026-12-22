@@ -62,6 +62,7 @@ struct hashfunc
 // See: http://burtleburtle.net/bob/hash/integer.html
 // ----------------------------------------------------------------------------
 
+// NOLINTBEGIN(readability-magic-numbers) - hash constants
 static inline unsigned int __hash_jenkins_32bit(unsigned int a)
 {
 	a = (a + 0x7ed55d16) + (a << 12);
@@ -105,6 +106,7 @@ static inline unsigned int __hash_jenkins_64bit(uint64_t key)
 
 	return c;
 }
+// NOLINTEND(readability-magic-numbers)
 
 template <> struct hashfunc<unsigned char>
 {	unsigned int operator()(unsigned char val) const { return __hash_jenkins_32bit(val); }	};
@@ -180,6 +182,7 @@ static inline unsigned int __hash_cstring(const char* str)
 {
 	unsigned int val = 0;
 	while (*str != 0)
+		// NOLINTNEXTLINE(readability-magic-numbers) - the hash multiplier
 		val = val * 101 + *str++;
 	return val;
 }

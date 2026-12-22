@@ -303,11 +303,15 @@ void ResourceManager::closeAllResourceContainers()
 //
 ResourceKey Res_MakeResourceKey(const ResourcePath& path)
 {
-	ResourceKey key = 0xcbf29ce484222325ULL;
+	// 64-bit FNV-1a
+	constexpr ResourceKey FNV_OFFSET_BASIS = 0xcbf29ce484222325ULL;
+	constexpr ResourceKey FNV_PRIME = 0x100000001b3ULL;
+
+	ResourceKey key = FNV_OFFSET_BASIS;
 	for (const char* p = path.c_str(); *p != '\0'; p++)
 	{
 		key ^= static_cast<uint8_t>(std::toupper(static_cast<unsigned char>(*p)));
-		key *= 0x100000001b3ULL;
+		key *= FNV_PRIME;
 	}
 	return (key != 0) ? key : 1;
 }

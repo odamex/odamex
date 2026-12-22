@@ -1579,7 +1579,8 @@ bool P_CheckKeys (player_t *p, card_t lock, bool remote)
 	bool bc, rc, yc, bs, rs, ys;
 	bool equiv = lock & 0x80;
 
-        lock = static_cast<card_t>(lock & 0x7f);
+	constexpr int LOCK_NUMBER_MASK = 0x7f; // the lock without its 0x80 flag
+	lock = static_cast<card_t>(lock & LOCK_NUMBER_MASK);
 
 	bc = p->cards[it_bluecard];
 	rc = p->cards[it_redcard];
@@ -2090,6 +2091,7 @@ void P_UpdateSpecials()
 {
 	Res_UpdateTextureAnimations();
 
+	// NOLINTNEXTLINE(readability-magic-numbers) - ZDoom's 24-bit sky scroll
 	sky2columnoffset += sky2scrolldelta & 0xffffff;
 
 	#ifdef CLIENT_APP
@@ -2709,6 +2711,7 @@ bool PIT_PushThing (AActor& thing, DPusher* tmpusher)
 		{
 			const int x = (thing.x - sx) >> FRACBITS;
 			const int y = (thing.y - sy) >> FRACBITS;
+			// NOLINTNEXTLINE(readability-magic-numbers) - MBF's falloff
 			speed = static_cast<int>((static_cast<uint64_t>(tmpusher->m_Magnitude) << 23) / ((x * x) + (y * y) + 1));
 		}
 

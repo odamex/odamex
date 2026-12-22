@@ -1245,7 +1245,7 @@ bool SV_SetupUserInfo(player_t &player, const odaproto::clc::UserInfo& msg)
 
 	player.prefcolor = player.userinfo.color;
 
-	player.userinfo.aimdist         = std::clamp(msg.aimdist(), 0, 5000 * 16384);
+	player.userinfo.aimdist         = std::clamp(msg.aimdist(), 0, MAX_AUTOAIM * AIMDIST_SCALE);
 	player.userinfo.predict_weapons = msg.predict_weapons();
 
 	ValidateAndAssign(player.userinfo.switchweapon, msg.switchweapon(), 0, WPSW_NUMTYPES, WPSW_ALWAYS);
@@ -1350,7 +1350,7 @@ bool SV_SetupUserInfo(player_t &player, const odaproto::clc::UserInfo& msg)
 		    !player.spectator && !G_IsLevelState(LevelState::WARMUP))
 		{
 			// kill player if team is changed
-			P_DamageMobj(player.mo, nullptr, nullptr, 1000, 0);
+			P_DamageMobj(player.mo, nullptr, nullptr, TEAM_CHANGE_DAMAGE, 0);
 			M_LogWDLEvent(WDL_EVENT_DISCONNECT, &player, NULL, old_team,
 			              M_GetPlayerId(player, old_team), 0, 0);
 			M_LogWDLEvent(WDL_EVENT_JOINGAME, &player, NULL, player.userinfo.team,
@@ -2540,7 +2540,8 @@ void SV_ConnectClient()
 void SV_ExpectResourceDigests(client_t& cl)
 {
 	cl.digests_expected++;
-	cl.digest_deadline = gametic + (60 * TICRATE);
+	constexpr int DIGEST_TIMEOUT_SECONDS = 60;
+	cl.digest_deadline = gametic + (DIGEST_TIMEOUT_SECONDS * TICRATE);
 	cl.digest_allowance = 8;
 }
 
@@ -3533,7 +3534,8 @@ void SV_UpdateAvatars(player_t& player)
 {
 	for (auto& voodooInfo : voodoostarts)
 	{
-		if (voodooInfo.mobj and ((voodooInfo.mobj->netid + gametic) % 7) == 0)
+		constexpr int VOODOO_UPDATE_TICS = 7; // each doll is resent this often
+		if (voodooInfo.mobj and ((voodooInfo.mobj->netid + gametic) % VOODOO_UPDATE_TICS) == 0)
 		{
 			player.client.messenger->HighPriority().Write( SVC_UpdateMobj(*voodooInfo.mobj));
 		}
@@ -4721,7 +4723,7 @@ void SV_Suicide(player_t &player)
 
 	{
 		// merry suicide!
-		P_DamageMobj (player.mo, NULL, NULL, 10000, MOD_SUICIDE);
+		P_DamageMobj (player.mo, nullptr, nullptr, TELEFRAG_DAMAGE, MOD_SUICIDE);
 	}
 }
 

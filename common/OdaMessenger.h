@@ -246,7 +246,10 @@ class OdaMessenger
 		const std::basic_string<byte>& GetRecordingBufferRef() const { return m_recordingBuffer; }
 
 		bool MustThrottleTransmission() const { return m_sender.GetMode() == SequenceSender::RECOVERY; }
-		fixed_t ThrottleFraction() const { return FixedDiv( m_unackedGrowth << FRACBITS, m_unackedGrowthThreshold << FRACBITS); }
+		[[nodiscard]] fixed_t ThrottleFraction() const
+		{
+			return FixedDiv(m_unackedGrowth << FRACBITS, UNACKED_GROWTH_THRESHOLD << FRACBITS);
+		}
 
 		void SetMaxRate(int i_maxRateKiBps)
 		{
@@ -341,5 +344,5 @@ class OdaMessenger
 		int     m_noncontiguousRetransmitCount  {  0 };
 		int     m_previousUnackedCount          {  0 };
 		int     m_unackedGrowth                 {  0 };
-		int     m_unackedGrowthThreshold        { 10 };
+		static constexpr int UNACKED_GROWTH_THRESHOLD = 10;
 };

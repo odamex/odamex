@@ -873,6 +873,7 @@ void A_Saw(AActor* mo)
 							 linetarget->x, linetarget->y);
 	if (angle - player.mo->angle > ANG180)
 	{
+		// NOLINTNEXTLINE(readability-magic-numbers) - vanilla's saw turn
 		if (angle - player.mo->angle < static_cast<angle_t>(-ANG90/20))
 			player.mo->angle = angle + ANG90/21;
 		else

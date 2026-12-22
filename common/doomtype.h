@@ -252,7 +252,8 @@ private:
 	// Defaulted to the layout d_main sets at startup, so a colour constructed
 	// before the video backend reports its format still agrees with alphaMask().
 	static inline uint8_t a_num = 3, r_num = 2, g_num = 1, b_num = 0;
-	static inline uint32_t a_mask = 0xFF000000u;
+	static constexpr uint32_t DEFAULT_ALPHA_MASK = 0xFF000000u;
+	static inline uint32_t a_mask = DEFAULT_ALPHA_MASK;
 
 	union
 	{

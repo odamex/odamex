@@ -25,6 +25,10 @@
 
 #define MAXPLAYERNAME	15
 
+// userinfo.aimdist is cl_autoaim times AIMDIST_SCALE.
+inline constexpr int AIMDIST_SCALE = 16384;
+inline constexpr int MAX_AUTOAIM = 5000;
+
 enum gender_t
 {
 	GENDER_MALE,

@@ -51,6 +51,9 @@
 inline constexpr int LAUNCHER_SPECTATORS_MARKER = 0x01020304;
 inline constexpr int LAUNCHER_PASSWORD_MARKER = 0x01020305;
 inline constexpr int LAUNCHER_DIGESTS_MARKER = 0x01020306;
+
+// Each byte of a varint carries seven bits of the number.
+inline constexpr int VARINT_DATA_MASK = 0x7F;
 #define VERSION 65                // GhostlyDeath -- this should remain static from now on
 
 #include <tuple>
@@ -539,7 +542,7 @@ public:
 		for (;;)
 		{
 			// Our next byte contains 7 bits of the number.
-			int out = v & 0x7F;
+			int out = v & VARINT_DATA_MASK;
 
 			// Any bits left?
 			v >>= 7;
@@ -719,7 +722,7 @@ public:
 				return 0;
 
 			// Shove the first seven bits into our output variable.
-			out |= static_cast<unsigned int>(b & 0x7F) << offset;
+			out |= static_cast<unsigned int>(b & VARINT_DATA_MASK) << offset;
 			offset += 7;
 
 			// Is the flag bit set?

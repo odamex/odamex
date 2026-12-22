@@ -592,8 +592,12 @@ std::string M_BaseFileSearchDir(std::string dir, const std::string& name,
 		if (!hash.empty())
 		{
 			// Filenames with supplied hashes always match first.
-			cmp_files.push_back(
-			    OStringToUpper(name + "." + hash.getHexStr().substr(0, 6) + ext));
+			constexpr size_t HASH_PREFIX_LENGTH = 6;
+			std::string hashed_name = name;
+			hashed_name += '.';
+			hashed_name += hash.getHexStr().substr(0, HASH_PREFIX_LENGTH);
+			hashed_name += ext;
+			cmp_files.push_back(OStringToUpper(hashed_name));
 		}
 		cmp_files.push_back(OStringToUpper(name + ext));
 	}

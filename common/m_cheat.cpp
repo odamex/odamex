@@ -257,7 +257,7 @@ void DoCheat(player_t& player, int cheat, bool silentmsg)
 
 		P_LineAttack(player.mo, player.mo->angle, 8192 * FRACUNIT,
 		             P_AimLineAttack(player.mo, player.mo->angle, 8192 * FRACUNIT),
-		             10000);
+		             TELEFRAG_DAMAGE);
 
 		if (multiplayer)
 			msg = "MDK";
