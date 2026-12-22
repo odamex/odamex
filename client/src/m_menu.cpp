@@ -1345,7 +1345,7 @@ void M_DrawSlider(int x, int y, float leftval, float rightval, float cur, float 
 
 static const char *genders[4] = { "male", "female", "cyborg", "other" };
 // [Acts 19 quiz] the order must match d_netinf.h
-static const char* colorpresets[12] = { "green", "indigo", "brown", "red", "blue", "orange", "gold", "jungle green", "purple", "white", "black", "custom" };
+constexpr std::array<const char*, NUMCOLOR> colorpresets = { "green", "indigo", "brown", "red", "blue", "orange", "gold", "jungle green", "purple", "white", "black", "custom" };
 static state_t *PlayerState;
 static int PlayerTics;
 argb_t CL_GetPlayerColor(const player_t&);
@@ -1777,6 +1777,7 @@ static void M_ChangeColorPreset (int choice)
 
 	cl_colorpreset = colorpresets[colorpreset];
 
+	// NOLINTBEGIN(readability-magic-numbers) - the preset colors
 	if (colorpreset == COLOR_GREEN)
 		// the Odamex green default
 		SendNewColor(64, 207, 0);
@@ -1806,6 +1807,7 @@ static void M_ChangeColorPreset (int choice)
 		SendNewColor(0, 0, 0);
 	else
 		SendNewColor(customcolor.getr(), customcolor.getg(), customcolor.getb());
+	// NOLINTEND(readability-magic-numbers)
 }
 
 static void M_EditPlayerName (int choice)

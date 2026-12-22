@@ -58,6 +58,9 @@
 #include "p_horde.h"
 #include "freecam.h"
 
+// player_t::damagecount stops here -- a telefrag would otherwise add 10000.
+inline constexpr int MAX_DAMAGECOUNT = 100;
+
 struct client_t
 {
 	std::unique_ptr<std::pmr::unsynchronized_pool_resource> pool     { std::make_unique<std::pmr::unsynchronized_pool_resource>() };

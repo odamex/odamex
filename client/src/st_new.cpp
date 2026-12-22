@@ -820,6 +820,7 @@ void drawProtos()
 	// Starting y is five rows from the top.
 	const int top = 7 * 5;
 	const float scale = 0.75f;
+	const int inputx = 130; // right edge of the recorded PlayerInput
 	int y = top;
 
 	const int indent = hud::GetTextWidth(" >", scale, FACE_DIGITS);
@@ -854,7 +855,7 @@ void drawProtos()
 	// Now draw the recorded PlayerInput.
 	y = top;
 	hud::DrawText(
-	        130, y,
+	        inputx, y,
 	        scale,
 	        hud::X_RIGHT,
 	        hud::Y_TOP,
@@ -866,7 +867,7 @@ void drawProtos()
 
 	y += ProtoRowHeight(::msg_info[clc_playerinput].getName(), scale);
 	hud::DrawText(
-	        130, y,
+	        inputx, y,
 	        scale,
 	        hud::X_RIGHT,
 	        hud::Y_TOP,
@@ -927,6 +928,21 @@ void drawNetdemo() {
 	}
 }
 
+namespace
+{
+
+// How far the HUD moves in from the screen edges: not at all at hud_anchoring
+// 1, out to the edges of a centered 4:3 area at hud_anchoring 0.
+int HudAnchorOffset()
+{
+	const float width43 = static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f;
+	const float offset = (static_cast<float>(I_GetSurfaceWidth()) - width43) * 0.5f *
+	                     (1.0f - hud_anchoring.value());
+	return std::max(0, static_cast<int>(offset));
+}
+
+} // namespace
+
 static void drawLevelStats()
 {
 	if (!G_IsCoopGame())
@@ -942,8 +958,7 @@ static void drawLevelStats()
 	int num_ax = 0, text_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = std::max(0, num_ax);
+		num_ax = HudAnchorOffset();
 		text_ax = num_ax / xscale;
 	}
 
@@ -1042,8 +1057,7 @@ void OdamexHUD() {
 	int num_ax = 0, text_ax = 0, patch_ax = 0;
 	if (hud_anchoring.value() < 1.0f)
 	{
-		num_ax = ((static_cast<float>(I_GetSurfaceWidth()) - static_cast<float>(I_GetSurfaceHeight()) * 4.0f / 3.0f) / 2.0f) * (1.0f - hud_anchoring.value());
-		num_ax = std::max(0, num_ax);
+		num_ax = HudAnchorOffset();
 		text_ax = num_ax / xscale;
 		patch_ax = num_ax / xscale;
 	}

@@ -420,10 +420,12 @@ CVAR(cl_downloadsites,
 
 CVAR_RANGE_FUNC_DECL(cl_interp, "1",
                     "Interpolate enemy player positions",
+                    // NOLINTNEXTLINE(readability-magic-numbers) - cvar range
                     CVARTYPE_INT, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 4.0f)
 
 CVAR_RANGE(cl_prednudge, "0.70",
             "Smooth out collisions",
+            // NOLINTNEXTLINE(readability-magic-numbers) - cvar range
             CVARTYPE_FLOAT, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.05f, 1.0f)
 
 CVAR(cl_predictweapons, "1",

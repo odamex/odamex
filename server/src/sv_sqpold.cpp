@@ -219,7 +219,7 @@ void SV_SendServerInfo()
 //bond===========================
 	MSG_WriteString(&ml_message, sv_email.str());
 
-	int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
+	int timeleft = sv_timelimit.asInt() - (level.time / (TICRATE * SECONDS_PER_MINUTE));
 	if (timeleft < 0) timeleft = 0;
 
 	MSG_WriteShort(&ml_message, sv_timelimit.asInt());
@@ -256,7 +256,7 @@ void SV_SendServerInfo()
 
 //bond===========================
 
-    MSG_WriteLong(&ml_message, 0x01020304_u32);
+    MSG_WriteLong(&ml_message, LAUNCHER_SPECTATORS_MARKER);
     MSG_WriteShort(&ml_message, sv_maxplayers.asInt());
 
     for (const auto& player : players)
@@ -267,7 +267,7 @@ void SV_SendServerInfo()
         }
     }
 
-    MSG_WriteLong(&ml_message, 0x01020305_u32);
+    MSG_WriteLong(&ml_message, LAUNCHER_PASSWORD_MARKER);
     MSG_WriteShort(&ml_message, not join_password.str().empty() ? 1 : 0);
 
     // GhostlyDeath -- Send Game Version info
@@ -281,7 +281,7 @@ void SV_SendServerInfo()
 		                D_CleanseFileName(file.getBasename()));
 	}
 
-	MSG_WriteLong(&ml_message, RESOURCE_DIGESTS_MARKER);
+	MSG_WriteLong(&ml_message, LAUNCHER_DIGESTS_MARKER);
 	for (size_t i = 1; i < resource_file_count; ++i)
 	{
 		if (i < ::wadfiles.size())

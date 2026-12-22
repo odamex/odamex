@@ -2456,8 +2456,8 @@ void P_DamageMobj(AActor *target, const AActor *inflictor, AActor *source, int d
 		player->attacker = source ? source->ptr() : AActor::AActorPtr();
 		player->damagecount += damage; // add damage after armor / invuln
 
-		if (player->damagecount > 100)
-			player->damagecount = 100; // teleport stomp does 10k points...
+		// teleport stomp does 10k points...
+		player->damagecount = std::min(player->damagecount, MAX_DAMAGECOUNT);
 
 		SV_SendDamagePlayer(player, inflictor, damage, armorDamage);
 	}

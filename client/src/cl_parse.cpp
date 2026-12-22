@@ -1612,8 +1612,7 @@ void CL_DamagePlayer(const odaproto::svc::DamagePlayer* msg)
 	{
 		player.damagecount += healthDamage;
 
-		if (player.damagecount > 100)
-			player.damagecount = 100;
+		player.damagecount = std::min(player.damagecount, MAX_DAMAGECOUNT);
 
 		if (player.mo->info->painstate)
 			P_SetMobjState(player.mo, player.mo->info->painstate);

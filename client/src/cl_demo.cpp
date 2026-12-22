@@ -75,12 +75,14 @@ int LatestDemoVersion(const int version)
 	{
 	case 4:
 		return GAMEVER;
+	// NOLINTBEGIN(readability-magic-numbers) - the versions that wrote each format
 	case 3:
 		return MAKEVER(12, 2, 1);
 	case 2:
 		return MAKEVER(0, 6, 0);
 	case 1:
 		return MAKEVER(0, 5, 3);
+	// NOLINTEND(readability-magic-numbers)
 	default:
 		return 0;
 	}
@@ -1066,7 +1068,7 @@ void NetDemo::writeLauncherSequence(buf_t *netbuffer)
 		}
 	}
 
-	MSG_WriteLong(netbuffer, static_cast<uint32_t>(0x01020304));
+	MSG_WriteLong(netbuffer, LAUNCHER_SPECTATORS_MARKER);
 	MSG_WriteShort(netbuffer, sv_maxplayers);
 
 	for (const auto& player : players)
@@ -1075,7 +1077,7 @@ void NetDemo::writeLauncherSequence(buf_t *netbuffer)
 			MSG_WriteBool(netbuffer, player.spectator);
 	}
 
-	MSG_WriteLong   (netbuffer, static_cast<uint32_t>(0x01020305));
+	MSG_WriteLong   (netbuffer, LAUNCHER_PASSWORD_MARKER);
 	MSG_WriteShort  (netbuffer, 0); // join_passowrd
 
 	MSG_WriteLong   (netbuffer, GAMEVER);

@@ -448,8 +448,11 @@ bool mus2mid(MEMFILE *musinput, MEMFILE *midioutput)
 				return true;
 			}
 
-			channel = eventdescriptor & 0x0F;
-			event = static_cast<musevent>(eventdescriptor & 0x70);
+			// The event type is in bits 4-6, the channel in bits 0-3.
+			constexpr int MUS_EVENT_MASK = 0x70;
+			constexpr int MUS_CHANNEL_MASK = 0x0F;
+			channel = eventdescriptor & MUS_CHANNEL_MASK;
+			event = static_cast<musevent>(eventdescriptor & MUS_EVENT_MASK);
 
 			// Swap channels 15 and 9.
 			// MIDI channel 9 = percussion.

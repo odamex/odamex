@@ -47,8 +47,10 @@
 #define MSG_CHALLENGE 5560020     // Signals challenger wants MSG protocol.
 #define LAUNCHER_CHALLENGE 777123 // csdl challenge
 
-// Marks the start of the resource digests in the server's launcher reply.
-inline constexpr int RESOURCE_DIGESTS_MARKER = 0x01020306;
+// Markers that start the later sections of the server's launcher reply.
+inline constexpr int LAUNCHER_SPECTATORS_MARKER = 0x01020304;
+inline constexpr int LAUNCHER_PASSWORD_MARKER = 0x01020305;
+inline constexpr int LAUNCHER_DIGESTS_MARKER = 0x01020306;
 #define VERSION 65                // GhostlyDeath -- this should remain static from now on
 
 #include <tuple>

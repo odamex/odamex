@@ -24,6 +24,13 @@
 #include <list>
 #include "m_memio.h"
 
+// A channel event's status byte holds the event type in its high nibble and
+// the channel in its low nibble.
+// Data bytes carry 7 bits.
+inline constexpr int MIDI_EVENT_TYPE_MASK = 0xF0;
+inline constexpr int MIDI_CHANNEL_MASK = 0x0F;
+inline constexpr int MIDI_DATA_MASK = 0x7F;
+
 typedef enum
 {
 	MIDI_RESET_NONE,

@@ -171,13 +171,14 @@ static byte* I_ReadDataBlock(MEMFILE *mf, size_t length)
 
 bool I_IsMidiChannelEvent(midi_event_type_t event)
 {
-	return ((event & 0xF0) == MIDI_EVENT_PROGRAM_CHANGE ||
-			(event & 0xF0) == MIDI_EVENT_CHAN_AFTERTOUCH ||
-			(event & 0xF0) == MIDI_EVENT_NOTE_OFF ||
-			(event & 0xF0) == MIDI_EVENT_NOTE_ON ||
-			(event & 0xF0) == MIDI_EVENT_AFTERTOUCH ||
-			(event & 0xF0) == MIDI_EVENT_CONTROLLER ||
-			(event & 0xF0) == MIDI_EVENT_PITCH_BEND);
+	const int type = event & MIDI_EVENT_TYPE_MASK;
+	return (type == MIDI_EVENT_PROGRAM_CHANGE or
+			type == MIDI_EVENT_CHAN_AFTERTOUCH or
+			type == MIDI_EVENT_NOTE_OFF or
+			type == MIDI_EVENT_NOTE_ON or
+			type == MIDI_EVENT_AFTERTOUCH or
+			type == MIDI_EVENT_CONTROLLER or
+			type == MIDI_EVENT_PITCH_BEND);
 }
 
 bool I_IsMidiChannelEvent(MidiEvent *event)
@@ -190,7 +191,7 @@ bool I_IsMidiChannelEvent(MidiEvent *event)
 
 bool I_IsMidiControllerEvent(midi_event_type_t event)
 {
-	return (event & 0xF0) == MIDI_EVENT_CONTROLLER;
+	return (event & MIDI_EVENT_TYPE_MASK) == MIDI_EVENT_CONTROLLER;
 }
 
 bool I_IsMidiControllerEvent(MidiEvent *event)
@@ -307,8 +308,8 @@ static MidiEvent* I_ReadMidiEvent(MEMFILE *mf, unsigned int start_time)
 
 	// Channel Events only use the highest 4 bits to denote the type
 	// Lower four bits denote the channel
-	int channel = eventtype & 0x0F;
-	eventtype = static_cast<midi_event_type_t>(static_cast<int>(eventtype) & 0xF0);
+	const int channel = eventtype & MIDI_CHANNEL_MASK;
+	eventtype = static_cast<midi_event_type_t>(static_cast<int>(eventtype) & MIDI_EVENT_TYPE_MASK);
 
 	if (I_IsMidiControllerEvent(eventtype))
 	{
@@ -554,6 +555,7 @@ static void UpdateDrumMap(const byte *data, size_t length)
 		data[9] == 0xF7)   // SysEx EOX
 	{
 		byte idx;
+		// NOLINTNEXTLINE(readability-magic-numbers) - the address and data bytes above
 		byte checksum = 128 - (static_cast<int>(data[4]) + data[5] + data[6] + data[7]) % 128;
 
 		if (data[8] != checksum)

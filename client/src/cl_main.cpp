@@ -1647,7 +1647,8 @@ SeekParseResult ParseSeekValue(const char* valueStr)
 	// Okay, direct-to-tics didn't work.  Try milliseconds and flooring it to tics.
 	else if (auto timeParseResult = ParseTimeAs<std::chrono::milliseconds>(valueStr, isNegative))
 	{
-		result.tics    = (timeParseResult * TICRATE) / 1000;
+		constexpr int MS_PER_SECOND = 1000;
+		result.tics    = (timeParseResult * TICRATE) / MS_PER_SECOND;
 		result.isExact = false;
 	}
 	else
@@ -2228,7 +2229,7 @@ bool CL_PrepareConnect()
 		PrintFmt("> {}\n", file.getBasename());
 	}
 
-	if (MSG_BytesLeft() >= 4 and MSG_ReadLong() == RESOURCE_DIGESTS_MARKER)
+	if (MSG_BytesLeft() >= 4 and MSG_ReadLong() == LAUNCHER_DIGESTS_MARKER)
 	{
 		for (byte i = 0; i < server_wads; i++)
 		{
@@ -2306,9 +2307,12 @@ bool CL_Connect()
 		s_canary->Connect(tcpAddress, udpAddress);
 	}
 
+	constexpr int MESSENGER_MAX_RATE = 20;               // FIXME: total guess.
+	constexpr int MESSENGER_PACKETS_PER_RETRANSMIT = 10; // To align with the size of the
+	                                                     // traditional cmd buffer.
 	messenger = OdaMessenger(pool);
-	messenger.SetMaxRate(20);               // FIXME: total guess.
-	messenger.SetPacketsPerRetransmit(10);  // To align with the size of the traditional cmd buffer.
+	messenger.SetMaxRate(MESSENGER_MAX_RATE);
+	messenger.SetPacketsPerRetransmit(MESSENGER_PACKETS_PER_RETRANSMIT);
 	messenger.SetRetransmitDelay(0);        // This causes an immediate retransmit to relieve the risk of
 	                                        // packet loss on commands from the client.  Reliability comes
 	                                        // at the cost of _potential_ additionald latency, and the

@@ -412,6 +412,7 @@ static byte CheatPowerup[7][10] = {{'i', 'd', 'b', 'e', 'h', 'o', 'l', 'd', 'v',
                                    {'i', 'd', 'b', 'e', 'h', 'o', 'l', 'd', 'l', 255},
                                    {'i', 'd', 'b', 'e', 'h', 'o', 'l', 'd', 255}};
 
+// NOLINTBEGIN(readability-magic-numbers) - CheatPowerup indices
 cheatseq_t DoomCheats[] = {
 //   Sequence           Pos       DontCheck   Netdemo CurrentArg  Args                Handler
     {CheatMus,          nullptr,  true,       true,   0,          {0,            0},  cheat::ChangeMusic},
@@ -431,6 +432,7 @@ cheatseq_t DoomCheats[] = {
     {CheatPowerup[5],   nullptr,  false,      false,  0,          {CHT_BEHOLDL,  0},  cheat::SetGeneric},
     {CheatChoppers,     nullptr,  false,      false,  0,          {CHT_CHAINSAW, 0},  cheat::SetGeneric},
     {CheatClev,         nullptr,  false,      false,  0,          {0,            0},  cheat::ChangeLevel}};
+// NOLINTEND(readability-magic-numbers)
 
 //
 // STATUS BAR CODE
@@ -530,7 +532,8 @@ bool ST_Responder(const event_t& ev)
 	bool eat = false;
 
 	// Filter automap on/off.
-	if (ev.type == ev_keyup && ((ev.data1 & 0xffff0000) == AM_MSGHEADER))
+	constexpr uint32_t AM_MSGHEADER_MASK = 0xffff0000;
+	if (ev.type == ev_keyup and ((ev.data1 & AM_MSGHEADER_MASK) == AM_MSGHEADER))
 	{
 		switch (ev.data1)
 		{
@@ -704,7 +707,10 @@ BEGIN_COMMAND (fov)
 		PrintFmt(PRINT_HIGH, "FOV is {:g}\n", m_Instigator->player->fov);
 	else
 	{
-		m_Instigator->player->fov = std::clamp(static_cast<float>(atof(argv[1])), 45.0f, 135.0f);
+		constexpr float MIN_FOV = 45.0f;
+		constexpr float MAX_FOV = 135.0f;
+		const float fov = ParseNum<float>(argv[1]).value_or(0.0f);
+		m_Instigator->player->fov = std::clamp(fov, MIN_FOV, MAX_FOV);
 		R_ForceViewWindowResize();
 	}
 }

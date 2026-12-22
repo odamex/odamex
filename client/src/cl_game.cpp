@@ -332,6 +332,10 @@ BEGIN_COMMAND (turnspeeds)
 END_COMMAND (turnspeeds)
 
 static int turntick;
+
+// The last byte of a savegame, checked on load.
+constexpr byte SAVEGAME_END_MARKER = 0x1d;
+
 BEGIN_COMMAND (turn180)
 {
 	turntick = TURN180_TICKS;
@@ -556,10 +560,13 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		}
 		else
 		{
+			constexpr int SENSITIVITY_SCALE = 10; // the sensitivity cvars are in tenths
 			if (Actions[ACTION_FASTTURN])
-				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_fastsensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn,
+				                      angleturn[1] * (joy_fastsensitivity / SENSITIVITY_SCALE));
 			else
-				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_sensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn,
+				                      angleturn[1] * (joy_sensitivity / SENSITIVITY_SCALE));
 		}
 		::localview.skipangle = true;
 	}
@@ -650,8 +657,10 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		cmd.yaw = ::localview.angle >> 16;
 	}
 
+	// Without longtics the angle is rounded to its high byte.
+	constexpr int SHORTTICS_MASK = 0xFF00;
 	if (!longtics)
-		cmd.yaw = (cmd.yaw + 128) & 0xFF00;
+		cmd.yaw = (cmd.yaw + 128) & SHORTTICS_MASK;
 
 	::localview.angle = 0;
 	::localview.setangle = false;
@@ -1554,10 +1563,11 @@ void G_DeathMatchSpawnPlayer (player_t &player)
 
 	if (spot)
 	{
+		constexpr int PLAYER5_START = 4001; // thing type of player 5's start
 		if (player.id < 4)
 			spot->type = player.id+1;
 		else
-			spot->type = player.id+4001-4;	// [RH] > 4 players
+			spot->type = player.id + PLAYER5_START - 4; // [RH] > 4 players
 	}
 	else if (not playerstarts.empty())
 	{
@@ -1752,11 +1762,12 @@ void G_DoLoadGame (void)
 		}
 	}
 
-	arc >> text[9];
+	byte endmarker = 0;
+	arc >> endmarker;
 
 	arc.Close ();
 
-	if (text[9] != 0x1d)
+	if (endmarker != SAVEGAME_END_MARKER)
 		I_Error ("Bad savegame");
 
 	P_HordePostLoad();
@@ -1852,7 +1863,7 @@ void G_DoSaveGame()
 		}
 	}
 
-	arc << static_cast<byte>(0x1d);		// consistancy marker
+	arc << SAVEGAME_END_MARKER;
 
 	gameaction = ga_nothing;
 	savedescription[0] = 0;
