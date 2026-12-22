@@ -23,6 +23,7 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <memory>
 #include <mutex>
 #include <shared_mutex>
 #include <utility>
@@ -340,7 +341,7 @@ std::string missing_patch_texture;
 //
 struct planetexture_t
 {
-	Texture* texture;
+	TextureBuffer texture;
 	uint32_t warpgeneration;
 };
 
@@ -361,8 +362,6 @@ void Res_ClearPlaneTextures();
 //
 void TextureManager::clear()
 {
-	for (auto& entry : mResourceLoaderLookup)
-		delete entry.second;
 	mResourceLoaderLookup.clear();
 
 	missing_patch_texture.clear();
@@ -407,7 +406,7 @@ namespace {
 // Creates the loader for a non-PNG resource in the textures directory: a lump
 // between TX_START and TX_END, or a file in textures/ in an archive.
 //
-ResourceLoader* Res_CreateTexturesDirectoryLoader(const RawResourceAccessor* accessor,
+std::unique_ptr<ResourceLoader> Res_CreateTexturesDirectoryLoader(const RawResourceAccessor* accessor,
                                                          const ResourceId res_id,
                                                          const ResourcePath& path)
 {
@@ -417,9 +416,9 @@ ResourceLoader* Res_CreateTexturesDirectoryLoader(const RawResourceAccessor* acc
 		accessor->loadResource(res_id, data.data(), size);
 
 	if (Res_ValidatePatchData(data.data(), size))
-		return new PatchTextureLoader(accessor, res_id);
+		return std::make_unique<PatchTextureLoader>(accessor, res_id);
 	if (Res_ValidateFlatData(data.data(), size))
-		return new FlatTextureLoader(accessor, res_id);
+		return std::make_unique<FlatTextureLoader>(accessor, res_id);
 
 	PrintFmt(PRINT_HIGH, "Unsupported image format for {}.\n", path.c_str());
 	return nullptr;
@@ -447,7 +446,7 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 		if (mResourceLoaderLookup.contains(raw_res_id))
 			continue;
 
-		ResourceLoader* loader = nullptr;
+		std::unique_ptr<ResourceLoader> loader;
 
 		bool is_png = false;
 		const uint32_t header_data_size = 32;
@@ -460,18 +459,18 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 		}
 
 		if (is_png)
-			loader = new PngTextureLoader(accessor, raw_res_id);
+			loader = std::make_unique<PngTextureLoader>(accessor, raw_res_id);
 		else if (dir == patches_directory_name or dir == sprites_directory_name or
 		         dir == graphics_directory_name)
-			loader = new PatchTextureLoader(accessor, raw_res_id);
+			loader = std::make_unique<PatchTextureLoader>(accessor, raw_res_id);
 		else if (dir == textures_directory_name)
 			loader = Res_CreateTexturesDirectoryLoader(accessor, raw_res_id, path);
 		else if (dir == flats_directory_name and has_header)
-			loader = new FlatTextureLoader(accessor, raw_res_id);
+			loader = std::make_unique<FlatTextureLoader>(accessor, raw_res_id);
 
 		if (loader != nullptr)
 		{
-			const ResourceId res_id = manager->addResource(path, this, loader);
+			const ResourceId res_id = manager->addResource(path, this, loader.get());
 
 			// Long-named resources are recorded under their full path with
 			// extension; refresh their untruncated and 8-character lump-name
@@ -485,8 +484,7 @@ void TextureManager::addResourceToManagerByDir(ResourceManager* manager, const R
 			if (stem.size() > 8)
 				manager->addResourceAlias(dir + ResourcePath(stem.substr(0, 8)), res_id);
 
-			// save the ResourceLoader pointers so they can be freed later
-			mResourceLoaderLookup.insert(std::make_pair(res_id, loader));
+			mResourceLoaderLookup.insert(std::make_pair(res_id, std::move(loader)));
 		}
 	}
 }
@@ -526,7 +524,7 @@ const ResourceLoader* TextureManager::getResourceLoader(const ResourceId res_id)
 {
 	const ResourceLoaderLookupTable::const_iterator it = mResourceLoaderLookup.find(res_id);
 	if (it != mResourceLoaderLookup.end())
-		return it->second;
+		return it->second.get();
 	return nullptr;
 }
 
@@ -564,13 +562,13 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
 	const uint32_t res_size = accessor->getResourceSize(res_id);
-	auto* raw_def_data = new uint8_t[res_size];
-	accessor->loadResource(res_id, raw_def_data, res_size);
+	std::vector<uint8_t> raw_def_data(res_size);
+	accessor->loadResource(res_id, raw_def_data.data(), res_size);
 
 	if (res_size < 4)		// not long enough to store definition_count
 		return;
 
-	const int32_t definition_count = LELONG(read_unaligned<int32_t>(raw_def_data + 0));
+	const int32_t definition_count = LELONG(read_unaligned<int32_t>(raw_def_data.data() + 0));
 	for (int32_t i = 0; i < definition_count; i++)
 	{
 		const int32_t def_offset = (4 * i) + 4;
@@ -579,11 +577,11 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 
 		// Read a texture definition, create a CompositeTextureDefinition,
 		// and add a new CompositeTextureLoader to the list.
-		const int32_t tex_offset = LELONG(read_unaligned<int32_t>(raw_def_data + def_offset));
+		const int32_t tex_offset = LELONG(read_unaligned<int32_t>(raw_def_data.data() + def_offset));
 		if (res_size < static_cast<uint32_t>(tex_offset) + MAPTEXTURE_PATCHES)
 			break;
 
-		const char* str = ptr_cast<const char>(raw_def_data + tex_offset + 0);
+		const char* str = ptr_cast<const char>(raw_def_data.data() + tex_offset + 0);
 		const OString texture_lump_name = OStringToUpper(str, 8);
 
 		// From ChocolateDoom r_data.c:
@@ -596,7 +594,7 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 		if (Res_CheckResource(existing_res_id))
 			continue;
 
-		const CompositeTextureDefinition tex_def = buildCompositeTextureDefinition(raw_def_data + tex_offset, pnames_lookup);
+		const CompositeTextureDefinition tex_def = buildCompositeTextureDefinition(raw_def_data.data() + tex_offset, pnames_lookup);
 
 		if (missing_patch_texture.empty())
 		{
@@ -610,15 +608,13 @@ void TextureManager::addCompositeTextureResources(ResourceManager* manager, cons
 			}
 		}
 
-		ResourceLoader* loader = new CompositeTextureLoader(manager->getRawResourceAccessor(), tex_def);
+		std::unique_ptr<ResourceLoader> loader =
+		    std::make_unique<CompositeTextureLoader>(manager->getRawResourceAccessor(), tex_def);
 		const ResourcePath path = textures_directory_name + ResourcePath(texture_lump_name);
-		const ResourceId res_id = manager->addResource(path, this, loader);
+		const ResourceId res_id = manager->addResource(path, this, loader.get());
 
-		// save the ResourceLoader pointers so they can be freed later
-		mResourceLoaderLookup.insert(std::make_pair(res_id, loader));
+		mResourceLoaderLookup.insert(std::make_pair(res_id, std::move(loader)));
 	}
-
-	delete [] raw_def_data;
 }
 
 
@@ -674,10 +670,10 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
 	const RawResourceAccessor* accessor = manager->getRawResourceAccessor();
-	auto* pnames_raw_data = new uint8_t[pnames_size];
-	accessor->loadResource(pnames_res_id, pnames_raw_data, pnames_size);
+	std::vector<uint8_t> pnames_raw_data(pnames_size);
+	accessor->loadResource(pnames_res_id, pnames_raw_data.data(), pnames_size);
 
-	const int32_t pnames_count = LELONG(read_unaligned<int32_t>(pnames_raw_data + 0));
+	const int32_t pnames_count = LELONG(read_unaligned<int32_t>(pnames_raw_data.data() + 0));
 	if ((static_cast<uint32_t>(pnames_count) * 8) + 4 != pnames_size)
 		I_Error("Res_InitTextures: invalid PNAMES lump");
 
@@ -686,7 +682,7 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 
 	for (int32_t i = 0; i < pnames_count; i++)
 	{
-		const char* str = ptr_cast<const char>(pnames_raw_data + 4 + (ptrdiff_t{8} * i));
+		const char* str = ptr_cast<const char>(pnames_raw_data.data() + 4 + (ptrdiff_t{8} * i));
 		const OString lump_name = OStringToUpper(str, 8);
 
 		ResourceId res_id = Res_GetResourceId(lump_name, NS_PATCHES);
@@ -704,8 +700,6 @@ ResourceIdList TextureManager::buildPNamesLookup(ResourceManager* manager, const
 
 		pnames_lookup.push_back(res_id);
 	}
-
-	delete [] pnames_raw_data;
 
 	return pnames_lookup;
 }
@@ -743,11 +737,11 @@ ResourceId TextureManager::addMissingTexturePlaceholder(ResourceManager* manager
 		ptr += checker_width;
 	}
 
-	ResourceLoader* loader = new InMemoryTextureLoader(data.data(), width, height);
+	std::unique_ptr<ResourceLoader> loader = std::make_unique<InMemoryTextureLoader>(data.data(), width, height);
 	const ResourcePath path = textures_directory_name + ResourcePath("-MISSING-");
-	const ResourceId res_id = manager->addResource(path, this, loader);
+	const ResourceId res_id = manager->addResource(path, this, loader.get());
 
-	mResourceLoaderLookup.insert(std::make_pair(res_id, loader));
+	mResourceLoaderLookup.insert(std::make_pair(res_id, std::move(loader)));
 
 	return res_id;
 }
@@ -763,8 +757,6 @@ void AnimatedTextureManager::clear()
 	mTextureTranslation.clear();
 	mAnimDefs.clear();
 	#if CLIENT_APP
-	for (auto& warped : mWarpedTextures)
-		delete [] ptr_cast<uint8_t>(warped.original_texture);
 	mWarpedTextures.clear();
 	#endif
 }
@@ -1291,9 +1283,9 @@ void AnimatedTextureManager::addWarpedTexture(const ResourceId res_id)
 		size += Texture::calculateMaskPlaneSize(warp.working_texture->mWidth, warp.working_texture->mHeight);
 	if (warp.working_texture->mARGBData)
 		size += Texture::calculateARGBPlaneSize(warp.working_texture->mWidth, warp.working_texture->mHeight);
-	warp.original_texture = ptr_cast<Texture>(new uint8_t[size]);
-	copyTexture(warp.original_texture, warp.working_texture);
-	mWarpedTextures.push_back(warp);
+	warp.original_texture = Res_AllocateTextureBuffer(size);
+	copyTexture(warp.original_texture.get(), warp.working_texture);
+	mWarpedTextures.push_back(std::move(warp));
 }
 
 
@@ -1370,7 +1362,7 @@ void AnimatedTextureManager::updateAnimatedTextures()
 	// warp textures
 	for (auto& warped : mWarpedTextures)
 	{
-		Res_WarpTexture(warped.working_texture, warped.original_texture);
+		Res_WarpTexture(warped.working_texture, warped.original_texture.get());
 	}
 
 	// Copies taken of the old pixels are stale now. Never 0, which marks a
@@ -1636,7 +1628,7 @@ uint16_t Res_NearestPowerOfTwo(const uint16_t value)
 // whose own dimensions are not, with a native ARGB plane where the source has
 // one. Res_FillPlaneTexture supplies the pixels.
 //
-Texture* Res_AllocatePlaneTexture(const Texture* source)
+TextureBuffer Res_AllocatePlaneTexture(const Texture* source)
 {
 	const uint16_t width = Res_NearestPowerOfTwo(source->mWidth);
 	const uint16_t height = Res_NearestPowerOfTwo(source->mHeight);
@@ -1645,7 +1637,7 @@ Texture* Res_AllocatePlaneTexture(const Texture* source)
 	if (source->mARGBData)
 		size += Texture::calculateARGBPlaneSize(width, height);
 
-	auto* dest = ptr_cast<Texture>(new uint8_t[size]);
+	TextureBuffer dest = Res_AllocateTextureBuffer(size);
 	dest->init(width, height);
 	dest->mScaleX = source->mScaleX;
 	dest->mScaleY = source->mScaleY;
@@ -1707,8 +1699,6 @@ void Res_ClearPlaneTextures()
 {
 	const std::unique_lock lock(plane_textures_mutex);
 
-	for (auto& plane_texture : plane_textures)
-		delete[] ptr_cast<uint8_t>(plane_texture.second.texture);
 	plane_textures.clear();
 }
 
@@ -1735,7 +1725,7 @@ const Texture* Res_PlaneTexture(const ResourceId res_id, const Texture* source)
 		const std::shared_lock lock(plane_textures_mutex);
 		const PlaneTextureTable::iterator it = plane_textures.find(res_id);
 		if (it != plane_textures.end() and it->second.warpgeneration == generation)
-			return it->second.texture;
+			return it->second.texture.get();
 	}
 
 	const std::unique_lock lock(plane_textures_mutex);
@@ -1747,15 +1737,17 @@ const Texture* Res_PlaneTexture(const ResourceId res_id, const Texture* source)
 		if (it->second.warpgeneration != generation)
 		{
 			// The source keeps its dimensions, so the copy keeps its storage.
-			Res_FillPlaneTexture(it->second.texture, source);
+			Res_FillPlaneTexture(it->second.texture.get(), source);
 			it->second.warpgeneration = generation;
 		}
-		return it->second.texture;
+		return it->second.texture.get();
 	}
 
-	Texture* resized = Res_AllocatePlaneTexture(source);
-	Res_FillPlaneTexture(resized, source);
-	plane_textures.insert(std::make_pair(res_id, planetexture_t{.texture = resized, .warpgeneration = generation}));
+	TextureBuffer owned = Res_AllocatePlaneTexture(source);
+	const Texture* resized = owned.get();
+	Res_FillPlaneTexture(owned.get(), source);
+	plane_textures.insert(
+	    std::make_pair(res_id, planetexture_t{.texture = std::move(owned), .warpgeneration = generation}));
 
 	DPrintFmt("Res_PlaneTexture: resized {} from {}x{} to {}x{} for plane rendering\n",
 	          Res_GetResourceName(res_id).c_str(),

@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <utility>
 
 #include "resources/res_main.h"
@@ -162,8 +163,7 @@ void RawResourceAccessor::loadResource(const ResourceId res_id, uint8_t* data, u
 // Set up the resource lookup tables.
 //
 ResourceManager::ResourceManager() :
-	mRawResourceAccessor(this),
-	mCache(nullptr)
+	mRawResourceAccessor(this)
 { }
 
 
@@ -180,15 +180,20 @@ ResourceManager::~ResourceManager()
 // ResourceManager::addResourceContainer
 //
 void ResourceManager::addResourceContainer(
-				ResourceContainer* container,
+				std::unique_ptr<ResourceContainer> owned_container,
 				ResourceContainer* parent,
 				const ResourcePath& base_path,
 				const std::string& filename)
 {
+	// The record owns the container. Adding its resources can add the
+	// containers embedded in it, which may move the records, but not the
+	// container itself.
+	ResourceContainer* const container = owned_container.get();
+
 	mResourceContainers.emplace_back();
 	ResourceContainerRecord& record = mResourceContainers.back();
 
-	record.mResourceContainer = container;
+	record.mResourceContainer = std::move(owned_container);
 	record.mParent = parent;
 	record.mBasePath = base_path;
 	if (parent)
@@ -216,7 +221,7 @@ void ResourceManager::addResourceContainer(
 //
 void ResourceManager::openResourceFile(const OString& path)
 {
-	ResourceContainer* container = nullptr;
+	std::unique_ptr<ResourceContainer> container;
 
 	if (M_IsFile(path))
 	{
@@ -224,21 +229,21 @@ void ResourceManager::openResourceFile(const OString& path)
 		M_ExtractFileExtension(path, ext);
 
 		if (Res_IsWadFile(path))
-			container = new WadResourceContainer(path);
+			container = std::make_unique<WadResourceContainer>(path);
 		else if (Res_IsZipFile(path))
-			container = new ZipResourceContainer(path);
+			container = std::make_unique<ZipResourceContainer>(path);
 		else
-			container = new SingleLumpResourceContainer(path);
+			container = std::make_unique<SingleLumpResourceContainer>(path);
 	}
 	else if (M_IsDirectory(path))
 	{
-		container = new DirectoryResourceContainer(path);
+		container = std::make_unique<DirectoryResourceContainer>(path);
 	}
 
 	if (not container)
 		return;
 
-	addResourceContainer(container, nullptr, global_directory_name, path);
+	addResourceContainer(std::move(container), nullptr, global_directory_name, path);
 
 	mResourceFileNames.push_back(path);
 
@@ -259,10 +264,10 @@ void ResourceManager::openResourceFiles(const std::vector<std::string>& filename
 	for (auto &name : filenames)
 		openResourceFile(OString(name));
 
-	ResourceContainer* container = new TextureManager(this);
-	addResourceContainer(container, nullptr, global_directory_name, "Unified Texture System");
+	addResourceContainer(std::make_unique<TextureManager>(this), nullptr, global_directory_name,
+	                     "Unified Texture System");
 
-	mCache = new ResourceCache(mResources.size());
+	mCache = std::make_unique<ResourceCache>(mResources.size());
 }
 
 
@@ -278,15 +283,15 @@ void ResourceManager::closeAllResourceContainers()
 		releaseResourceData(getResourceId(resource.mPath));
 	mResources.clear();
 
-	for (const auto& container : mResourceContainers)
-		delete container.mResourceContainer;
+	// Close them in the order they were opened.
+	for (auto& container : mResourceContainers)
+		container.mResourceContainer.reset();
 	mResourceContainers.clear();
 
 	mResourceFileNames.clear();
 	mResourceFileHashes.clear();
 
-	delete mCache;
-	mCache = nullptr;
+	mCache.reset();
 
 	mNameTranslator.clear();
 	mResourceIdByKey.clear();

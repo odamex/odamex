@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <memory>
 #include <vector>
 
 #include "resources/res_resourceid.h"
@@ -219,7 +220,7 @@ public:
 class SingleLumpResourceContainer : public ResourceContainer
 {
 public:
-	explicit SingleLumpResourceContainer(FileAccessor* file);
+	explicit SingleLumpResourceContainer(std::unique_ptr<FileAccessor> file);
 
 	explicit SingleLumpResourceContainer(const OString& path);
 
@@ -234,9 +235,9 @@ public:
 	uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const override;
 
 private:
-	void init(FileAccessor* file);
+	void init(std::unique_ptr<FileAccessor> file);
 
-	FileAccessor*			mFile = nullptr;
+	std::unique_ptr<FileAccessor>	mFile;
 	ResourceId				mResourceId;
 };
 
@@ -258,7 +259,7 @@ struct WadDirectoryEntry
 class WadResourceContainer : public ResourceContainer
 {
 public:
-	explicit WadResourceContainer(FileAccessor* file);
+	explicit WadResourceContainer(std::unique_ptr<FileAccessor> file);
 
 	explicit WadResourceContainer(const OString& path);
 	
@@ -273,10 +274,10 @@ public:
 	uint32_t loadResource(uint8_t* data, const ResourceId res_id, uint32_t size) const override;
 
 private:
-	void init(FileAccessor* file);
+	void init(std::unique_ptr<FileAccessor> file);
 
 protected:
-	FileAccessor* mFile = nullptr;
+	std::unique_ptr<FileAccessor> mFile;
 
 	ContainerDirectory<WadDirectoryEntry> mDirectory;
 
@@ -349,7 +350,7 @@ protected:
 class SingleMapWadResourceContainer : public WadResourceContainer
 {
 public:
-	explicit SingleMapWadResourceContainer(FileAccessor* file);
+	explicit SingleMapWadResourceContainer(std::unique_ptr<FileAccessor> file);
 
 	explicit SingleMapWadResourceContainer(const OString& path);
 
@@ -432,7 +433,7 @@ struct ZipDirectoryEntry
 class ZipResourceContainer : public ResourceContainer
 {
 public:
-	explicit ZipResourceContainer(FileAccessor* file);
+	explicit ZipResourceContainer(std::unique_ptr<FileAccessor> file);
 
 	explicit ZipResourceContainer(const OString& path);
 	
@@ -449,7 +450,7 @@ public:
 	OMD5Hash getContentDigest() const override;
 
 private:
-	void init(FileAccessor* file);
+	void init(std::unique_ptr<FileAccessor> file);
 
     static const size_t ZIP_END_OF_DIR_SIZE = 22;
     static const size_t ZIP_CENTRAL_DIR_SIZE = 46;
@@ -468,7 +469,7 @@ private:
         METHOD_PPMD    = 98,
     };
 
-    FileAccessor*  mFile = nullptr;
+	std::unique_ptr<FileAccessor> mFile;
 	ContainerDirectory<ZipDirectoryEntry> mDirectory;
 
 	std::vector<ContentManifestEntry> mManifest;

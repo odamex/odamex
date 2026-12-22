@@ -440,6 +440,14 @@ public:
 		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
 	}
 
+	// Moves the value in, so the table can hold move-only values.
+	std::pair<iterator, bool> insert(HashPairType&& hp)
+	{
+		unsigned int oldused = mUsed;
+		IndexType bucketnum = insertElement(hp.first, std::move(hp.second));
+		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
+	}
+
 	template <typename Inputiterator>
 	void insert(Inputiterator it1, Inputiterator it2)
 	{
@@ -455,7 +463,7 @@ public:
 	{
 		auto hp = std::pair(std::forward<Args>(args)...);
 		unsigned int oldused = mUsed;
-		IndexType bucketnum = insertElement(hp.first, hp.second);
+		IndexType bucketnum = insertElement(hp.first, std::move(hp.second));
 		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
 	}
 
@@ -495,7 +503,7 @@ public:
 
 			if (new_bucketnum != bucketnum)
 			{
-				mElements[new_bucketnum].pair = mElements[bucketnum].pair;
+				mElements[new_bucketnum].pair = std::move(mElements[bucketnum].pair);
 				mElements[bucketnum].pair = HashPairType();
 			}
 
@@ -641,7 +649,7 @@ private:
 
 			if (new_bucketnum != bucketnum)
 			{
-				mElements[new_bucketnum].pair = mElements[bucketnum].pair;
+				mElements[new_bucketnum].pair = std::move(mElements[bucketnum].pair);
 				mElements[bucketnum].pair = HashPairType();
 			}
 

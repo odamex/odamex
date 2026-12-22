@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -129,7 +130,7 @@ public:
 	const std::vector<OMD5Hash>& getResourceFileHashes() const;
 
 	void addResourceContainer(
-				ResourceContainer* container,
+				std::unique_ptr<ResourceContainer> container,
 				ResourceContainer* parent,
 				const ResourcePath& base_path,
 				const std::string& filename);
@@ -280,20 +281,8 @@ private:
 
 	struct ResourceContainerRecord
 	{
-		ResourceContainerRecord& operator=(const ResourceContainerRecord& other)
-		{
-			if (&other != this)
-			{
-				mResourceContainer = other.mResourceContainer;
-				mParent = other.mParent;
-				mBasePath = other.mBasePath;
-				mFileName = other.mFileName;
-			}
-			return *this;
-		}
-
-		ResourceContainer*		mResourceContainer;
-		ResourceContainer*		mParent;
+		std::unique_ptr<ResourceContainer>	mResourceContainer;
+		ResourceContainer*		mParent = nullptr;	// owned by its own record
 		ResourcePath			mBasePath;
 		std::string				mFileName;
 	};
@@ -304,7 +293,7 @@ private:
 	{
 		// Linear search for now
 		for (auto& rescontainer: mResourceContainers)
-			if (rescontainer.mResourceContainer == container)
+			if (rescontainer.mResourceContainer.get() == container)
 				return &rescontainer;
 		return nullptr;
 	}
@@ -319,7 +308,7 @@ private:
 	friend class RawResourceAccessor;
 	RawResourceAccessor				mRawResourceAccessor;
 
-	ResourceCache*					mCache;
+	std::unique_ptr<ResourceCache>	mCache;
 
 	bool							mLoadingResource = false;
 

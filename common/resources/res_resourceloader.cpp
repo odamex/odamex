@@ -220,13 +220,11 @@ void RowMajorTextureLoader::load(uint8_t* data) const
 	if (width > 0 and height > 0)
 	{
 		const uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
-		auto* raw_data = new uint8_t[raw_size];
-		mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
+		std::vector<uint8_t> raw_data(raw_size);
+		mRawResourceAccessor->loadResource(mResId, raw_data.data(), raw_size);
 
 		// convert the row-major raw data to into column-major
-		Res_TransposeImage(texture->mData, raw_data, width, height);
-
-		delete [] raw_data;
+		Res_TransposeImage(texture->mData, raw_data.data(), width, height);
 	}
 	#endif
 }
@@ -343,8 +341,9 @@ uint32_t PatchTextureLoader::size() const
 void PatchTextureLoader::load(uint8_t* data) const
 {
 	const uint32_t patch_size = mRawResourceAccessor->getResourceSize(mResId);
-	auto* patch_data = new uint8_t[patch_size];
-	mRawResourceAccessor->loadResource(mResId, patch_data, patch_size);
+	std::vector<uint8_t> patch_buffer(patch_size);
+	mRawResourceAccessor->loadResource(mResId, patch_buffer.data(), patch_size);
+	const uint8_t* patch_data = patch_buffer.data();
 
 	int16_t width = 0;
 	int16_t height = 0;
@@ -374,8 +373,6 @@ void PatchTextureLoader::load(uint8_t* data) const
 		Res_DrawPatchIntoTexture(texture, patch_data, patch_size, 0, 0);
 	}
 	#endif
-
-	delete [] patch_data;
 }
 
 
@@ -508,8 +505,9 @@ void CompositeTextureLoader::load(uint8_t* data) const
 		{
 
 			const uint32_t patch_size = mRawResourceAccessor->getResourceSize(patch_def.mResId);
-			auto* patch_data = new uint8_t[patch_size];
-			mRawResourceAccessor->loadResource(patch_def.mResId, patch_data, patch_size);
+			std::vector<uint8_t> patch_buffer(patch_size);
+			mRawResourceAccessor->loadResource(patch_def.mResId, patch_buffer.data(), patch_size);
+			const uint8_t* patch_data = patch_buffer.data();
 
 			if (Res_ValidatePatchData(patch_data, patch_size))
 			{
@@ -520,8 +518,6 @@ void CompositeTextureLoader::load(uint8_t* data) const
 				Res_DrawPngIntoTexture(texture, mRawResourceAccessor, patch_def.mResId,
 				                       patch_def.mOriginX, patch_def.mOriginY);
 			}
-
-			delete [] patch_data;
 		}
 	}
 	#endif
@@ -577,28 +573,123 @@ void Res_ReadPNGCallback(png_struct* png_ptr, png_byte* dest, png_size_t length)
 #endif
 
 
-//
-// Res_PNGCleanup
-//
-// Helper function for TextureManager::cachePNGTexture which takes care of
-// freeing the memory allocated for reading a PNG image using libpng. This
-// can be called in the event of success or failure when reading the image.
-//
-#ifdef USE_PNG
+#if defined(USE_PNG) && defined(CLIENT_APP)
 namespace {
 
-void Res_PNGCleanup(png_struct** png_ptr, png_info** info_ptr, byte** lump_data, MEMFILE** mfp)
+//
+// PngReader
+//
+// Owns libpng's read state and the memory file it reads from, freeing them
+// however reading the image ends.
+//
+struct PngReader
 {
-	png_destroy_read_struct(png_ptr, info_ptr, nullptr);
-	*png_ptr = nullptr;
-	*info_ptr = nullptr;
+	png_struct* png = nullptr;
+	png_info* info = nullptr;
+	MEMFILE* file = nullptr;
 
-	delete [] *lump_data;
-	*lump_data = nullptr;
+	PngReader() = default;
+	PngReader(const PngReader&) = delete;
+	PngReader& operator=(const PngReader&) = delete;
 
-	if (*mfp)
-		mem_fclose(*mfp);
-	*mfp = nullptr;
+	~PngReader()
+	{
+		png_destroy_read_struct(&png, &info, nullptr);
+		if (file)
+			mem_fclose(file);
+	}
+};
+
+//
+// Res_PreparePngRead
+//
+// Reads the PNG header and sets up the transforms to a palettized or an RGBA
+// image. libpng reports an error by a longjmp back to the setjmp here, so
+// this frame must hold nothing that needs destroying.
+//
+bool Res_PreparePngRead(png_struct* png_ptr, png_info* info_ptr, png_uint_32& width,
+                        png_uint_32& height, bool& palettized, const char* resource_name)
+{
+	// NOLINTNEXTLINE(modernize-avoid-setjmp-longjmp,cert-err52-cpp) - libpng's error path
+	if (setjmp(png_jmpbuf(png_ptr)))
+	{
+		PrintFmt(PRINT_HIGH, "Error reading PNG header in {}.\n", resource_name);
+		return false;
+	}
+
+	png_read_info(png_ptr, info_ptr);
+
+	// read the png header
+	int bitsperpixel = 0;
+	int colortype = -1;
+	const png_uint_32 ret = png_get_IHDR(png_ptr, info_ptr, &width, &height, &bitsperpixel, &colortype, nullptr, nullptr, nullptr);
+
+	if (ret != 1)
+	{
+		PrintFmt(PRINT_HIGH, "Bad PNG header in {}.\n", resource_name);
+		return false;
+	}
+
+	palettized = (colortype == PNG_COLOR_TYPE_PALETTE);
+
+	// handle 16 bpp images
+	if (bitsperpixel == 16)
+		png_set_strip_16(png_ptr);
+
+	if (palettized)
+	{
+		// unpack 1/2/4-bit palette indices to one index per byte,
+		// but keep the image palettized.
+		if (bitsperpixel < 8)
+			png_set_packing(png_ptr);
+	}
+	else
+	{
+		// convert transparency to full alpha
+		if (png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS))
+			png_set_tRNS_to_alpha(png_ptr);
+
+		// convert grayscale, if needed.
+		if (colortype == PNG_COLOR_TYPE_GRAY and bitsperpixel < 8)
+			png_set_expand_gray_1_2_4_to_8(png_ptr);
+		if (colortype == PNG_COLOR_TYPE_GRAY or colortype == PNG_COLOR_TYPE_GRAY_ALPHA)
+			png_set_gray_to_rgb(png_ptr);
+
+		// convert from RGB to ARGB
+		if (colortype == PNG_COLOR_TYPE_RGB or colortype == PNG_COLOR_TYPE_GRAY)
+			png_set_add_alpha(png_ptr, 0xFF, PNG_FILLER_AFTER);
+	}
+
+	// process the above transformations
+	png_read_update_info(png_ptr, info_ptr);
+
+	const png_byte final_colortype = png_get_color_type(png_ptr, info_ptr);
+	if (final_colortype != PNG_COLOR_TYPE_RGBA and final_colortype != PNG_COLOR_TYPE_PALETTE)
+	{
+		PrintFmt(PRINT_HIGH, "Invalid PNG color type in {}.\n", resource_name);
+		return false;
+	}
+
+	return true;
+}
+
+//
+// Res_ReadPngRows
+//
+// Decodes the image into the given rows. As in Res_PreparePngRead, libpng
+// reports an error by a longjmp back here.
+//
+bool Res_ReadPngRows(png_struct* png_ptr, png_byte** rows, const char* resource_name)
+{
+	// NOLINTNEXTLINE(modernize-avoid-setjmp-longjmp,cert-err52-cpp) - libpng's error path
+	if (setjmp(png_jmpbuf(png_ptr)))
+	{
+		PrintFmt(PRINT_HIGH, "Error reading PNG image data in {}.\n", resource_name);
+		return false;
+	}
+
+	png_read_image(png_ptr, rows);
+	return true;
 }
 
 } // namespace
@@ -745,113 +836,71 @@ void PngTextureLoader::load(uint8_t* data) const
 
 	const char* resource_name = mRawResourceAccessor->getResourcePath(mResId).c_str();
 	const uint32_t raw_size = mRawResourceAccessor->getResourceSize(mResId);
-	auto* raw_data = new uint8_t[raw_size];
+	std::vector<uint8_t> raw_data(raw_size);
 
-	mRawResourceAccessor->loadResource(mResId, raw_data, raw_size);
+	mRawResourceAccessor->loadResource(mResId, raw_data.data(), raw_size);
 
-	png_struct* png_ptr = nullptr;
-	png_info* info_ptr = nullptr;
-	MEMFILE* mfp = nullptr;
-
-	if (png_sig_cmp(raw_data, 0, 8) != 0)
+	constexpr size_t PNG_SIGNATURE_SIZE = 8;
+	if (raw_size < PNG_SIGNATURE_SIZE or png_sig_cmp(raw_data.data(), 0, PNG_SIGNATURE_SIZE) != 0)
 	{
 		PrintFmt(PRINT_HIGH, "Bad PNG header in {}.\n", resource_name);
-		Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
 		return;
 	}
 
 	// Doom engines store patch offsets for PNG graphics in a grAb chunk.
 	int16_t grab_xoffs;
 	int16_t grab_yoffs;
-	if (Res_ReadPNGGrabChunk(raw_data, raw_size, grab_xoffs, grab_yoffs))
+	if (Res_ReadPNGGrabChunk(raw_data.data(), raw_size, grab_xoffs, grab_yoffs))
 	{
 		texture->mOffsetX = grab_xoffs;
 		texture->mOffsetY = grab_yoffs;
 	}
 
-	png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
-	if (not png_ptr)
+	PngReader reader;
+	reader.png = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+	if (not reader.png)
 	{
 		PrintFmt(PRINT_HIGH, "PNG out of memory reading {}.\n", resource_name);
-		Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
 		return;
 	}
 
-	info_ptr = png_create_info_struct(png_ptr);
-	if (not info_ptr)
+	reader.info = png_create_info_struct(reader.png);
+	if (not reader.info)
 	{
 		PrintFmt(PRINT_HIGH, "PNG out of memory reading {}.\n", resource_name);
-		Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
 		return;
 	}
 
 	// tell libpng to retrieve image data from memory buffer instead of a disk file
-	mfp = mem_fopen_read(raw_data, raw_size);
-	png_set_read_fn(png_ptr, mfp, Res_ReadPNGCallback);
+	reader.file = mem_fopen_read(raw_data.data(), raw_size);
+	png_set_read_fn(reader.png, reader.file, Res_ReadPNGCallback);
 
-	png_read_info(png_ptr, info_ptr);
-
-	// read the png header
 	png_uint_32 width = 0;
 	png_uint_32 height = 0;
-	int bitsperpixel = 0;
-	int colortype = -1;
-	const png_uint_32 ret = png_get_IHDR(png_ptr, info_ptr, &width, &height, &bitsperpixel, &colortype, nullptr, nullptr, nullptr);
+	bool palettized = false;
+	if (not Res_PreparePngRead(reader.png, reader.info, width, height, palettized, resource_name))
+		return;
 
-	if (ret != 1)
+	// The texture was sized from the same header; rows for any other size
+	// would overrun it.
+	if (width != mWidth or height != mHeight)
 	{
 		PrintFmt(PRINT_HIGH, "Bad PNG header in {}.\n", resource_name);
-		Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
 		return;
 	}
 
-	const bool palettized = (colortype == PNG_COLOR_TYPE_PALETTE);
-
-	// handle 16 bpp images
-	if (bitsperpixel == 16)
-		png_set_strip_16(png_ptr);
-
-	if (palettized)
-	{
-		// unpack 1/2/4-bit palette indices to one index per byte,
-		// but keep the image palettized.
-		if (bitsperpixel < 8)
-			png_set_packing(png_ptr);
-	}
-	else
-	{
-		// convert transparency to full alpha
-		if (png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS))
-			png_set_tRNS_to_alpha(png_ptr);
-
-		// convert grayscale, if needed.
-		if (colortype == PNG_COLOR_TYPE_GRAY and bitsperpixel < 8)
-			png_set_expand_gray_1_2_4_to_8(png_ptr);
-		if (colortype == PNG_COLOR_TYPE_GRAY or colortype == PNG_COLOR_TYPE_GRAY_ALPHA)
-			png_set_gray_to_rgb(png_ptr);
-
-		// convert from RGB to ARGB
-		if (colortype == PNG_COLOR_TYPE_RGB or colortype == PNG_COLOR_TYPE_GRAY)
-			png_set_add_alpha(png_ptr, 0xFF, PNG_FILLER_AFTER);
-	}
-
-	// process the above transformations
-	png_read_update_info(png_ptr, info_ptr);
-
-	const png_byte final_colortype = png_get_color_type(png_ptr, info_ptr);
-	if (final_colortype != PNG_COLOR_TYPE_RGBA and final_colortype != PNG_COLOR_TYPE_PALETTE)
-	{
-		PrintFmt(PRINT_HIGH, "Invalid PNG color type in {}.\n", resource_name);
-		Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
-		return;
-	}
+	png_struct* const png_ptr = reader.png;
+	png_info* const info_ptr = reader.info;
 
 	// create row pointers for reading the image
-	auto* row_pointers = new png_bytep[mHeight];
+	const size_t row_bytes = png_get_rowbytes(png_ptr, info_ptr);
+	std::vector<png_byte> pixels(row_bytes * mHeight);
+	std::vector<png_byte*> row_pointers(mHeight);
 	for (uint16_t y = 0; y < mHeight; y++)
-		row_pointers[y] = new png_byte[png_get_rowbytes(png_ptr, info_ptr)];
+		row_pointers[y] = pixels.data() + (row_bytes * y);
 
-	png_read_image(png_ptr, row_pointers);
+	if (not Res_ReadPngRows(png_ptr, row_pointers.data(), resource_name))
+		return;
 
 	// The native ARGB plane follows the palettized image plane
 	// inside this texture's allocation, aligned to the pixel size.
@@ -953,11 +1002,5 @@ void PngTextureLoader::load(uint8_t* data) const
 			}
 		}
 	}
-
-	for (int y = 0; std::cmp_less(y, mHeight); y++)
-		delete [] row_pointers[y];
-	delete [] row_pointers;
-
-	Res_PNGCleanup(&png_ptr, &info_ptr, &raw_data, &mfp);
 #endif	// USE_PNG && CLIENT_APP
 }

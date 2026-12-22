@@ -28,6 +28,7 @@
 
 #include <cstdint>
 #include <type_traits>
+#include <vector>
 
 #include "m_ostring.h"
 #include "m_fileio.h"
@@ -97,6 +98,10 @@ public:
 			fclose(mFileHandle);
 	}
 
+	// A copy would close the file twice.
+	DiskFileAccessor(const DiskFileAccessor&) = delete;
+	DiskFileAccessor& operator=(const DiskFileAccessor&) = delete;
+
 	[[nodiscard]] bool valid() const override
 	{
 		return mFileHandle != nullptr;
@@ -151,22 +156,23 @@ private:
 //
 // ============================================================================
 //
-// Abstraction for reading from a file located in a memory buffer.
+// Abstraction for reading from a file located in a memory buffer, which the
+// accessor owns.
 //
 
 class MemoryFileAccessor : public FileAccessor
 {
 public:
-	MemoryFileAccessor(const OString& filename, const uint8_t* buffer, size_t length) :
-		mBuffer(buffer),
-		mLength(length), mFileName(filename)
+	MemoryFileAccessor(const OString& filename, std::vector<uint8_t> buffer) :
+		mBuffer(std::move(buffer)),
+		mLength(mBuffer.size()), mFileName(filename)
 	{ }
 
 	~MemoryFileAccessor() override = default;
 
 	bool valid() const override
 	{
-		return mBuffer != nullptr; 
+		return true;
 	}
 
 	const OString& getFileName() const override
@@ -199,10 +205,10 @@ public:
 
 	size_t read(uint8_t* data, size_t length) const override
 	{
-		if (mBuffer and not eof())
+		if (not eof())
 		{
 			const size_t read_cnt = std::min(mSeekPos + length, mLength) - mSeekPos;
-			memcpy(data, mBuffer + mSeekPos, read_cnt);
+			memcpy(data, mBuffer.data() + mSeekPos, read_cnt);
 			mSeekPos += read_cnt;
 			return read_cnt;
 		}
@@ -210,7 +216,7 @@ public:
 	}
 
 private:
-	const uint8_t*		mBuffer;
+	std::vector<uint8_t>	mBuffer;
 	size_t				mLength;
 	mutable size_t		mSeekPos{0};
 	const OString		mFileName;

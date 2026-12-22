@@ -25,6 +25,7 @@
 #include "m_fileio.h"
 #include "md5.h"
 #include "cmdlib.h"
+#include "m_ptrcast.h"
 
 #include <string>
 #include <vector>
@@ -349,33 +350,38 @@ static registry_value_t gog_final_doom =
 };
 
 
-static char* GetRegistryString(registry_value_t *reg_val)
+namespace {
+
+//
+// GetRegistryString
+//
+// Reads a string value from the registry, or returns an empty string.
+//
+std::string GetRegistryString(const registry_value_t* reg_val)
 {
-	char* result = nullptr;
+	std::string result;
 	HKEY key = nullptr;
 	DWORD len = 0;
 	DWORD valtype = 0;
 
 	// Open the key (directory where the value is stored)
 	if (RegOpenKeyEx(reg_val->root, reg_val->path, 0, KEY_READ, &key) != ERROR_SUCCESS)
-		return nullptr;
+		return result;
 
 	// Find the type and length of the string, and only accept strings.
 	if (RegQueryValueEx(key, reg_val->value, nullptr, &valtype, nullptr, &len) == ERROR_SUCCESS and valtype == REG_SZ)
 	{
-		// Allocate a buffer for the value and read the value
-		result = static_cast<char*>(malloc(len));
-
-		if (RegQueryValueEx(key, reg_val->value, nullptr, &valtype, reinterpret_cast<unsigned char*>(result), &len) != ERROR_SUCCESS)
-		{
-			free(result);
-			result = nullptr;
-		}
+		// The registry need not store the terminator, so add one.
+		std::vector<char> buffer(len + 1, '\0');
+		if (RegQueryValueEx(key, reg_val->value, nullptr, &valtype, ptr_cast<unsigned char>(buffer.data()), &len) == ERROR_SUCCESS)
+			result = buffer.data();
 	}
 
 	RegCloseKey(key);	// Close the key
 	return result;
 }
+
+} // namespace
 
 #endif	// _WIN32 && !_XBOX
 
@@ -394,89 +400,71 @@ void Res_AddPlatformSearchDirs(std::vector<std::string>& search_dirs)
 	{
 		for (unsigned int i = 0; i < arrlen(uninstall_values); ++i)
 		{
-			char* val = GetRegistryString(&uninstall_values[i]);
-			if (val == nullptr)
-				continue;
-
-			char* unstr = strstr(val, uninstaller_string);
-			if (unstr == nullptr)
-			{
-				free(val);
-			}
-			else
-			{
-				char* path = unstr + strlen(uninstaller_string);
-				Res_AddSearchDir(search_dirs, path);
-			}
+			const std::string val = GetRegistryString(&uninstall_values[i]);
+			const size_t unstr = val.find(uninstaller_string);
+			if (unstr != std::string::npos)
+				Res_AddSearchDir(search_dirs, val.substr(unstr + strlen(uninstaller_string)));
 		}
 	}
 
 	// Doom Collectors Edition
 	{
-		char* install_path = GetRegistryString(&collectors_edition_value);
-		if (install_path != nullptr)
+		const std::string install_path = GetRegistryString(&collectors_edition_value);
+		if (not install_path.empty())
 		{
 			for (unsigned int i = 0; i < arrlen(collectors_edition_subdirs); ++i)
 			{
 				const std::string subpath =
-				    std::string(install_path) + "\\" + collectors_edition_subdirs[i];
+				    install_path + "\\" + collectors_edition_subdirs[i];
 				Res_AddSearchDir(search_dirs, subpath);
 			}
-
-			free(install_path);
 		}
 	}
 
 	// Doom on Steam
 	{
-		char* install_path = GetRegistryString(&steam_install_location);
-		if (install_path != nullptr)
+		const std::string install_path = GetRegistryString(&steam_install_location);
+		if (not install_path.empty())
 		{
 			for (size_t i = 0; i < arrlen(steam_install_subdirs); ++i)
 			{
 				const std::string subpath =
-				    std::string(install_path) + "\\" + steam_install_subdirs[i];
+				    install_path + "\\" + steam_install_subdirs[i];
 				Res_AddSearchDir(search_dirs, subpath);
 			}
-
-			free(install_path);
 		}
 	}
 
 	// Doom on GOG
 	{
-		char* doom_plus_doom2_path = GetRegistryString(&gog_doom_plus_doom2);
+		const std::string doom_plus_doom2_path = GetRegistryString(&gog_doom_plus_doom2);
 
-		if (doom_plus_doom2_path != nullptr)
+		if (not doom_plus_doom2_path.empty())
 		{
 			Res_AddSearchDir(search_dirs, doom_plus_doom2_path);
-			free(doom_plus_doom2_path);
 		}
 
-		char* doom_path = GetRegistryString(&gog_doom);
+		const std::string doom_path = GetRegistryString(&gog_doom);
 
-		if (doom_path != nullptr)
+		if (not doom_path.empty())
 		{
 			Res_AddSearchDir(search_dirs, doom_path);
-			free(doom_path);
 		}
 
-		char* doom2_path = GetRegistryString(&gog_doom2);
+		const std::string doom2_path = GetRegistryString(&gog_doom2);
 
-		if (doom2_path != nullptr)
+		if (not doom2_path.empty())
 		{
 			Res_AddSearchDir(search_dirs, fmt::format("{}\\{}", doom2_path, "doom2"));
 			Res_AddSearchDir(search_dirs, fmt::format("{}\\{}", doom2_path, "master\\wads"));
-			free(doom2_path);
 		}
 
-		char* final_doom_path = GetRegistryString(&gog_final_doom);
+		const std::string final_doom_path = GetRegistryString(&gog_final_doom);
 
-		if (final_doom_path != nullptr)
+		if (not final_doom_path.empty())
 		{
 			Res_AddSearchDir(search_dirs, fmt::format("{}\\{}", final_doom_path, "Plutonia"));
 			Res_AddSearchDir(search_dirs, fmt::format("{}\\{}", final_doom_path, "TNT"));
-			free(final_doom_path);
 		}
 	}
 

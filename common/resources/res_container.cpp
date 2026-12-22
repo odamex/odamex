@@ -22,7 +22,10 @@
 #include "odamex.h"
 
 #include <algorithm>
+#include <array>
+#include <memory>
 #include <utility>
+#include <vector>
 
 #include "resources/res_container.h"
 #include "m_ptrcast.h"
@@ -273,9 +276,9 @@ bool Res_PathHasShortLumpName(const std::string& path)
 // Use the filename as the name of the lump and attempt to determine which
 // directory to insert the lump into.
 //
-SingleLumpResourceContainer::SingleLumpResourceContainer(FileAccessor* file)
+SingleLumpResourceContainer::SingleLumpResourceContainer(std::unique_ptr<FileAccessor> file)
 {
-	init(file);
+	init(std::move(file));
 }
 
 
@@ -287,25 +290,22 @@ SingleLumpResourceContainer::SingleLumpResourceContainer(FileAccessor* file)
 //
 SingleLumpResourceContainer::SingleLumpResourceContainer(const OString& path)
 {
-	init(new DiskFileAccessor(path));
+	init(std::make_unique<DiskFileAccessor>(path));
 }
 
 
 //
 // SingleLumpResourceContainer::~SingleLumpResourceContainer
 //
-SingleLumpResourceContainer::~SingleLumpResourceContainer()
-{
-	delete mFile;
-}
+SingleLumpResourceContainer::~SingleLumpResourceContainer() = default;
 
 
 //
 // SingleLumpResourceContainer::init
 //
-void SingleLumpResourceContainer::init(FileAccessor* file)
+void SingleLumpResourceContainer::init(std::unique_ptr<FileAccessor> file)
 {
-	mFile = file;
+	mFile = std::move(file);
 	mResourceId = ResourceId::INVALID_ID;
 }
 
@@ -381,7 +381,7 @@ uint32_t SingleLumpResourceContainer::loadResource(uint8_t* data, const Resource
 //
 WadResourceContainer::WadResourceContainer(const OString& path)
 {
-	init(new DiskFileAccessor(path));
+	init(std::make_unique<DiskFileAccessor>(path));
 }
 
 
@@ -393,30 +393,26 @@ WadResourceContainer::WadResourceContainer(const OString& path)
 // will be registered and getResourceCount() will return 0.
 //
 // This constructor uses a FileAccessor, allowing the WAD to be read from
-// memory or from disk. The WadResourceContainer will own the FileAccessor
-// pointer and is responsible for de-allocating it.
+// memory or from disk. The WadResourceContainer owns the FileAccessor.
 //
-WadResourceContainer::WadResourceContainer(FileAccessor* file)
+WadResourceContainer::WadResourceContainer(std::unique_ptr<FileAccessor> file)
 {
-	init(file);
+	init(std::move(file));
 }
 
 
 //
 // WadResourceContainer::~WadResourceContainer
 //
-WadResourceContainer::~WadResourceContainer()
-{
-	delete mFile;
-}
+WadResourceContainer::~WadResourceContainer() = default;
 
 
 //
 // WadResourceContainer::init
 //
-void WadResourceContainer::init(FileAccessor* file)
+void WadResourceContainer::init(std::unique_ptr<FileAccessor> file)
 {
-	mFile = file;
+	mFile = std::move(file);
 
 	if (not readWadDirectory())
 		mDirectory.clear();
@@ -463,15 +459,15 @@ bool WadResourceContainer::readWadDirectory()
 		return false;
 
 	// read the WAD lump directory
-	auto* wad_directory = new uint8_t[wad_table_length];
+	std::vector<uint8_t> wad_directory(wad_table_length);
 
 	mFile->seek(wad_table_offset);
 
-	if (mFile->read(wad_directory, wad_table_length) == wad_table_length)
+	if (mFile->read(wad_directory.data(), wad_table_length) == wad_table_length)
 	{
 		mDirectory.reserve(wad_lump_count);
 
-		const uint8_t* ptr = wad_directory;
+		const uint8_t* ptr = wad_directory.data();
 		for (uint32_t wad_lump_num = 0; std::cmp_less(wad_lump_num, wad_lump_count); wad_lump_num++, ptr += wad_lump_record_length)
 		{
 			WadDirectoryEntry entry;
@@ -481,11 +477,9 @@ bool WadResourceContainer::readWadDirectory()
 			mDirectory.addEntry(entry);
 		}
 
-		delete [] wad_directory;
 		return true;
 	}
 
-	delete [] wad_directory;
 	return false;
 }
 
@@ -659,14 +653,12 @@ void WadResourceContainer::addResources(ResourceManager* manager)
 			if (base_path == global_directory_name)
 			{
 				// Examine the lump to identify its type
-				auto* data = new uint8_t[entry.length];
+				std::vector<uint8_t> data(entry.length);
 				mFile->seek(entry.offset);
-				if (mFile->read(data, entry.length) == entry.length)
+				if (mFile->read(data.data(), entry.length) == entry.length)
 				{
-					base_path = WadResourceIdentifier::identifyByContents(ResourcePath(entry.path), data, entry.length);
+					base_path = WadResourceIdentifier::identifyByContents(ResourcePath(entry.path), data.data(), entry.length);
 				}
-
-				delete [] data;
 			}
 			
 			const ResourcePath full_path = base_path + ResourcePath(entry.path);
@@ -736,11 +728,10 @@ SingleMapWadResourceContainer::SingleMapWadResourceContainer(const OString& path
 // will be registered and getResourceCount() will return 0.
 //
 // This constructor uses a FileAccessor, allowing the WAD to be read from
-// memory or from disk. The WadResourceContainer will own the FileAccessor
-// pointer and is responsible for de-allocating it.
+// memory or from disk. The WadResourceContainer owns the FileAccessor.
 //
-SingleMapWadResourceContainer::SingleMapWadResourceContainer(FileAccessor* file) :
-		WadResourceContainer(file)
+SingleMapWadResourceContainer::SingleMapWadResourceContainer(std::unique_ptr<FileAccessor> file) :
+		WadResourceContainer(std::move(file))
 { }
 
 
@@ -857,18 +848,19 @@ void DirectoryResourceContainer::addResources(ResourceManager* manager)
 		{
 			// Add the WAD as a separate container
 			const std::string full_path = std::string(mPath) + std::string(entry.path);
-			FileAccessor* diskfile = new DiskFileAccessor(OString(full_path));
-			ResourceContainer* container = new WadResourceContainer(diskfile);
-			manager->addResourceContainer(container, this, global_directory_name, entry.path);
+			manager->addResourceContainer(
+			    std::make_unique<WadResourceContainer>(std::make_unique<DiskFileAccessor>(OString(full_path))),
+			    this, global_directory_name, entry.path);
 		}
 		else if (isEmbeddedSingleMapWadFile(entry))
 		{
 			// A WAD in the maps/ directory contains a single map named
 			// after the WAD file, add it as a separate container.
 			const std::string full_path = std::string(mPath) + std::string(entry.path);
-			FileAccessor* diskfile = new DiskFileAccessor(OString(full_path));
-			ResourceContainer* container = new SingleMapWadResourceContainer(diskfile);
-			manager->addResourceContainer(container, this, global_directory_name, entry.path);
+			manager->addResourceContainer(
+			    std::make_unique<SingleMapWadResourceContainer>(
+			        std::make_unique<DiskFileAccessor>(OString(full_path))),
+			    this, global_directory_name, entry.path);
 		}
 		else if (not Res_PathHasShortLumpName(std::string(entry.path)))
 		{
@@ -898,15 +890,14 @@ void DirectoryResourceContainer::addResources(ResourceManager* manager)
 				const std::string full_path = std::string(mPath) + std::string(entry.path);
 				const OString full_path_os(full_path);
 				const DiskFileAccessor file_accessor(full_path_os);
-				auto* data = new uint8_t[entry.length];
-				if (file_accessor.read(data, entry.length) == entry.length)
+				std::vector<uint8_t> data(entry.length);
+				if (file_accessor.read(data.data(), entry.length) == entry.length)
 				{
-					const WadResourceIdentifier identifier;
-					const ResourcePath& identified_path = identifier.identifyByContents(resource_path, data, entry.length);
+					const ResourcePath& identified_path =
+					    WadResourceIdentifier::identifyByContents(resource_path, data.data(), entry.length);
 					if (not (identified_path == global_directory_name))
 						resource_path = identified_path + ResourcePath(resource_path.last());
 				}
-				delete [] data;
 			}
 
 			const ResourceId res_id = manager->addResource(resource_path, this);
@@ -1086,34 +1077,31 @@ bool compare_zip_directory_entries(const ZipDirectoryEntry& entry1, const ZipDir
 //
 ZipResourceContainer::ZipResourceContainer(const OString& path)
 {
-	init(new DiskFileAccessor(path));
+	init(std::make_unique<DiskFileAccessor>(path));
 }
 
 
 //
 // ZipResourceContainer::ZipResourceContainer
 //
-ZipResourceContainer::ZipResourceContainer(FileAccessor* file)
+ZipResourceContainer::ZipResourceContainer(std::unique_ptr<FileAccessor> file)
 {
-	init(file);
+	init(std::move(file));
 }
 
 
 //
 // ZipResourceContainer::~ZipResourceContainer
 //
-ZipResourceContainer::~ZipResourceContainer()
-{
-	delete mFile;
-}
+ZipResourceContainer::~ZipResourceContainer() = default;
 
 
 //
 // ZipResourceContainer::init
 //
-void ZipResourceContainer::init(FileAccessor* file)
+void ZipResourceContainer::init(std::unique_ptr<FileAccessor> file)
 {
-	mFile = file;
+	mFile = std::move(file);
 
     readCentralDirectory();
 }
@@ -1348,17 +1336,16 @@ OMD5Hash ZipResourceContainer::getContentDigest() const
 uint32_t ZipResourceContainer::calculateEntryOffset(const ZipDirectoryEntry* entry) const
 {
     uint32_t offset = INVALID_OFFSET;
-    auto* buffer = new uint8_t[ZIP_LOCAL_FILE_SIZE];
+    std::array<uint8_t, ZIP_LOCAL_FILE_SIZE> buffer;
 
-    if (mFile->seek(entry->local_offset) and mFile->read(buffer, ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE and
-        memcmp(buffer + 0, "PK\x03\x04", 4) == 0)
+    if (mFile->seek(entry->local_offset) and mFile->read(buffer.data(), ZIP_LOCAL_FILE_SIZE) == ZIP_LOCAL_FILE_SIZE and
+        memcmp(buffer.data(), "PK\x03\x04", 4) == 0)
     {
-        const uint16_t name_length = LESHORT(read_unaligned<uint16_t>(buffer + 26));
-        const uint16_t extra_length = LESHORT(read_unaligned<uint16_t>(buffer + 28));
+        const uint16_t name_length = LESHORT(read_unaligned<uint16_t>(buffer.data() + 26));
+        const uint16_t extra_length = LESHORT(read_unaligned<uint16_t>(buffer.data() + 28));
         offset = entry->local_offset + ZIP_LOCAL_FILE_SIZE + name_length + extra_length;
     }
 
-    delete [] buffer;
     return offset;
 }
 
@@ -1372,25 +1359,27 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 	{
 		if (isEmbeddedWadFile(entry))
 		{
-			// Load the WAD into memory and add it as a separate container
-			auto* data = new uint8_t[entry.length];
-			loadEntryData(&entry, data, entry.length);
+			// Load the WAD into memory and add it as a separate container,
+			// which owns the copy.
+			std::vector<uint8_t> data(entry.length);
+			loadEntryData(&entry, data.data(), entry.length);
 
-			FileAccessor* memfile = new MemoryFileAccessor(entry.path, data, entry.length);
-
-			ResourceContainer* container = new WadResourceContainer(memfile);
-			manager->addResourceContainer(container, this, global_directory_name, entry.path);
+			manager->addResourceContainer(
+			    std::make_unique<WadResourceContainer>(
+			        std::make_unique<MemoryFileAccessor>(entry.path, std::move(data))),
+			    this, global_directory_name, entry.path);
 		}
 		else if (isEmbeddedSingleMapWadFile(entry))
 		{
-			// Load the WAD into memory and add it as a separate container
-			auto* data = new uint8_t[entry.length];
-			loadEntryData(&entry, data, entry.length);
+			// Load the WAD into memory and add it as a separate container,
+			// which owns the copy.
+			std::vector<uint8_t> data(entry.length);
+			loadEntryData(&entry, data.data(), entry.length);
 
-			FileAccessor* memfile = new MemoryFileAccessor(entry.path, data, entry.length);
-
-			ResourceContainer* container = new SingleMapWadResourceContainer(memfile);
-			manager->addResourceContainer(container, this, global_directory_name, entry.path);
+			manager->addResourceContainer(
+			    std::make_unique<SingleMapWadResourceContainer>(
+			        std::make_unique<MemoryFileAccessor>(entry.path, std::move(data))),
+			    this, global_directory_name, entry.path);
 		}
 		else if (not Res_PathHasShortLumpName(std::string(entry.path)))
 		{
@@ -1414,15 +1403,14 @@ void ZipResourceContainer::addResources(ResourceManager* manager)
 
 			if (resource_path.first() == "GLOBAL" and resource_path.size() == 2 and entry.length > 0)
 			{
-				auto* data = new uint8_t[entry.length];
-				if (loadEntryData(&entry, data, entry.length) == entry.length)
+				std::vector<uint8_t> data(entry.length);
+				if (loadEntryData(&entry, data.data(), entry.length) == entry.length)
 				{
-					const WadResourceIdentifier identifier;
-					const ResourcePath& identified_path = identifier.identifyByContents(resource_path, data, entry.length);
+					const ResourcePath& identified_path =
+					    WadResourceIdentifier::identifyByContents(resource_path, data.data(), entry.length);
 					if (not (identified_path == global_directory_name))
 						resource_path = identified_path + ResourcePath(resource_path.last());
 				}
-				delete [] data;
 			}
 
 			const ResourceId res_id = manager->addResource(resource_path, this);

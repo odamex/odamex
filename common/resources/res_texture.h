@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "doomtype.h"
@@ -349,6 +350,30 @@ private:
 };
 
 
+//
+// TextureBuffer
+//
+// Owns a Texture laid out at the start of the byte buffer holding its planes,
+// for the textures kept outside the resource cache.
+//
+struct TextureBufferDeleter
+{
+	void operator()(Texture* texture) const
+	{
+		delete[] ptr_cast<uint8_t>(texture);
+	}
+};
+
+using TextureBuffer = std::unique_ptr<Texture, TextureBufferDeleter>;
+
+// Allocates the buffer for a Texture of the given total size, left
+// uninitialised for the caller to fill.
+[[nodiscard]] inline TextureBuffer Res_AllocateTextureBuffer(const size_t size)
+{
+	return TextureBuffer(ptr_cast<Texture>(new uint8_t[size]));
+}
+
+
 // ============================================================================
 //
 // CompositeTextureDefinition
@@ -442,7 +467,7 @@ private:
 	static CompositeTextureDefinition buildCompositeTextureDefinition(const uint8_t* data, const ResourceIdList& pnames_lookup);
 	ResourceId addMissingTexturePlaceholder(ResourceManager* manager);
 
-	using ResourceLoaderLookupTable = OHashTable<ResourceId, ResourceLoader*>;
+	using ResourceLoaderLookupTable = OHashTable<ResourceId, std::unique_ptr<ResourceLoader>>;
 	ResourceLoaderLookupTable		mResourceLoaderLookup;
 };
 
@@ -524,8 +549,8 @@ private:
 	struct warp_t
 	{
 		ResourceId res_id;
-		Texture* original_texture;
-		Texture* working_texture;
+		TextureBuffer original_texture; // the pixels before warping
+		Texture* working_texture;       // the cached texture, warped in place
 	};
 
 	std::vector<AnimatedTextureManager::warp_t> mWarpedTextures;
