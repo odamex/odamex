@@ -527,7 +527,7 @@ vissprite_t* R_GenerateVisSprite(rendercontext_t& ctx, const sector_t* sector, i
 
 } // namespace
 
-void R_DrawHitBox(rendercontext_t& ctx, const AActor* thing)
+void R_DrawHitBox(const rendercontext_t& ctx, const AActor* thing)
 {
 	v3fixed_t vertices[8];
 	static constexpr byte color = 0x80;
