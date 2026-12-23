@@ -431,7 +431,7 @@ static void ParseHordeDefs()
 {
 	const ResourceIdList hordedef_res_ids =
 	    Res_GetAllResourceIds(ResourcePath("/GLOBAL/HORDEDEF"));
-	for (auto hordedef_res_id : hordedef_res_ids)
+	for (const auto hordedef_res_id : hordedef_res_ids)
 	{
 		ParseHordeDef(hordedef_res_id, Res_GetResourceName(hordedef_res_id).c_str());
 	}

@@ -472,12 +472,10 @@ EXTERN_CVAR (sv_gametype)
 //---- ACS lump manager ----//
 
 FBehavior::FBehavior (byte* object, int len)
-: Chunks(nullptr), Scripts(nullptr), NumScripts(0),
+: Format(ACS_Unknown), Chunks(nullptr), Scripts(nullptr), NumScripts(0),
   Functions(nullptr), NumFunctions(0), ScriptFlags(nullptr), NumScriptFlags(0),
   Arrays(nullptr), NumArrays(0)
 {
-
-	Format = ACS_Unknown;
 	if (len < 4 or object[0] != 'A' or object[1] != 'C' or object[2] != 'S')
 		return;
 

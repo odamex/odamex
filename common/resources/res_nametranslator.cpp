@@ -116,7 +116,7 @@ ResourceIdList ResourceNameTranslator::getAllTranslations(const ResourcePath& pa
 		assert(not res_id_list.empty());
 		return res_id_list;
 	}
-	return ResourceIdList();
+	return {};
 }
 
 

@@ -22,6 +22,7 @@
 #pragma once
 
 #include "c_cvars.h"
+#include "olumpname.h"
 #include "r_defs.h"
 #include "resources/res_resourceid.h"
 

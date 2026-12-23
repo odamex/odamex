@@ -540,7 +540,7 @@ void InMemoryTextureLoader::load(uint8_t* data) const
 {
 	[[maybe_unused]] const Texture* texture = createTexture(data, mWidth, mHeight);	// read by clients only
 	#if CLIENT_APP
-	memcpy(texture->mData, mSourceData.get(), static_cast<size_t>(mWidth) * mHeight * sizeof(palindex_t));
+	memcpy(texture->mData, mSourceData.data(), mSourceData.size() * sizeof(palindex_t));
 	#endif
 }
 

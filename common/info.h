@@ -28,6 +28,7 @@
 #include "farchive.h"
 #include "m_doomobjcontainer.h"
 #include "actorflags.h"
+#include "m_fixed.h"
 
 #define NO_ALTSPEED -1
 #ifndef MELEERANGE // TODO: only have a single spot this is defined

@@ -126,7 +126,7 @@ void P_DestroyButtonThinkers();
 void P_ExplodeMissile(AActor* mo);
 void P_PlayerLeavesGame(player_t* player);
 void P_SetPsprite(player_t& player, int position, int32_t stnum);
-void P_SetButtonTexture(line_t* line, const ResourceId new_res_id);
+void P_SetButtonTexture(const line_t* line, const ResourceId new_res_id);
 void P_SpawnAvatars();
 
 namespace

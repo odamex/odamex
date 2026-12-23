@@ -342,7 +342,7 @@ std::string missing_patch_texture;
 struct planetexture_t
 {
 	TextureBuffer texture;
-	uint32_t warpgeneration;
+	uint32_t warpgeneration{};
 };
 
 using PlaneTextureTable = OHashTable<ResourceId, planetexture_t>;
@@ -1204,7 +1204,7 @@ void AnimatedTextureManager::loadAnimationsFromAnimDefLump()
 	{
 		const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/ANIMDEFS"));
 
-		for (auto res_id : res_ids)
+		for (const auto res_id : res_ids)
 		{
 			const char* name = Res_GetResourceName(res_id).c_str();
 			const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
@@ -1360,7 +1360,7 @@ void AnimatedTextureManager::updateAnimatedTextures()
 	}
 
 	// warp textures
-	for (auto& warped : mWarpedTextures)
+	for (const auto& warped : mWarpedTextures)
 	{
 		Res_WarpTexture(warped.working_texture, warped.original_texture.get());
 	}
@@ -1377,10 +1377,8 @@ void AnimatedTextureManager::updateAnimatedTextures()
 //
 bool AnimatedTextureManager::isWarped(const ResourceId res_id) const
 {
-	for (size_t i = 0; i < mWarpedTextures.size(); i++)
-		if (mWarpedTextures[i].res_id == res_id)
-			return true;
-	return false;
+	return std::ranges::any_of(mWarpedTextures,
+	                           [res_id](const warp_t& warped) { return warped.res_id == res_id; });
 }
 
 

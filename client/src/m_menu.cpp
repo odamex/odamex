@@ -1407,7 +1407,7 @@ template<int xscale, typename PIXEL_T>
 static forceinline void R_RenderFire(int x, int y)
 {
 	IWindowSurface* surface = I_GetPrimarySurface();
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	fire_surface->lock();
@@ -1437,7 +1437,7 @@ template<typename PIXEL_T>
 static forceinline void R_RenderFire(int x, int y)
 {
 	IWindowSurface* surface = I_GetPrimarySurface();
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	fire_surface->lock();
@@ -1507,7 +1507,7 @@ static void M_PlayerSetupDrawer()
 
 			// Not the raw pitch: the surface stores columns, so the pitch is the
 			// horizontal stride, not the vertical one.
-			const int rowstep = fire_surface->getRowStepInPixels();
+			const int rowstep = IWindowSurface::getRowStepInPixels();
 			const int colstep = fire_surface->getColStepInPixels();
 
 			palindex_t* from = static_cast<palindex_t*>(fire_surface->getBuffer()) +

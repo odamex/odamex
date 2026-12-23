@@ -69,9 +69,12 @@ template <> struct std::hash<NamespacedResourceName>
 {
 	size_t operator()(const NamespacedResourceName& namespaced_resource_name) const
 	{
+		// moves the namespace hash into the high bits, clear of most of the name hash
+		constexpr int NAMESPACE_SHIFT = 26;
 		const std::hash<int> ns_hashfunc;
 		const std::hash<OString> name_hashfunc;
-		return (ns_hashfunc(1 + namespaced_resource_name.ns) << 26) ^ name_hashfunc(namespaced_resource_name.name);
+		return (ns_hashfunc(1 + namespaced_resource_name.ns) << NAMESPACE_SHIFT)
+		       ^ name_hashfunc(namespaced_resource_name.name);
 	}
 };
 

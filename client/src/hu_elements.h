@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "hu_drawers.h"
 #include "v_text.h"
 
 namespace hud {

@@ -154,7 +154,7 @@ void S_AddRandomSound(size_t owner, std::vector<size_t>& list)
 void S_ParseSndInfo()
 {
 	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/SNDINFO"));
-	for (auto res_id : res_ids)
+	for (const auto res_id : res_ids)
 	{
 		const char* buffer = Res_LoadResource<char>(res_id, PU_CACHE);
 

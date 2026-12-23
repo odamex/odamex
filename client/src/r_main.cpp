@@ -644,7 +644,8 @@ inline void R_DrawPixel(const rendercontext_t& ctx, int x, int y, byte color)
 //
 // Draws a colored line between the two endpoints given in world coordinates.
 //
-void R_DrawLine(rendercontext_t& ctx, const v3fixed_t* inpt1, const v3fixed_t* inpt2, byte color)
+void R_DrawLine(const rendercontext_t& ctx, const v3fixed_t* inpt1, const v3fixed_t* inpt2,
+                byte color)
 {
 	// convert from world-space to camera-space
 	v3fixed_t pt1, pt2;

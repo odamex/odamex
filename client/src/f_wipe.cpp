@@ -130,7 +130,7 @@ static inline void Wipe_DrawMeltLoop(int x, int starty)
 {
 	IWindowSurface* surface = I_GetPrimarySurface();
 	int surface_height = surface->getHeight();
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 
 	PIXEL_T* to = surface->getBuffer<PIXEL_T>()
 					+ (starty * rowstep) + (x * surface->getColStepInPixels());
@@ -320,7 +320,7 @@ static inline void Wipe_DrawBurnGeneric()
 {
 	IWindowSurface* surface = I_GetPrimarySurface();
 	int surface_width = surface->getWidth(), surface_height = surface->getHeight();
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer());
@@ -392,7 +392,7 @@ static inline void Wipe_DrawFadeGeneric()
 {
 	IWindowSurface* surface = I_GetPrimarySurface();
 	int surface_width = surface->getWidth(), surface_height = surface->getHeight();
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	PIXEL_T* to = reinterpret_cast<PIXEL_T*>(surface->getBuffer());

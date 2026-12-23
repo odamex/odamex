@@ -399,7 +399,7 @@ void IWindowSurface::blitcrop(const IWindowSurface* source_surface, int srcx, in
 
 	int srcbits = source_surface->getBitsPerPixel();
 	int destbits = getBitsPerPixel();
-	const int srcrowstep = source_surface->getRowStepInPixels();
+	const int srcrowstep = IWindowSurface::getRowStepInPixels();
 	const int destrowstep = getRowStepInPixels();
 	const int srccolstep = source_surface->getColStepInPixels();
 	const int destcolstep = getColStepInPixels();
@@ -612,7 +612,7 @@ void IWindowSurface::blit(const IWindowSurface* source_surface, int srcx, int sr
 
 	int srcbits = source_surface->getBitsPerPixel();
 	int destbits = getBitsPerPixel();
-	const int srcrowstep = source_surface->getRowStepInPixels();
+	const int srcrowstep = IWindowSurface::getRowStepInPixels();
 	const int destrowstep = getRowStepInPixels();
 	const int srccolstep = source_surface->getColStepInPixels();
 	const int destcolstep = getColStepInPixels();

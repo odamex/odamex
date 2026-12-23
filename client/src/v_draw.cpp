@@ -1351,9 +1351,9 @@ void DCanvas::GetTransposedBlock(int x, int y, int width, int height, byte* dest
 	if (mSurface->getBitsPerPixel() == 8)
 		V_GetTransposedBlockGeneric<palindex_t>(destbuffer, mSurface->getBuffer(),
 				x, y, width, height,
-				mSurface->getRowStepInPixels(), mSurface->getColStepInPixels());
+				IWindowSurface::getRowStepInPixels(), mSurface->getColStepInPixels());
 	else
 		V_GetTransposedBlockGeneric<argb_t>(destbuffer, mSurface->getBuffer(),
 				x, y, width, height,
-				mSurface->getRowStepInPixels(), mSurface->getColStepInPixels());
+				IWindowSurface::getRowStepInPixels(), mSurface->getColStepInPixels());
 }

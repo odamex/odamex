@@ -269,7 +269,8 @@ public:
 
 	inline const uint8_t* getBuffer(uint16_t x, uint16_t y) const
 	{
-		return mSurfaceBuffer + ((static_cast<int>(y) + (static_cast<int>(x) * mPitchInPixels))
+		return mSurfaceBuffer + ((static_cast<ptrdiff_t>(y)
+								  + (static_cast<ptrdiff_t>(x) * mPitchInPixels))
 								* getBytesPerPixel());
 	}
 

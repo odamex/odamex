@@ -30,6 +30,8 @@
 #include <string>
 #include <string_view>
 
+#include "fmt/format.h"
+
 class OLumpName
 {
 	// Logical name (uppercase), always padded with NULs to a total backing

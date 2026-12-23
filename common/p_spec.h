@@ -26,6 +26,8 @@
 
 #include <list>
 #include "dsectoreffect.h"
+#include "olumpname.h"
+#include "r_state.h"
 #include "resources/res_resourceid.h"
 
 typedef struct movingsector_s

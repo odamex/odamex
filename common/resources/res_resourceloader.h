@@ -24,6 +24,8 @@
 #pragma once
 
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "resources/res_resourceid.h"
 #include "resources/res_texture.h"
@@ -202,9 +204,9 @@ protected:
 class CompositeTextureLoader : public BaseTextureLoader
 {
 public:
-	CompositeTextureLoader(const RawResourceAccessor* accessor, const CompositeTextureDefinition& texdef) :
+	CompositeTextureLoader(const RawResourceAccessor* accessor, CompositeTextureDefinition texdef) :
 		BaseTextureLoader(accessor),
-		mTexDef(texdef)
+		mTexDef(std::move(texdef))
 	{}
 
 	~CompositeTextureLoader() override = default;
@@ -230,8 +232,7 @@ public:
 		mWidth(width), mHeight(height)
 	{
 		#if CLIENT_APP
-		mSourceData = std::make_unique<palindex_t[]>(mWidth * mHeight);
-		memcpy(mSourceData.get(), source_data, mWidth * mHeight * sizeof(palindex_t));
+		mSourceData.assign(source_data, source_data + (static_cast<size_t>(mWidth) * mHeight));
 		#endif
 	}
 
@@ -241,7 +242,7 @@ public:
 	void load(uint8_t* data) const override;
 
 protected:
-	std::unique_ptr<palindex_t[]>	mSourceData;
+	std::vector<palindex_t>			mSourceData;
 	uint16_t			mWidth;
 	uint16_t			mHeight;
 };

@@ -256,13 +256,6 @@ fixed_t V_FontScaleClean()
 OFont::OFont() :
 	mMissingGlyphWidth(0), mLoaded(false), mScale(FRACUNIT), mScaleFunc(nullptr)
 {
-	for (int i = 0; i < 256; i++)
-	{
-		mCharacters[i] = nullptr;
-		mCharacterCoverage[i] = nullptr;
-		mCharacterFill[i] = nullptr;
-	}
-
 	V_FontRegistry().push_back(this);
 }
 
@@ -335,7 +328,7 @@ void OFont::unload()
 //
 void V_FontInit()
 {
-	std::vector<OFont*>& registry = V_FontRegistry();
+	const std::vector<OFont*>& registry = V_FontRegistry();
 	for (OFont* font : registry)
 		font->load();
 }
@@ -346,7 +339,7 @@ void V_FontInit()
 //
 void V_FontShutdown()
 {
-	std::vector<OFont*>& registry = V_FontRegistry();
+	const std::vector<OFont*>& registry = V_FontRegistry();
 	for (OFont* font : registry)
 		font->unload();
 }
@@ -357,7 +350,7 @@ void V_FontShutdown()
 //
 void V_FontRebuild()
 {
-	std::vector<OFont*>& registry = V_FontRegistry();
+	const std::vector<OFont*>& registry = V_FontRegistry();
 	for (OFont* font : registry)
 	{
 		if (font->isLoaded())

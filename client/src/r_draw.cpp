@@ -456,6 +456,9 @@ void R_FreeTranslationTables (void)
 // [Nes] Vanilla player translation table.
 void R_BuildClassicPlayerTranslation (int player, int color)
 {
+	if (player < 0 or player > MAXPLAYERS)
+		return;
+
 	const palette_t* pal = V_GetDefaultPalette();
 
 	// The player sprites are drawn in the green ramp, 0x70 to 0x7f.
@@ -2717,7 +2720,7 @@ void R_BindViewBuffer(rendercontext_t& ctx, IWindowSurface* surface)
 	dcol.destination = dspan.destination = dpcol.destination =
 			surface->getBuffer(viewwindowx, viewwindowy);
 	dcol.pitch_in_pixels = dspan.pitch_in_pixels = dpcol.pitch_in_pixels =
-			surface->getRowStepInPixels();
+			IWindowSurface::getRowStepInPixels();
 	dcol.colstep = dspan.colstep = dpcol.colstep = surface->getColStepInPixels();
 
 	R_InitColumnDrawers();

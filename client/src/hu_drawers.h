@@ -114,7 +114,7 @@ inline void DrawPatch(int x, int y, const float scale,
 inline void DrawTranslatedPatch(int x, int y, const float scale,
                                 const x_align_t xa, const y_align_t ya,
                                 const x_align_t xo, const y_align_t yo,
-                                const Texture* texture, byte* translation,
+                                const Texture* texture, const byte* translation,
                                 const bool force_opaque = false,
                                 const bool use_patch_offsets = false)
 {

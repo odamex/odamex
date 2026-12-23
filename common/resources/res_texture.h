@@ -448,7 +448,7 @@ public:
 	// resource that no TextureLoader claimed).
 	[[nodiscard]] bool ownsResource(const ResourceId res_id) const
 	{
-		return mResourceLoaderLookup.find(res_id) != mResourceLoaderLookup.end();
+		return mResourceLoaderLookup.contains(res_id);
 	}
 
 	void updateAnimatedTextures();

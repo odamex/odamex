@@ -778,7 +778,7 @@ template <typename PIXEL_T>
 static void V_DrawTickerDot(IWindowSurface* surface, int n, PIXEL_T color)
 {
 	const int dot_width = CleanXfac, dot_height = CleanYfac;
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	PIXEL_T* dest = reinterpret_cast<PIXEL_T*>(surface->getBuffer()) +
@@ -893,7 +893,7 @@ void DCanvas::FlatFill(const Texture* texture, int left, int top, int right, int
 	std::array<palindex_t, size_t{256} * 256> source;
 	V_TransposeTextureData(source.data(), texture->mData, tex_width, tex_height, texture->mHeight);
 
-	const int rowstep = mSurface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = mSurface->getColStepInPixels();
 
 	if (mSurface->getBitsPerPixel() == 8)
@@ -971,7 +971,7 @@ void DCanvas::DrawTextureFullScreen(const Texture* texture, bool clear) const
 // [RH] Set an area to a specified color
 void DCanvas::Clear(int left, int top, int right, int bottom, argb_t color) const
 {
-	const int rowstep = mSurface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = mSurface->getColStepInPixels();
 
 	// A screen column is the contiguous run
@@ -1074,7 +1074,7 @@ EXTERN_CVAR (ui_dimcolor)
 void DCanvas::Dim(int x1, int y1, int w, int h, const std::string& color_str, float famount) const
 {
 	const int surface_width = mSurface->getWidth(), surface_height = mSurface->getHeight();
-	const int rowstep = mSurface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = mSurface->getColStepInPixels();
 
 	if (x1 < 0 || x1 + w > surface_width || y1 < 0 || y1 + h > surface_height)

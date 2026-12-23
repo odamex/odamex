@@ -21,7 +21,9 @@
 #pragma once
 
 #include <stdlib.h>
+#include <cstring>
 #include <list>
+#include "doomtype.h"
 #include "m_memio.h"
 
 // A channel event's status byte holds the event type in its high nibble and

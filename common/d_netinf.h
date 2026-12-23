@@ -23,6 +23,8 @@
 
 #include "teaminfo.h"
 
+class cvar_t;
+
 #define MAXPLAYERNAME	15
 
 // userinfo.aimdist is cl_autoaim times AIMDIST_SCALE.

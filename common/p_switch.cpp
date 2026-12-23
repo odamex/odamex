@@ -487,7 +487,7 @@ ResourceId P_GetButtonTexture(const line_t* line)
 	return ResourceId::INVALID_ID;
 }
 
-void P_SetButtonTexture(line_t* line, const ResourceId new_res_id)
+void P_SetButtonTexture(const line_t* line, const ResourceId new_res_id)
 {
 	if (Res_CheckResource(new_res_id))
 	{
@@ -637,33 +637,17 @@ void P_ChangeSwitchTexture(line_t* line, int useAgain, bool playsound)
 IMPLEMENT_SERIAL (DActiveButton, DThinker)
 
 DActiveButton::DActiveButton ()
+	: m_Line(nullptr), m_Where(BUTTON_Nowhere), m_ResId(ResourceId::INVALID_ID), m_Timer(0),
+	  m_X(0), m_Y(0), m_SwitchDef(-1), m_Frame(0), m_Flippable(false), m_Returning(false)
 {
-	m_Line = NULL;
-	m_Where = BUTTON_Nowhere;
-	m_ResId = ResourceId::INVALID_ID;
-	m_Timer = 0;
-	m_X = 0;
-	m_Y = 0;
-	m_SwitchDef = -1;
-	m_Frame = 0;
-	m_Flippable = false;
-	m_Returning = false;
 }
 
 // The first frame of the switch definition is already showing.
 DActiveButton::DActiveButton (line_t *line, EWhere where, int32_t switch_def, ResourceId res_id,
 							  bool flippable, fixed_t x, fixed_t y)
+	: m_Line(line), m_Where(where), m_ResId(res_id), m_Timer(0), m_X(x), m_Y(y),
+	  m_SwitchDef(switch_def), m_Frame(0), m_Flippable(flippable), m_Returning(false)
 {
-	m_Line = line;
-	m_Where = where;
-	m_ResId = res_id;
-	m_Timer = 0;
-	m_X = x;
-	m_Y = y;
-	m_SwitchDef = switch_def;
-	m_Frame = 0;
-	m_Flippable = flippable;
-	m_Returning = false;
 	startFrame();
 }
 

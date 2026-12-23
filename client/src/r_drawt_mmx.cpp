@@ -69,7 +69,7 @@ void r_dimpatchD_MMX(IWindowSurface* surface, argb_t color, int alpha, int x1, i
 	// line, so the alignment phase is a function of y1 alone -- the same for every
 	// column. The prologue below therefore does equal work per run rather than
 	// thrashing between aligned and unaligned columns.
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	const int run = h;

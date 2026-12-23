@@ -426,7 +426,7 @@ void S_ParseSndSeq()
 	ScriptTempSize = MAX_SEQSIZE;
 
 	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/SNDSEQ"));
-	for (auto res_id : res_ids)
+	for (const auto res_id : res_ids)
 	{
 		const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 

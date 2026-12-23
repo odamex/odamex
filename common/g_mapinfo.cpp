@@ -2058,13 +2058,13 @@ void G_ParseMapInfo()
 
 	// Parse MAPINFO then UMAPINFO, like dsda
 	const ResourceIdList mapinfo_res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/MAPINFO"));
-	for (auto mapinfo_res_id : mapinfo_res_ids)
+	for (const auto mapinfo_res_id : mapinfo_res_ids)
 	{
 		ParseMapInfoLump(mapinfo_res_id, "MAPINFO");
 	}
 
 	const ResourceIdList umapinfo_res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/UMAPINFO"));
-	for (auto umapinfo_res_id : umapinfo_res_ids)
+	for (const auto umapinfo_res_id : umapinfo_res_ids)
 	{
 		ParseUMapInfoLump(umapinfo_res_id, "UMAPINFO");
 	}

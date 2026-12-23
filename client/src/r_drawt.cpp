@@ -29,7 +29,7 @@
 
 void r_dimpatchD_c(IWindowSurface* surface, argb_t color, int alpha, int x1, int y1, int w, int h)
 {
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	// A screen column is the contiguous run, so the columns are the outer walk

@@ -1003,7 +1003,7 @@ void DirectoryResourceContainer::addEntries()
 {
 	std::vector<FileSystemDirectoryEntry> tmp_entries;
 
-	std::vector<std::string> files = M_ListDirectoryContents(mPath, 16);
+	const std::vector<std::string> files = M_ListDirectoryContents(mPath, 16);
 	for (const auto& file : files)
 	{
 		tmp_entries.emplace_back();

@@ -669,7 +669,7 @@ void r_dimpatchD_SSE2(IWindowSurface* surface, argb_t color, int alpha, int x1, 
 {
 	// A screen column is the contiguous run, so the vectorized walk goes DOWN a
 	// column and the outer loop steps across them.
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	const int run = h;

@@ -1949,11 +1949,7 @@ int M_OptValueExtent(const menuitem_t* item)
 		return 8 + SLIDER_WIDTH;
 
 	case control:
-		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
-		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case mapcontrol:
-		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
-		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());
 	case netdemocontrol:
 		return MENU_VALUE_INDENT + V_FontStringWidthClean(::menu_font,
 		            OKeyBindings::GetNameKeys(item->b.key1, item->c.key2).c_str());

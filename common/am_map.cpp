@@ -26,8 +26,10 @@
 #include "resources/res_main.h"
 #include "oscanner.h"
 
+namespace {
+
 //
-static bool ScanAndCompareString(OScanner& os, const std::string& cmp)
+bool ScanAndCompareString(OScanner& os, const std::string& cmp)
 {
 	os.scan();
 	if (!os.compareToken(cmp.c_str()))
@@ -40,7 +42,7 @@ static bool ScanAndCompareString(OScanner& os, const std::string& cmp)
 }
 
 //
-static bool ScanAndSetRealNum(OScanner& os, fixed64_t& num)
+bool ScanAndSetRealNum(OScanner& os, fixed64_t& num)
 {
 	os.scan();
 	if (not IsRealNum(os.getToken()))
@@ -52,6 +54,8 @@ static bool ScanAndSetRealNum(OScanner& os, fixed64_t& num)
 
 	return true;
 }
+
+} // namespace
 
 // Scans through and interprets a file of lines
 nonstd::expected<std::vector<mline_t>, am_lump_parse_error_t> AM_ParseVectorLump(const OLumpName& name)

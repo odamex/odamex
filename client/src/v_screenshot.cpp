@@ -291,7 +291,7 @@ static int V_SavePNG(const std::string& filename, IWindowSurface* surface)
 		V_SetPNGPalette(png_ptr, info_ptr, surface->getPalette());
 
 		const palindex_t* base = surface->getBuffer();
-		const int rowstep = surface->getRowStepInPixels();
+		const int rowstep = IWindowSurface::getRowStepInPixels();
 		const int colstep = surface->getColStepInPixels();
 
 		for (unsigned int y = 0; y < height; y++)
@@ -311,7 +311,7 @@ static int V_SavePNG(const std::string& filename, IWindowSurface* surface)
 	else
 	{
 		const argb_t* base = surface->getBuffer<argb_t>();
-		const int rowstep = surface->getRowStepInPixels();
+		const int rowstep = IWindowSurface::getRowStepInPixels();
 		const int colstep = surface->getColStepInPixels();
 
 		for (unsigned int y = 0; y < height; y++)

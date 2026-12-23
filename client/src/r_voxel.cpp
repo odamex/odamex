@@ -967,7 +967,7 @@ void VX_DrawSolidShadedColumn(rendercontext_t& ctx, const vissprite_t* spr, cons
 	}
 }
 
-void VX_DrawColumn(rendercontext_t& ctx, vissprite_t* spr, const VoxelEye& eye, int x, int y)
+void VX_DrawColumn(rendercontext_t& ctx, const vissprite_t* spr, const VoxelEye& eye, int x, int y)
 {
 	drawcolumn_t& dcol = ctx.draw.dcol;
 
@@ -1286,7 +1286,7 @@ void VX_SpritesInNode(rendercontext_t& ctx, unsigned int bspnum)
 
 	// R_AddSprites lights and colours the sprites from the context's current
 	// sector, which R_Subsector would have set.
-	sector_t* sector = subsectors[bspnum & ~NF_SUBSECTOR].sector;
+	const sector_t* sector = subsectors[bspnum & ~NF_SUBSECTOR].sector;
 	ctx.draw.basecolormap = sector->colormap->maps;
 	ctx.bsp.foggy = R_SectorIsFoggy(sector);
 	R_AddSprites(ctx, sector, sector->lightlevel, FAKED_Center);

@@ -54,7 +54,7 @@ static constexpr size_t VISPLANE_BLOCK = 64;
 struct planecontext_t
 {
 	// visplane hash table and free list -- killough
-	std::array<visplane_t*, MAXVISPLANES + 1>   visplanes;
+	std::array<visplane_t*, MAXVISPLANES + 1>   visplanes{};
 	visplane_t*   freetail{};
 	visplane_t**  freehead = &freetail;
 
@@ -224,30 +224,30 @@ struct bspcontext_t
 struct spritecontext_t
 {
 	// the vissprite pool, grown on demand by R_NewVisSprite
-	vissprite_t* vissprites;
-	vissprite_t* firstvissprite;
-	vissprite_t* lastvissprite;
-	vissprite_t* vissprite_p;
-	int          maxvissprites;
-	int          newvissprite;
+	vissprite_t* vissprites{};
+	vissprite_t* firstvissprite{};
+	vissprite_t* lastvissprite{};
+	vissprite_t* vissprite_p{};
+	int          maxvissprites{};
+	int          newvissprite{};
 
-	int*         spritelights;
+	int*         spritelights{};
 
 	// weapon bob for the player sprite
-	fixed_t bobx;
-	fixed_t boby;
+	fixed_t bobx{};
+	fixed_t boby{};
 
 	// vars for R_DrawMaskedColumn
-	const int* mfloorclip;
-	const int* mceilingclip;
-	fixed_t    spryscale;
-	int64_t    sprtopscreen;
+	const int* mfloorclip{};
+	const int* mceilingclip{};
+	fixed_t    spryscale{};
+	int64_t    sprtopscreen{};
 
 	int32_t            projspritenum = -1;
 	const spritedef_t* projsprdef = nullptr;
 	bool               projlerp = false;
 
-	std::array<const palindex_t*, MAXWIDTH> spriteposts;
+	std::array<const palindex_t*, MAXWIDTH> spriteposts{};
 };
 
 struct rendercontext_t;
@@ -262,8 +262,8 @@ struct drawcontext_t
 {
 	drawcolumn_t     dcol;
 	drawspan_t       dspan;
-	drawplanecol_t   dpcol;
-	drawplanegroup_t dpgroup;
+	drawplanecol_t   dpcol{};
+	drawplanegroup_t dpgroup{};
 
 	// [RH] colormap of the sector/wall/plane currently being drawn
 	shaderef_t  basecolormap;
@@ -271,17 +271,17 @@ struct drawcontext_t
 	FuzzTable   fuzztable;
 
 	// The selected drawers.
-	void (*colfunc)(rendercontext_t&);
+	void (*colfunc)(rendercontext_t&){};
 	// Fills or blanks one row of a plane under r_drawflat or nodrawers
-	void (*spanfunc)(rendercontext_t&);
+	void (*spanfunc)(rendercontext_t&){};
 
 	// Draws one column of a level plane, or NULL when planes must go through
 	// the span path.
-	void (*levelcolfunc)(rendercontext_t&);
+	void (*levelcolfunc)(rendercontext_t&){};
 
 	// Draws one column of a sloped plane, or NULL when sloped planes must go
 	// through the span path.
-	void (*slopecolfunc)(rendercontext_t&);
+	void (*slopecolfunc)(rendercontext_t&){};
 
 	// dcol and dspan carry pointers back into this struct, so a copy would
 	// point at the wrong context

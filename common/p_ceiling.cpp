@@ -337,7 +337,7 @@ DCeiling::DCeiling(sector_t* sec, line_t* line, int silent, int speed)
 
 DCeiling::DCeiling(sector_t* sec, line_t* line, int speed,
                    int target, int crush, int change, int direction, int model)
-    : DMovingCeiling(sec), m_Status(init)
+    : DMovingCeiling(sec), m_Texture(sec->ceiling_res_id)
 {
 	fixed_t targheight;
 
@@ -346,7 +346,6 @@ DCeiling::DCeiling(sector_t* sec, line_t* line, int speed,
 	m_CrushMode = crushDoom;
 	m_Direction = direction ? 1 : -1;
 	m_Sector = sec;
-	m_Texture = sec->ceiling_res_id;
 	m_NewSpecial = sec->special;
 	m_NewDamageRate = sec->damageamount;
 	m_NewDmgInterval = sec->damageinterval;

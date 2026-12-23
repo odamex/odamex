@@ -586,7 +586,7 @@ void R_DrawLevelGroupARGBD_NEON(rendercontext_t& ctx)
 //
 void r_dimpatchD_NEON(IWindowSurface* surface, argb_t color, int alpha, int x1, int y1, int w, int h)
 {
-	const int rowstep = surface->getRowStepInPixels();
+	const int rowstep = IWindowSurface::getRowStepInPixels();
 	const int colstep = surface->getColStepInPixels();
 
 	const uint16x8_t vec_color = vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(color)));

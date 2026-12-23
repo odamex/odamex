@@ -339,4 +339,5 @@ inline constexpr double ANGLE_TO_DEG = 360.0 / 4294967296.0;
 	return static_cast<fixed_t>(NUMERATOR / static_cast<uint32_t>(scale));
 }
 
-void R_DrawLine(rendercontext_t& ctx, const v3fixed_t* inpt1, const v3fixed_t* inpt2, byte color);
+void R_DrawLine(const rendercontext_t& ctx, const v3fixed_t* inpt1, const v3fixed_t* inpt2,
+                byte color);

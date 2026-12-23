@@ -59,7 +59,7 @@ class StatusBarWidgetNumber : StatusBarWidget_Base
 {
   protected:
 
-	void drawPatch(int x, int y, const Texture* p)
+	static void drawPatch(int x, int y, const Texture* p)
 	{
 		StatusBarWidget_Base::drawPatch(x, y, p);
 	}

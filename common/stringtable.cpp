@@ -405,7 +405,7 @@ void StringTable::loadStrings(const bool engOnly)
 
 	const ResourceIdList language_res_ids =
 	    Res_GetAllResourceIds(ResourcePath("/GLOBAL/LANGUAGE"));
-	for (auto language_res_id : language_res_ids)
+	for (const auto language_res_id : language_res_ids)
 	{
 		loadStringsLump(language_res_id, engOnly);
 	}
