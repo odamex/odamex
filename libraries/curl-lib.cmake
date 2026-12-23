@@ -1,6 +1,8 @@
 ### libcurl ###
 
-if(BUILD_CLIENT OR BUILD_TESTS)
+# The client needs libcurl for WAD downloads whether or not the updater is
+# built, the server and launcher only need it for the updater.
+if(BUILD_CLIENT OR BUILD_TESTS OR (ENABLE_UPDATER AND (BUILD_SERVER OR BUILD_LAUNCHER)))
   if(USE_INTERNAL_CURL)
     # [AM] Don't put an early return in this block, otherwise you run the risk
     #      of changes in the build cache not percolating down to the library.
@@ -13,10 +15,17 @@ if(BUILD_CLIENT OR BUILD_TESTS)
     set(CURL_LIBRARY
       "${CMAKE_CURRENT_BINARY_DIR}/local/lib/libcurl${libsuffix}")
 
+    # Every URL the updater touches is HTTPS, so the internal build has to
+    # carry a TLS backend.
+		# Schannel ships with Windows, everywhere else asks for OpenSSL,
+		# and curl's own generate step fails loudly if it is
+    # missing rather than quietly producing an HTTP-only library.
     if(WIN32)
       set(_COMPILE_CURL_WINSSL ON)
+      set(_COMPILE_CURL_OPENSSL OFF)
     else()
       set(_COMPILE_CURL_WINSSL OFF)
+      set(_COMPILE_CURL_OPENSSL ON)
     endif()
 
     # Generate the build.
@@ -39,10 +48,12 @@ if(BUILD_CLIENT OR BUILD_TESTS)
       "-DBUILD_TESTING=OFF"
       "-DCURL_USE_LIBSSH2=OFF"
       "-DCURL_USE_SCHANNEL=${_COMPILE_CURL_WINSSL}"
+      "-DCURL_USE_OPENSSL=${_COMPILE_CURL_OPENSSL}"
       "-DCURL_USE_LIBPSL=OFF"
       "-DCURL_ZLIB=OFF"
       "-DHTTP_ONLY=ON")
     unset(_COMPILE_CURL_WINSSL)
+    unset(_COMPILE_CURL_OPENSSL)
 
     # Compile the library.
     execute_process(COMMAND "${CMAKE_COMMAND}"
