@@ -114,6 +114,9 @@ constexpr std::array id24sprnames = std::to_array({
 	"FTNK",
 });
 
+// Just like the std literals namespaces this
+// namespace has nothing other than literal operators
+// NOLINTNEXTLINE(google-build-using-namespace)
 using namespace info::literals;
 
 constexpr std::array id24states = std::to_array<state_t>({
