@@ -57,7 +57,7 @@ static struct DownloadState
   public:
 	States state = STATE_SHUTDOWN;
 	std::unique_ptr<OTransferCheck> check;
-	std::unique_ptr<OTransfer> transfer;
+	std::unique_ptr<OWadTransfer> transfer;
 	std::string url;
 	std::string filename;
 	OMD5Hash hash{};
@@ -96,6 +96,7 @@ void CL_DownloadInit()
 	         LIBCURL_VERSION_MAJOR, LIBCURL_VERSION_MINOR, LIBCURL_VERSION_PATCH);
 
 	curl_global_init(CURL_GLOBAL_ALL);
+	OUpdate_SetUserAgent("Odamex/" DOTVERSIONSTR);
 
 	::dlstate.state = STATE_READY;
 }
@@ -359,7 +360,7 @@ static void TickDownload()
 	if (::dlstate.transfer == NULL)
 	{
 		// Create the transfer.
-		::dlstate.transfer = std::make_unique<OTransfer>(TransferDone, TransferError);
+		::dlstate.transfer = std::make_unique<OWadTransfer>(TransferDone, TransferError);
 		::dlstate.transfer->setURL(::dlstate.url);
 
 		// Figure out where our destination should be.

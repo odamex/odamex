@@ -14,118 +14,33 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//	Encapsulates an HTTP transfer.
+//	WAD-specific rules layered onto an HTTP transfer.
 //
 //-----------------------------------------------------------------------------
 
 #pragma once
 
-#ifndef CURL_STATICLIB
-#define CURL_STATICLIB
-#endif
-#include "curl/curl.h"
-
-struct OTransferProgress
-{
-	ptrdiff_t dltotal = 0;
-	ptrdiff_t dlnow   = 0;
-};
-
-struct OTransferInfo
-{
-	int code         = 0;
-	curl_off_t speed = 0;
-	std::string url;
-	std::string contentType;
-
-	bool hydrate(CURL* curl);
-};
-
-using OTransferDoneProc  = void (*)(const OTransferInfo& info);
-using OTransferErrorProc = void (*)(const char* msg);
+#include "ohash.h"
+#include "oupdate_transfer.h"
 
 /**
- * @brief Encapsulates an HTTP check to see if a specific remote file exists.
+ * @brief An HTTP transfer of a WAD file.
+ *
+ * Adds the rules that only apply to WADs: the file must match the MD5 the
+ * server asked for, must not turn out to be a renamed commercial IWAD, and
+ * falls back to a hash-suffixed name when the destination can't be written.
  */
-class OTransferCheck
+class OWadTransfer : public OTransfer
 {
-	OTransferDoneProc m_doneProc;
-	OTransferErrorProc m_errorProc;
-	CURLM* m_curlm;
-	CURL* m_curl;
-
-	OTransferCheck(const OTransferCheck&);
-	static size_t curlWrite(void* data, size_t size, size_t nmemb, void* userp);
-
-  public:
-	OTransferCheck(OTransferDoneProc done, OTransferErrorProc err)
-	    : m_doneProc(done), m_errorProc(err), m_curlm(curl_multi_init()),
-	      m_curl(curl_easy_init())
-	{
-	}
-
-	~OTransferCheck()
-	{
-		curl_multi_remove_handle(m_curlm, m_curl);
-		curl_easy_cleanup(m_curl);
-		curl_multi_cleanup(m_curlm);
-	}
-
-	void setURL(const std::string& src);
-	std::string escapeFileName(const std::string& src);
-	bool start();
-	void stop();
-	bool tick();
-};
-
-/**
- * @brief Encapsulates an HTTP transfer of a remote file to a local file.
- */
-class OTransfer
-{
-	OTransferDoneProc m_doneProc;
-	OTransferErrorProc m_errorProc;
-	CURLM* m_curlm;
-	CURL* m_curl;
-	FILE* m_file;
-	OTransferProgress m_progress;
-	std::string m_filename;
-	std::string m_filePart;
 	OMD5Hash m_expectHash;
-	bool m_shouldCheckAgain;
 
-	OTransfer(const OTransfer&);
-	static int curlProgress(void* clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
-	                        curl_off_t ulnow);
+  protected:
+	bool finish(const OTransferInfo& info, std::string& outError) override;
 
   public:
-	OTransfer(OTransferDoneProc done, OTransferErrorProc err)
-	    : m_doneProc(done), m_errorProc(err), m_curlm(curl_multi_init()),
-	      m_curl(curl_easy_init()), m_file(NULL), m_progress(OTransferProgress()),
-	      m_filename(""), m_filePart(""), m_expectHash(), m_shouldCheckAgain(true)
+	OWadTransfer(OTransferDoneProc done, OTransferErrorProc err) : OTransfer(done, err)
 	{
 	}
 
-	~OTransfer()
-	{
-		if (m_file != NULL)
-			fclose(m_file);
-		curl_multi_remove_handle(m_curlm, m_curl);
-		curl_easy_cleanup(m_curl);
-		curl_multi_cleanup(m_curlm);
-
-		// Delete partial file if it exists.
-		if (m_filePart.length() > 0)
-			remove(m_filePart.c_str());
-	}
-
-	void setURL(const std::string& src);
-	int setOutputFile(const std::string& dest);
 	void setMD5(const OMD5Hash& hash);
-	bool start();
-	void stop();
-	bool tick();
-	[[nodiscard]] bool shouldCheckAgain() const;
-	[[nodiscard]] std::string getFilename() const;
-	[[nodiscard]] OTransferProgress getProgress() const;
 };

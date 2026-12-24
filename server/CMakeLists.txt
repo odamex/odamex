@@ -28,6 +28,11 @@ odamex_target_errors(odasrv)
 target_link_libraries(odasrv odacommon)
 target_compile_definitions(odasrv PRIVATE SERVER_APP)
 
+if(ENABLE_UPDATER)
+  target_link_libraries(odasrv odaupdate)
+  target_compile_definitions(odasrv PRIVATE ODAMEX_UPDATER)
+endif()
+
 get_target_property(COMMON_SOURCES odacommon INTERFACE_SOURCES)
 source_group("Common" FILES ${COMMON_SOURCES})
 source_group("Server" FILES ${SERVER_SOURCES})

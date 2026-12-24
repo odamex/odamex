@@ -17,8 +17,8 @@ if(BUILD_CLIENT OR BUILD_TESTS OR (ENABLE_UPDATER AND (BUILD_SERVER OR BUILD_LAU
 
     # Every URL the updater touches is HTTPS, so the internal build has to
     # carry a TLS backend.
-		# Schannel ships with Windows, everywhere else asks for OpenSSL,
-		# and curl's own generate step fails loudly if it is
+    # Schannel ships with Windows, everywhere else asks for OpenSSL,
+    # and curl's own generate step fails loudly if it is
     # missing rather than quietly producing an HTTP-only library.
     if(WIN32)
       set(_COMPILE_CURL_WINSSL ON)

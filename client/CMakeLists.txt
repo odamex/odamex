@@ -212,7 +212,10 @@ if(TARGET SDL2::SDL2 OR TARGET SDL::SDL)
     target_link_libraries(odamex ${PORTMIDI_LIBRARY})
   endif()
 
-  target_link_libraries(odamex ${TEXTSCREEN_LIBRARY} PNG::PNG libADLMIDI::ADLMIDI_static curl_interface)
+  target_link_libraries(odamex ${TEXTSCREEN_LIBRARY} PNG::PNG libADLMIDI::ADLMIDI_static curl_interface odaupdate)
+if(ENABLE_UPDATER)
+  target_compile_definitions(odamex PRIVATE ODAMEX_UPDATER)
+endif()
 
   if(NSWITCH)
     target_link_libraries(odamex SDL2 mpg123 modplug vorbisfile vorbis opusfile opus ogg EGL glapi drm_nouveau nx m)

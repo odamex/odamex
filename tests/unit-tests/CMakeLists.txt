@@ -19,7 +19,7 @@ add_executable(odagtest
     )
 target_include_directories(odagtest PRIVATE src "${CMAKE_SOURCE_DIR}/client/src")
 
-target_link_libraries(odagtest GTest::gtest_main odacommon curl_interface)
+target_link_libraries(odagtest GTest::gtest_main odacommon curl_interface odaupdate)
 target_compile_definitions(odagtest PRIVATE TEST_APP ODAMEX_NO_GITVER)
 
 odamex_target_settings(TARGET odagtest NO_DEPLOYMENT_ARTIFACT)

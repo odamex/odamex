@@ -66,6 +66,13 @@ if(wxWidgets_FOUND)
 
   target_link_libraries(odalaunch ${wxWidgets_LIBRARIES})
 
+  # Shared update core.  It deliberately does not depend on odacommon, which
+  # the launcher cannot link.
+  if(ENABLE_UPDATER)
+    target_link_libraries(odalaunch odaupdate)
+    target_compile_definitions(odalaunch PRIVATE ODAMEX_UPDATER)
+  endif()
+
   # Cvar documentation database loader needs a JSON parser.
   if(USE_INTERNAL_JSONCPP)
     target_link_libraries(odalaunch jsoncpp_static)
