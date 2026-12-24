@@ -600,9 +600,12 @@ static void DecreaseAmmo(player_t& player, int amount = 1)
 			amount = weaponinfo[player.readyweapon].ammopershot;
 
 
-		if (ammonum < NUMAMMO)
+		// TODO: ID24 ammo -- this will need to check bounds of ammo container instead
+		if (ammonum < NUMAMMO and ammonum > am_noammo)
 			player.ammo[ammonum] -= amount;
-		else if (ammonum - NUMAMMO < NUMAMMO)
+		// TODO: ID24 ammo -- find out how the overflow is affected by the addition of additional ammo types
+		// it might need to be a complevel setting...
+		else if (ammonum - NUMAMMO < NUMAMMO and ammonum - NUMAMMO > am_noammo)
 			player.maxammo[ammonum - NUMAMMO] -= amount;
 	}
 }
@@ -748,7 +751,8 @@ void A_Lower(AActor* mo)
 	}
 
 	// haleyjd 03/28/10: do not assume pendingweapon is valid
-	if (player.pendingweapon < NUMWEAPONS)
+	// TODO: ID24 weapons -- check bounds of weapon container
+	if (player.pendingweapon < NUMWEAPONS and player.pendingweapon > wp_nochange)
 		player.readyweapon = player.pendingweapon;
 
 	P_BringUpWeapon(player);

@@ -1732,11 +1732,11 @@ void CL_MoveThing(AActor *mobj, fixed_t x, fixed_t y, fixed_t z)
 		// mispredicted NON-motion, so downgrade their credibility.
 		if (BlockingMobj)
 		{
-			if (BlockingMobj->IsMonster())
+			if (BlockingMobj->IsNetMonster())
 			{
 				BlockingMobj->credibility.MarkMispredicted();
 			}
-			if (mobj->IsMonster())
+			if (mobj->IsNetMonster())
 			{
 				mobj->credibility.MarkMispredicted();
 			}

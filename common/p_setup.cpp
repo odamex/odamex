@@ -935,17 +935,9 @@ void P_LoadThings (int lump)
 		flags2 |= MTF_FIGHTER|MTF_CLERIC|MTF_MAGE;
 		if (flags & BTF_NOTSINGLE)
 		{
-			#ifdef SERVER_APP
-			if (G_IsCoopGame())
-			{
-				if (g_thingfilter == 1)
-					flags2 |= MTF_FILTER_COOPWPN;
-				else if (g_thingfilter == 2)
-					flags2 &= ~MTF_COOPERATIVE;
-			}
-			else
-			#endif
-				flags2 &= ~MTF_SINGLE;
+			flags2 &= ~MTF_SINGLE;
+			if (g_thingfilter == 2)
+				flags2 &= ~MTF_COOPERATIVE;
 		}
 		if (flags & BTF_NOTDEATHMATCH)  flags2 &= ~MTF_DEATHMATCH;
 		if (flags & BTF_NOTCOOPERATIVE) flags2 &= ~MTF_COOPERATIVE;
@@ -2422,22 +2414,26 @@ void P_SetupLevel (const char *lumpname, int position)
 	D_DiscardElapsedTime();
 }
 
+namespace {
+
+// TODO: get rid of this function by properly sorting sprnames itself with rebuildMap
 // c++11 semantics moves vector on return
-static std::vector<spriteinfo_t*> P_GetSpriteInfos ()
+std::vector<spriteinfo_t> P_GetSpriteInfos()
 {
-	std::vector<spriteinfo_t*> infos;
-	for(auto it = sprnames.begin();it != sprnames.end();++it)
+	std::vector<spriteinfo_t> infos;
+	for(const auto& [spritenum, spritename] : sprnames)
 	{
-		spriteinfo_t* spriteinfo = Z_Malloc<spriteinfo_t>(PU_STATIC);
-		spriteinfo->sprite = Z_StrDup(it->second.data(), PU_STATIC);
-		spriteinfo->spritenum = it->first;
-		infos.push_back(spriteinfo);
+		auto& spriteinfo = infos.emplace_back();
+		spriteinfo.sprite = Z_StrDup(spritename.c_str(), PU_STATIC);
+		spriteinfo.spritenum = spritenum;
 	}
-	std::sort(infos.begin(), infos.end(), [](spriteinfo_t* lhs, spriteinfo_t* rhs) {
-		return lhs->spritenum < rhs->spritenum;
+	std::ranges::sort(infos, [](const spriteinfo_t& lhs, const spriteinfo_t& rhs) {
+		return lhs.spritenum < rhs.spritenum;
 	});
 	return infos;
 }
+
+} // namespace
 
 //
 // P_Init
@@ -2447,7 +2443,7 @@ void P_Init (void)
 	P_InitSwitchList ();
 	P_InitPicAnims ();
 	// code below ASSUMES the sprites are in-order rather than passing an order down-ward
-	std::vector<spriteinfo_t*> infos = P_GetSpriteInfos ();
+	std::vector<spriteinfo_t> infos = P_GetSpriteInfos ();
 	R_InitSprites(infos);
 	InitTeamInfo();
 	P_InitHorde();
