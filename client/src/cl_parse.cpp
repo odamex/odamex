@@ -1138,8 +1138,7 @@ void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 
 void CL_ConsolePlayer(const odaproto::svc::ConsolePlayer* msg)
 {
-	cmdstate.SetConsolePlayerId(msg->pid());
-	cmdstate.SetDisplayPlayerId(msg->pid());
+	cmdstate.SetPlayerIds(msg->pid());
 	::digest = msg->digest();
 }
 
@@ -1678,7 +1677,7 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
 	{
 		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
-		freecam->moveToPosition(spot.x, spot.y, spot.z, spot.angle);
+		freecam->teleportToPosition(spot.x, spot.y, spot.z, spot.angle);
 	}
 }
 
@@ -1785,7 +1784,7 @@ void CL_UpdateSector(const odaproto::svc::UpdateSector* msg)
 //
 void CL_Print(const odaproto::svc::Print* msg)
 {
-	byte level = msg->level();
+	const auto level = static_cast<printlevel_t>(msg->level());
 	const std::string& str = msg->message();
 
 	// Disallow getting NORCON messages
@@ -2295,7 +2294,10 @@ void CL_Say(const odaproto::svc::Say* msg)
 
 	player_t& player = idplayer(player_id);
 
-	if (!validplayer(player))
+	if (not validplayer(player))
+		return;
+
+	if (player.isExplicitlyMuted)
 		return;
 
 	bool spectator = player.spectator || player.playerstate == PST_DOWNLOAD;
@@ -2519,19 +2521,16 @@ void CL_SecretEvent(const odaproto::svc::SecretEvent* msg)
 
 void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 {
-	// NOLINTNEXTLINE(misc-const-correctness) - false positive
-	cvar_t* prev = nullptr;
-
 	const std::string& CvarKey = msg->key();
 	const std::string& CvarValue = msg->value();
 
-	cvar_t* var = cvar_t::FindCVar(CvarKey, &prev);
+	cvar_t* var = cvar_t::FindCVar(CvarKey);
 
 	// GhostlyDeath <June 19, 2008> -- Read CVAR or dump it
 	if (var)
 	{
 		if (var->flags() & CVAR_SERVERINFO)
-			var->Set(CvarValue.c_str());
+			var->Set(CvarValue);
 	}
 	else
 	{
@@ -2542,7 +2541,7 @@ void CL_ServerSettings(const odaproto::svc::ServerSettings* msg)
 		var = new cvar_t(CvarKey.c_str(), NULL, "", CVARTYPE_NONE,
 		                 CVAR_SERVERINFO | CVAR_AUTO | CVAR_UNSETTABLE |
 		                     CVAR_NOENABLEDISABLE);
-		var->Set(CvarValue.c_str());
+		var->Set(CvarValue);
 	}
 
 	// Nes - update the skies in case sv_freelook is changed.
@@ -2605,6 +2604,15 @@ void CL_IntTimeLeft(const odaproto::svc::IntTimeLeft* msg)
 //
 void CL_FullUpdateDone( [[ maybe_unused ]] const odaproto::svc::FullUpdateDone* msg)
 {
+	// Because a Full Update follows a server-side flush, which is ultimately triggered by
+	// lengthy client operations such as wad or map load, or even something like dragging
+	// the client window around, we want to make sure that we resume real-time operation
+	// as soon as possible and not try to do a faster-than-realtime catch-up.  If we don't
+	// do this, then we potentially run many extra tics faster-than-realtime and generate
+	// so many extra player commands that the server backs up its own queue and it takes
+	// several seconds for the server to actually process the command.
+	D_DiscardElapsedTime();
+
 	::hasReceivedFullUpdate = true;
 	::isReceivingFullUpdate = false;
 }

@@ -68,6 +68,7 @@ EXTERN_CVAR(co_friend_helpertype)
 EXTERN_CVAR(co_friend_playerhelpers)
 EXTERN_CVAR(co_archvilefirefix)
 EXTERN_CVAR(co_zdoomfriendtargeting)
+EXTERN_CVAR(co_realactorheight)
 
 #ifdef CLIENT_APP
 EXTERN_CVAR(cl_showfriends)
@@ -425,10 +426,14 @@ bool P_Move (AActor *actor, int dropoff = 0)
 	if (actor->movedir == DI_NODIR)
 		return false;
 
+	const bool allowMonsterFall = co_zdoomphys or co_realactorheight;
+
 	// [RH] Instead of yanking non-floating monsters to the ground,
 	// let gravity drop them down, unless they're moving down a step.
-	if (co_zdoomphys && !(actor->flags & MF_NOGRAVITY) && actor->z > actor->floorz
-		&& !(actor->flags2 & MF2_ONMOBJ))
+	if (allowMonsterFall
+	     and not (actor->flags & MF_NOGRAVITY)
+	     and actor->z > actor->floorz
+	     and not (actor->flags2 & MF2_ONMOBJ))
 	{
 		if (actor->z > actor->floorz + 24*FRACUNIT)
 		{
@@ -488,7 +493,7 @@ bool P_Move (AActor *actor, int dropoff = 0)
 				actor->z -= FLOATSPEED;
 
 			// [RH] Check to make sure there's nothing in the way of the float
-			if (P_TestMobjZ(actor))
+			if (not P_TestMobjZ(actor))
 			{
 				actor->flags |= MF_INFLOAT;
 				return true;
@@ -521,7 +526,9 @@ bool P_Move (AActor *actor, int dropoff = 0)
 		actor->flags &= ~MF_INFLOAT;
 	}
 
-	if (!(actor->flags & MF_FLOAT) && !felldown && !co_zdoomphys)
+	if (not (actor->flags & MF_FLOAT)
+	    and not felldown
+	    and not allowMonsterFall)
 		actor->z = actor->floorz;
 
 	return true;
@@ -1162,42 +1169,38 @@ bool P_LookForMonsters(AActor* actor, bool allaround)
  */
 AActor::AActorPtr SpawnHelper(const MapThing SpawnPoint, mobjtype_t SpawnType, const AActor* origin)
 {
-	AActor* mo = new AActor(
+	auto* mo = new AActor(
 	    SpawnPoint.x << FRACBITS, SpawnPoint.y << FRACBITS,
 	    (level.flags & LEVEL_USEPLAYERSTARTZ ? SpawnPoint.z << FRACBITS : ONFLOORZ),
 	    SpawnType);
-	if (mo)
+
+	if (P_TestMobjLocation(mo))
 	{
-		if (P_TestMobjLocation(mo))
+		mo->SetFriendly(true, origin);
+		mo->UpdateActorLists();
+
+		mo->angle = MapThingToAngle(SpawnPoint.angle);
+
+		SV_SpawnMobj(mo);
+
+		// Spawn a teleport fog if it's not an ambush.
+		if (not (SpawnPoint.flags & MTF_AMBUSH))
 		{
-			mo->SetFriendly(true, origin);
-			mo->UpdateActorLists();
-
-			mo->angle = MapThingToAngle(SpawnPoint.angle);
-
-			SV_SpawnMobj(mo);
-
-			// Spawn a teleport fog if it's not an ambush.
-			if (not (SpawnPoint.flags & MTF_AMBUSH))
-			{
-				AActor* tele =
-				    new AActor(SpawnPoint.x << FRACBITS, SpawnPoint.y << FRACBITS,
-				    (level.flags & LEVEL_USEPLAYERSTARTZ ? SpawnPoint.z << FRACBITS : ONFLOORZ) + INT2FIXED(gameinfo.telefogHeight),
-				    MT_TFOG);
-				SV_SpawnMobj(tele);
-				S_NetSound(tele, CHAN_VOICE, "misc/teleport", ATTN_NORM);
-			}
-
-			return mo->ptr();
+			auto* tele =
+			    new AActor(SpawnPoint.x << FRACBITS, SpawnPoint.y << FRACBITS,
+			    (level.flags & LEVEL_USEPLAYERSTARTZ ? SpawnPoint.z << FRACBITS : ONFLOORZ) + INT2FIXED(gameinfo.telefogHeight),
+			    MT_TFOG);
+			SV_SpawnMobj(tele);
+			S_NetSound(tele, CHAN_VOICE, "misc/teleport", ATTN_NORM);
 		}
-		else
-		{
-			// Spawn blocked.
-			mo->Destroy();
-		}
+
+		return mo->ptr();
 	}
 
-	return AActor::AActorPtr();
+	// Spawn blocked.
+	mo->Destroy();
+
+	return {};
 }
 
 void P_ClearHelpers()
@@ -2685,13 +2688,13 @@ void A_Mushroom(AActor* actor)
 	{
 		for (int j = -n; j <= n; j += 8)
 		{
-			AActor* target =
+			auto* target =
 				new AActor(actor->x, actor->y, actor->z, MT_UNKNOWNTHING);
 			target->x += i << FRACBITS; // Aim in many directions from source
 			target->y += j << FRACBITS;
 			target->z += P_AproxDistance(i, j) * misc1;             // Aim fairly high
 			AActor* mo = P_SpawnMissile(actor, target, MT_FATSHOT); // Launch fireball
-			if (mo != NULL)
+			if (mo != nullptr)
 			{
 				mo->momx = FixedMul(mo->momx, misc2);
 				mo->momy = FixedMul(mo->momy, misc2); // Slow down a bit
@@ -2799,8 +2802,6 @@ void A_SpawnObject(AActor* actor)
 	dy = FixedMul(ofs_x, finesine[fan]) + FixedMul(ofs_y, finecosine[fan]);
 	// spawn it, yo
 	mo = new AActor(actor->x + dx, actor->y + dy, actor->z + ofs_z, static_cast<mobjtype_t>(type));
-	if (!mo)
-		return;
 
 	// angle dangle
 	mo->angle = an;

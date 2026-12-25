@@ -20,6 +20,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "ohash.h"
 
 enum ofile_t
@@ -72,7 +74,7 @@ class OResFile
 	static bool makeWithHash(OResFile& out, const std::string& file,
 	                         const OMD5Hash& hash);
 };
-typedef std::vector<OResFile> OResFiles;
+using OResFiles = std::vector<OResFile>;
 
 /**
  * @brief A handle that represents a "wanted" file that may or may not exist.

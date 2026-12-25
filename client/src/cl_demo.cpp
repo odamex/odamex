@@ -974,26 +974,24 @@ void NetDemo::writeLauncherSequence(buf_t *netbuffer)
 	MSG_WriteLong   (netbuffer, 0);     // server_token
 
 	// get sv_hostname and write it
-	MSG_WriteString (netbuffer, server_host.c_str());
+	MSG_WriteString (netbuffer, server_host);
 
-	int playersingame = std::count_if(players.cbegin(), players.cend(), [](const auto& player){ return player.ingame(); });
+	const auto playersingame = std::ranges::count_if(players, [](const auto& player){ return player.ingame(); });
 	MSG_WriteByte   (netbuffer, playersingame);
 	MSG_WriteByte   (netbuffer, 0);             // sv_maxclients
 	MSG_WriteString (netbuffer, level.mapname.c_str());
 
 	// names of all the wadfiles on the server
-	size_t numwads = wadfiles.size();
-	if (numwads > 0xff)
-	    numwads = 0xff;
+	const size_t numwads = std::min<size_t>(wadfiles.size(), 0xff);
 	MSG_WriteByte   (netbuffer, numwads - 1);
 
 	for (size_t n = 1; n < numwads; n++)
 	{
 		// Don't use absolute paths, as they present a security risk.
-		MSG_WriteString(netbuffer, ::wadfiles[n].getBasename().c_str());
+		MSG_WriteString(netbuffer, ::wadfiles[n].getBasename());
 	}
 
-	MSG_WriteBool   (netbuffer, 0);     // deathmatch?
+	MSG_WriteBool   (netbuffer, false);     // deathmatch?
 	MSG_WriteByte   (netbuffer, 0);     // sv_skill
 	MSG_WriteBool   (netbuffer, (sv_gametype == GM_TEAMDM));
 	MSG_WriteBool   (netbuffer, (sv_gametype == GM_CTF));
@@ -1614,6 +1612,8 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 {
 	const byte cid = cmdstate.GetConsolePlayerId();
 	const byte did = cmdstate.GetDisplayPlayerId();
+	const byte fid = cmdstate.GetFreecamId();
+	const bool wasFreecam = cmdstate.IsFreecam();
 
 	for (auto& freecam : freecams)
 	{
@@ -1744,7 +1744,6 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	G_SerializeSnapshots(arc);
 
 	G_InitNew(mapname);
-	cmdstate.SetConsolePlayerId(1);
 	savegamerestore = false;
 
 	// Read the level time AFTER G_InitNew, which would wipe it out otherwise.
@@ -1761,15 +1760,16 @@ void NetDemo::readSnapshotData(std::vector<byte>& buf)
 	if (check != 0x1d)
 		fatalError("Bad snapshot");
 
-	cmdstate.SetConsolePlayerId(cid);
+	cmdstate.SetPlayerIds(cid);
 
 	// try to restore display player
 	const player_t *disp = &idplayer(did);
 
-	if (not cmdstate.IsFreecam() and validplayer(*disp) and disp->ingame() and not disp->spectator)
+	if (validplayer(*disp) and disp->ingame() and not disp->spectator)
 		cmdstate.SetDisplayPlayerId(did);
-	else if (not cmdstate.IsFreecam())
-		cmdstate.SetDisplayPlayerId(cid);
+
+	if (wasFreecam)
+		cmdstate.SetFreecamId(fid);
 
 	// Link the CTF flag actors to CTFdata[i].actor
 	TThinkerIterator<AActor> flagiterator;

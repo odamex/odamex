@@ -22,6 +22,7 @@
 #pragma once
 
 #include <cassert>
+#include <cstdint>
 #include <utility>
 #include <memory>
 #include <bit>

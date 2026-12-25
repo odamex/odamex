@@ -86,19 +86,17 @@ const uint32_t SERVER_CHALLENGE = 0xAD011002;
 const uint32_t SERVER_VERSION_CHALLENGE = 0xAD011001;
 
 // Hints for network code optimization
-typedef enum
+enum CvarType_t
 {
-	CVARTYPE_NONE = 0 // Used for no sends
+	CVARTYPE_NONE = 0,
 
-	                ,CVARTYPE_BOOL
-	,CVARTYPE_BYTE
-	,CVARTYPE_WORD
-	,CVARTYPE_INT
-	,CVARTYPE_FLOAT
-	,CVARTYPE_STRING
-
-	,CVARTYPE_MAX = 255
-} CvarType_t;
+	CVARTYPE_BOOL,
+	CVARTYPE_BYTE,
+	CVARTYPE_WORD,
+	CVARTYPE_INT,
+	CVARTYPE_FLOAT,
+	CVARTYPE_STRING,
+};
 
 struct Cvar_t
 {

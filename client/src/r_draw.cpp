@@ -223,7 +223,7 @@ argb_t translationRGB[MAXPLAYERS+1][16];
 byte *Ranges;
 struct alignas(256) TranslationTables {
 	// 1 player setup menu + 255 players + 3 classic translations + 21 font translations
-    byte data[256 * (1 + MAXPLAYERS + 3 + 21)];
+    std::array<byte, TRANSLATIONTABLES_SIZE> data;
 };
 static std::unique_ptr<TranslationTables> translationtablesmem = nullptr;
 
@@ -428,7 +428,7 @@ void R_InitTranslationTables()
 	// [Toke - fix13]
 	// denis - cleaned this up somewhat
 	// [EB] alignment now ensured by alignas on the type
-	translationtables = translationtablesmem->data;
+	translationtables = translationtablesmem->data.data();
 
 	// [RH] Each player now gets their own translation table
 	//		(soon to be palettes). These are set up during
@@ -572,7 +572,7 @@ bool R_IsForcedColor(int player, bool forceteamcolor, bool forceenemycolor)
 CVAR_FUNC_IMPL(cl_customcolor)
 {
 	EXTERN_CVAR(cl_color)
-	cl_color.ForceSet(var.cstring());
+	cl_color.ForceSet(var.str());
 }
 
 //
