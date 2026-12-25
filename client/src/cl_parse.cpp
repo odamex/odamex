@@ -38,6 +38,7 @@
 #include "cmdlib.h"
 #include "d_main.h"
 #include "d_player.h"
+#include "g_announcer.h"
 #include "g_gametype.h"
 #include "g_levelstate.h"
 #include "gi.h"
@@ -97,7 +98,19 @@ EXTERN_CVAR(show_messages)
 EXTERN_CVAR(co_novileghosts)
 EXTERN_CVAR(sv_sharekeys)
 EXTERN_CVAR(cl_showsprees)
+EXTERN_CVAR(snd_announcectf)
+EXTERN_CVAR(snd_announcehorde)
+EXTERN_CVAR(snd_announcesurvival)
+EXTERN_CVAR(snd_announcecountdown)
+EXTERN_CVAR(snd_announcetimewarnings)
+EXTERN_CVAR(snd_announcefirstblood)
+EXTERN_CVAR(snd_announcefragtracking)
+EXTERN_CVAR(snd_announceleadtracking)
+EXTERN_CVAR(snd_announceresulttracking)
+EXTERN_CVAR(snd_announcesprees)
+EXTERN_CVAR(snd_announcemultikills)
 EXTERN_CVAR(sv_showsprees)
+
 
 extern std::string digest;
 extern bool forcenetdemosplit;
@@ -991,6 +1004,7 @@ void CL_DisconnectClient(const odaproto::svc::DisconnectClient* msg)
 void CL_LoadMap(const odaproto::svc::LoadMap* msg)
 {
 	ClientReplay::getInstance().reset();
+	G_ClearRoundState();
 	bool splitnetdemo =
 	    (netdemo.isRecording() && ::cl_splitnetdemos) || ::forcenetdemosplit;
 	::forcenetdemosplit = false;
@@ -2344,6 +2358,8 @@ void CL_Say(const odaproto::svc::Say* msg)
 
 void CL_CTFRefresh(const odaproto::svc::CTFRefresh* msg)
 {
+	P_CaptureLeadState();
+
 	// clear player flags client may have imagined
 	for (auto& player : players)
 	{
@@ -2382,6 +2398,9 @@ void CL_CTFRefresh(const odaproto::svc::CTFRefresh* msg)
 			}
 		}
 	}
+
+	// Check for lead change announcements
+	P_CheckLeadChangeAnnouncement();
 }
 
 void CL_CTFEvent(const odaproto::svc::CTFEvent* msg)
@@ -2775,7 +2794,7 @@ void CL_ResetMap( [[ maybe_unused ]] const odaproto::svc::ResetMap* msg)
 {
 	ClientReplay::getInstance().reset();
 
-	G_ClearRoundKillStats();
+	G_ClearRoundState();
 
 	DeathSpotManager::getInstance().clearDeathSpots();
 	KeepWeaponsManager::getInstance().clearLoadouts();
@@ -3435,8 +3454,13 @@ void CL_Spree(const odaproto::svc::Spree* msg)
 	// No need to check cl_showofflinesprees here since this will only fire online or during a netdemo.
 	if (cl_showsprees and sv_showsprees and std::cmp_equal(cmdstate.GetDisplayPlayerId(), playerId) and update)
 	{
-		// Play the sound for the new multi kill
-		// S_Sound(CHAN_ANNOUNCER, '', 1, ATTN_NONE);
+		// Play the sound for the new spree
+		const SpreeRecord_t& record = SpreeManager::getInstance().getSpreeRecord(playerId);
+		const std::string sound = AnnouncerManager::getInstance().getTokenForEvent(
+		    "spree " + std::to_string(record.spreeLevel + 1));
+
+		AnnouncerManager::getInstance().setPendingSpree(record.spreeLevel, sound,
+		                                                record.spree.gameSfxToken);
 	}
 }
 
@@ -3454,6 +3478,52 @@ void CL_SpreeBreaker(const odaproto::svc::SpreeBreaker* msg)
 	const int ticsAgo = static_cast<int>(msg->tics_ago());
 
 	SpreeManager::getInstance().setRawSpreeBreaker(breaker, level, type, ticsAgo);
+}
+
+void CL_AnnouncerEvent(const odaproto::svc::AnnouncerEvent* msg)
+{
+	AnnouncerManager& instance = AnnouncerManager::getInstance();
+
+	const std::string& key = msg->key();
+	const std::string sound = instance.getTokenForEvent(key);
+
+	if (sound.empty() or S_FindSound(sound.c_str()) == -1)
+		return;
+
+	if (not snd_announcectf and AnnouncerManager::isKeyCTFToken(key))
+		return;
+
+	if (not snd_announcehorde and AnnouncerManager::isKeyHordeToken(key))
+		return;
+
+	if (not snd_announcesurvival and AnnouncerManager::isKeySurvivalToken(key))
+		return;
+
+	if (not snd_announcecountdown and AnnouncerManager::isKeyCountdownToken(key))
+		return;
+
+	if (not snd_announcetimewarnings and AnnouncerManager::isKeyTimeWarningsToken(key))
+		return;
+
+	if (not snd_announcefirstblood and AnnouncerManager::isKeyFirstBloodToken(key))
+		return;
+
+	if (not snd_announcefragtracking and AnnouncerManager::isKeyFragTrackingToken(key))
+		return;
+
+	if (not snd_announceleadtracking and AnnouncerManager::isKeyLeadTrackingToken(key))
+		return;
+
+	if (not snd_announceresulttracking and AnnouncerManager::isKeyResultTrackingToken(key))
+		return;
+
+	if (not snd_announcesprees and AnnouncerManager::isKeySpreeToken(key))
+		return;
+
+	if (not snd_announcemultikills and AnnouncerManager::isKeyMultiToken(key))
+		return;
+
+	S_Sound(CHAN_ANNOUNCER, sound.c_str(), 1, ATTN_NONE);
 }
 
 void CL_NoiseAlert(const odaproto::svc::NoiseAlert* msg)
@@ -3920,6 +3990,7 @@ parseError_e CL_ProcessCommand(const ParseResultType& parsedCommand)
 		SV_MSG(svc_hordeinfo, CL_HordeInfo, odaproto::svc::HordeInfo);
 		SV_MSG(svc_spree, CL_Spree, odaproto::svc::Spree);
 		SV_MSG(svc_spreebreaker, CL_SpreeBreaker, odaproto::svc::SpreeBreaker);
+		SV_MSG(svc_announcerevent, CL_AnnouncerEvent, odaproto::svc::AnnouncerEvent);
 		SV_MSG(svc_noisealert, CL_NoiseAlert, odaproto::svc::NoiseAlert);
 		SV_MSG(svc_playerammo, CL_PlayerAmmo, odaproto::svc::PlayerAmmo);
 		SV_MSG(svc_playermaxammo, CL_PlayerMaxAmmo, odaproto::svc::PlayerMaxAmmo);

@@ -167,3 +167,4 @@ odaproto::svc::PlayerPsprites SVC_PlayerPsprites(const player_t& player);
 odaproto::svc::ConfigureAvatar SVC_ConfigureAvatar(const MapThing& mapthing, uint32_t netid);
 odaproto::svc::ShareKeys SVC_ShareKeys(const std::vector<uint32_t>&         playerIds,
                                        const std::array<bool, NUMCARDS>&    cards);
+odaproto::svc::AnnouncerEvent SVC_AnnouncerEvent(std::string_view key);
