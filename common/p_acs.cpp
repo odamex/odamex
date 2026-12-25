@@ -2026,35 +2026,37 @@ void DLevelScript::DoSpawnProjectile(int tid, int type, angle_t angle, fixed_t s
 
 		mobj = new AActor(spot->x, spot->y, spot->z, info);
 
-		if (mobj)
+		if (mobj->info->seesound)
+			S_Sound (mobj, CHAN_VOICE, mobj->info->seesound, 1, ATTN_NORM);
+		if (gravity)
 		{
-			if (mobj->info->seesound)
-				S_Sound (mobj, CHAN_VOICE, mobj->info->seesound, 1, ATTN_NORM);
-			if (gravity)
-			{
-				mobj->flags &= ~MF_NOGRAVITY;
-				if (!(mobj->flags & MF_COUNTKILL))
-					mobj->flags2 |= MF2_LOGRAV;
-			}
-			else
-				mobj->flags |= MF_NOGRAVITY;
-			if (fountain_info)
-			{
-				mobj->args[0] = fountain_info->first;
-				mobj->effects = fountain_info->second;
-			}
-			mobj->target = spot->ptr();
-			mobj->angle = angle;
-			mobj->momx = FixedMul(speed, finecosine[angle>>ANGLETOFINESHIFT]);
-			mobj->momy = FixedMul(speed, finesine[angle>>ANGLETOFINESHIFT]);
-			mobj->momz = vspeed;
-			mobj->flags |= MF_DROPPED;
-			mobj->tid = newtid;
-			if (mobj->flags & MF_MISSILE)
-				P_CheckMissileSpawn(mobj, spot);
-			else if (!P_TestMobjLocation(mobj))
-				mobj->Destroy ();
+			mobj->flags &= ~MF_NOGRAVITY;
+			if (not (mobj->flags & MF_COUNTKILL))
+				mobj->flags2 |= MF2_LOGRAV;
 		}
+		else
+		{
+			mobj->flags |= MF_NOGRAVITY;
+		}
+
+		if (fountain_info)
+		{
+			mobj->args[0] = fountain_info->first;
+			mobj->effects = fountain_info->second;
+		}
+
+		mobj->target = spot->ptr();
+		mobj->angle = angle;
+		mobj->momx = FixedMul(speed, finecosine[angle>>ANGLETOFINESHIFT]);
+		mobj->momy = FixedMul(speed, finesine[angle>>ANGLETOFINESHIFT]);
+		mobj->momz = vspeed;
+		mobj->flags |= MF_DROPPED;
+		mobj->tid = static_cast<int16_t>(newtid);
+
+		if (mobj->flags & MF_MISSILE)
+			P_CheckMissileSpawn(mobj, spot);
+		else if (not P_TestMobjLocation(mobj))
+			mobj->Destroy ();
 	}
 }
 

@@ -132,17 +132,26 @@ void* AActor::operator new(size_t size)
 	if (size != sizeof(AActor))
 		return ::operator new(size);
 
-	if (!freeActorSlots)
+	if (not freeActorSlots)
 	{
-		char* slab = static_cast<char*>(::operator new(sizeof(AActor) * ACTORS_PER_SLAB));
-		actorSlabs.push_back(slab);
+		auto* slab = static_cast<std::byte*>(::operator new(sizeof(AActor) * ACTORS_PER_SLAB));
+
+		try
+		{
+			actorSlabs.push_back(slab);
+		}
+		catch (...)
+		{
+			// don't leak memory if push_back throws
+			::operator delete(slab);
+			throw;
+		}
 
 		// thread the fresh slab onto the freelist back-to-front, so slots
 		// are handed out in ascending address order
 		for (size_t i = ACTORS_PER_SLAB; i-- > 0; )
 		{
-			FreeActorSlot* slot = reinterpret_cast<FreeActorSlot*>(slab + i * sizeof(AActor));
-			slot->next = freeActorSlots;
+			auto* slot = ::new (slab + (i * sizeof(AActor))) FreeActorSlot{ .next = freeActorSlots };
 			freeActorSlots = slot;
 		}
 	}
@@ -163,18 +172,12 @@ void AActor::operator delete(void* ptr, size_t size)
 		return;
 	}
 
-	FreeActorSlot* slot = static_cast<FreeActorSlot*>(ptr);
-	slot->next = freeActorSlots;
+	auto* slot = ::new (ptr) FreeActorSlot{ .next = freeActorSlots };
 	freeActorSlots = slot;
 }
 
 AActor::ActorClassList AActor::s_friendlies;
 AActor::ActorClassList AActor::s_hostiles;
-
-AActor* AActor::s_allhead;
-AActor* AActor::s_alltail;
-
-AActor* AActor::s_effectshead;
 
 void AActor::LinkEffectsList()
 {
