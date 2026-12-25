@@ -3953,6 +3953,14 @@ void SV_WriteCommands(void)
 				// The critical timeout will get reset in the packet-send phase.
 				player.client.isFlushing = false;
 				SV_ClientFullUpdate(player);
+
+				// The client will react to the full update by resetting its real-time scheduler,
+				// which will prevent it from spamming PlayerInput messages as a result of trying
+				// to catch up.  However, we might have accumulated a pile of PlayerInput messages
+				// before and during the flush.  Drop all of those because they are certain to be
+				// behind the times - they could be quite old, so it's better to miss them than
+				// try to apply them to the present.
+				player.cmdqueue.clear();
 			}
 		}
 	}
