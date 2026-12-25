@@ -66,6 +66,10 @@ void G_AddViewAngle(int yaw);
 void G_AddViewPitch(int pitch);
 bool G_ShouldIgnoreMouseInput();
 
+std::string G_GetWadMapSummary();
+std::string G_GetWadSummary();
+int G_GetCurrentPlayerCount();
+int G_GetMaxServerPlayerCount();
 inline bool isFast = false;
 void G_SetFast(const bool wantFast);
 
