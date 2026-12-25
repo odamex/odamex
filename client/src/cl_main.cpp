@@ -1197,6 +1197,9 @@ END_COMMAND (playerteam)
 
 BEGIN_COMMAND (changeteams)
 {
+	if (demoplayback)
+		return;
+
 	int iTeam = static_cast<int>(consoleplayer().userinfo.team);
 	iTeam = (iTeam + 1) % sv_teamsinplay.asInt();
 	cl_team.Set(GetTeamInfo(static_cast<team_t>(iTeam))->ColorStringUpper);
