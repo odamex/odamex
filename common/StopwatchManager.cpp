@@ -140,7 +140,7 @@ void StopwatchManager::RecordSamples(int i_gametic)
 		                                             std::to_string(i_gametic),
 		                                             [](const std::string& str, auto& watchPtr)
 		                                             {
-		                                                 return str + ',' + std::to_string(watchPtr->Duration());
+		                                                 return str + ',' + std::to_string(watchPtr->Sample());
 		                                             });
 		*m_outFile << dataLine << std::endl;
 	}
