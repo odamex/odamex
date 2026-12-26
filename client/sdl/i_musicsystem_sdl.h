@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "i_midi.h"
 #include "i_music.h"
 #include "i_musicsystem.h"
@@ -54,6 +56,8 @@ class SdlMixerMusicSystem : public MusicSystem
   private:
 	bool m_isInitialized;
 	MusicHandler_t m_registeredSong;
+
+	std::vector<byte> m_songData;
 
 	void _StopSong();
 	void _RegisterSong(byte* data, size_t length);
