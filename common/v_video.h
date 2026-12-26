@@ -102,7 +102,8 @@ public:
 
 	// Text drawing functions
 	// Output a line of text using the console font
-	void PrintStr(int x, int y, const char *s, int default_color = -1, bool use_color_codes = true, int scale = 1) const;
+	// message_colors draws untranslated text in the colors of the message font.
+	void PrintStr(int x, int y, const char *s, int default_color = -1, bool use_color_codes = true, int scale = 1, bool message_colors = false) const;
 
 	// Output some text with wad heads-up font
 	inline void DrawText (int normalcolor, int x, int y, const byte *string) const;

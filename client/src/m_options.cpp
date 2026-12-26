@@ -1226,8 +1226,9 @@ namespace
 {
 
 // NOLINTBEGIN(readability-magic-numbers) - the numbers are the data
-std::array<value_t, 21> TextColors =
+std::array<value_t, 22> TextColors =
 {{
+	{ .value = CR_UNTRANSLATED,	.name = "default"},
 	{ .value = CR_BRICK,		.name = "brick"},
 	{ .value = CR_TAN,		.name = "tan"},
 	{ .value = CR_GRAY,		.name = "gray"},
