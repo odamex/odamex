@@ -617,7 +617,7 @@ void HU_Drawer()
 	if (gamestate == GS_LEVEL)
 		HU_DrawCrosshair();
 
-	if (consoleplayer().camera and not demoplayback)
+	if (consoleplayer().camera)
 	{
 		if ((gamestate != GS_INTERMISSION and Actions[ACTION_SHOWSCORES]) or
 		    (::multiplayer and hud_show_scoreboard_ondeath and
@@ -791,7 +791,11 @@ void drawHeader(player_t *player, int y)
 
 	const int hostnameWidth = 192;
 	brokenlines_t* hostname = NULL;
-	if (::multiplayer)
+	if (demoplayback)
+	{
+		hostname = hud::BreakLines("LMP Playback", hostnameWidth, hud_scalescoreboard);
+	}
+	else if (::multiplayer)
 	{
 		hostname = hud::BreakLines(sv_hostname.cstring(), hostnameWidth, hud_scalescoreboard);
 	}

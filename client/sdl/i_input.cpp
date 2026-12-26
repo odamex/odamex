@@ -440,9 +440,7 @@ static EInputMode I_GetDesiredInputMode()
 	const bool console_active = ConsoleState == c_down || ConsoleState == c_falling ||
 	                            ConsoleState == c_fallfull;
 
-	const bool attract_active = gamestate == GS_DEMOSCREEN || gamestate == GS_FINALE ||
-	                            ((gamestate == GS_LEVEL || gamestate == GS_INTERMISSION) &&
-	                             demoplayback);
+	const bool attract_active = gamestate == GS_DEMOSCREEN or gamestate == GS_FINALE;
 
 	const bool ui_active = menuactive || console_active || attract_active;
 	if (ui_active && !configuring_controls)
@@ -468,7 +466,7 @@ static EInputMode I_GetDesiredInputMode()
 		return INPUT_MODE_RELEASED;
 
 	// If playing the game, always grab
-	if ((gamestate == GS_LEVEL || gamestate == GS_INTERMISSION) && !demoplayback)
+	if (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
 		return INPUT_MODE_GAME;
 
 	return INPUT_MODE_RELEASED;
