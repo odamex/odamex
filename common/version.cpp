@@ -99,7 +99,7 @@ int VersionCompat(const int server, const int client)
  * @param email E-mail address of server host.
  * @return String message, or blank string if compatible.
  */
-std::string VersionMessage(const int server, const int client, const char* email)
+std::string VersionMessage(const int server, const int client, std::optional<std::string_view> email)
 {
 	std::string rvo;
 
@@ -129,14 +129,14 @@ std::string VersionMessage(const int server, const int client, const char* email
 	{
 		rvo += fmt::sprintf("Please allow the server admin some time to upgrade.");
 
-		if (email != NULL)
+		if (email)
 		{
 			rvo += fmt::sprintf("  If the problem persists, you can contact them at %s.\n",
-			          email);
+			          email.value());
 		}
 		else
 		{
-			rvo += "\n";
+			rvo += '\n';
 		}
 	}
 

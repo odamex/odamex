@@ -48,9 +48,9 @@
 //
 //-----------------------------------------------------------------------------
 
+#pragma once
 
-#ifndef md5_INCLUDED
-#define md5_INCLUDED
+#include <string_view>
 
 //-----------------------------------------------------------------------------
 // This package supports both compile-time and run-time determination of CPU
@@ -94,6 +94,4 @@ void md5_finish(md5_state_t *pms, md5_byte_t digest[16]);
 // denis lukianov 2006
 
 std::string MD5SUM(const void *in, size_t size);
-std::string MD5SUM(std::string in);
-
-#endif /* md5_INCLUDED */
+std::string MD5SUM(std::string_view in);

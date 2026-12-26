@@ -291,7 +291,7 @@ void D_InitializeDoomObjectTables()
 
 void D_AddSearchDir(std::vector<std::string>& dirs, const char* newdir, missing_dir_policy_t policy)
 {
-	if (!newdir)
+	if (not newdir)
 		return;
 
 	D_AddSearchDir(dirs, std::string{newdir}, policy);
@@ -321,26 +321,24 @@ void D_AddSearchDir(std::vector<std::string>& dirs, std::string newdir, missing_
 //
 void D_AddSearchDirList(std::vector<std::string> &dirs, const char *newdirs, missing_dir_policy_t policy)
 {
-	if (!newdirs)
+	if (not newdirs)
 		return;
 
-	D_AddSearchDirList(dirs, std::string{newdirs}, policy);
+	D_AddSearchDirList(dirs, std::string_view{newdirs}, policy);
 }
 
-void D_AddSearchDirList(std::vector<std::string> &dirs, std::string newdirs, missing_dir_policy_t policy)
+void D_AddSearchDirList(std::vector<std::string> &dirs, std::string_view newdirs, missing_dir_policy_t policy)
 {
 	if(newdirs.empty())
 		return;
 
 	// search through dwd
-	std::stringstream ss{newdirs};
-	std::string segment;
-
-	while(!ss.eof())
+	// TODO: remove the transform once we no longer support GCC 11
+	for (const auto view : std::views::split(newdirs, PATHLISTSEPCHAR) | std::views::transform(std::views::common))
 	{
-		std::getline(ss, segment, PATHLISTSEPCHAR);
+		std::string segment(view.begin(), view.end());
 
-		if(!segment.length())
+		if(segment.empty())
 			continue;
 
 		M_ExpandHomeDir(segment);

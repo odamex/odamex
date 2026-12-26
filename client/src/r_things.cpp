@@ -595,6 +595,10 @@ void R_ProjectSprite(AActor *thing, int fakeside)
 		thingz = thing->z;
 	}
 
+	// Ceiling hangers keep their original sprite position regardless of
+	// co_realactorheight, even though their hitbox is flush with the ceiling.
+	thingz -= P_CeilingHangSpriteOffset(thing);
+
 	// Clip sprites that are definitely out of view.
 	fixed_t camx, camy;
 

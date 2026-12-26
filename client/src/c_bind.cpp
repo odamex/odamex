@@ -293,11 +293,9 @@ bool C_DoSpectatorKey (const event_t& ev)
 		    not netdemo.isInPlayback())
 		return false;
 	}
-	else
-	{
-		if (not consoleplayer().spectator and not netdemo.isInPlayback())
+
+	if (not consoleplayer().spectator and not(netdemo.isInPlayback() or demoplayback))
 		return false;
-	}
 
 	if (ev.type == ev_keydown and Key_IsSpyPrevKey(ev.data1))
 	{

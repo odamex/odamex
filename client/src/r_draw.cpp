@@ -222,7 +222,7 @@ algorithm that uses RGB tables.
 argb_t translationRGB[MAXPLAYERS+1][16];
 struct alignas(256) TranslationTables {
 	// 1 player setup menu + 255 players + 3 classic translations
-    std::array<byte, 256 * static_cast<size_t>(1 + MAXPLAYERS + 3)> data;
+    std::array<byte, TRANSLATIONTABLES_SIZE> data;
 };
 static std::unique_ptr<TranslationTables> translationtablesmem = nullptr;
 
@@ -507,7 +507,7 @@ bool R_IsForcedColor(int player, bool forceteamcolor, bool forceenemycolor)
 CVAR_FUNC_IMPL(cl_customcolor)
 {
 	EXTERN_CVAR(cl_color)
-	cl_color.ForceSet(var.cstring());
+	cl_color.ForceSet(var.str());
 }
 
 //
