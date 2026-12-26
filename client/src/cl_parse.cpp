@@ -1684,6 +1684,8 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 		// set to starting viewz once we get floorz
 		freecam->mo->z = freecam->mo->floorz + (VIEWHEIGHT - freecam->mo->height);
 		freecam->mo->viewz = freecam->mo->z + freecam->mo->height;
+		freecam->cmd.clear();
+		freecam->mo->momx = freecam->mo->momy = freecam->mo->momz = 0;
 		freecam->dontInterpolateThisTic();
 	}
 }
