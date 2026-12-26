@@ -100,7 +100,7 @@ static OLumpName d_mapname;
 [[nodiscard]]
 OLumpName G_NextMap();
 
-void G_DeferedInitNew (const OLumpName& mapname)
+void G_DeferedInitNew(const OLumpName& mapname, bool runscript)
 {
 	if (mapname.substr(0, 7) == "EndGame")
 	{
@@ -110,13 +110,13 @@ void G_DeferedInitNew (const OLumpName& mapname)
 		    mapname[7] == '4' ||
 			mapname[7] == 'C')
 		{
-			if (!Maplist::instance().empty())
+			if (not Maplist::instance().empty())
 			{
 				G_ChangeMap();
 			}
 			else
 			{
-				G_NextMap();
+				d_mapname = G_NextMap();
 			}
 		}
 	}
@@ -124,6 +124,14 @@ void G_DeferedInitNew (const OLumpName& mapname)
 	{
 		d_mapname = mapname;
 	}
+
+	// run script at the end of each map
+	// we only want to run it when this function
+	// is called from outside of G_LoadWad
+	// G_LoadWadString handles sv_endmapscript itself
+	// so that it runs before sv_startwadscript
+	if (runscript)
+		C_RunCVarScriptHook(sv_endmapscript);
 
 	gameaction = ga_newgame;
 
@@ -157,7 +165,7 @@ BEGIN_COMMAND (wad) // denis - changes wads
 
 	std::string lastmap = argv[argc-1];
 	maplist_lastmaps_t lastmaps;
-	if (lastmap.rfind("lastmap=", 0) == 0)
+	if (lastmap.starts_with("lastmap="))
 	{
 		auto lastmap_result = maplist_lastmaps_t::parse(lastmap.substr(8));
 		if (!lastmap_result) {
@@ -188,10 +196,10 @@ EXTERN_CVAR(sv_shufflemaplist)
 bool isLastMap()
 {
 	const auto& next = secretexit ? level.secretmap : level.nextmap;
-	return std::any_of(
-			forcedlastmaps.entries.begin(), forcedlastmaps.entries.end(),
+	return std::ranges::any_of(
+			forcedlastmaps.entries,
 			[&](const auto& entry) {
-				return entry.first == level.mapname && (entry.second.empty() || entry.second == next);
+				return entry.first == level.mapname and (entry.second.empty() or entry.second == next);
 		});
 }
 
@@ -273,16 +281,13 @@ void G_ChangeMap()
 				Maplist::instance().set_index(next_index);
 			}
 		}
-
-		// run script at the end of each map
-		C_RunCVarScriptHook(sv_endmapscript);
 	}
 }
 
 // Change to a map based on a maplist index.
 void G_ChangeMap(size_t index) {
 	maplist_entry_t maplist_entry;
-	if (!Maplist::instance().get_map_by_index(index, maplist_entry)) {
+	if (not Maplist::instance().get_map_by_index(index, maplist_entry)) {
 		// That maplist index doesn't actually exist
 		PrintFmt(PRINT_HIGH, "{}\n", Maplist::instance().get_error());
 		return;
@@ -293,9 +298,6 @@ void G_ChangeMap(size_t index) {
 
 	// Set the new map as the current map
 	Maplist::instance().set_index(index);
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Determine first map to load on startup
@@ -315,7 +317,9 @@ void G_ChangeMapStartup()
 		if (Maplist::instance().empty())
 		{
 			// We don't have a maplist, so grab the next 'natural' map lump.
-			G_DeferedInitNew(G_NextMap());
+			// There is no previous map that we're leaving,
+			// so don't run sv_endmapscript
+			G_DeferedInitNew(G_NextMap(), false);
 		}
 		else
 		{
@@ -333,18 +337,12 @@ void G_ChangeMapStartup()
 			Maplist::instance().set_index(this_index);
 		}
 	}
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 // Restart the current map.
 void G_RestartMap() {
 	// Restart the current map.
 	G_DeferedInitNew(level.mapname);
-
-	// run script at the end of each map
-	C_RunCVarScriptHook(sv_endmapscript);
 }
 
 BEGIN_COMMAND (nextmap) {
