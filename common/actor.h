@@ -511,7 +511,7 @@ public:
 
 	AActor			*inext = nullptr, *iprev = nullptr;	// Links to other mobjs in same bucket
 
-	ActorAwarenessState<MAXPLAYERS> playersAware;
+	const uint32_t awarenessSlot = ActorAwarenessStore::AcquireSlot();
 
 	AActorPtr		goal;			// Monster's goal if not chasing anything
 	byte			waterlevel = 0;		// 0=none, 1=feet, 2=waist, 3=eyes
@@ -684,6 +684,24 @@ public:
 
 	[[ nodiscard ]]
 	AActorPtr ptr() const { return self; }
+
+	// Server only: how aware each player is of this actor.
+	[[nodiscard]]
+	AwarenessEnum GetAwareness(size_t playerId) const
+	{
+		return ActorAwarenessStore::Get(playerId, awarenessSlot);
+	}
+
+	[[nodiscard]]
+	bool IsPlayerAware(size_t playerId) const
+	{
+		return GetAwareness(playerId) != AwarenessEnum::NOT_AWARE;
+	}
+
+	void SetAwareness(size_t playerId, AwarenessEnum awareness)
+	{
+		ActorAwarenessStore::Set(playerId, awarenessSlot, awareness);
+	}
 
 	//
 	// ActorBlockMapListNode

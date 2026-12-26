@@ -931,10 +931,7 @@ Players::iterator SV_RemoveDisconnectedPlayer(Players::iterator it)
 	}
 
 	// remove player awareness from all actors
-	AActor* mo;
-	TThinkerIterator<AActor> iterator;
-	while ((mo = iterator.Next()))
-		mo->playersAware.Set(it->id, AwarenessEnum::NOT_AWARE);
+	ActorAwarenessStore::ClearPlayer(it->id);
 
 	// remove this player's actor object
 	if (it->mo)
@@ -1452,7 +1449,7 @@ bool SV_IsTeammate(player_t &a, player_t &b)
 
 bool SV_ApplyAwareness(player_t& player, AActor* mo, AwarenessEnum awarenessLevel)
 {
-	const AwarenessEnum previousAwareness = mo->playersAware.Get(player.id);
+	const AwarenessEnum previousAwareness = mo->GetAwareness(player.id);
 	if (previousAwareness == awarenessLevel or
 	    previousAwareness == AwarenessEnum::ALWAYS_AWARE or
 	    (previousAwareness == AwarenessEnum::NOT_AWARE and awarenessLevel == AwarenessEnum::BARELY_AWARE))
@@ -1460,7 +1457,7 @@ bool SV_ApplyAwareness(player_t& player, AActor* mo, AwarenessEnum awarenessLeve
 		return false;
 	}
 
-	mo->playersAware.Set(player.id, awarenessLevel);
+	mo->SetAwareness(player.id, awarenessLevel);
 
 	if (awarenessLevel == AwarenessEnum::NOT_AWARE)
 	{
@@ -1583,7 +1580,7 @@ bool SV_IsPlayerAllowedToSee(const player_t &p, const AActor *mo)
 	if (mo->oflags & MFO_SPECTATOR)
 		return false; // GhostlyDeath -- always false, as usual!
 	else
-		return mo->playersAware.IsAware(p.id);
+		return mo->IsPlayerAware(p.id);
 }
 
 //
@@ -3167,7 +3164,7 @@ void SV_UpdateMissiles(player_t& player, const std::vector<player_t::ActorDistan
 	// when in a high-lag ~200 msec ping situation.
 	constexpr int HYPER_AWARENESS_CUTOFF_SQUARED = 64 * 64;
 
-	const AwarenessEnum awarenessLevel = mo->playersAware.Get(player.id);
+	const AwarenessEnum awarenessLevel = mo->GetAwareness(player.id);
 	const bool          isHyperAware   = not (mo->flags & MF_NOBLOCKMAP) and
 	                                     mo->target != player.mo and        // Players are not hyperaware of their own missiles.
 	                                     awarenessLevel == AwarenessEnum::ALWAYS_AWARE and
@@ -3258,7 +3255,7 @@ void ImmediateUpdateMobj(AActor& mobj, TransportEnum transport)
 	{
 		if (player.ingame() and SV_IsPlayerAllowedToSee(player, &mobj))
 		{
-			WriteMobjMessageToPlayer(message, player, mobj.playersAware.Get(player.id), transport);
+			WriteMobjMessageToPlayer(message, player, mobj.GetAwareness(player.id), transport);
 		}
 	}
 }
@@ -3318,7 +3315,7 @@ void SV_WakeupMobj(const AActor* mo, bool mustPlaySeeSound)
 	{
 		if (SV_IsPlayerAllowedToSee(player, mo) and player.ingame())
 		{
-			switch (mo->playersAware.Get(player.id))
+			switch (mo->GetAwareness(player.id))
 			{
 				case AwarenessEnum::NOT_AWARE:     [[ fallthrough ]];
 				case AwarenessEnum::BARELY_AWARE:
@@ -3339,7 +3336,7 @@ void SV_UpdateMobjState(const AActor* mo)
 	{
 		if (SV_IsPlayerAllowedToSee(player, mo) and player.ingame())
 		{
-			switch (mo->playersAware.Get(player.id))
+			switch (mo->GetAwareness(player.id))
 			{
 				case AwarenessEnum::NOT_AWARE:     [[ fallthrough ]];
 				case AwarenessEnum::BARELY_AWARE:
@@ -3377,7 +3374,7 @@ void SV_UpdateMonsters(player_t& player, AActor *mo)
 	{
 		if (mo->target and SV_IsPlayerAllowedToSee(player, mo))
 		{
-			switch (mo->playersAware.Get(player.id))
+			switch (mo->GetAwareness(player.id))
 			{
 				case AwarenessEnum::NOT_AWARE:             [[ fallthrough ]];
 				case AwarenessEnum::BARELY_AWARE:
@@ -3815,14 +3812,14 @@ void SV_WriteCommandsForPlayer(player_t& player)
 				{
 					WriteMobjMessageToPlayer(SVC_TeleportMobj(*mobjInfo.mobjPtr),
 					                         player,
-					                         mobjInfo.mobjPtr->playersAware.Get(player.id),
+					                         mobjInfo.mobjPtr->GetAwareness(player.id),
 					                         TransportEnum::AUTO);
 				}
 				else
 				{
 					WriteMobjMessageToPlayer(SVC_UpdateMobj(*mobjInfo.mobjPtr),
 					                         player,
-					                         mobjInfo.mobjPtr->playersAware.Get(player.id),
+					                         mobjInfo.mobjPtr->GetAwareness(player.id),
 					                         TransportEnum::AUTO);
 				}
 			}
@@ -4948,7 +4945,7 @@ void SV_TouchSpecial(AActor& special, player_t& player)
 	// out immediately ahead of the Touch and Remove commands and avoid the need for
 	// a rollback.
 
-	if (not special.playersAware.IsAware(player.id))
+	if (not special.IsPlayerAware(player.id))
 	{
 		SV_AwarenessUpdate(player, &special, AwarenessEnum::FULLY_AWARE);
 	}
@@ -5394,7 +5391,7 @@ void SV_SendDestroyActor(const AActor *mo)
 			// Therefore the RemoveMobj created here is effectively one of the
 			// highest-priority messages, which is great because it won't be able to
 			// generate any more traffic to fill up the pipes.
-			if (mo->playersAware.IsAware(player.id))
+			if (mo->IsPlayerAware(player.id))
 			{
 				player.client.messenger->Reliable().Write (SVC_RemoveMobj(*mo));
 			}
@@ -5407,7 +5404,7 @@ void SV_ExplodeMissile(AActor *mo)
 {
 	for (auto& player : players)
 	{
-		switch (mo->playersAware.Get(player.id))
+		switch (mo->GetAwareness(player.id))
 		{
 			case AwarenessEnum::NOT_AWARE:                             // See nothing.
 				break;
