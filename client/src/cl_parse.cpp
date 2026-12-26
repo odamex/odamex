@@ -1671,10 +1671,11 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 
 	freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
 
-	if (freecam and
-		not netdemo.isInPlayback() and
-	    target->player == &consoleplayer() and
-	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
+	if (freecam
+		and freecam->mo
+		and not netdemo.isInPlayback()
+		and target->player == &consoleplayer()
+		and DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
 	{
 		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
 		CL_TeleportThing(freecam->mo, spot.x, spot.y, spot.z);
