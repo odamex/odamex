@@ -23,23 +23,23 @@
 #include "g_level.h"
 #include "g_musinfo.h"
 #include "oscanner.h"
-#include "w_wad.h"
+#include "resources/res_main.h"
 #include "s_sound.h"
 
 void G_ParseMusInfo()
 {
-	int lump = -1;
-	while ((lump = W_FindLump("MUSINFO", lump)) != -1)
+	const ResourceIdList res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/MUSINFO"));
+	for (const auto res_id : res_ids)
 	{
 		LevelInfos& levels = getLevelInfos();
-		const char* buffer = W_CacheLumpNum<char>(lump, PU_STATIC);
+		const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
 
 		const OScannerConfig config = {
 		    "MUSINFO", // lumpName
 		    false,     // semiComments
 		    false,     // cComments
 		};
-		OScanner os = OScanner::openBuffer(config, buffer, buffer + W_LumpLength(lump));
+		OScanner os = OScanner::openBuffer(config, buffer, buffer + Res_GetResourceSize(res_id));
 
 		while (os.scan())
 		{

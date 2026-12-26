@@ -33,6 +33,7 @@
 
 #include "i_system.h"
 #include "m_stacktrace.h"
+#include <algorithm>
 #include <span>
 #include <functional>
 #include <unordered_map>

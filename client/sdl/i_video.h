@@ -23,6 +23,7 @@
 #pragma once
 
 #include "v_pixelformat.h"
+#include "m_ptrcast.h"
 
 #include <cassert>
 #include <cstdlib>
@@ -135,7 +136,7 @@ public:
 
 	double getAspectRatio() const
 	{
-		return double(width) / double(height);
+		return static_cast<double>(width) / static_cast<double>(height);
 	}
 
 	double getPixelAspectRatio() const
@@ -144,7 +145,7 @@ public:
 		if (isWideScreen())
 			return 1.0;
 
-		return double(width) * 0.75 / double(height);
+		return static_cast<double>(width) * 0.75 / static_cast<double>(height);
 	}
 
 	uint16_t	width;
@@ -268,12 +269,27 @@ public:
 
 	inline const uint8_t* getBuffer(uint16_t x, uint16_t y) const
 	{
-		return mSurfaceBuffer + int(y) * getPitch() + int(x) * getBytesPerPixel();
+		return mSurfaceBuffer + ((static_cast<ptrdiff_t>(y)
+								  + (static_cast<ptrdiff_t>(x) * mPitchInPixels))
+								* getBytesPerPixel());
 	}
 
 	inline uint8_t* getBuffer(uint16_t x, uint16_t y)
 	{
 		return const_cast<uint8_t*>(std::as_const(*this).getBuffer(x, y));
+	}
+
+	// The buffer viewed as pixels of type PIXEL_T (palindex_t or argb_t).
+	template <typename PIXEL_T>
+	[[nodiscard]] const PIXEL_T* getBuffer() const
+	{
+		return ptr_cast<const PIXEL_T>(mSurfaceBuffer);
+	}
+
+	template <typename PIXEL_T>
+	[[nodiscard]] PIXEL_T* getBuffer()
+	{
+		return ptr_cast<PIXEL_T>(mSurfaceBuffer);
 	}
 
 	inline uint16_t getWidth() const
@@ -285,8 +301,20 @@ public:
 	inline uint16_t getPitch() const
 	{	return mPitch;	}
 
-	inline uint16_t getPitchInPixels() const
+	[[nodiscard]] uint16_t getPitchInPixels() const
 	{	return mPitchInPixels;	}
+
+	static int getRowStepInPixels()
+	{	return 1;	}
+
+	[[nodiscard]] int getColStepInPixels() const
+	{	return mPitchInPixels;	}
+
+	[[nodiscard]] int getRowStepInBytes() const
+	{	return getBytesPerPixel();	}
+
+	[[nodiscard]] int getColStepInBytes() const
+	{	return mPitchInPixels * getBytesPerPixel();	}
 
 	inline uint8_t getBitsPerPixel() const
 	{	return mPixelFormat.getBitsPerPixel();	}
@@ -308,6 +336,8 @@ public:
 
 	void blitcrop(const IWindowSurface* source, int srcx, int srcy, int srcw, int srch,
 			int destx, int desty, int destw, int desth);
+
+	void copyLinesTo32(void* dest, int destpitch, int first, int count) const;
 
 	void clear();
 
@@ -344,6 +374,9 @@ private:
 	uint16_t			mWidth;
 	uint16_t			mHeight;
 
+	// Bytes and pixels between the starts of two adjacent stored lines. A stored
+	// line is a screen COLUMN, so this is the distance from one column to the
+	// next -- getColStepInPixels().
 	uint16_t			mPitch;
 	uint16_t			mPitchInPixels;		// mPitch / mPixelFormat.getBytesPerPixel()
 

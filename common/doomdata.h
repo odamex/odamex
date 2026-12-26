@@ -85,6 +85,9 @@ struct maplinedef_t
 };
 
 // A ZDoom style LineDef, from the Doom Wiki.
+// The arguments of a Hexen-format special.
+inline constexpr int NUM_SPECIAL_ARGS = 5;
+
 struct maplinedef2_t
 {
 	unsigned short	v1;
@@ -346,7 +349,7 @@ struct mapthing2_t
 	int16_t             type    = 0;
 	MapThingFlags       flags   = MapThingFlags::none_set();
 	byte                special = 0;
-	std::array<byte, 5> args    = { 0, 0, 0, 0, 0 };
+	std::array<byte, NUM_SPECIAL_ARGS> args = {};
 
 	bool operator==(const mapthing2_t& other) const = default;
 

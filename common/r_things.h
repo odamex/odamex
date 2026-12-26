@@ -24,13 +24,20 @@
 
 #include "r_sprites.h"
 
+#include <span>
+
+inline constexpr uint16_t NO_PARTICLE = 0xffff;
+
+inline constexpr ResourceId NO_PARTICLE_SPRITE(NO_PARTICLE);
+
 // [RH] Particle details
 // Expanded to be able to use patches/textures for particle effects
+// A value-initialized particle_t{} is a cleared particle with no sprite.
 struct particle_t {
 	fixed_t	x,y,z;
 	fixed_t velx,vely,velz;
 	fixed_t accx,accy,accz;
-	int		sprite; // new
+	ResourceId	sprite = NO_PARTICLE_SPRITE; // new
 	byte	ttl;
 	byte	trans;
 	byte	size;
@@ -46,8 +53,6 @@ extern int	InactiveParticles;
 extern particle_t *Particles;
 extern std::vector<uint16_t> ParticlesInSubsec;
 
-inline constexpr uint16_t NO_PARTICLE = 0xffff;
-
 inline particle_t *NewParticle()
 {
 	particle_t *result = nullptr;
@@ -59,31 +64,29 @@ inline particle_t *NewParticle()
 	}
 	return result;
 }
+struct rendercontext_t;
+
 void R_InitParticles ();
 void R_ClearParticles ();
-void R_DrawParticle(vissprite_t*);
-void R_ProjectParticle (particle_t *, const sector_t* sector, int fakeside);
+void R_DrawParticle(rendercontext_t& ctx, const vissprite_t*);
+void R_BlastDenseColumn(rendercontext_t& ctx, int64_t topscreen, int64_t bottomscreen,
+                        void (*drawfunc)(rendercontext_t&));
+void R_ProjectParticle (rendercontext_t& ctx, const particle_t *, const sector_t* sector, int fakeside);
 void R_FindParticleSubsectors();
-
-extern int MaxVisSprites;
-
-extern vissprite_t		*vissprites;
-extern vissprite_t* 	vissprite_p;
-extern vissprite_t		vsprsortedhead;
-
-// vars for R_DrawMaskedColumn
-extern int*			mfloorclip;
-extern int*			mceilingclip;
-extern fixed_t		spryscale;
-extern fixed_t		sprtopscreen;
 
 extern fixed_t		pspritexscale;
 extern fixed_t		pspriteyscale;
 extern fixed_t		pspritexiscale;
 
-void R_SortVisSprites();
-void R_AddSprites(sector_t *sec, int lightlevel, int fakeside);
-void R_ClearSprites();
-void R_DrawMasked();
+extern vissprite_t* closestNonCredibleVisSprite;
+
+void R_BeginSpriteClaims();
+
+void R_DrawPlayerSprites(rendercontext_t& ctx);
+void R_SortVisSprites(const rendercontext_t& ctx, std::span<rendercontext_t* const> gather = {});
+void R_AddSprites(rendercontext_t& ctx, const sector_t *sec, int lightlevel, int fakeside);
+void R_AddParticles(rendercontext_t& ctx, int num, int fakeside);
+void R_ClearSprites(rendercontext_t& ctx);
+void R_DrawMasked(rendercontext_t& ctx, std::span<rendercontext_t* const> gather = {});
 fixed_t P_CalculateWeaponBobX(player_t& player, float scale_amount);
 fixed_t P_CalculateWeaponBobY(player_t& player, float scale_amount);

@@ -29,6 +29,9 @@
 
 #include <json/json.h>
 
+// Damage that kills a player who changes teams mid-game.
+inline constexpr int TEAM_CHANGE_DAMAGE = 1000;
+
 extern std::array<bool, NUMCARDS> keysfound;
 
 // The server tracks ping up until 999 msec.  This is the most that we record into
@@ -104,6 +107,7 @@ void SV_TeamPrintFmt(printlevel_t level, int who, fmt::format_string<ARGS...> fo
 void SV_CheckTimeouts (void);
 void SV_ConnectClient(void);
 void SV_ConnectClient2(player_t& player);
+void SV_ExpectResourceDigests(client_t& cl);
 MessageResultEnum SV_SendPacket(player_t &pl);
 void SV_DisplayTics();
 void SV_RunTics();

@@ -29,12 +29,19 @@
 #include "olumpname.h"
 #include "c_cvars.h"
 
+class OFont;
+
+OFont* M_GetHeaderFont();
+
 // Some defines...
 #define LINEHEIGHT	16
 #define SKULLXOFF	-32
 
 #define SLIDER_TRACK_X		5
 #define SLIDER_TRACK_WIDTH	78
+
+// y of a menu's title, in the 320x200 "clean" coordinate space.
+inline constexpr int MENU_TITLE_Y = 10;
 
 //
 // MENUS
@@ -168,6 +175,7 @@ struct menu_t {
 	int                   scrolltop;
 	int                   scrollpos;
 	void                  (*refreshfunc)(); // Callback func for M_OptResponder
+	const char*           titletext;        // If set, drawn as TTF text in place of the title patch
 };
 
 struct oldmenuitem_t

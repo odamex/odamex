@@ -22,6 +22,10 @@
 
 #include "odamex.h"
 
+// Every CVAR below builds a cvar_t, which allocates.
+// We skip every cvar init since its due for a rewrite,
+// but the linter is right in that init errors here could fail silently.
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 
 #ifdef SIMULATE_LATENCY
 CVAR(sv_latency, "80", "Latency simulation", CVARTYPE_INT, CVAR_SERVERARCHIVE | CVAR_NOENABLEDISABLE) //number of miliseconds to delay packet send, this will cause ping to be ~ sv_latency + network latency
@@ -79,6 +83,7 @@ CVAR_FUNC_DECL(	sv_shufflemaplist, "0", "Randomly shuffle the maplist",
 				CVARTYPE_BOOL, CVAR_SERVERARCHIVE)
 
 CVAR_RANGE_FUNC_DECL (net_maxthreads, "0", "Number of threads to use for client messaging (0 to auto-select based on core count)",
+                      // NOLINTNEXTLINE(readability-magic-numbers) - cvar range
                       CVARTYPE_INT, CVAR_SERVERARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 256.0)
 
 // Network settings
@@ -272,3 +277,5 @@ CVAR(			sv_dmfarspawn, "0", "EXPERIMENTAL: When enabled in DM, players will spaw
 // =================================================================
 
 // None currently
+
+// NOLINTEND(bugprone-throwing-static-initialization)

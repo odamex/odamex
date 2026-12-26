@@ -82,8 +82,10 @@ EXTERN_CVAR(sv_weapondrop)
 
 // a weapon is found with two clip loads,
 // a big item has five clip loads
+// NOLINTBEGIN(readability-magic-numbers) - vanilla's ammo amounts
 std::array<int, NUMAMMO> maxammo  {200, 50, 300, 50};
 std::array<int, NUMAMMO> clipammo { 10,  4,  20,  1};
+// NOLINTEND(readability-magic-numbers)
 
 void AM_Stop();
 void SV_SpawnMobj(AActor *mobj);
@@ -2456,8 +2458,8 @@ void P_DamageMobj(AActor *target, const AActor *inflictor, AActor *source, int d
 		player->attacker = source ? source->ptr() : AActor::AActorPtr();
 		player->damagecount += damage; // add damage after armor / invuln
 
-		if (player->damagecount > 100)
-			player->damagecount = 100; // teleport stomp does 10k points...
+		// teleport stomp does 10k points...
+		player->damagecount = std::min(player->damagecount, MAX_DAMAGECOUNT);
 
 		SV_SendDamagePlayer(player, inflictor, damage, armorDamage);
 	}

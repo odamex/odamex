@@ -507,7 +507,7 @@ public:
 	// Thing being chased/attacked for tracers.
 	AActorPtr           tracer;
 	byte                special = 0;    // special
-	std::array<byte, 5> args = {};       // special arguments
+	std::array<byte, NUM_SPECIAL_ARGS> args = {}; // special arguments
 
 	AActor			*inext = nullptr, *iprev = nullptr;	// Links to other mobjs in same bucket
 

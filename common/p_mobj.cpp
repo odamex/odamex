@@ -22,6 +22,8 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+
 #include "m_alloc.h"
 #include "i_system.h"
 #include "z_zone.h"
@@ -35,6 +37,7 @@
 #include "g_game.h"
 #include "p_mobj.h"
 #include "p_ctf.h"
+#include "r_sky.h"
 #include "gi.h"
 #include "g_gametype.h"
 #include "c_dispatch.h"
@@ -934,7 +937,7 @@ static constexpr fixed_t FloatBobOffsets[64] =
 
 static fixed_t P_FloatBobOffset(const AActor* mo)
 {
-	return FloatBobOffsets[(mo->rndindex + level.time) & 63];
+	return FloatBobOffsets[(mo->rndindex + level.time) & (std::size(FloatBobOffsets) - 1)];
 }
 
 static fixed_t P_FloatBobCenterZ(const AActor* mo)
@@ -1873,8 +1876,8 @@ static bool P_ExplodeMissileAgainstWall(AActor* mo)
 				sec2 = ceilingline->frontsector;
 			}
 
-			bool skyceiling1 = R_IsSkyFlat(sec1->ceilingpic);
-			bool skyceiling2 = sec2 && R_IsSkyFlat(sec2->ceilingpic);
+			const bool skyceiling1 = R_ResourceIdIsSkyFlat(sec1->ceiling_res_id);
+			const bool skyceiling2 = sec2 and R_ResourceIdIsSkyFlat(sec2->ceiling_res_id);
 
 			if (skyceiling2)
 			{
@@ -2208,7 +2211,8 @@ static fixed_t P_CalculateActorGravityDoom(AActor* mo)
 //
 static fixed_t P_CalculateActorGravityZDoom(AActor* mo)
 {
-	fixed_t velocity_change = static_cast<fixed_t>(level.gravity * mo->subsector->sector->gravity * 81.92f);
+	constexpr float GRAVITY_SCALE = 81.92f; // gravity 800 is FRACUNIT per tic
+	auto velocity_change = static_cast<fixed_t>(level.gravity * mo->subsector->sector->gravity * GRAVITY_SCALE);
 
 	if (mo->flags2 & MF2_LOGRAV)
 		velocity_change >>= 3;
@@ -2345,7 +2349,7 @@ static bool P_ClipMovementToFloor(AActor* mo)
 		// Explode missiles
 		if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 		{
-			if (co_fixweaponimpacts && R_IsSkyFlat(mo->subsector->sector->floorpic))
+			if (co_fixweaponimpacts and R_ResourceIdIsSkyFlat(mo->subsector->sector->floor_res_id))
 				mo->Destroy();
 			else if (serverside)
 				P_ExplodeMissile(mo);
@@ -2383,7 +2387,7 @@ static bool P_ClipMovementToCeiling(AActor* mo)
 		// Explode missiles
 		if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 		{
-			if (co_fixweaponimpacts && R_IsSkyFlat(mo->subsector->sector->ceilingpic))
+			if (co_fixweaponimpacts and R_ResourceIdIsSkyFlat(mo->subsector->sector->ceiling_res_id))
 				mo->Destroy();
 			else if (serverside)
 				P_ExplodeMissile(mo);
@@ -2445,6 +2449,7 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 				mo->momz = -mo->momz;
 				if (!(mo->flags & MF_NOGRAVITY)) // bounce back with decay
 				{
+					// NOLINTBEGIN(readability-magic-numbers) - bounce decay
 					mo->momz = mo->flags & MF_FLOAT
 					               ? // floaters fall slowly
 					               mo->flags & MF_DROPOFF
@@ -2452,6 +2457,7 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 					                   FixedMul(mo->momz, static_cast<fixed_t>(FRACUNIT * .85))
 					                   : FixedMul(mo->momz, static_cast<fixed_t>(FRACUNIT * .70))
 					               : FixedMul(mo->momz, static_cast<fixed_t>(FRACUNIT * .45));
+					// NOLINTEND(readability-magic-numbers)
 
 					// Bring it to rest below a certain speed
 					if (abs(mo->momz) <= mo->info->mass * (GRAVITY * 4 / 256))
@@ -2465,7 +2471,7 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 			mo->z = mo->ceilingz - mo->height;
 			if (mo->momz > 0)
 			{
-				if (!R_IsSkyFlat(mo->subsector->sector->ceilingpic))
+				if (not R_ResourceIdIsSkyFlat(mo->subsector->sector->ceiling_res_id))
 					mo->momz = -mo->momz; // always bounce off non-sky ceiling
 				else if (mo->flags & MF_MISSILE)
 					mo->Destroy(); // missiles don't bounce off skies
@@ -2488,7 +2494,7 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 		if (mo->flags & MF_MISSILE)
 		{
 			if (ceilingline && ceilingline->backsector &&
-			    R_IsSkyFlat(ceilingline->backsector->ceilingpic) &&
+			    R_ResourceIdIsSkyFlat(ceilingline->backsector->ceiling_res_id) and
 			    mo->z > P_CeilingHeight(ceilingline->backsector))
 				mo->Destroy();
 			else
@@ -2588,7 +2594,9 @@ void PlayerLandedOnThing(AActor *mo, AActor *onmobj)
 		// [SL] 2011-06-16 - ZDoom Oomphiness
 		if (mo->health > 0)
 		{
-			if (mo->momz < static_cast<fixed_t>(level.gravity * mo->subsector->sector->gravity * -983.04f))
+			// 12 times the gravity scale: a fall of 12 units per tic at normal gravity
+			constexpr float OOMPH_SCALE = -983.04f;
+			if (mo->momz < static_cast<fixed_t>(level.gravity * mo->subsector->sector->gravity * OOMPH_SCALE))
 				UV_SoundAvoidPlayer(mo, CHAN_VOICE, "player/male/land1", ATTN_NORM);
 
 			UV_SoundAvoidPlayer(mo, CHAN_VOICE, "player/male/land1", ATTN_NORM);
@@ -3248,7 +3256,7 @@ void P_SpawnMBF21PlayerMissile(AActor* source, mobjtype_t type, fixed_t angle, f
 		S_Sound(th, CHAN_VOICE, th->info->seesound, 1, ATTN_NORM);
 
 	th->target = source->ptr();
-	an += static_cast<angle_t>((static_cast<int64_t>(angle) << 16) / 360);
+	an += FixedDegreesToAngle(angle);
 	th->angle = an;
 
 	if (co_zdoomphys)

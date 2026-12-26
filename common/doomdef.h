@@ -23,6 +23,8 @@
 
 #pragma once
 
+#include "fmt/format.h"
+
 // GhostlyDeath -- MSVC++ 8+, remove "deprecated" warnings
 #if _MSC_VER >= 1400
 #pragma warning(disable : 4996)
@@ -188,6 +190,9 @@ inline bool IsChexMission(GameMission_t mission)
 
 // State updates, number of tics / second.
 #define TICRATE 		35
+
+// Base for splitting a number into decimal digits.
+inline constexpr int DECIMAL_BASE = 10;
 
 #define SPEED(a) ((a) * (FRACUNIT / 8))
 #define TICS(a) (((a)*TICRATE) / 35)

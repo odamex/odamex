@@ -23,6 +23,8 @@
 
 #include "odamex.h"
 
+#include "r_context.h"
+
 #include <sstream>
 #include <iomanip>
 
@@ -40,6 +42,13 @@ namespace
 {
     const dtime_t ONE_SECOND = I_ConvertTimeFromMs(1000);
 }
+
+// Palette indices of the graph colors.
+constexpr int GRAPH_PINK = 0x10;
+constexpr int GRAPH_YELLOW = 0xA0;
+constexpr int GRAPH_RED = 0xB0;
+
+constexpr double BYTES_PER_KB = 1024.0;
 
 NetGraph::NetGraph(int x, int y) :
 	mX(x), mY(y), mNow(0), mInterpolation(0)
@@ -88,7 +97,9 @@ void NetGraph::addServerSideMetrics(int reliablePacketsInFlightCount, int thrott
 	mServerMetricsLastUpdate[gametic % MAX_HISTORY_TICS] = gametic;
 
 	SetClamped(mServerQueueDepth, reliablePacketsInFlightCount, 0, static_cast<int>(DEFAULT_RELIABILITY_QUEUE_SIZE));
-	SetClamped(mThrottle,         throttle,                     0, 100);     // Simply made up.  We don't really have a limit here other than visual.
+	// Simply made up.  We don't really have a limit here other than visual.
+	constexpr int THROTTLE_MAX = 100;
+	SetClamped(mThrottle, throttle, 0, THROTTLE_MAX);
 }
 
 void NetGraph::addTrafficIn(int val)
@@ -134,12 +145,16 @@ static void NetGraphDrawBar(int startx, int starty, int width, int height, int c
 	if (starty + height >= viewheight)
 		height = viewheight - starty - 1;
 
+	// the netgraph is HUD drawing on the main thread, so it borrows that
+	// context's span block
+	drawspan_t& dspan = ::rctx.draw.dspan;
+
 	dspan.color = color;
 	dspan.x1 = startx;
 	dspan.x2 = startx + width - 1;
 
 	for (dspan.y = starty; dspan.y < starty + height; dspan.y++)
-		R_FillSpan();
+		R_FillSpan(rctx);
 }
 
 void NetGraph::drawWorldIndexSync(int x, int y)
@@ -202,7 +217,7 @@ static void DrawSimpleBarGraph(int x, int y, const std::array<ElementType, N>& i
 		const int starty = y;
 
 		if (i_data[index])
-			NetGraphDrawBar(startx, starty, width, height, (value >= 0 ? color : 0xB0));
+			NetGraphDrawBar(startx, starty, width, height, (value >= 0 ? color : GRAPH_RED));
 	}
 }
 
@@ -213,8 +228,8 @@ void NetGraph::drawQueueDepth(int x, int y, const std::array<int, NetGraph::MAX_
 
 void NetGraph::drawReliableSendDepth(int x, int y)
 {
-    drawQueueDepth(x, y, mReliableSendDepth,                0xA0); // yellow
-    drawQueueDepth(x, y, mReliableNonContiguousRetransmits, 0xB0); // red
+    drawQueueDepth(x, y, mReliableSendDepth,                GRAPH_YELLOW);
+    drawQueueDepth(x, y, mReliableNonContiguousRetransmits, GRAPH_RED);
 }
 
 void NetGraph::InvalidateLatestSampleIfMissedPacket(std::array<int, NetGraph::MAX_HISTORY_TICS>& data)
@@ -229,13 +244,13 @@ void NetGraph::InvalidateLatestSampleIfMissedPacket(std::array<int, NetGraph::MA
 void NetGraph::drawServerQueueDepth(int x, int y)
 {
     InvalidateLatestSampleIfMissedPacket(mServerQueueDepth);
-    drawQueueDepth(x, y, mServerQueueDepth, 0x10);   // Pinkish
+    drawQueueDepth(x, y, mServerQueueDepth, GRAPH_PINK);
 }
 
 void NetGraph::drawServerThrottle(int x, int y)
 {
     InvalidateLatestSampleIfMissedPacket(mThrottle);
-    drawQueueDepth(x, y, mThrottle, 0x10);   // Pinkish
+    drawQueueDepth(x, y, mThrottle, GRAPH_PINK);
 }
 
 void NetGraph::drawMispredictions(int x, int y)
@@ -256,7 +271,7 @@ void NetGraph::drawMispredictions(int x, int y)
 		const int starty = y;
 
 		if (mMisprediction[index])
-			NetGraphDrawBar(startx, starty, width, height, 0xB0);
+			NetGraphDrawBar(startx, starty, width, height, GRAPH_RED);
 	}
 }
 
@@ -291,8 +306,9 @@ void NetGraph::drawTrafficIn(int x, int y)
 
 	std::ostringstream buf;
 	buf.precision(2);
-	buf << "Traffic In: " << std::fixed << totalTraffic / 1024.0 << " KB/sec";
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
+	buf << "Traffic In: " << std::fixed << totalTraffic / BYTES_PER_KB << " KB/sec";
+	if (V_FontsReady())
+		screen->DrawFontText(V_GetHudFontSized(8), textcolor, x, y, buf.str().c_str());
 }
 
 void NetGraph::drawTrafficOut(int x, int y)
@@ -303,8 +319,9 @@ void NetGraph::drawTrafficOut(int x, int y)
 
 	std::ostringstream buf;
 	buf.precision(2);
-	buf << "Traffic Out: " << std::fixed << totalTraffic / 1024.0 << " KB/s";
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
+	buf << "Traffic Out: " << std::fixed << totalTraffic / BYTES_PER_KB << " KB/s";
+	if (V_FontsReady())
+		screen->DrawFontText(V_GetHudFontSized(8), textcolor, x, y, buf.str().c_str());
 }
 
 void NetGraph::drawPackets(int x, int y)
@@ -323,12 +340,13 @@ void NetGraph::drawPackets(int x, int y)
 
 		int height = packets;
 		if (height > 200) height = 200;
-		NetGraphDrawBar(x + i * 2, y + 8, 2, height, 0xB0);
+		NetGraphDrawBar(x + (i * 2), y + 8, 2, height, GRAPH_RED);
 	}
 
 	std::ostringstream buf;
 	buf << "Packets In: " << std::setw(5) << maxPackets;
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
+	if (V_FontsReady())
+		screen->DrawFontText(V_GetHudFontSized(8), textcolor, x, y, buf.str().c_str());
 }
 
 std::string NetGraph::BlankIfNegative(int value)
@@ -358,26 +376,36 @@ void NetGraph::draw()
 {
 	static constexpr int textcolor = CR_GREY;
 	static constexpr int fontheight = 8;
+	static constexpr int SERVER_QUEUE_X = 290; // x of the server queue depth graph
+	// Text rows of the graphs below the first 128 pixels.
+	static constexpr int TRAFFIC_OUT_ROW = 3;
+	static constexpr int PACKETS_ROW = 6;
+	static constexpr int THROTTLE_ROW = 20;
 
-	screen->DrawText(textcolor, mX, mY, "World Index Sync");
+	if (not V_FontsReady())
+		return;
+
+	const OFont* font = V_GetHudFontSized(8);
+
+	screen->DrawFontText(font, textcolor, mX, mY, "World Index Sync");
 	drawWorldIndexSync(mX, mY + fontheight);
 
-	screen->DrawText(textcolor, mX, mY + 64, "Mispredictions");
+	screen->DrawFontText(font, textcolor, mX, mY + 64, "Mispredictions");
 	drawMispredictions(mX, mY + 64 + fontheight);
 
 	const int nowIndex = (gametic - 1) % MAX_HISTORY_TICS;
 
-	screen->DrawText(textcolor, mX + 128, mY, ("Reliable Send PIF: " + std::to_string(mReliableSendDepth[nowIndex])).c_str());
+	screen->DrawFontText(font, textcolor, mX + 128, mY, ("Reliable Send PIF: " + std::to_string(mReliableSendDepth[nowIndex])).c_str());
 	drawReliableSendDepth(mX + 128, mY + fontheight);
 
-	screen->DrawText(textcolor, mX + 290, mY, ("Server Reliable PIF: " + BlankIfNegative(mServerQueueDepth[nowIndex])).c_str());
-	drawServerQueueDepth(mX + 290, mY + fontheight);
+	screen->DrawFontText(font, textcolor, mX + SERVER_QUEUE_X, mY, ("Server Reliable PIF: " + BlankIfNegative(mServerQueueDepth[nowIndex])).c_str());
+	drawServerQueueDepth(mX + SERVER_QUEUE_X, mY + fontheight);
 
 	drawTrafficIn       (mX, mY + 128 + fontheight);
-	drawTrafficOut      (mX, mY + 128 + fontheight * 3);
-	drawPackets         (mX, mY + 128 + fontheight * 6);
-	drawServerThrottle  (mX, mY + 128 + fontheight * 20);
+	drawTrafficOut      (mX, mY + 128 + (fontheight * TRAFFIC_OUT_ROW));
+	drawPackets         (mX, mY + 128 + (fontheight * PACKETS_ROW));
+	drawServerThrottle  (mX, mY + 128 + (fontheight * THROTTLE_ROW));
 
-	screen->DrawText(textcolor, mX, mY + 128 + fontheight * 19, ("Server Throttle: " + BlankIfNegative(mThrottle[nowIndex])).c_str());
+	screen->DrawFontText(font, textcolor, mX, mY + 128 + (fontheight * (THROTTLE_ROW - 1)), ("Server Throttle: " + BlankIfNegative(mThrottle[nowIndex])).c_str());
 
 }

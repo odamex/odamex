@@ -31,6 +31,7 @@
 #include "oscanner.h"
 #include "c_dispatch.h"
 #include "w_wad.h"
+#include "r_sky.h"
 
 bool clientside = false; // don't want any rendering code called
 bool serverside = true;
@@ -45,11 +46,13 @@ int demostartgametic;
 int gametic;
 gamestate_t gamestate;
 
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 CVAR_FUNC_IMPL (sv_allowwidescreen) {}
 CVAR_FUNC_IMPL (sv_sharekeys) {}
 CVAR_RANGE (sv_teamsinplay, "2", "Teams that are enabled", CVARTYPE_BYTE, CVAR_SERVERINFO | CVAR_LATCH | CVAR_NOENABLEDISABLE, 2.0f, 3.0f)
 CVAR (sv_maxplayersperteam, "0", "Maximum number of players that can be on a team", CVARTYPE_BYTE, CVAR_SERVERINFO | CVAR_LATCH | CVAR_NOENABLEDISABLE)
 CVAR (sv_maxplayers,		"0", "maximum players who can join the game, others are spectators", CVARTYPE_BYTE, CVAR_SERVERINFO | CVAR_LATCH | CVAR_NOENABLEDISABLE)
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 void C_AddTabCommand(char const *) {}
 void C_RemoveTabCommand(char const *) {}
@@ -107,6 +110,8 @@ void CTF_RememberFlagPos(const mapthing2_t& mthing) {}
 void CTF_SpawnFlag(team_t f) {}
 
 void SV_Sound(const AActor* mo, byte channel, const char* name, byte attenuation) {}
+
+void R_InitVisSprites() {}
 
 void R_ExitLevel() {}
 void D_SetupUserInfo (void) {}
@@ -384,7 +389,7 @@ void CTF_CheckFlags (player_t &player)
 
 void R_InitSkyDefs() {}
 void R_ClearSkyDefs() {}
-bool R_IsSkyFlat(int flatnum)
+bool R_ResourceIdIsSkyFlat(const ResourceId /*res_id*/)
 {
 	return false;
 }

@@ -23,6 +23,7 @@
 #include "odamex.h"
 
 #include <math.h>
+#include <cmath>
 
 #include "i_musicsystem_portmidi.h"
 
@@ -196,9 +197,9 @@ void PortMidiMusicSystem::writeSysEx(int time, const byte *data, size_t length)
 
 void PortMidiMusicSystem::writeVolume(int time, byte channel, byte volume)
 {
-	byte scaled = static_cast<byte>(volume * m_volumeScale + 0.5f) & 0x7F;
+	const byte scaled = static_cast<byte>(std::lround(volume * m_volumeScale)) & MIDI_DATA_MASK;
 	writeControl(time, channel, MIDI_CONTROLLER_VOLUME_MSB, scaled);
-	m_channelVolume[channel] = volume & 0x7F;
+	m_channelVolume[channel] = volume & MIDI_DATA_MASK;
 }
 
 void PortMidiMusicSystem::setVolume(float volume)

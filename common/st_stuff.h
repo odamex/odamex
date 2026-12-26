@@ -26,8 +26,12 @@
 // Forward declaration
 struct event_t;
 
+#include <array>
+
 #include "com_misc.h"
+#include "doomdef.h"
 #include "w_wad.h"
+#include "resources/res_texture.h"
 
 // [RH] Turned these into variables
 // Size of statusbar.
@@ -45,7 +49,15 @@ int ST_StatusBarY(int surface_width, int surface_height);
 void ST_ForceRefresh();
 
 // for st_lib.cpp
-extern lumpHandle_t negminus;
+extern const Texture* negminus;
+
+// for st_new.cpp. ST_FACE_COUNT is st_stuff.cpp's ST_NUMFACES: its definition
+// of faces stops matching this declaration if the two drift apart.
+constexpr size_t ST_FACE_COUNT = 42;
+constexpr size_t ST_NUMDIGITS = 10; // patches for 0-9
+extern std::array<const Texture*, ST_NUMDIGITS> tallnum;
+extern std::array<const Texture*, ST_FACE_COUNT> faces;
+extern std::array<const Texture*, NUMCARDS + (NUMCARDS / 2)> keys;
 
 //
 // STATUS BAR

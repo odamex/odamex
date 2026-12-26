@@ -24,6 +24,7 @@
 #include <cassert>
 #include <cstdint>
 #include <utility>
+#include <string>
 #include <memory>
 #include <bit>
 #include <array>
@@ -61,6 +62,7 @@ struct hashfunc
 // See: http://burtleburtle.net/bob/hash/integer.html
 // ----------------------------------------------------------------------------
 
+// NOLINTBEGIN(readability-magic-numbers) - hash constants
 static inline unsigned int __hash_jenkins_32bit(unsigned int a)
 {
 	a = (a + 0x7ed55d16) + (a << 12);
@@ -104,6 +106,7 @@ static inline unsigned int __hash_jenkins_64bit(uint64_t key)
 
 	return c;
 }
+// NOLINTEND(readability-magic-numbers)
 
 template <> struct hashfunc<unsigned char>
 {	unsigned int operator()(unsigned char val) const { return __hash_jenkins_32bit(val); }	};
@@ -179,6 +182,7 @@ static inline unsigned int __hash_cstring(const char* str)
 {
 	unsigned int val = 0;
 	while (*str != 0)
+		// NOLINTNEXTLINE(readability-magic-numbers) - the hash multiplier
 		val = val * 101 + *str++;
 	return val;
 }
@@ -337,6 +341,11 @@ public:
 	}
 
 	~OHashTable() = default;
+	void reserve(unsigned int new_size)
+	{
+		if (new_size > mSize)
+			resize(new_size);
+	}
 
 	OHashTable& operator= (const HashTableType& other)
 	{
@@ -431,6 +440,14 @@ public:
 		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
 	}
 
+	// Moves the value in, so the table can hold move-only values.
+	std::pair<iterator, bool> insert(HashPairType&& hp)
+	{
+		unsigned int oldused = mUsed;
+		IndexType bucketnum = insertElement(hp.first, std::move(hp.second));
+		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
+	}
+
 	template <typename Inputiterator>
 	void insert(Inputiterator it1, Inputiterator it2)
 	{
@@ -446,7 +463,7 @@ public:
 	{
 		auto hp = std::pair(std::forward<Args>(args)...);
 		unsigned int oldused = mUsed;
-		IndexType bucketnum = insertElement(hp.first, hp.second);
+		IndexType bucketnum = insertElement(hp.first, std::move(hp.second));
 		return std::pair<iterator, bool>(iterator(bucketnum, this), mUsed > oldused);
 	}
 
@@ -486,7 +503,7 @@ public:
 
 			if (new_bucketnum != bucketnum)
 			{
-				mElements[new_bucketnum].pair = mElements[bucketnum].pair;
+				mElements[new_bucketnum].pair = std::move(mElements[bucketnum].pair);
 				mElements[bucketnum].pair = HashPairType();
 			}
 
@@ -632,7 +649,7 @@ private:
 
 			if (new_bucketnum != bucketnum)
 			{
-				mElements[new_bucketnum].pair = mElements[bucketnum].pair;
+				mElements[new_bucketnum].pair = std::move(mElements[bucketnum].pair);
 				mElements[bucketnum].pair = HashPairType();
 			}
 

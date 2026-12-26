@@ -49,6 +49,8 @@ public:
 	// but, just in case someone wants to use this in a really hot path and somehow it makes an actual difference
 	constexpr range(unchecked_t, T low, T high) noexcept : m_low(low), m_high(high) {}
 
+	constexpr T low() const noexcept { return m_low; }
+
 	constexpr bool contains(T x) const noexcept
 	{
 		if constexpr (clusivity == clusivity_t::inclusive)

@@ -22,7 +22,10 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+
 #include "cmdlib.h"
+#include "m_ptrcast.h"
 #include "z_zone.h"
 #include "p_local.h"
 #include "p_spec.h"
@@ -39,6 +42,7 @@
 #include "p_inter.h"
 #include "gi.h"
 #include "g_skill.h"
+#include "resources/res_texture.h"
 #include "infomap.h"
 #include "p_mobj.h"
 #include "r_sky.h"
@@ -78,6 +82,11 @@ bool P_CheckAmmo (player_t& player);
 
 namespace
 {
+
+// The size of a script's directory entry: number, address and argument count.
+constexpr int ACS_SCRIPT_ENTRY_SIZE = 12;
+// ACS sound volumes run to 127.
+constexpr float ACS_MAX_VOLUME = 127.0f;
 
 std::array<int, STACK_SIZE> Stack;
 
@@ -463,16 +472,12 @@ EXTERN_CVAR (sv_gametype)
 //---- ACS lump manager ----//
 
 FBehavior::FBehavior (byte* object, int len)
-: Chunks(nullptr), Scripts(nullptr), NumScripts(0),
+: Format(ACS_Unknown), Chunks(nullptr), Scripts(nullptr), NumScripts(0),
   Functions(nullptr), NumFunctions(0), ScriptFlags(nullptr), NumScriptFlags(0),
   Arrays(nullptr), NumArrays(0)
 {
-
-	if (len < 3 or object[0] != 'A' or object[1] != 'C' or object[2] != 'S')
-	{
-		Format = ACS_Unknown;
+	if (len < 4 or object[0] != 'A' or object[1] != 'C' or object[2] != 'S')
 		return;
-	}
 
 	switch (object[3])
 	{
@@ -499,6 +504,7 @@ FBehavior::FBehavior (byte* object, int len)
 		Scripts = object + (reinterpret_cast<uint32_t*>(object))[1];
 		NumScripts = (reinterpret_cast<uint32_t*>(Scripts))[0];
 		// Check for redesigned ACSE/ACSe
+		// NOLINTNEXTLINE(readability-magic-numbers) - room for the ACSE marker
 		if ((reinterpret_cast<uint32_t*>(object))[1] >= 6*4 &&
 			((reinterpret_cast<uint32_t*>(Scripts))[-1] == MAKE_ID('A','C','S','e') ||
 			(reinterpret_cast<uint32_t*>(Scripts))[-1] == MAKE_ID('A','C','S','E')))
@@ -513,7 +519,7 @@ FBehavior::FBehavior (byte* object, int len)
 			Scripts += 4;
 			for (int i = 0; i < NumScripts; ++i)
 			{
-				ScriptPtr2 ptr1 = *reinterpret_cast<ScriptPtr2*>(Scripts + 12*i);
+				const ScriptPtr2 ptr1 = *ptr_cast<ScriptPtr2>(Scripts + (ptrdiff_t{ACS_SCRIPT_ENTRY_SIZE} * i));
 				ScriptPtr *ptr2 =  reinterpret_cast<ScriptPtr*> (Scripts +  8*i);
 				ptr2->Number = ptr1.Number % 1000;
 				ptr2->Type = ptr1.Number / 1000;
@@ -531,11 +537,11 @@ FBehavior::FBehavior (byte* object, int len)
 		Scripts = FindChunk (MAKE_ID('S','P','T','R'));
 		if (object[3] != 0)
 		{
-			NumScripts = (reinterpret_cast<uint32_t*>(Scripts))[1] / 12;
+			NumScripts = ptr_cast<uint32_t>(Scripts)[1] / ACS_SCRIPT_ENTRY_SIZE;
 			Scripts += 8;
 			for (int i = 0; i < NumScripts; ++i)
 			{
-				ScriptPtr1 ptr1 = *reinterpret_cast<ScriptPtr1*>(Scripts + 12*i);
+				const ScriptPtr1 ptr1 = *ptr_cast<ScriptPtr1>(Scripts + (ptrdiff_t{ACS_SCRIPT_ENTRY_SIZE} * i));
 				ScriptPtr *ptr2 =  reinterpret_cast<ScriptPtr *>(Scripts +  8*i);
 				ptr2->Number = ptr1.Number;
 				ptr2->Type = ptr1.Type;
@@ -560,7 +566,7 @@ FBehavior::FBehavior (byte* object, int len)
 	if (Format == ACS_Old)
 	{
 		LanguageNeutral = (reinterpret_cast<uint32_t*>(Data))[1];
-		LanguageNeutral += (reinterpret_cast<uint32_t*>(Data + LanguageNeutral))[0] * 12 + 4;
+		LanguageNeutral += (ptr_cast<uint32_t>(Data + LanguageNeutral)[0] * ACS_SCRIPT_ENTRY_SIZE) + 4;
 	}
 	else
 	{
@@ -1458,23 +1464,23 @@ int DLevelScript::ThingCount (int type, int tid)
 
 void DLevelScript::ChangeFlat (int tag, int name, bool floorOrCeiling)
 {
-	int secnum = -1;
 	const OLumpName flatname = level.behavior->LookupString (name);
 
 	if (flatname.empty())
 		return;
 
-	const int flat = R_FlatNumForName(flatname);
+	const ResourceId res_id = Res_GetTextureResourceId(flatname.c_str(), FLOOR);
 
-	while ((secnum = P_FindSectorFromTag (tag, secnum)) >= 0)
+	int secnum = -1;
+	while ((secnum = P_FindSectorFromTag(tag, secnum)) >= 0)
 	{
 		if (floorOrCeiling == false)
 		{
-			sectors[secnum].floorpic = flat;
+			sectors[secnum].floor_res_id = res_id;
 		}
 		else
 		{
-			sectors[secnum].ceilingpic = flat;
+			sectors[secnum].ceiling_res_id = res_id;
 		}
 		sectors[secnum].SectorChanges |= SPC_FlatPic;
 	}
@@ -1623,7 +1629,7 @@ void DLevelScript::ACS_SoundSequence(const int* args, byte argCount)
 
 void DLevelScript::SetLineTexture(int lineid, int side, int position, int name)
 {
-	int texture, linenum = -1;
+	int linenum = -1;
 	const OLumpName texname = level.behavior->LookupString(name);
 
 	if (texname.empty())
@@ -1636,7 +1642,7 @@ void DLevelScript::SetLineTexture(int lineid, int side, int position, int name)
 
 	side = (side) ? 1 : 0;
 
-	texture = R_TextureNumForName(texname);
+	const ResourceId res_id = Res_GetTextureResourceId(texname.c_str(), WALL);
 
 	while ((linenum = P_FindLineFromID (lineid, linenum)) >= 0)
 	{
@@ -1651,15 +1657,15 @@ void DLevelScript::SetLineTexture(int lineid, int side, int position, int name)
 		switch (position)
 		{
 			case TEXTURE_TOP:
-				currentSideDef->toptexture = texture;
+				currentSideDef->toptexture = res_id;
 				currentSideDef->SidedefChanges |= SDPC_TexTop;
 				break;
 			case TEXTURE_MIDDLE:
-				currentSideDef->midtexture = texture;
+				currentSideDef->midtexture = res_id;
 				currentSideDef->SidedefChanges |= SDPC_TexMid;
 				break;
 			case TEXTURE_BOTTOM:
-				currentSideDef->bottomtexture = texture;
+				currentSideDef->bottomtexture = res_id;
 				currentSideDef->SidedefChanges |= SDPC_TexBottom;
 				break;
 			default:
@@ -1807,7 +1813,7 @@ void DLevelScript::StartSound(byte pcd, const AActor* activator, int channel, in
 
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
+			S_Sound(channel, lookup, static_cast<float>(volume) / ACS_MAX_VOLUME, attenuation);
 	}
 
 	SERVER_ONLY(
@@ -1822,7 +1828,7 @@ void DLevelScript::StartSectorSound(byte pcd, const sector_t* sector, int channe
 	{
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(sector->soundorg, channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
+			S_Sound(sector->soundorg, channel, lookup, static_cast<float>(volume) / ACS_MAX_VOLUME, attenuation);
 	}
 
 	SERVER_ONLY(
@@ -1838,7 +1844,7 @@ void DLevelScript::StartThingSound(byte pcd, const AActor* actor, int channel, i
 	{
 		const char* lookup = level.behavior->LookupString(index);
 		if (lookup != NULL)
-			S_Sound(actor, channel, lookup, static_cast<float>(volume) / 127.0F, attenuation);
+			S_Sound(actor, channel, lookup, static_cast<float>(volume) / ACS_MAX_VOLUME, attenuation);
 	}
 
 	SERVER_ONLY(
@@ -2096,7 +2102,7 @@ void DLevelScript::DoFadeRange(AActor* who, int r1, int g1, int b1, int a1,
 {
 	if (clientside && who->player != NULL)
 	{
-		float ftime = static_cast<float>(time) / 65536.f;
+		const float ftime = FIXED2FLOAT(time);
 		bool fadingFrom = a1 >= 0;
 		float fr1 = 0.f, fg1 = 0.f, fb1 = 0.f, fa1 = 0.f;
 		float fr2, fg2, fb2, fa2;
@@ -2104,14 +2110,14 @@ void DLevelScript::DoFadeRange(AActor* who, int r1, int g1, int b1, int a1,
 		fr2 = static_cast<float>(r2) / 255.f;
 		fg2 = static_cast<float>(g2) / 255.f;
 		fb2 = static_cast<float>(b2) / 255.f;
-		fa2 = static_cast<float>(a2) / 65536.f;
+		fa2 = FIXED2FLOAT(a2);
 
 		if (fadingFrom)
 		{
 			fr1 = static_cast<float>(r1) / 255.f;
 			fg1 = static_cast<float>(g1) / 255.f;
 			fb1 = static_cast<float>(b1) / 255.f;
-			fa1 = static_cast<float>(a1) / 65536.f;
+			fa1 = FIXED2FLOAT(a1);
 		}
 
 		DoActualFadeRange(who->player, ftime, fadingFrom, fr1, fg1, fb1, fa1, fr2, fg2, fb2, fa2);
@@ -2302,6 +2308,7 @@ void DLevelScript::RunScript ()
 			Stack[sp + 3] = (reinterpret_cast<byte*>(pc))[3];
 			Stack[sp + 4] = (reinterpret_cast<byte*>(pc))[4];
 			sp += 5;
+			// NOLINTNEXTLINE(readability-magic-numbers) - past the five bytes
 			pc = reinterpret_cast<int*>(reinterpret_cast<byte*>(pc) + 5);
 			break;
 
@@ -3275,13 +3282,13 @@ void DLevelScript::RunScript ()
 								work += level.level_name;
 								break;
 						case PRINTNAME_LEVEL:
-								work += level.mapname;
+								work += std::string_view(level.mapname);
 								break;
 						case PRINTNAME_NEXTLEVEL:
-								work += level.nextmap;
+								work += std::string_view(level.nextmap);
 								break;
 						case PRINTNAME_NEXTSECRET:
-								work += level.secretmap;
+								work += std::string_view(level.secretmap);
 								break;
 						case PRINTNAME_SKILL:
 								work += G_GetCurrentSkill().name;
@@ -3532,12 +3539,12 @@ void DLevelScript::RunScript ()
 			break;
 
 		case PCD_SETGRAVITY:
-			level.gravity = static_cast<float>(STACK(1)) / 65536.f;
+			level.gravity = FIXED2FLOAT(STACK(1));
 			sp--;
 			break;
 
 		case PCD_SETGRAVITYDIRECT:
-			level.gravity = static_cast<float>(pc[0]) / 65536.f;
+			level.gravity = FIXED2FLOAT(pc[0]);
 			pc++;
 			break;
 

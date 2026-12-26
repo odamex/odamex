@@ -32,10 +32,11 @@
 #include "p_setup.h"
 #include "r_sky.h"
 #include "v_video.h"
-#include "w_wad.h"
 #include "infomap.h"
 #include "p_mapformat.h"
 #include "g_umapinfo.h"
+#include "resources/res_main.h"
+#include "resources/res_nametranslator.h"
 
 /// Globals
 bool HexenHack;
@@ -479,7 +480,7 @@ void MIType_MapName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 	{
 		OLumpName map_name = os.getToken();
 
-		if (IsNum(map_name))
+		if (IsNum(std::string_view(map_name)))
 		{
 			const int map = std::atoi(map_name.c_str());
 			map_name = fmt::format("MAP{:02d}", map);
@@ -540,7 +541,7 @@ void MIType_$LumpName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 void MIType_MusicLumpName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 {
 	ParseMapInfoHelper<std::string>(os, newStyleMapInfo);
-	const std::string musicname = os.getToken();
+	std::string musicname = os.getToken();
 
 	if (musicname[0] == '$')
 	{
@@ -555,14 +556,18 @@ void MIType_MusicLumpName(OScanner& os, bool newStyleMapInfo, OLumpName& out)
 		// Music lumps in the stringtable do not begin
 		// with a D_, so we must add it.
 		OLumpName lumpname = fmt::format("D_{}", s);
-		if (W_CheckNumForName(lumpname) != -1)
+		if (Res_CheckResource(Res_GetResourceId(OStringToUpper(lumpname.c_str()), NS_MUSIC)) or
+		    Res_CheckResource(Res_GetResourceId(OStringToUpper(lumpname.c_str()), NS_GLOBAL)))
 		{
 			out = lumpname;
 		}
 	}
-	else
+
+	const ResourceId res_id = Res_GetResourceId(musicname, NS_MUSIC);
+	if (res_id != ResourceId::INVALID_ID)
 	{
-		if (W_CheckNumForName(musicname) != -1)
+		if (Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname), NS_MUSIC)) or
+		    Res_CheckResource(Res_GetResourceId(OStringToUpper(musicname), NS_GLOBAL)))
 		{
 			out = musicname;
 		}
@@ -1096,7 +1101,7 @@ void MIType_AutomapBase(OScanner& os, bool newStyleMapInfo)
 	else if (os.compareTokenNoCase("strife"))
 		AM_SetBaseColorStrife();
 	else
-		os.warning("base expected \"doom\", \"heretic\", or \"strife\"; got {}", os.getToken());
+		os.warning(R"(base expected "doom", "heretic", or "strife"; got %s)", os.getToken().c_str());
 }
 
 //
@@ -1575,8 +1580,9 @@ void ParseEpisodeInfo(OScanner& os)
 			break;
 	}
 
-	if (remove || (optional && W_CheckNumForName(map) == -1) ||
-	    (extended && W_CheckNumForName("EXTENDED") == -1))
+	const bool map_res_id_not_found = Res_GetResourceId(map.c_str(), NS_GLOBAL) == ResourceId::INVALID_ID;
+	const bool extended_res_id_not_found = Res_GetResourceId("EXTENDED", NS_GLOBAL) == ResourceId::INVALID_ID;
+	if (remove or (optional and map_res_id_not_found) or (extended and extended_res_id_not_found))
 	{
 		// If the remove property is given for an episode, remove it.
 		if (i < episodenum)
@@ -1785,9 +1791,9 @@ void ParseMapInfoBuffer(const char* buffer, size_t length, const OLumpName& lump
 	}
 
 	const OScannerConfig config = {
-	    lumpname, // lumpName
-	    true,     // semiComments
-	    true,     // cComments
+	    .lumpName = lumpname.c_str(),
+	    .semiComments = true,
+	    .cComments = true,
 	};
 	OScanner os = OScanner::openBuffer(config, buffer, buffer + length);
 
@@ -1820,7 +1826,7 @@ void ParseMapInfoBuffer(const char* buffer, size_t length, const OLumpName& lump
 
 			OLumpName map_name = os.getToken();
 
-			if (IsNum(map_name))
+			if (IsNum(std::string_view(map_name)))
 			{
 				const int map = std::atoi(map_name.c_str());
 				map_name = fmt::format("MAP{:02d}", map);
@@ -1960,14 +1966,23 @@ void ParseMapInfoBuffer(const char* buffer, size_t length, const OLumpName& lump
 	}
 }
 
-void ParseMapInfoLump(int lump, const OLumpName& lumpname)
+void ParseMapInfoLump(const ResourceId res_id, const OLumpName& lumpname)
 {
-	mapinfofrompwad = W_IsLumpFromPWAD(static_cast<unsigned>(lump));
+	mapinfofrompwad = Res_IsResourceFromPWAD(res_id);
 
-	const char* buffer = static_cast<char*>(W_CacheLumpNum(lump, PU_STATIC));
-	ParseMapInfoBuffer(buffer, W_LumpLength(lump), lumpname);
+	const char* buffer = Res_LoadResource<char>(res_id, PU_STATIC);
+	ParseMapInfoBuffer(buffer, Res_GetResourceSize(res_id), lumpname);
 }
 } // namespace
+
+
+void ParseMapInfoLump(const std::string& lumpname)
+{
+	const ResourceId res_id = Res_GetResourceId(lumpname, NS_GLOBAL);
+	if (res_id == ResourceId::INVALID_ID)
+		I_Error("Unable to locate mapinfo lump \"{}\"", lumpname);
+	ParseMapInfoLump(res_id, lumpname);
+}
 
 //
 // G_ParseMapInfoBuffer
@@ -1994,15 +2009,11 @@ void G_ParseMapInfoString(const std::string& text, const OLumpName& lumpname, bo
 void G_ParseMapInfo()
 {
 	const char* baseinfoname = NULL;
-	int lump;
 
 	// Reset skill definitions
 	skillnum = 0;
 
-	//if (gamemission != heretic)
-	{
-		ParseMapInfoLump(W_GetNumForName("_DCOMNFO"), "_DCOMNFO");
-	}
+	ParseMapInfoLump("_DCOMNFO");
 
 	switch (gamemission)
 	{
@@ -2012,8 +2023,7 @@ void G_ParseMapInfo()
 		baseinfoname = "_D1NFO";
 		if (gamemode == shareware)
 		{
-			lump = W_GetNumForName(baseinfoname);
-			ParseMapInfoLump(lump, baseinfoname);
+			ParseMapInfoLump(baseinfoname);
 			baseinfoname = "_D1SWNFO";
 		}
 		break;
@@ -2024,8 +2034,7 @@ void G_ParseMapInfo()
 		baseinfoname = "_D2NFO";
 		if (gamemode == commercial_bfg)
 		{
-			lump = W_GetNumForName(baseinfoname);
-			ParseMapInfoLump(lump, baseinfoname);
+			ParseMapInfoLump(baseinfoname);
 			baseinfoname = "_BFGNFO";
 		}
 		break;
@@ -2045,20 +2054,19 @@ void G_ParseMapInfo()
 		break;
 	}
 
-	lump = W_GetNumForName(baseinfoname);
-	ParseMapInfoLump(lump, baseinfoname);
+	ParseMapInfoLump(baseinfoname);
 
 	// Parse MAPINFO then UMAPINFO, like dsda
-	lump = -1;
-	while ((lump = W_FindLump("MAPINFO", lump)) != -1)
+	const ResourceIdList mapinfo_res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/MAPINFO"));
+	for (const auto mapinfo_res_id : mapinfo_res_ids)
 	{
-		ParseMapInfoLump(lump, "MAPINFO");
+		ParseMapInfoLump(mapinfo_res_id, "MAPINFO");
 	}
 
-	lump = -1;
-	while ((lump = W_FindLump("UMAPINFO", lump)) != -1)
+	const ResourceIdList umapinfo_res_ids = Res_GetAllResourceIds(ResourcePath("/GLOBAL/UMAPINFO"));
+	for (const auto umapinfo_res_id : umapinfo_res_ids)
 	{
-		ParseUMapInfoLump(lump, "UMAPINFO");
+		ParseUMapInfoLump(umapinfo_res_id, "UMAPINFO");
 	}
 
 	if (episodenum == 0)
@@ -2081,7 +2089,7 @@ void G_ParseMapInfo()
 	{
 		level_pwad_info_t& level = levels.at(i);
 		if (!level.author.empty() && !(level.metadataflags & metadataflags_t::AUTHORFROMPWAD) &&
-		    W_IsLumpFromPWAD(level.mapname))
+		    Res_IsMapFromPWAD(OString(level.mapname.c_str())))
 		{
 			level.author.clear();
 		}

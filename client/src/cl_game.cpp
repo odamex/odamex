@@ -23,6 +23,8 @@
 
 #include "odamex.h"
 
+#include "r_context.h"
+
 BEGIN_DISABLE_WARNING_GNU("-Wold-style-cast")
 #include "minilzo.h"
 END_DISABLE_WARNING_GNU
@@ -49,7 +51,7 @@ END_DISABLE_WARNING_GNU
 #include "c_bind.h"
 #include "c_dispatch.h"
 #include "v_video.h"
-#include "w_wad.h"
+#include "resources/res_main.h"
 #include "p_local.h"
 #include "p_mobj.h"
 #include "s_sound.h"
@@ -121,8 +123,6 @@ bool 			noblit; 				// for comparative timing purposes
 
 int 			gametic;
 
-extern fixed_t bobx;
-extern fixed_t boby;
 extern NetGraph netgraph;
 
 enum demoversion_t
@@ -332,6 +332,10 @@ BEGIN_COMMAND (turnspeeds)
 END_COMMAND (turnspeeds)
 
 static int turntick;
+
+// The last byte of a savegame, checked on load.
+constexpr byte SAVEGAME_END_MARKER = 0x1d;
+
 BEGIN_COMMAND (turn180)
 {
 	turntick = TURN180_TICKS;
@@ -346,7 +350,7 @@ BEGIN_COMMAND (weapnext)
 
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), true);
 	if (newweapon != wp_nochange)
-		Impulse = int(newweapon) + 50;
+		Impulse = static_cast<int>(newweapon) + IMPULSE_WEAPON_BASE;
 }
 END_COMMAND (weapnext)
 
@@ -357,7 +361,7 @@ BEGIN_COMMAND (weapprev)
 
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), false);
 	if (newweapon != wp_nochange)
-		Impulse = int(newweapon) + 50;
+		Impulse = static_cast<int>(newweapon) + IMPULSE_WEAPON_BASE;
 }
 END_COMMAND (weapprev)
 
@@ -550,7 +554,7 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		        or player.pendingweapon == wp_nochange
 		        or (player.mo != nullptr and player.mo->oflags & MFO_ISAWAITINGSPAWN)))
 		{
-			cmd.impulse = 50 + static_cast<int>(player.pendingweapon);
+			cmd.impulse = IMPULSE_WEAPON_BASE + static_cast<int>(player.pendingweapon);
 		}
 	}
 
@@ -562,10 +566,13 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		}
 		else
 		{
+			constexpr int SENSITIVITY_SCALE = 10; // the sensitivity cvars are in tenths
 			if (Actions[ACTION_FASTTURN])
-				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_fastsensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn,
+				                      angleturn[1] * (joy_fastsensitivity / SENSITIVITY_SCALE));
 			else
-				cmd.yaw -= joy_to_int(joyturn, angleturn[1] * (joy_sensitivity / 10));
+				cmd.yaw -= joy_to_int(joyturn,
+				                      angleturn[1] * (joy_sensitivity / SENSITIVITY_SCALE));
 		}
 		::localview.skipangle = true;
 	}
@@ -656,8 +663,10 @@ void G_BuildTiccmd(ticcmd_t& cmd)
 		cmd.yaw = ::localview.angle >> 16;
 	}
 
+	// Without longtics the angle is rounded to its high byte.
+	constexpr int SHORTTICS_MASK = 0xFF00;
 	if (!longtics)
-		cmd.yaw = (cmd.yaw + 128) & 0xFF00;
+		cmd.yaw = (cmd.yaw + 128) & SHORTTICS_MASK;
 
 	::localview.angle = 0;
 	::localview.setangle = false;
@@ -867,6 +876,11 @@ END_COMMAND(netstat)
 
 void P_BobTicker()
 {
+	// weapon bob belongs to the context the weapon sprite is drawn in, which
+	// is always the main thread's
+	fixed_t& bobx = ::rctx.sprite.bobx;
+	fixed_t& boby = ::rctx.sprite.boby;
+
 	bobx = P_TickWeaponBobX();
 	boby = P_TickWeaponBobY();
 }
@@ -1541,7 +1555,7 @@ void G_DeathMatchSpawnPlayer (player_t &player)
 		if (player.id < 4)
 			spot->type = player.id+1;
 		else
-			spot->type = player.id+4001-4;	// [RH] > 4 players
+			spot->type = player.id + EXTRA_COOP_PLAYER_STARTS.low() - 4; // [RH] > 4 players
 	}
 	else if (not playerstarts.empty())
 	{
@@ -1736,11 +1750,12 @@ void G_DoLoadGame (void)
 		}
 	}
 
-	arc >> text[9];
+	byte endmarker = 0;
+	arc >> endmarker;
 
 	arc.Close ();
 
-	if (text[9] != 0x1d)
+	if (endmarker != SAVEGAME_END_MARKER)
 		I_Error ("Bad savegame");
 
 	P_HordePostLoad();
@@ -1836,7 +1851,7 @@ void G_DoSaveGame()
 		}
 	}
 
-	arc << static_cast<byte>(0x1d);		// consistancy marker
+	arc << SAVEGAME_END_MARKER;
 
 	gameaction = ga_nothing;
 	savedescription[0] = 0;
@@ -1899,6 +1914,7 @@ void G_ReadDemoTiccmd()
 //
 
 std::string defdemoname;
+ResourceId demo_res_id = ResourceId::INVALID_ID;
 
 void G_DeferedPlayDemo (const char *name, bool bIsSingleDemo)
 {
@@ -1969,11 +1985,12 @@ void G_DoPlayDemo(bool justStreamInput)
 	gameaction = ga_nothing;
 	int bytelen;
 
-	int demolump = W_CheckNumForName(defdemoname);
-	if (demolump != -1)
+	demo_res_id = Res_GetResourceId(defdemoname, NS_GLOBAL);
+	if (Res_CheckResource(demo_res_id))
 	{
-		demobuffer = demo_p = W_CacheLumpNum<byte>(demolump, PU_STATIC);
-		bytelen = W_LumpLength(demolump);
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) - demobuffer also owns M_ReadFile buffers, so it is non-const
+		demobuffer = demo_p = const_cast<byte*>(Res_LoadResource<byte>(demo_res_id, PU_STATIC));
+		bytelen = Res_GetResourceSize(demo_res_id);
 	}
 	else
 	{
@@ -1996,7 +2013,7 @@ void G_DoPlayDemo(bool justStreamInput)
 	if (bytelen < 14)
 	{
 		if (bytelen)
-			Z_Free(demobuffer);
+			Res_ReleaseResource(demo_res_id);
 
 		PrintFmt(PRINT_WARNING, "DOOM Demo file too short\n");
 		gameaction = singledemo ? ga_fullconsole : ga_nothing;
@@ -2052,7 +2069,7 @@ void G_DoPlayDemo(bool justStreamInput)
 
 			if (!validplayer(con))
 			{
-				Z_Free(demobuffer);
+				Res_ReleaseResource(demo_res_id);
 				PrintFmt(PRINT_HIGH, "DOOM Demo: invalid console player {} of {}\n", who + 1, players.size());
 				gameaction = ga_fullconsole;
 				return;
@@ -2189,7 +2206,8 @@ void G_CleanupDemo()
 {
 	if (demoplayback)
 	{
-		Z_Free(demobuffer);
+		Res_ReleaseResource(demo_res_id);
+		demo_res_id = ResourceId::INVALID_ID;
 
 		demoplayback = false;
 		multiplayer = false;
@@ -2244,7 +2262,7 @@ bool G_CheckDemoStatus (void)
 				extern dtime_t starttime;
 				dtime_t endtime = I_MSTime() - starttime;
 				int realtics = endtime * TICRATE / 1000;
-				float fps = float(gametic * TICRATE) / realtics;
+				float fps = static_cast<float>(gametic * TICRATE) / realtics;
 
 				PrintFmt(PRINT_HIGH, "timed {} gametics in {} realtics ({:.1f} fps)\n",
 				         gametic, realtics, fps);

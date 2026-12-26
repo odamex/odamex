@@ -385,6 +385,9 @@ enum means_of_death_t
 
 inline constexpr auto NUMMODS = static_cast<size_t>(MOD_VILEFIRE) + 1;
 
+// Damage that kills anything, as a telefrag does.
+inline constexpr int TELEFRAG_DAMAGE = 10000;
+
 //
 // PO_MAN
 //

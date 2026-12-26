@@ -485,7 +485,9 @@ void OdaMessenger::EndTicSend(int i_currentTic)
 	const bool reliableExceedsBandwidthThreshold = m_bytesSentWithReliability > m_reliableOverloadThreshold;
 	const int reliableOverloadAdjustment = reliableExceedsBandwidthThreshold or isOldestTooOld ? 1 : -1;
 
-	m_reliableOverloadCount = std::max(0, std::min(m_reliableOverloadCount + reliableOverloadAdjustment, 10));
+	constexpr int MAX_RELIABLE_OVERLOAD_COUNT = 10;
+	m_reliableOverloadCount = std::clamp(m_reliableOverloadCount + reliableOverloadAdjustment, 0,
+	                                     MAX_RELIABLE_OVERLOAD_COUNT);
 }
 
 MessageResultEnum OdaMessenger::SendAll(int i_currentTic, const netadr_t& i_dest)
@@ -580,7 +582,7 @@ size_t OdaMessenger::SendRetransmissions(int i_currentTic, const netadr_t& i_des
 	m_unackedGrowth        = std::max(0, m_unackedGrowth);
 	m_previousUnackedCount = m_sender.GetPendingAckCount();
 
-	if (m_unackedGrowth > 10 && m_sender.GetMode() == SequenceSender::NORMAL)
+	if (m_unackedGrowth > UNACKED_GROWTH_THRESHOLD and m_sender.GetMode() == SequenceSender::NORMAL)
 	{
 		m_sender.SetMode(SequenceSender::RECOVERY);
 	}

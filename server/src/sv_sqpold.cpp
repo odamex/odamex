@@ -30,6 +30,8 @@
 #include "i_time.h"
 #include "p_ctf.h"
 #include "g_gametype.h"
+#include "resources/res_main.h"
+#include "resources/res_filelib.h"
 
 static buf_t ml_message(MAX_UDP_PACKET);
 
@@ -161,12 +163,15 @@ void SV_SendServerInfo()
 
 	MSG_WriteString(&ml_message, level.mapname.c_str());
 
-	const size_t numwads = std::min<size_t>(wadfiles.size(), 0xff);
+	const std::vector<std::string>& resource_file_names = Res_GetResourceFileNames();
+	const std::vector<OMD5Hash>& resource_file_hashes = Res_GetResourceFileHashes();
 
-	MSG_WriteByte(&ml_message, numwads - 1);
+	const size_t resource_file_count = std::min<size_t>(resource_file_names.size(), 255);
 
-	for (size_t i = 1; i < numwads; ++i)
-		MSG_WriteString(&ml_message, wadfiles[i].getBasename());
+	MSG_WriteByte(&ml_message, resource_file_count - 1);
+
+	for (size_t i = 1; i < resource_file_count; ++i)
+		MSG_WriteString(&ml_message, Res_CleanseFilename(resource_file_names[i]));
 
 	MSG_WriteBool(&ml_message, (sv_gametype == GM_DM || sv_gametype == GM_TEAMDM));
 	MSG_WriteByte(&ml_message, sv_skill.asInt());
@@ -188,8 +193,8 @@ void SV_SendServerInfo()
 		}
 	}
 
-	for (size_t i = 1; i < numwads; ++i)
-		MSG_WriteString(&ml_message, ::wadfiles[i].getMD5().getHexCStr());
+	for (size_t i = 1; i < resource_file_count; ++i)
+		MSG_WriteString(&ml_message, resource_file_hashes[i].getHexCStr());
 
 	// [AM] Used to be sv_website - sv_downloadsites can have multiple sites.
 	MSG_WriteString(&ml_message, sv_downloadsites.str());
@@ -214,7 +219,7 @@ void SV_SendServerInfo()
 //bond===========================
 	MSG_WriteString(&ml_message, sv_email.str());
 
-	int timeleft = (sv_timelimit.asInt() - level.time/(TICRATE*60));
+	int timeleft = sv_timelimit.asInt() - (level.time / (TICRATE * SECONDS_PER_MINUTE));
 	if (timeleft < 0) timeleft = 0;
 
 	MSG_WriteShort(&ml_message, sv_timelimit.asInt());
@@ -251,7 +256,7 @@ void SV_SendServerInfo()
 
 //bond===========================
 
-    MSG_WriteLong(&ml_message, 0x01020304_u32);
+    MSG_WriteLong(&ml_message, LAUNCHER_SPECTATORS_MARKER);
     MSG_WriteShort(&ml_message, sv_maxplayers.asInt());
 
     for (const auto& player : players)
@@ -262,7 +267,7 @@ void SV_SendServerInfo()
         }
     }
 
-    MSG_WriteLong(&ml_message, 0x01020305_u32);
+    MSG_WriteLong(&ml_message, LAUNCHER_PASSWORD_MARKER);
     MSG_WriteShort(&ml_message, not join_password.str().empty() ? 1 : 0);
 
     // GhostlyDeath -- Send Game Version info
@@ -274,6 +279,15 @@ void SV_SendServerInfo()
 	{
 		MSG_WriteString(&ml_message,
 		                D_CleanseFileName(file.getBasename()));
+	}
+
+	MSG_WriteLong(&ml_message, LAUNCHER_DIGESTS_MARKER);
+	for (size_t i = 1; i < resource_file_count; ++i)
+	{
+		if (i < ::wadfiles.size())
+			MSG_WriteString(&ml_message, ::wadfiles[i].getContentDigest().getHexCStr());
+		else
+			MSG_WriteString(&ml_message, "");
 	}
 
 	NET_SendPacket(ml_message, net_from);

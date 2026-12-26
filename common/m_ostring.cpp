@@ -672,14 +672,14 @@ static OString OStringConverter(const char* s, size_t length)
 		*out++	= func(*in++);
 	*out = '\0';
 
-	if (length < 1024)
-		return OString(fixed_buf);
-	else
+	if (dyn_buf)
 	{
 		OString result(dyn_buf);
 		delete [] dyn_buf;
 		return result;
 	}
+
+	return OString(fixed_buf);
 }
 
 OString OStringToUpper(std::string_view s)

@@ -167,7 +167,7 @@ void D_PrepareWeaponPreferenceUserInfo()
 			if (weaponpref_cvar_map[i]->asInt() < 0)
 				weaponpref_cvar_map[i]->ForceSet(0.0f);
 			if (weaponpref_cvar_map[i]->asInt() >= NUMWEAPONS)
-				weaponpref_cvar_map[i]->ForceSet(float(NUMWEAPONS - 1));
+				weaponpref_cvar_map[i]->ForceSet(static_cast<float>(NUMWEAPONS - 1));
 
 			prefs[i] = weaponpref_cvar_map[i]->asInt();
 		}
@@ -199,7 +199,7 @@ void D_SetupUserInfo(void)
 	coninfo->netname			= netname;
 	coninfo->team				= newteam; // [Toke - Teams]
 	coninfo->gender				= D_GenderByName (cl_gender.str());
-	coninfo->aimdist			= static_cast<fixed_t>(cl_autoaim * 16384.0);
+	coninfo->aimdist			= static_cast<fixed_t>(cl_autoaim * static_cast<double>(AIMDIST_SCALE));
 	coninfo->predict_weapons	= (cl_predictweapons != 0);
 
 	// sanitize the weapon switching choice
