@@ -58,7 +58,9 @@ void SdlMixerMusicSystem::startSong(byte* data, size_t length, bool loop, int or
 	if (!data || !length)
 		return;
 
-	_RegisterSong(data, length);
+	// The caller may free its data while the song is still playing
+	m_songData.assign(data, data + length);
+	_RegisterSong(m_songData.data(), m_songData.size());
 
 	if (!m_registeredSong.Track || !m_registeredSong.Data)
 		return;
@@ -85,7 +87,7 @@ void SdlMixerMusicSystem::startSong(byte* data, size_t length, bool loop, int or
 //
 // SdlMixerMusicSystem::_StopSong()
 //
-// Fades the current music out and frees the data structures used for the
+// Stops the current music and frees the data structures used for the
 // current song with _UnregisterSong().
 //
 void SdlMixerMusicSystem::_StopSong()
@@ -96,7 +98,7 @@ void SdlMixerMusicSystem::_StopSong()
 	if (isPaused())
 		resumeSong();
 
-	Mix_FadeOutMusic(100);
+	Mix_HaltMusic();
 
 	_UnregisterSong();
 }
@@ -119,7 +121,7 @@ void SdlMixerMusicSystem::pauseSong()
 {
 	MusicSystem::pauseSong();
 
-	setVolume(0.0f);
+	Mix_VolumeMusic(0);
 	Mix_PauseMusic();
 }
 
