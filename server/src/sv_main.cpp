@@ -1997,6 +1997,7 @@ void SV_ClientFullUpdate(player_t &pl)
 		if (voodooInfo.mobj)
 		{
 			SV_AwarenessUpdate(pl, voodooInfo.mobj, AwarenessEnum::ALWAYS_AWARE);
+			cl->messenger->Reliable().Write( SVC_UpdateMobj(*voodooInfo.mobj));
 		}
 	}
 
