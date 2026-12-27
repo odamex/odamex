@@ -106,9 +106,9 @@ BEGIN_COMMAND(instrecord)
 				path += PATHSEP;
 			}
 
-			const std::string filepath = path + argv[1];
+			const std::string filepath = path + argv[2];
 
-			if (manager.StartRecording(path + argv[1],
+			if (manager.StartRecording(path + argv[2],
 			                           isSim ? "gametic" : "frame",
 			                           isSim ?  gametic  :  0))         // TODO: absolute frame number for Display
 			{
