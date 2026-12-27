@@ -92,33 +92,33 @@ END_COMMAND(instdisable)
 BEGIN_COMMAND(instrecord)
 {
 	if (argc > 2)
-    {
-        const bool isSim  = iequals(argv[1], "sim");
-        const bool isDisp = iequals(argv[1], "disp");
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
 
-        if (isSim or isDisp)
-        {
-            StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
+		if (isSim or isDisp)
+		{
+			StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
 
-            std::string path = M_GetWriteDir();
-            if (!M_IsPathSep(path.back()))
-            {
-                path += PATHSEP;
-            }
+			std::string path = M_GetWriteDir();
+			if (!M_IsPathSep(path.back()))
+			{
+				path += PATHSEP;
+			}
 
-            const std::string filepath = path + argv[1];
+			const std::string filepath = path + argv[1];
 
-            if (manager.StartRecording(path + argv[1]))
-            {
-                PrintFmt(PRINT_HIGH, "Recording stopwatches to {}\n", filepath);
-            }
-            else
-            {
-                PrintFmt(PRINT_WARNING, "Cannot open file for recording: {}\n", filepath);
-            }
-            return;
-        }
-    }
+			if (manager.StartRecording(path + argv[1]))
+			{
+				PrintFmt(PRINT_HIGH, "Recording stopwatches to {}\n", filepath);
+			}
+			else
+			{
+				PrintFmt(PRINT_WARNING, "Cannot open file for recording: {}\n", filepath);
+			}
+			return;
+		}
+	}
 	PrintFmt(PRINT_HIGH, "Usage: instrecord (sim | disp) <filename>\n");
 }
 END_COMMAND(instrecord)
@@ -126,51 +126,25 @@ END_COMMAND(instrecord)
 BEGIN_COMMAND(inststop)
 {
 	if (argc == 2)
-    {
-        const bool isSim  = iequals(argv[1], "sim");
-        const bool isDisp = iequals(argv[1], "disp");
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
 
-        if (isSim or isDisp)
-        {
-            StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
-            const std::string filepath = manager.GetFilename();
-            if (manager.StopRecording())
-            {
-                PrintFmt(PRINT_HIGH, "Stopped recording to {}\n", filepath);
-            }
-            else
-            {
-                PrintFmt(PRINT_HIGH, "No recording to stop.\n");
-            }
-        }
-    }
+		if (isSim or isDisp)
+		{
+			StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
+			const std::string filepath = manager.GetFilename();
+			if (manager.StopRecording())
+			{
+				PrintFmt(PRINT_HIGH, "Stopped recording to {}\n", filepath);
+			}
+			else
+			{
+				PrintFmt(PRINT_HIGH, "No recording to stop.\n");
+			}
+			return;
+		}
+	}
 	PrintFmt(PRINT_HIGH, "Usage: inststop (sim | disp)\n");
 }
 END_COMMAND(inststop)
-
-/*
-std::shared_ptr<Stopwatch> TimingInstr::CreateStopwatch(const std::string& i_name)
-{
-	return m_manager.CreateStopwatch(i_name);
-}
-
-bool TimingInstr::StartRecording(const std::string& i_filename)
-{
-	return m_manager.StartRecording(i_filename);
-}
-
-void TimingInstr::ManageRecording(int i_tic)
-{
-	m_manager.ObtainSamples(i_tic);
-}
-
-bool TimingInstr::StopRecording()
-{
-	return m_manager.StopRecording();
-}
-
-const std::string& TimingInstr::GetFilename()
-{
-	return m_manager.GetFilename();
-}
-*/
