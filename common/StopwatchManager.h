@@ -41,11 +41,13 @@ class StopwatchManager
 
 		/// Fetch an existing stopwatch.  If the watch doesn't exist, an empty
 		/// shared_ptr is returned.
+		[[ nodiscard ]]
 		std::shared_ptr<Stopwatch> Get(const std::string& i_name);
 
 		/// Return a collection of pointers to stopwatches whose names match
 		/// the given regular expression.  Note that the regex language is
 		/// that used by standard C++.
+		[[ nodiscard ]]
 		std::vector<WatchMap::value_type> Find(const std::string& i_expression);
 
 		void EnableAll();
@@ -70,7 +72,11 @@ class StopwatchManager
 		/// in progress that is now stopped, false otherwise.
 		bool StopRecording();
 
-		const std::string& GetFilename() { return m_outFilename; }
+		[[ nodiscard ]]
+		const std::string& GetFilename() const { return m_outFilename; }
+
+		[[ nodiscard ]]
+		std::reference_wrapper<const WatchMap> GetWatches() const { return m_watches; }
 
 	protected:
 
