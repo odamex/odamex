@@ -127,7 +127,7 @@ bool TimingInstr::StartRecording(const std::string& i_filename)
 
 void TimingInstr::ManageRecording(int i_tic)
 {
-	m_manager.RecordSamples(i_tic);
+	m_manager.ObtainSamples(i_tic);
 }
 
 bool TimingInstr::StopRecording()

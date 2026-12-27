@@ -60,9 +60,11 @@ class StopwatchManager
 		/// if the file was successfully opened for writing, false otherwise.
 		bool StartRecording(const std::string& i_filepath);
 
-		/// Write out the next line of the CSV with the current values of the
-		/// enabled, recorded stopwatches.
-		void RecordSamples(int i_tic);
+		/// Commits the samples for each enabled stopwatch.
+		///
+		/// If recording is enabled, write out the next line of the CSV with the
+		/// current values of the enabled, recorded stopwatches.
+		void ObtainSamples(int i_tic);
 
 		/// Close the recording file.  Returns true if there was a recording
 		/// in progress that is now stopped, false otherwise.

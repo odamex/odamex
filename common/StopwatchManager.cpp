@@ -131,8 +131,16 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 	return false;
 }
 
-void StopwatchManager::RecordSamples(int i_gametic)
+void StopwatchManager::ObtainSamples(int i_gametic)
 {
+	for (auto& watchMapValue : m_watches)
+	{
+		if (watchMapValue.second->IsEnabled())
+		{
+			watchMapValue.second->Sample();
+		}
+	}
+
 	if (m_outFile)
 	{
 		const std::string dataLine = std::accumulate(m_activeRecordingWatches.begin(),
@@ -140,7 +148,7 @@ void StopwatchManager::RecordSamples(int i_gametic)
 		                                             std::to_string(i_gametic),
 		                                             [](const std::string& str, auto& watchPtr)
 		                                             {
-		                                                 return str + ',' + std::to_string(watchPtr->Sample());
+		                                                 return str + ',' + std::to_string(watchPtr->Duration());
 		                                             });
 		*m_outFile << dataLine << std::endl;
 	}

@@ -106,19 +106,27 @@ class Stopwatch
 					// Someone forgot to stop their timer!
 					Stop();
 				}
-				const auto result = m_duration;
-				m_startTime = 0;
-				m_endTime   = 0;
-				m_duration  = 0;
-				return result;
+				m_completedDuration = m_duration;
+				m_startTime         = 0;
+				m_endTime           = 0;
+				m_duration          = 0;
+				return m_completedDuration;
 			}
+		}
+
+		/// Returns the duration of the most recently completed sample.
+		/// Updated and valid only after a call to Stop().
+		uint64_t Duration() const
+		{
+			return m_completedDuration;
 		}
 
 	protected:
 		std::string m_name;
-		uint64_t    m_startTime { 0 };
-		uint64_t    m_endTime   { 0 };
-		uint64_t    m_duration  { 0 };
-		bool        m_isRunning { false };
-		bool        m_isEnabled { false };
+		uint64_t    m_startTime         { 0 };
+		uint64_t    m_endTime           { 0 };
+		uint64_t    m_duration          { 0 };
+		uint64_t    m_completedDuration { 0 };
+		bool        m_isRunning         { false };
+		bool        m_isEnabled         { false };
 };
