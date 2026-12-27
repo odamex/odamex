@@ -1425,7 +1425,7 @@ public:
 	}
 
 private:
-	void				(*mTask)();
+	void (*mTask)();
 };
 
 class CappedTaskScheduler : public TaskScheduler

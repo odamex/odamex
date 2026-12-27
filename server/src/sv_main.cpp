@@ -4976,10 +4976,10 @@ bool SV_Frozen()
 	return sv_emptyfreeze && players.empty() && gamestate == GS_LEVEL;
 }
 
-auto writeCommandsStopwatch = TimingInstr::Get().CreateStopwatch("SV_WriteCommands");
-auto sendPacketsStopwatch   = TimingInstr::Get().CreateStopwatch("SV_SendPackets");
-auto gTickerStopwatch       = TimingInstr::Get().CreateStopwatch("G_Ticker");
-auto gameTicsStopwatch      = TimingInstr::Get().CreateStopwatch("SV_GameTics");
+auto writeCommandsStopwatch = SimInstr().CreateStopwatch("SV_WriteCommands");
+auto sendPacketsStopwatch   = SimInstr().CreateStopwatch("SV_SendPackets");
+auto gTickerStopwatch       = SimInstr().CreateStopwatch("G_Ticker");
+auto gameTicsStopwatch      = SimInstr().CreateStopwatch("SV_GameTics");
 
 //
 // SV_StepTics
@@ -5034,8 +5034,8 @@ void SV_DisplayTics()
 {
 }
 
-auto frameStopwatch      = TimingInstr::Get().CreateStopwatch("FrameTime");
-auto getPacketsStopwatch = TimingInstr::Get().CreateStopwatch("SV_GetPackets");
+auto frameStopwatch      = SimInstr().CreateStopwatch("FrameTime");
+auto getPacketsStopwatch = SimInstr().CreateStopwatch("SV_GetPackets");
 
 //
 // SV_RunTics
@@ -5104,7 +5104,7 @@ void SV_RunTics()
 
 	frameStopwatch->Stop();
 
-	TimingInstr::Get().ManageRecording(gametic);
+	SimInstr().ObtainSamples(gametic);
 }
 
 

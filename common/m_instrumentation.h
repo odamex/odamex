@@ -14,7 +14,7 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//  Singleton for coordinating the enablement and recording of multiple timing
+//  Singletons for coordinating the enablement and recording of multiple timing
 //  instrumentation Stopwatches.
 //
 //-----------------------------------------------------------------------------
@@ -25,6 +25,11 @@
 
 #include "Stopwatch.h"
 
+inline StopwatchManager& SimInstr()     { static StopwatchManager simInstance;     return simInstance; }
+inline StopwatchManager& DisplayInstr() { static StopwatchManager displayInstance; return displayInstance; }
+
+/*
+template <typename InstanceType>
 class TimingInstr
 {
 	public:
@@ -50,3 +55,6 @@ class TimingInstr
 
 		StopwatchManager m_manager;
 };
+
+using SimInst
+*/
