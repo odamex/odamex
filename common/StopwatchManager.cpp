@@ -98,7 +98,7 @@ void StopwatchManager::DisableAll()
 	}
 }
 
-bool StopwatchManager::StartRecording(const std::string& i_filepath)
+bool StopwatchManager::StartRecording(const std::string& i_filepath, std::string_view i_indexName, uint64_t i_startingIndex)
 {
 	StopRecording();
 
@@ -114,10 +114,11 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 
 	if (m_outFile->good())
 	{
-		m_outFilename = i_filepath;
+		m_recordingIndex = i_startingIndex;
+		m_outFilename    = i_filepath;
 		const std::string headingLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                                m_activeRecordingWatches.end(),
-		                                                std::string("gametic"),
+		                                                std::string(i_indexName),
 		                                                [](const std::string& str, auto& watchPtr)
 		                                                {
 		                                                    return str + ',' + watchPtr->GetName();
@@ -131,7 +132,7 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 	return false;
 }
 
-void StopwatchManager::ObtainSamples(int i_gametic)
+void StopwatchManager::ObtainSamples()
 {
 	for (auto& watchMapValue : m_watches)
 	{
@@ -145,12 +146,14 @@ void StopwatchManager::ObtainSamples(int i_gametic)
 	{
 		const std::string dataLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                             m_activeRecordingWatches.end(),
-		                                             std::to_string(i_gametic),
+		                                             std::to_string(m_recordingIndex),
 		                                             [](const std::string& str, auto& watchPtr)
 		                                             {
 		                                                 return str + ',' + std::to_string(watchPtr->Duration());
 		                                             });
 		*m_outFile << dataLine << std::endl;
+
+		++m_recordingIndex;
 	}
 }
 

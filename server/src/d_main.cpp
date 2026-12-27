@@ -106,7 +106,7 @@ void D_DoomLoop (void)
 	{
 		try
 		{
-			D_RunTics(SV_RunTics, SV_DisplayTics);
+			D_RunTics(SV_RunTics, nullptr);
 		}
 		catch (const CRecoverableError& error)
 		{

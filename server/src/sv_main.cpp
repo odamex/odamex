@@ -5025,15 +5025,6 @@ void SV_StepTics(uint64_t count)
 	DObject::EndFrame();
 }
 
-//
-// SV_DisplayTics
-//
-// Nothing to display...
-//
-void SV_DisplayTics()
-{
-}
-
 auto frameStopwatch      = SimInstr().CreateStopwatch("FrameTime");
 auto getPacketsStopwatch = SimInstr().CreateStopwatch("SV_GetPackets");
 
@@ -5103,8 +5094,6 @@ void SV_RunTics()
 	last_player_count = players.size();
 
 	frameStopwatch->Stop();
-
-	SimInstr().ObtainSamples(gametic);
 }
 
 

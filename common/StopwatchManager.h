@@ -58,13 +58,13 @@ class StopwatchManager
 		///
 		/// If the given file already exists, it is overwritten.  Returns true
 		/// if the file was successfully opened for writing, false otherwise.
-		bool StartRecording(const std::string& i_filepath);
+		bool StartRecording(const std::string& i_filepath, std::string_view i_indexName, uint64_t i_startingIndex);
 
 		/// Commits the samples for each enabled stopwatch.
 		///
 		/// If recording is enabled, write out the next line of the CSV with the
 		/// current values of the enabled, recorded stopwatches.
-		void ObtainSamples(int i_tic);
+		void ObtainSamples();
 
 		/// Close the recording file.  Returns true if there was a recording
 		/// in progress that is now stopped, false otherwise.
@@ -78,4 +78,5 @@ class StopwatchManager
 		std::unique_ptr<std::ofstream>          m_outFile;
 		std::string                             m_outFilename;
 		std::vector<std::shared_ptr<Stopwatch>> m_activeRecordingWatches;
+		uint64_t                                m_recordingIndex { 0 };
 };

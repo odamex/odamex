@@ -67,6 +67,7 @@
 #include "infomap.h"
 
 #include "freecam.h"
+#include "m_instrumentation.h"
 
 OResFiles wadfiles;
 OResFiles patchfiles;
@@ -1399,15 +1400,20 @@ public:
 class UncappedTaskScheduler : public TaskScheduler
 {
 public:
-	UncappedTaskScheduler(void (*task)()) :
-		mTask(task)
+	UncappedTaskScheduler(void (*task)(), StopwatchManager& stopwatchManagerRef) :
+		mTask(task),
+		mStopwatchManagerRef(stopwatchManagerRef)
 	{ }
 
 	~UncappedTaskScheduler() override { }
 
 	void run() override
 	{
-		mTask();
+		if (mTask)
+		{
+			mTask();
+			mStopwatchManagerRef.ObtainSamples();
+		}
 	}
 
 	dtime_t getNextTime() const override
@@ -1426,16 +1432,19 @@ public:
 
 private:
 	void (*mTask)();
+	StopwatchManager& mStopwatchManagerRef;
 };
 
 class CappedTaskScheduler : public TaskScheduler
 {
 public:
-	CappedTaskScheduler(void (*task)(), float rate, int max_count) :
-		mTask(task), mMaxCount(max_count),
-		mFrameDuration(I_ConvertTimeFromMs(1000) / rate),
-		mAccumulator(mFrameDuration),
-		mPreviousFrameStartTime(I_GetTime())
+	CappedTaskScheduler(void (*task)(), float rate, int maxCount, StopwatchManager& stopwatchManagerRef) :
+		mStopwatchManagerRef    (stopwatchManagerRef),
+		mTask                   (task),
+		mMaxCount               (maxCount),
+		mFrameDuration          (I_ConvertTimeFromMs(1000) / rate),
+		mAccumulator            (mFrameDuration),
+		mPreviousFrameStartTime (I_GetTime())
 	{
 	}
 
@@ -1443,6 +1452,9 @@ public:
 
 	void run() override
 	{
+		if (not mTask)
+			return;
+
 		mFrameStartTime = I_GetTime();
 
 		// Any discarded time while this scheduler wasn't running is dropped
@@ -1463,6 +1475,8 @@ public:
 		while (mAccumulator >= mFrameDuration && count--)
 		{
 			mTask();
+			mStopwatchManagerRef.ObtainSamples();
+
 			mAccumulator -= mFrameDuration;
 
 			// The task asked for the time it took to complete to be dropped,
@@ -1501,13 +1515,14 @@ public:
 	}
 
 private:
-	void				(*mTask)();
-	const int			mMaxCount;
-	const dtime_t		mFrameDuration;
-	dtime_t				mAccumulator;
-	dtime_t				mFrameStartTime;
-	dtime_t				mPreviousFrameStartTime;
-	bool				mDiscardPending = false;
+	StopwatchManager& mStopwatchManagerRef;
+	void            (*mTask)();
+	const int         mMaxCount;
+	const dtime_t     mFrameDuration;
+	dtime_t           mAccumulator;
+	dtime_t           mFrameStartTime;
+	dtime_t           mPreviousFrameStartTime;
+	bool              mDiscardPending = false;
 };
 
 static std::unique_ptr<TaskScheduler> simulation_scheduler;
@@ -1533,9 +1548,9 @@ static void D_InitTaskSchedulers(void (*sim_func)(), void(*display_func)())
 		previous_capped_simulation = capped_simulation;
 
 		if (capped_simulation)
-			simulation_scheduler = std::make_unique<CappedTaskScheduler>(sim_func, TICRATE, 4);
+			simulation_scheduler = std::make_unique<CappedTaskScheduler>(sim_func, TICRATE, 4, SimInstr());
 		else
-			simulation_scheduler = std::make_unique<UncappedTaskScheduler>(sim_func);
+			simulation_scheduler = std::make_unique<UncappedTaskScheduler>(sim_func, SimInstr());
 	}
 
 	if (capped_display != previous_capped_display || maxfps != previous_maxfps)
@@ -1544,9 +1559,9 @@ static void D_InitTaskSchedulers(void (*sim_func)(), void(*display_func)())
 		previous_maxfps = maxfps;
 
 		if (capped_display)
-			display_scheduler = std::make_unique<CappedTaskScheduler>(display_func, maxfps, 1);
+			display_scheduler = std::make_unique<CappedTaskScheduler>(display_func, maxfps, 1, DisplayInstr());
 		else
-			display_scheduler = std::make_unique<UncappedTaskScheduler>(display_func);
+			display_scheduler = std::make_unique<UncappedTaskScheduler>(display_func, DisplayInstr());
 	}
 }
 
