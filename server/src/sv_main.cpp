@@ -4973,7 +4973,7 @@ void SV_PlayerTimes (void)
 //
 bool SV_Frozen()
 {
-	return sv_emptyfreeze && players.empty() && gamestate == GS_LEVEL;
+	return sv_emptyfreeze and players.empty() and gamestate == GS_LEVEL;
 }
 
 namespace
