@@ -221,27 +221,24 @@ bool P_Thing_Spawn (int tid, int type, std::optional<angle_t> angle, bool fog, s
 
 		auto mobj = new AActor(spot->x, spot->y, z, static_cast<mobjtype_t>(kind));
 
-		if (mobj)
+		if (P_TestMobjLocation (mobj))
 		{
-			if (P_TestMobjLocation (mobj))
+			rtn++;
+			mobj->angle = angle.value_or(spot->angle);
+			if (fog)
+				S_Sound (new AActor (spot->x, spot->y, spot->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG),
+						 CHAN_VOICE, "misc/teleport", 1, ATTN_NORM);
+			mobj->flags |= MF_DROPPED;	// Don't respawn
+			if (mobj->flags2 & MF2_FLOATBOB)
 			{
-				rtn++;
-				mobj->angle = angle.value_or(spot->angle);
-				if (fog)
-					S_Sound (new AActor (spot->x, spot->y, spot->z + INT2FIXED(gameinfo.telefogHeight), MT_TFOG),
-							 CHAN_VOICE, "misc/teleport", 1, ATTN_NORM);
-				mobj->flags |= MF_DROPPED;	// Don't respawn
-				if (mobj->flags2 & MF2_FLOATBOB)
-				{
-					mobj->special1 = mobj->z - mobj->floorz;
-				}
-				mobj->tid = newtid.value_or(0);
+				mobj->special1 = mobj->z - mobj->floorz;
 			}
-			else
-			{
-				mobj->Destroy ();
-				rtn = 0;
-			}
+			mobj->tid = static_cast<int16_t>(newtid.value_or(0));
+		}
+		else
+		{
+			mobj->Destroy ();
+			rtn = 0;
 		}
 	}
 
@@ -270,30 +267,32 @@ bool P_Thing_Projectile (int tid, int type, angle_t angle,
 
 		auto mobj = new AActor (spot->x, spot->y, spot->z, static_cast<mobjtype_t>(kind));
 
-		if (mobj)
+		if (mobj->info->seesound)
+			S_Sound(mobj, CHAN_VOICE, mobj->info->seesound, 1, ATTN_NORM);
+
+		if (gravity)
 		{
-			if (mobj->info->seesound)
-				S_Sound (mobj, CHAN_VOICE, mobj->info->seesound, 1, ATTN_NORM);
-			if (gravity)
-			{
-				mobj->flags &= ~MF_NOGRAVITY;
-				if (!(mobj->flags & MF_COUNTKILL))
-					mobj->flags2 |= MF2_LOGRAV;
-			}
-			else
-				mobj->flags |= MF_NOGRAVITY;
-			mobj->target = spot->ptr();
-			mobj->angle = angle;
-			mobj->momx = FixedMul (speed, finecosine[angle>>ANGLETOFINESHIFT]);
-			mobj->momy = FixedMul (speed, finesine[angle>>ANGLETOFINESHIFT]);
-			mobj->momz = vspeed;
-			mobj->flags |= MF_DROPPED;
-			mobj->tid = newtid.value_or(0);
-			if (mobj->flags & MF_MISSILE)
-				rtn = P_CheckMissileSpawn (mobj, spot);
-			else if (!P_TestMobjLocation (mobj))
-				mobj->Destroy ();
+			mobj->flags &= ~MF_NOGRAVITY;
+			if (not (mobj->flags & MF_COUNTKILL))
+				mobj->flags2 |= MF2_LOGRAV;
 		}
+		else
+		{
+			mobj->flags |= MF_NOGRAVITY;
+		}
+
+		mobj->target = spot->ptr();
+		mobj->angle = angle;
+		mobj->momx = FixedMul (speed, finecosine[angle>>ANGLETOFINESHIFT]);
+		mobj->momy = FixedMul (speed, finesine[angle>>ANGLETOFINESHIFT]);
+		mobj->momz = vspeed;
+		mobj->flags |= MF_DROPPED;
+		mobj->tid = static_cast<int16_t>(newtid.value_or(0));
+
+		if (mobj->flags & MF_MISSILE)
+			rtn = P_CheckMissileSpawn (mobj, spot);
+		else if (not P_TestMobjLocation(mobj))
+			mobj->Destroy ();
 	}
 
 	return rtn;

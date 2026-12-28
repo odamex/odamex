@@ -516,7 +516,7 @@ std::string SpyPlayerName()
 {
 	const player_t& plyr = displayplayer();
 
-	if (plyr.id == cmdstate.GetConsolePlayerId() or cmdstate.IsFreecam())
+	if ((plyr.id == cmdstate.GetConsolePlayerId() and not demoplayback) or cmdstate.IsFreecam())
 	{
 		return "";
 	}

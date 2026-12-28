@@ -341,6 +341,9 @@ END_COMMAND (turn180)
 weapontype_t P_GetNextWeapon(player_t *player, bool forward);
 BEGIN_COMMAND (weapnext)
 {
+	if (demoplayback)
+		return;
+
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), true);
 	if (newweapon != wp_nochange)
 		Impulse = int(newweapon) + 50;
@@ -349,6 +352,9 @@ END_COMMAND (weapnext)
 
 BEGIN_COMMAND (weapprev)
 {
+	if (demoplayback)
+		return;
+
 	weapontype_t newweapon = P_GetNextWeapon(&consoleplayer(), false);
 	if (newweapon != wp_nochange)
 		Impulse = int(newweapon) + 50;
@@ -750,34 +756,17 @@ bool G_ShouldIgnoreMouseInput()
 //
 bool G_Responder (const event_t& ev)
 {
-	// any other key pops up menu if in demos
+	// any other key pops up menu in GS_DEMOSCREEN
 	// [RH] But only if the key isn't bound to a "special" command
-	if (gameaction == ga_nothing &&
-		(demoplayback || gamestate == GS_DEMOSCREEN))
+	if (gameaction == ga_nothing and gamestate == GS_DEMOSCREEN)
 	{
 		const IStringView cmd = Bindings.GetBind(ev.data1);
 
 		if (ev.type == ev_keydown)
 		{
-
-			static constexpr std::array idk {
-				"toggleconsole",
-				"sizeup",
-				"sizedown",
-				"togglemap",
-				"spynext",
-				"chase",
-				"+showscores",
-				"bumpgamma",
-				"screenshot",
-				"stepmode",
-				"step",
-			};
-			if (cmd.empty() or
-			    (not cmd.starts_with("menu_") and
-				 std::ranges::none_of(idk, [&cmd](const auto& str){ return cmd == str; })))
+			if (cmd.empty() or (cmd != "toggleconsole" and cmd != "stepmode" and cmd != "step"))
 			{
-				M_StartControlPanel ();
+				M_StartControlPanel();
 				return true;
 			}
 			else
@@ -1879,6 +1868,8 @@ void G_ReadDemoTiccmd()
 
 		for (auto& player : players)
 		{
+			player.cmd.clear(); // cmd should be empty before reading from demo
+
 			if ((demo_e - demo_p < demostep) || (*demo_p == DEMOMARKER))
 			{
 				// end of demo data stream
@@ -2118,11 +2109,30 @@ void G_DoPlayDemo(bool justStreamInput)
 		// Set up the colors and names for the demo players
 		for (auto& player : players)
 		{
-			R_BuildClassicPlayerTranslation(player.id, player.id - 1);
+			const int classicColor = player.id - 1;
+			R_BuildClassicPlayerTranslation(player.id, classicColor);
 			argb_t color(translationRGB[player.id][0]);
 
 			player.userinfo.color   = color;
-			player.userinfo.netname = fmt::format("Players {}", player.id);
+
+			switch (classicColor)
+			{
+				case COLOR_GREEN:
+					player.userinfo.netname = "GREEN";
+					break;
+				case COLOR_INDIGO:
+					player.userinfo.netname = "INDIGO";
+					break;
+				case COLOR_BROWN:
+					player.userinfo.netname = "BROWN";
+					break;
+				case COLOR_RED:
+					player.userinfo.netname = "RED";
+					break;
+				default:
+					player.userinfo.netname = "IDK";
+					break;
+			}
 		}
 
 		if (!justStreamInput)

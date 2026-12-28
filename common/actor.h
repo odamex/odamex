@@ -647,7 +647,7 @@ public:
 	static AActor* FirstEffectsActor() { return s_effectshead; }
 
 private:
-	static AActor* s_effectshead;
+	static inline AActor* s_effectshead = nullptr;
 
 	void LinkEffectsList();
 	void UnlinkEffectsList();
@@ -661,8 +661,8 @@ private:
 	static ActorClassList s_hostiles;
 
 	// intrusive list of every AActor in existence
-	static AActor* s_allhead;
-	static AActor* s_alltail;
+	static inline AActor* s_allhead = nullptr;
+	static inline AActor* s_alltail = nullptr;
 
 	void LinkAllActorsList();
 	void UnlinkAllActorsList();
