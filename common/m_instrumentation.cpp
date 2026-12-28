@@ -30,8 +30,8 @@ namespace
 {
 size_t EnableStopwatches(StopwatchManager& managerRef, const std::string& i_regex)
 {
-	auto watches = managerRef.Find(i_regex);
-	for (auto& watch : watches)
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
 	{
 		watch.second->Enable();
 	}
@@ -41,8 +41,8 @@ size_t EnableStopwatches(StopwatchManager& managerRef, const std::string& i_rege
 
 size_t DisableStopwatches(StopwatchManager& managerRef, const std::string& i_regex)
 {
-	auto watches = managerRef.Find(i_regex);
-	for (auto& watch : watches)
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
 	{
 		watch.second->Disable();
 	}
@@ -101,9 +101,9 @@ BEGIN_COMMAND(instrecord)
 			StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
 
 			std::string path = M_GetWriteDir();
-			if (!M_IsPathSep(path.back()))
+			if (not M_IsPathSep(path.back()))
 			{
-				path += PATHSEP;
+				path += PATHSEPCHAR;
 			}
 
 			const std::string filepath = path + argv[2];

@@ -1442,9 +1442,10 @@ public:
 		mStopwatchManagerRef    (stopwatchManagerRef),
 		mTask                   (task),
 		mMaxCount               (maxCount),
-		mFrameDuration          (I_ConvertTimeFromMs(1000) / rate),
+		mFrameDuration          (I_ConvertTimeFromMs(1000) / static_cast<dtime_t>(rate)),   // NOLINT (readability-magic-numbers).  Also, eh, integer rates only.
 		mAccumulator            (mFrameDuration),
-		mPreviousFrameStartTime (I_GetTime())
+		mFrameStartTime         (I_GetTime()),
+		mPreviousFrameStartTime (mFrameStartTime)
 	{
 	}
 

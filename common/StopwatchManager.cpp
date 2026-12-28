@@ -134,7 +134,7 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath, std::string
 
 void StopwatchManager::ObtainSamples()
 {
-	for (auto& watchMapValue : m_watches)
+	for (const auto& watchMapValue : m_watches)
 	{
 		if (watchMapValue.second->IsEnabled())
 		{

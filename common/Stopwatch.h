@@ -116,6 +116,7 @@ class Stopwatch
 
 		/// Returns the duration of the most recently completed sample.
 		/// Updated and valid only after a call to Stop().
+		[[ nodiscard ]]
 		uint64_t Duration() const
 		{
 			return m_completedDuration;
