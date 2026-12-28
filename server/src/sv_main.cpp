@@ -4976,10 +4976,25 @@ bool SV_Frozen()
 	return sv_emptyfreeze && players.empty() && gamestate == GS_LEVEL;
 }
 
-auto writeCommandsStopwatch = SimInstr().CreateStopwatch("SV_WriteCommands");
-auto sendPacketsStopwatch   = SimInstr().CreateStopwatch("SV_SendPackets");
-auto gTickerStopwatch       = SimInstr().CreateStopwatch("G_Ticker");
-auto gameTicsStopwatch      = SimInstr().CreateStopwatch("SV_GameTics");
+namespace
+{
+	std::shared_ptr<Stopwatch> writeCommandsStopwatch;
+	std::shared_ptr<Stopwatch> sendPacketsStopwatch;
+	std::shared_ptr<Stopwatch> gTickerStopwatch;
+	std::shared_ptr<Stopwatch> gameTicsStopwatch;
+	std::shared_ptr<Stopwatch> frameStopwatch;
+	std::shared_ptr<Stopwatch> getPacketsStopwatch;
+}
+
+void SV_InitStopwatches()
+{
+	writeCommandsStopwatch = SimInstr().CreateStopwatch("SV_WriteCommands");
+	sendPacketsStopwatch   = SimInstr().CreateStopwatch("SV_SendPackets");
+	gTickerStopwatch       = SimInstr().CreateStopwatch("G_Ticker");
+	gameTicsStopwatch      = SimInstr().CreateStopwatch("SV_GameTics");
+	frameStopwatch         = SimInstr().CreateStopwatch("FrameTime");
+	getPacketsStopwatch    = SimInstr().CreateStopwatch("SV_GetPackets");
+}
 
 //
 // SV_StepTics
@@ -5024,9 +5039,6 @@ void SV_StepTics(uint64_t count)
 
 	DObject::EndFrame();
 }
-
-auto frameStopwatch      = SimInstr().CreateStopwatch("FrameTime");
-auto getPacketsStopwatch = SimInstr().CreateStopwatch("SV_GetPackets");
 
 //
 // SV_RunTics

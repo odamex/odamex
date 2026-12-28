@@ -36,6 +36,7 @@ class Stopwatch
 		}
 
 		/// Fetch the stopwatch's name.
+		[[ nodiscard ]]
 		const std::string& GetName() const
 		{
 			return m_name;
@@ -53,6 +54,7 @@ class Stopwatch
 			m_isEnabled = false;
 		}
 
+		[[ nodiscard ]]
 		bool IsEnabled() const
 		{
 			return m_isEnabled;
@@ -112,6 +114,7 @@ class Stopwatch
 				m_duration          = 0;
 				return m_completedDuration;
 			}
+			return 0;
 		}
 
 		/// Returns the duration of the most recently completed sample.
