@@ -1671,13 +1671,22 @@ void CL_KillMobj(const odaproto::svc::KillMobj* msg)
 
 	freecam_t* freecam = freecam_t::getfreecam(firstcam_id);
 
-	if (freecam and
-		not netdemo.isInPlayback() and
-	    target->player == &consoleplayer() and
-	    DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
+	if (freecam
+		and freecam->mo
+		and not netdemo.isInPlayback()
+		and target->player == &consoleplayer()
+		and DeathSpotManager::getInstance().hasDeathSpot(cmdstate.GetConsolePlayerId()))
 	{
 		const DeathSpot_s spot = DeathSpotManager::getInstance().getDeathSpot(cmdstate.GetConsolePlayerId());
-		freecam->teleportToPosition(spot.x, spot.y, spot.z, spot.angle);
+		CL_TeleportThing(freecam->mo, spot.x, spot.y, spot.z);
+		freecam->mo->angle = spot.angle;
+		freecam->mo->pitch = 0;
+		// set to starting viewz once we get floorz
+		freecam->mo->z = freecam->mo->floorz + (VIEWHEIGHT - freecam->mo->height);
+		freecam->mo->viewz = freecam->mo->z + freecam->mo->height;
+		freecam->cmd.clear();
+		freecam->mo->momx = freecam->mo->momy = freecam->mo->momz = 0;
+		freecam->dontInterpolateThisTic();
 	}
 }
 
