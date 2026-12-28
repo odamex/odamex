@@ -777,7 +777,7 @@ bool SectorSnapshot::merge(const SectorSnapshot& other)
 			mFloorHeight = other.mFloorHeight;
 			return true;
 		}
-		else if (other.mFloorMoverType == SEC_FLOOR)
+		if (other.mFloorMoverType == SEC_FLOOR)
 		{
 			mFloorMoverType     = other.mFloorMoverType;
 			mFloorType          = other.mFloorType;
@@ -823,7 +823,7 @@ bool SectorSnapshot::merge(const SectorSnapshot& other)
 			mCeilingHeight = other.mCeilingHeight;
 			return true;
 		}
-		else if (other.mCeilingMoverType == SEC_DOOR)
+		if (other.mCeilingMoverType == SEC_DOOR)
 		{
 			mCeilingMoverType   = other.mCeilingMoverType;
 			mCeilingType        = other.mCeilingType;
