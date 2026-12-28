@@ -753,6 +753,94 @@ SectorSnapshot::SectorSnapshot(int time, sector_t *sector) :
 	}
 }
 
+bool SectorSnapshot::merge(const SectorSnapshot& other)
+{
+	// We can only merge compatible sector movers that are truly independent of each other.
+	if (this->isCeilingOnlyMover() and other.isFloorOnlyMover())
+	{
+		if (other.mFloorMoverType == SEC_PLAT)
+		{
+			mFloorMoverType     = other.mFloorMoverType;
+			mFloorType          = other.mFloorType;
+			mFloorTag           = other.mFloorTag;
+			mFloorCrush         = other.mFloorCrush;
+			mFloorSpeed         = other.mFloorSpeed;
+			mFloorLow           = other.mFloorLow;
+			mFloorHigh          = other.mFloorHigh;
+			mFloorWait          = other.mFloorWait;
+			mFloorCounter       = other.mFloorCounter;
+			mFloorStatus        = other.mFloorStatus;
+			mOldFloorStatus     = other.mOldFloorStatus;
+			mFloorOffset        = other.mFloorOffset;
+			mFloorLip           = other.mFloorLip;
+
+			mFloorHeight = other.mFloorHeight;
+			return true;
+		}
+		else if (other.mFloorMoverType == SEC_FLOOR)
+		{
+			mFloorMoverType     = other.mFloorMoverType;
+			mFloorType          = other.mFloorType;
+			mFloorStatus        = other.mFloorStatus;
+			mFloorCrush         = other.mFloorCrush;
+			mFloorDirection     = other.mFloorDirection;
+			mNewFloorSpecial    = other.mNewFloorSpecial;
+			mFloorTexture       = other.mFloorTexture;
+			mFloorDestination   = other.mFloorDestination;
+			mFloorSpeed         = other.mFloorSpeed;
+			mStepTime           = other.mStepTime;
+			mPerStepTime        = other.mPerStepTime;
+			mResetCounter       = other.mResetCounter;
+			mPauseTime          = other.mPauseTime;
+			mDelay              = other.mDelay;
+			mOrgHeight          = other.mOrgHeight;
+			mFloorLine          = other.mFloorLine;
+
+			mFloorHeight = other.mFloorHeight;
+			return true;
+		}
+	}
+	else if (this->isFloorOnlyMover() and other.isCeilingOnlyMover())
+	{
+		if (other.mCeilingMoverType == SEC_CEILING)
+		{
+			mCeilingMoverType    = other.mCeilingMoverType;
+			mCeilingType         = other.mCeilingType;
+			mCeilingStatus       = other.mCeilingStatus;
+			mCeilingTag          = other.mCeilingTag;
+			mCeilingCrush        = other.mCeilingCrush;
+			mSilent              = other.mSilent;
+			mCeilingLow          = other.mCeilingLow;
+			mCeilingHigh         = other.mCeilingHigh;
+			mCeilingSpeed        = other.mCeilingSpeed;
+			mCeilingDirection    = other.mCeilingDirection;
+			mCeilingTexture      = other.mCeilingTexture;
+			mNewCeilingSpecial   = other.mNewCeilingSpecial;
+			mCrusherSpeed1       = other.mCrusherSpeed1;
+			mCrusherSpeed2       = other.mCrusherSpeed2;
+			mCeilingOldDirection = other.mCeilingOldDirection;
+
+			mCeilingHeight = other.mCeilingHeight;
+			return true;
+		}
+		else if (other.mCeilingMoverType == SEC_DOOR)
+		{
+			mCeilingMoverType   = other.mCeilingMoverType;
+			mCeilingType        = other.mCeilingType;
+			mCeilingHigh        = other.mCeilingHigh;
+			mCeilingSpeed       = other.mCeilingSpeed;
+			mCeilingWait        = other.mCeilingWait;
+			mCeilingCounter     = other.mCeilingCounter;
+			mCeilingStatus      = other.mCeilingStatus;
+			mCeilingLine        = other.mCeilingLine;
+
+			mCeilingHeight = other.mCeilingHeight;
+			return true;
+		}
+	}
+	return false;
+}
+
 void SectorSnapshot::clear()
 {
 	setTime(-1);
@@ -1023,7 +1111,8 @@ bool SectorSnapshotManager::empty() const
 // SectorSnapshotManager::addSnapshot()
 //
 // Inserts a new snapshot into the container, provided it is valid and not
-// too old
+// too old.  If an existing valid snapshot is there already, an attempt is
+// made to merge them if possible.
 //
 void SectorSnapshotManager::addSnapshot(const SectorSnapshot &newsnap)
 {
@@ -1045,7 +1134,28 @@ void SectorSnapshotManager::addSnapshot(const SectorSnapshot &newsnap)
 		return;
 	}
 
-	mSnaps[time % NUM_SNAPSHOTS] = newsnap;
+	SectorSnapshot& existingSnapshot = mSnaps[time % NUM_SNAPSHOTS];
+	if (existingSnapshot.getTime() == time)
+	{
+		[[ maybe_unused ]]
+		const bool mergeIsSuccessful = existingSnapshot.merge(newsnap);
+
+		#ifdef _SNAPSHOT_DEBUG_
+		if (not mergeIsSuccessful)
+		{
+			DPrintFmt("Snapshot {}: Merge needed but failed.  existing: (ceiling {}, floor {})  new: (ceiling {}, floor {})\n",
+			          time,
+			          static_cast<int>(existingSnapshot.getCeilingMoverType()),
+			          static_cast<int>(existingSnapshot.getFloorMoverType()),
+			          static_cast<int>(newsnap.getCeilingMoverType()),
+			          static_cast<int>(newsnap.getFloorMoverType()));
+		}
+		#endif
+	}
+	else
+	{
+		existingSnapshot = newsnap;
+	}
 
 	if (time > mMostRecent)
 		mMostRecent = time;

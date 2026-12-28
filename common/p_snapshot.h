@@ -563,8 +563,15 @@ public:
 	SectorSnapshot(int time, sector_t *sector);
 	~SectorSnapshot() override {};
 
+	bool merge(const SectorSnapshot& other);
+
 	void clear();
 	void toSector(sector_t *sector) const;
+
+	[[ nodiscard ]]
+	bool isCeilingOnlyMover() const { return mCeilingMoverType != SEC_INVALID and mFloorMoverType == SEC_INVALID; }
+	[[ nodiscard ]]
+	bool isFloorOnlyMover() const   { return mCeilingMoverType == SEC_INVALID and mFloorMoverType != SEC_INVALID; }
 
 	void setCeilingMoverType(movertype_t v) { mCeilingMoverType = v; }
 	void setFloorMoverType(movertype_t val) { mFloorMoverType = val; }
