@@ -24,6 +24,9 @@
 #include <numeric>
 #include <regex>
 
+#include "fmt/format.h"
+
+#include "doomfunc.h"
 #include "Stopwatch.h"
 
 std::shared_ptr<Stopwatch> StopwatchManager::CreateStopwatch(const std::string& i_name)
@@ -98,7 +101,7 @@ void StopwatchManager::DisableAll()
 	}
 }
 
-bool StopwatchManager::StartRecording(const std::string& i_filepath, std::string_view i_indexName, uint64_t i_startingIndex)
+bool StopwatchManager::StartRecording(const std::string& i_filepath)
 {
 	StopRecording();
 
@@ -114,16 +117,15 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath, std::string
 
 	if (m_outFile->good())
 	{
-		m_recordingIndex = i_startingIndex;
+		m_recordingIndex = 0;
 		m_outFilename    = i_filepath;
 		const std::string headingLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                                m_activeRecordingWatches.end(),
-		                                                std::string(i_indexName),
+		                                                std::string("sample,gametic"),
 		                                                [](const std::string& str, auto& watchPtr)
 		                                                {
 		                                                    return str + ',' + watchPtr->GetName();
 		                                                });
-
 		*m_outFile << headingLine << std::endl;
 		return true;
 	}
@@ -146,7 +148,7 @@ void StopwatchManager::ObtainSamples()
 	{
 		const std::string dataLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                             m_activeRecordingWatches.end(),
-		                                             std::to_string(m_recordingIndex),
+		                                             fmt::format("{},{}", m_recordingIndex, gametic),
 		                                             [](const std::string& str, auto& watchPtr)
 		                                             {
 		                                                 return str + ',' + std::to_string(watchPtr->Duration());

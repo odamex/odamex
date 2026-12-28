@@ -108,9 +108,7 @@ BEGIN_COMMAND(instrecord)
 
 			const std::string filepath = path + argv[2];
 
-			if (manager.StartRecording(path + argv[2],
-			                           isSim ? "gametic" : "frame",
-			                           isSim ?  gametic  :  0))         // TODO: absolute frame number for Display
+			if (manager.StartRecording(path + argv[2]))      // TODO: absolute frame number for Display
 			{
 				PrintFmt(PRINT_HIGH, "Recording stopwatches to {}\n", filepath);
 			}

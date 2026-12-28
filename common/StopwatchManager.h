@@ -61,7 +61,7 @@ class StopwatchManager
 		///
 		/// If the given file already exists, it is overwritten.  Returns true
 		/// if the file was successfully opened for writing, false otherwise.
-		bool StartRecording(const std::string& i_filepath, std::string_view i_indexName, uint64_t i_startingIndex);
+		bool StartRecording(const std::string& i_filepath);
 
 		/// Commits the samples for each enabled stopwatch.
 		///
