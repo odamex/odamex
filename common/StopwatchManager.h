@@ -19,6 +19,7 @@
 //-----------------------------------------------------------------------------
 #pragma once
 
+#include <cstdint>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -41,11 +42,13 @@ class StopwatchManager
 
 		/// Fetch an existing stopwatch.  If the watch doesn't exist, an empty
 		/// shared_ptr is returned.
+		[[ nodiscard ]]
 		std::shared_ptr<Stopwatch> Get(const std::string& i_name);
 
 		/// Return a collection of pointers to stopwatches whose names match
 		/// the given regular expression.  Note that the regex language is
 		/// that used by standard C++.
+		[[ nodiscard ]]
 		std::vector<WatchMap::value_type> Find(const std::string& i_expression);
 
 		void EnableAll();
@@ -60,15 +63,21 @@ class StopwatchManager
 		/// if the file was successfully opened for writing, false otherwise.
 		bool StartRecording(const std::string& i_filepath);
 
-		/// Write out the next line of the CSV with the current values of the
-		/// enabled, recorded stopwatches.
-		void RecordSamples(int i_tic);
+		/// Commits the samples for each enabled stopwatch.
+		///
+		/// If recording is enabled, write out the next line of the CSV with the
+		/// current values of the enabled, recorded stopwatches.
+		void ObtainSamples();
 
 		/// Close the recording file.  Returns true if there was a recording
 		/// in progress that is now stopped, false otherwise.
 		bool StopRecording();
 
-		const std::string& GetFilename() { return m_outFilename; }
+		[[ nodiscard ]]
+		const std::string& GetFilename() const { return m_outFilename; }
+
+		[[ nodiscard ]]
+		std::reference_wrapper<const WatchMap> GetWatches() const { return m_watches; }
 
 	protected:
 
@@ -76,4 +85,5 @@ class StopwatchManager
 		std::unique_ptr<std::ofstream>          m_outFile;
 		std::string                             m_outFilename;
 		std::vector<std::shared_ptr<Stopwatch>> m_activeRecordingWatches;
+		uint64_t                                m_recordingIndex { 0 };
 };
