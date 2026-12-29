@@ -1453,9 +1453,6 @@ public:
 
 	void run() override
 	{
-		if (not mTask)
-			return;
-
 		mFrameStartTime = I_GetTime();
 
 		// Any discarded time while this scheduler wasn't running is dropped
@@ -1475,7 +1472,10 @@ public:
 
 		while (mAccumulator >= mFrameDuration && count--)
 		{
-			mTask();
+			if (mTask)
+			{
+				mTask();
+			}
 			mStopwatchManagerRef.ObtainSamples();
 
 			mAccumulator -= mFrameDuration;
