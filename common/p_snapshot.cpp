@@ -841,6 +841,11 @@ bool SectorSnapshot::merge(const SectorSnapshot& other)
 		}
 	}
 
+	// Please note that we don't consider other cases here, because those are where the
+	// "puzzle pieces" so to speak cannot fit together, and we need to allow the Manager
+	// to simply accept the new snapshot as-is.  These would be cases of going from
+	// no-motion to dual-motion or vice versa, or changing one mover type to another.
+
 	return false;
 }
 
