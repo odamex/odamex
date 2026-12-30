@@ -14,7 +14,7 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//  Singleton for coordinating the enablement and recording of multiple timing
+//  Singletons for coordinating the enablement and recording of multiple timing
 //  instrumentation Stopwatches.
 //
 //-----------------------------------------------------------------------------
@@ -22,31 +22,7 @@
 #pragma once
 
 #include "StopwatchManager.h"
-
 #include "Stopwatch.h"
 
-class TimingInstr
-{
-	public:
-		static TimingInstr& Get()
-		{
-			static TimingInstr s_instance;
-			return s_instance;
-		}
-
-		std::shared_ptr<Stopwatch> CreateStopwatch(const std::string& i_name);
-
-		size_t EnableStopwatches(const std::string& i_regex);
-		size_t DisableStopwatches(const std::string& i_regex);
-
-		bool StartRecording(const std::string& i_filename);
-		void ManageRecording(int i_tic);
-		bool StopRecording();
-
-		const std::string& GetFilename();
-
-	protected:
-		TimingInstr() = default;
-
-		StopwatchManager m_manager;
-};
+inline StopwatchManager& SimInstr()     { static StopwatchManager simInstance;     return simInstance; }
+inline StopwatchManager& DisplayInstr() { static StopwatchManager displayInstance; return displayInstance; }
