@@ -56,13 +56,13 @@ protected:
 	TimeGraph(int width, int height) : mWidth(width), mHeight(height) { }
 
 	// Index to store the samples at before calling advance.
-	size_t getNextIndex() const { return mNext; }
+	[[nodiscard]] size_t getNextIndex() const { return mNext; }
 
 	// Index of the sample taken the given number of samples ago.
-	size_t getIndex(size_t age) const;
+	[[nodiscard]] size_t getIndex(size_t age) const;
 
 	// Number of samples that fit in the plot.
-	size_t getNumVisible() const { return mWidth - 1; }
+	[[nodiscard]] size_t getNumVisible() const { return mWidth - 1; }
 
 	// Moves on to the next index, and refreshes the graph if it has been a second
 	// since that was last done.
@@ -72,8 +72,8 @@ protected:
 	void restartInterval(dtime_t now);
 
 	// Values at the bottom and top of the plot.
-	double getMinimum() const { return mMinimum; }
-	double getMaximum() const { return mMaximum; }
+	[[nodiscard]] double getMinimum() const { return mMinimum; }
+	[[nodiscard]] double getMaximum() const { return mMaximum; }
 	void setScale(double minimum, double maximum);
 
 	// Doubles or halves the time of a 60fps frame until the value just barely fits.
@@ -81,7 +81,7 @@ protected:
 	static double roundDown(double ms);
 
 	// Height of a value above the bottom of the plot in pixels.
-	int getHeight(double ms) const;
+	[[nodiscard]] int getHeight(double ms) const;
 
 	// Connects the visible samples with a line.
 	void drawSeries(const rectInt_t& box, const samples_t& samples, argb_t color) const;

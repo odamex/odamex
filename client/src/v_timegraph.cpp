@@ -35,8 +35,9 @@ int TimeGraph::getHeight(const double ms) const
 	if (mMaximum <= mMinimum)
 		return 0;
 
-	const double height = (ms - mMinimum) / (mMaximum - mMinimum) * (mHeight - 2);
-	return static_cast<int>(std::clamp(height, 0.0, mHeight - 2.0));
+	const double highest = mHeight - 2;
+	const double height = (ms - mMinimum) / (mMaximum - mMinimum) * highest;
+	return static_cast<int>(std::clamp(height, 0.0, highest));
 }
 
 void TimeGraph::advance(const dtime_t now)
@@ -71,7 +72,7 @@ double TimeGraph::roundUp(const double ms, const double smallest)
 	double rounded = BASELINE_60FPS;
 	while (rounded < ms)
 		rounded *= 2;
-	while (rounded / 2 >= ms && rounded > smallest)
+	while (rounded / 2 >= ms and rounded > smallest)
 		rounded /= 2;
 	return rounded;
 }
@@ -89,13 +90,15 @@ double TimeGraph::roundDown(const double ms)
 
 void TimeGraph::drawPlot(const int x, const int y) const
 {
+	static constexpr uint8_t BORDER_GREY = 0xcb;
+
 	const rectInt_t box = M_RectFromDimensions(v2int_t(x, y), v2int_t(mWidth, mHeight));
 
 	drawSamples(box);
 
 	// The time available for both a tic and a frame at 60fps.
 	const auto draw_baseline = [&](const double ms, const argb_t color) {
-		if (ms > mMinimum && ms <= mMaximum)
+		if (ms > mMinimum and ms <= mMaximum)
 		{
 			const int liney = box.max.y - getHeight(ms);
 			screen->Line(v2int_t(box.min.x, liney), v2int_t(box.max.x, liney), color);
@@ -104,7 +107,7 @@ void TimeGraph::drawPlot(const int x, const int y) const
 	draw_baseline(BASELINE_35FPS, argb_t(0x00, 0x00, 0xff));
 	draw_baseline(BASELINE_60FPS, argb_t(0x00, 0xff, 0x00));
 
-	screen->Box(box, argb_t(0xcb, 0xcb, 0xcb));
+	screen->Box(box, argb_t(BORDER_GREY, BORDER_GREY, BORDER_GREY));
 
 	drawLabels(box);
 }

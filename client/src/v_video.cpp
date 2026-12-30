@@ -540,6 +540,8 @@ void V_MarkRect(int x, int y, int width, int height)
 constexpr int GRAPH_WIDTH = 140;
 constexpr int GRAPH_HEIGHT = 80;
 
+namespace
+{
 //
 // FrametimeGraph
 //
@@ -548,7 +550,7 @@ constexpr int GRAPH_HEIGHT = 80;
 class FrametimeGraph final : public TimeGraph
 {
 public:
-	FrametimeGraph() : TimeGraph(::GRAPH_WIDTH, ::GRAPH_HEIGHT)
+	FrametimeGraph() noexcept : TimeGraph(::GRAPH_WIDTH, ::GRAPH_HEIGHT)
 	{
 		clear(0);
 	}
@@ -575,7 +577,8 @@ public:
 protected:
 	void refresh(const int numSamples, const dtime_t elapsed) override
 	{
-		mFPS = static_cast<double>(I_ConvertTimeFromMs(1000) * numSamples) / elapsed;
+		mFPS = static_cast<double>(I_ConvertTimeFromMs(MSECS_PER_SEC) * numSamples) /
+		       static_cast<double>(elapsed);
 
 		const auto [lowest, highest] = std::ranges::minmax(mSamples);
 		setScale(roundDown(lowest), roundUp(highest, BASELINE_60FPS));
@@ -589,10 +592,12 @@ protected:
 	void drawLabels(const rectInt_t& box) const override
 	{
 		// Box Shadow
+		static constexpr uint8_t SHADOW_GREY = 0x13;
+		const argb_t shadow(SHADOW_GREY, SHADOW_GREY, SHADOW_GREY);
 		screen->Line(v2int_t(box.min.x + 1, box.max.y + 1),
-		             v2int_t(box.max.x + 1, box.max.y + 1), argb_t(0x13, 0x13, 0x13));
+		             v2int_t(box.max.x + 1, box.max.y + 1), shadow);
 		screen->Line(v2int_t(box.max.x + 1, box.min.y + 1),
-		             v2int_t(box.max.x + 1, box.max.y + 1), argb_t(0x13, 0x13, 0x13));
+		             v2int_t(box.max.x + 1, box.max.y + 1), shadow);
 
 		// Min, max and actual
 		const auto draw_value = [&](const int y, const double ms) {
@@ -600,7 +605,7 @@ protected:
 		};
 		draw_value(box.max.y, getMinimum());
 		draw_value(box.min.y, getMaximum());
-		draw_value(box.min.y + ::GRAPH_HEIGHT / 2, mSamples[getIndex(0)]);
+		draw_value(box.min.y + (::GRAPH_HEIGHT / 2), mSamples[getIndex(0)]);
 
 		// Name
 		screen->PrintStr(box.min.x, box.min.y - 8, "Frametime (ms)");
@@ -609,11 +614,12 @@ protected:
 	}
 
 private:
-	samples_t mSamples;
+	samples_t mSamples{};
 	double mFPS = 0.0;
 };
 
-static FrametimeGraph g_GraphData;
+FrametimeGraph g_GraphData;
+} // namespace
 
 //
 // V_DrawFPSWidget
@@ -635,9 +641,11 @@ void V_DrawFPSWidget()
 		return;
 	}
 
-	::g_GraphData.sample(1000.0 * double(delta_time) / ONE_SECOND, current_time);
+	const double delta_time_ms =
+	    static_cast<double>(delta_time) / static_cast<double>(I_ConvertTimeFromMs(1));
+	::g_GraphData.sample(delta_time_ms, current_time);
 
-	const v2int_t topleft(8, I_GetSurfaceHeight() / 2 + 16);
+	const v2int_t topleft(8, (I_GetSurfaceHeight() / 2) + 16);
 	if (vid_displayfps.asInt() == FPS_FULL)
 		::g_GraphData.drawPlot(topleft.x, topleft.y);
 	else if (vid_displayfps.asInt() == FPS_COUNTER)
