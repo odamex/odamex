@@ -24,6 +24,9 @@
 #include <numeric>
 #include <regex>
 
+#include "fmt/format.h"
+
+#include "doomfunc.h"
 #include "Stopwatch.h"
 
 std::shared_ptr<Stopwatch> StopwatchManager::CreateStopwatch(const std::string& i_name)
@@ -114,15 +117,15 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 
 	if (m_outFile->good())
 	{
-		m_outFilename = i_filepath;
+		m_recordingIndex = 0;
+		m_outFilename    = i_filepath;
 		const std::string headingLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                                m_activeRecordingWatches.end(),
-		                                                std::string("gametic"),
+		                                                std::string("sample,gametic"),
 		                                                [](const std::string& str, auto& watchPtr)
 		                                                {
 		                                                    return str + ',' + watchPtr->GetName();
 		                                                });
-
 		*m_outFile << headingLine << std::endl;
 		return true;
 	}
@@ -131,18 +134,28 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 	return false;
 }
 
-void StopwatchManager::RecordSamples(int i_gametic)
+void StopwatchManager::ObtainSamples()
 {
+	for (const auto& watchMapValue : m_watches)
+	{
+		if (watchMapValue.second->IsEnabled())
+		{
+			watchMapValue.second->Sample();
+		}
+	}
+
 	if (m_outFile)
 	{
 		const std::string dataLine = std::accumulate(m_activeRecordingWatches.begin(),
 		                                             m_activeRecordingWatches.end(),
-		                                             std::to_string(i_gametic),
+		                                             fmt::format("{},{}", m_recordingIndex, gametic),
 		                                             [](const std::string& str, auto& watchPtr)
 		                                             {
 		                                                 return str + ',' + std::to_string(watchPtr->Duration());
 		                                             });
 		*m_outFile << dataLine << std::endl;
+
+		++m_recordingIndex;
 	}
 }
 

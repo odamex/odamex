@@ -4093,6 +4093,14 @@ void SV_WriteCommands(void)
 				// The critical timeout will get reset in the packet-send phase.
 				player.client.isFlushing = false;
 				SV_ClientFullUpdate(player);
+
+				// The client will react to the full update by resetting its real-time scheduler,
+				// which will prevent it from spamming PlayerInput messages as a result of trying
+				// to catch up.  However, we might have accumulated a pile of PlayerInput messages
+				// before and during the flush.  Drop all of those because they are certain to be
+				// behind the times - they could be quite old, so it's better to miss them than
+				// try to apply them to the present.
+				player.cmdqueue.clear();
 			}
 		}
 	}
@@ -5159,13 +5167,28 @@ void SV_PlayerTimes (void)
 //
 bool SV_Frozen()
 {
-	return sv_emptyfreeze && players.empty() && gamestate == GS_LEVEL;
+	return sv_emptyfreeze and players.empty() and gamestate == GS_LEVEL;
 }
 
-auto writeCommandsStopwatch = TimingInstr::Get().CreateStopwatch("SV_WriteCommands");
-auto sendPacketsStopwatch   = TimingInstr::Get().CreateStopwatch("SV_SendPackets");
-auto gTickerStopwatch       = TimingInstr::Get().CreateStopwatch("G_Ticker");
-auto gameTicsStopwatch      = TimingInstr::Get().CreateStopwatch("SV_GameTics");
+namespace
+{
+	std::shared_ptr<Stopwatch> writeCommandsStopwatch;
+	std::shared_ptr<Stopwatch> sendPacketsStopwatch;
+	std::shared_ptr<Stopwatch> gTickerStopwatch;
+	std::shared_ptr<Stopwatch> gameTicsStopwatch;
+	std::shared_ptr<Stopwatch> frameStopwatch;
+	std::shared_ptr<Stopwatch> getPacketsStopwatch;
+}
+
+void SV_InitStopwatches()
+{
+	writeCommandsStopwatch = SimInstr().CreateStopwatch("SV_WriteCommands");
+	sendPacketsStopwatch   = SimInstr().CreateStopwatch("SV_SendPackets");
+	gTickerStopwatch       = SimInstr().CreateStopwatch("G_Ticker");
+	gameTicsStopwatch      = SimInstr().CreateStopwatch("SV_GameTics");
+	frameStopwatch         = SimInstr().CreateStopwatch("FrameTime");
+	getPacketsStopwatch    = SimInstr().CreateStopwatch("SV_GetPackets");
+}
 
 //
 // SV_StepTics
@@ -5210,18 +5233,6 @@ void SV_StepTics(uint64_t count)
 
 	DObject::EndFrame();
 }
-
-//
-// SV_DisplayTics
-//
-// Nothing to display...
-//
-void SV_DisplayTics()
-{
-}
-
-auto frameStopwatch      = TimingInstr::Get().CreateStopwatch("FrameTime");
-auto getPacketsStopwatch = TimingInstr::Get().CreateStopwatch("SV_GetPackets");
 
 //
 // SV_RunTics
@@ -5289,8 +5300,6 @@ void SV_RunTics()
 	last_player_count = players.size();
 
 	frameStopwatch->Stop();
-
-	TimingInstr::Get().ManageRecording(gametic);
 }
 
 

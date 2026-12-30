@@ -109,7 +109,7 @@ void D_DoomLoop (void)
 	{
 		try
 		{
-			D_RunTics(SV_RunTics, SV_DisplayTics);
+			D_RunTics(SV_RunTics, nullptr);
 		}
 		catch (const CRecoverableError& error)
 		{
@@ -342,6 +342,8 @@ void D_DoomMain()
 
 	PrintFmt(PRINT_HIGH, "SV_InitNetwork: Checking network game status.\n");
 	SV_InitNetwork();
+
+	SV_InitStopwatches();
 
 	// Base systems have been inited; enable cvar callbacks
 	cvar_t::EnableCallbacks();
