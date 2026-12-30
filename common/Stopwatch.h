@@ -30,16 +30,13 @@ class Stopwatch
 {
 	public:
 
-		explicit Stopwatch(const std::string& i_name) :
-			m_name      (i_name),
-			m_startTime (0),
-			m_endTime   (0),
-			m_isRunning (false),
-			m_isEnabled (false)
+		explicit Stopwatch(std::string i_name) :
+			m_name  { std::move(i_name) }
 		{
 		}
 
 		/// Fetch the stopwatch's name.
+		[[ nodiscard ]]
 		const std::string& GetName() const
 		{
 			return m_name;
@@ -57,6 +54,7 @@ class Stopwatch
 			m_isEnabled = false;
 		}
 
+		[[ nodiscard ]]
 		bool IsEnabled() const
 		{
 			return m_isEnabled;
@@ -70,6 +68,20 @@ class Stopwatch
 			{
 				m_startTime = I_GetTime();
 				m_endTime   = 0;
+				m_duration  = 0;
+				m_isRunning = true;
+			}
+		}
+
+		/// Resume a stopped time interval.
+		/// Has no effect if the stopwatch is already running.
+		void Restart()
+		{
+			if (m_isEnabled and not m_isRunning)
+			{
+				// We leave m_duration unmodified here so that the new interval adds to it.
+				m_startTime = I_GetTime();
+				m_endTime   = 0;
 				m_isRunning = true;
 			}
 		}
@@ -80,33 +92,45 @@ class Stopwatch
 			if (m_isEnabled and m_isRunning)
 			{
 				m_endTime   = I_GetTime();
+				m_duration += m_endTime - m_startTime;  // += so that restarted intervals work.
 				m_isRunning = false;
 			}
 		}
 
-		/// Clears the time measurement, regardless of whether or not the stopwatch is running.
-		void Reset()
+		/// Returns the time interval length, stopping the timer if needed, and leaving the timer in a state
+		/// ready to begin a new sampling interval.
+		uint64_t Sample()
 		{
 			if (m_isEnabled)
 			{
-				m_startTime = m_isRunning ? I_GetTime() : 0;
-				m_endTime = 0;
+				if (m_isRunning)
+				{
+					// Someone forgot to stop their timer!
+					Stop();
+				}
+				m_completedDuration = m_duration;
+				m_startTime         = 0;
+				m_endTime           = 0;
+				m_duration          = 0;
+				return m_completedDuration;
 			}
+			return 0;
 		}
 
-		/// Returns the current time interval length.
-		///
-		/// If the stopwatch is running, 0 is returned.
-		/// If the stopwatch hasn't yet been started, 0 is returned.
+		/// Returns the duration of the most recently completed sample.
+		/// Updated and valid only after a call to Stop().
+		[[ nodiscard ]]
 		uint64_t Duration() const
 		{
-			return (m_isRunning ? 0 : m_endTime - m_startTime);
+			return m_completedDuration;
 		}
 
 	protected:
 		std::string m_name;
-		uint64_t    m_startTime = 0;
-		uint64_t    m_endTime   = 0;
-		bool        m_isRunning = false;
-		bool        m_isEnabled = false;
+		uint64_t    m_startTime         { 0 };
+		uint64_t    m_endTime           { 0 };
+		uint64_t    m_duration          { 0 };
+		uint64_t    m_completedDuration { 0 };
+		bool        m_isRunning         { false };
+		bool        m_isEnabled         { false };
 };
