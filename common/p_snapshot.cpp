@@ -755,8 +755,10 @@ SectorSnapshot::SectorSnapshot(int time, sector_t *sector) :
 
 bool SectorSnapshot::merge(const SectorSnapshot& other)
 {
+	const bool thisIsStationary = not this->isMover();
+
 	// We can only merge compatible sector movers that are truly independent of each other.
-	if (this->isCeilingOnlyMover() and other.isFloorOnlyMover())
+	if ((this->isCeilingOnlyMover() or thisIsStationary) and other.isFloorOnlyMover())
 	{
 		if (other.mFloorMoverType == SEC_PLAT)
 		{
@@ -800,7 +802,7 @@ bool SectorSnapshot::merge(const SectorSnapshot& other)
 			return true;
 		}
 	}
-	else if (this->isFloorOnlyMover() and other.isCeilingOnlyMover())
+	else if ((this->isFloorOnlyMover() or thisIsStationary) and other.isCeilingOnlyMover())
 	{
 		if (other.mCeilingMoverType == SEC_CEILING)
 		{
@@ -838,6 +840,7 @@ bool SectorSnapshot::merge(const SectorSnapshot& other)
 			return true;
 		}
 	}
+
 	return false;
 }
 
@@ -1137,20 +1140,20 @@ void SectorSnapshotManager::addSnapshot(const SectorSnapshot &newsnap)
 	SectorSnapshot& existingSnapshot = mSnaps[time % NUM_SNAPSHOTS];
 	if (existingSnapshot.getTime() == time)
 	{
-		[[ maybe_unused ]]
 		const bool mergeIsSuccessful = existingSnapshot.merge(newsnap);
 
-		#ifdef _SNAPSHOT_DEBUG_
 		if (not mergeIsSuccessful)
 		{
+			existingSnapshot = newsnap;
+		#ifdef _SNAPSHOT_DEBUG_
 			DPrintFmt("Snapshot {}: Merge needed but failed.  existing: (ceiling {}, floor {})  new: (ceiling {}, floor {})\n",
 			          time,
 			          static_cast<int>(existingSnapshot.getCeilingMoverType()),
 			          static_cast<int>(existingSnapshot.getFloorMoverType()),
 			          static_cast<int>(newsnap.getCeilingMoverType()),
 			          static_cast<int>(newsnap.getFloorMoverType()));
-		}
 		#endif
+		}
 	}
 	else
 	{

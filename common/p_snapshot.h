@@ -568,10 +568,9 @@ public:
 	void clear();
 	void toSector(sector_t *sector) const;
 
-	[[ nodiscard ]]
-	bool isCeilingOnlyMover() const { return mCeilingMoverType != SEC_INVALID and mFloorMoverType == SEC_INVALID; }
-	[[ nodiscard ]]
-	bool isFloorOnlyMover() const   { return mCeilingMoverType == SEC_INVALID and mFloorMoverType != SEC_INVALID; }
+	[[ nodiscard ]] bool isMover() const            { return mCeilingMoverType != SEC_INVALID or mFloorMoverType != SEC_INVALID; }
+	[[ nodiscard ]] bool isCeilingOnlyMover() const { return mCeilingMoverType != SEC_INVALID and mFloorMoverType == SEC_INVALID; }
+	[[ nodiscard ]] bool isFloorOnlyMover() const   { return mCeilingMoverType == SEC_INVALID and mFloorMoverType != SEC_INVALID; }
 
 	void setCeilingMoverType(movertype_t v) { mCeilingMoverType = v; }
 	void setFloorMoverType(movertype_t val) { mFloorMoverType = val; }
