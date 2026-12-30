@@ -23,113 +23,107 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "hu_mousegraph.h"
 
 #include "v_text.h"
 #include "v_video.h"
 #include "i_video.h"
 
+// Width and height of the graph, and the number of samples it shows.
+static constexpr int GRAPH_SIZE = 64;
+static constexpr int GRAPH_CENTER = GRAPH_SIZE / 2;
+
+// The scale doesn't zoom in any further than this.
+static constexpr double SMALLEST_LIMIT = 128.0;
+
 MouseGraph mousegraph;
 
-MouseGraph::MouseGraph() : index(MouseGraph::MAX_HISTORY_TICS)
+MouseGraph::MouseGraph() noexcept : BaseGraph(::GRAPH_SIZE, ::GRAPH_SIZE)
 {
-	for (int i = 0;i < MouseGraph::MAX_HISTORY_TICS;i++)
+	setScale(-::SMALLEST_LIMIT, ::SMALLEST_LIMIT);
+}
+
+void MouseGraph::append(const int x, const int y)
+{
+	mSamplesX[getNextIndex()] = x;
+	mSamplesY[getNextIndex()] = y;
+	advance();
+
+	double limit = ::SMALLEST_LIMIT;
+	for (int age = 0; age < ::GRAPH_SIZE; age++)
 	{
-		this->mousex[i] = 0;
-		this->mousey[i] = 0;
+		const size_t index = getIndex(age);
+		limit = std::max({limit, std::abs(mSamplesX[index]), std::abs(mSamplesY[index])});
 	}
+	setScale(-limit, limit);
 }
 
-void MouseGraph::append(int x, int y)
+void MouseGraph::draw(const int type)
 {
-	this->index = (this->index + 1) % MAX_HISTORY_TICS;
-	this->mousex[this->index] = x;
-	this->mousey[this->index] = y;
+	static constexpr int MARGIN_RIGHT = 10;
+	static constexpr int TOP = 108;
+
+	mType = type;
+	drawPlot(I_GetSurfaceWidth() - ::GRAPH_SIZE - MARGIN_RIGHT, TOP);
 }
 
-void MouseGraph::draw(int type)
+int MouseGraph::getOffset(const double value) const
 {
-	const int x = I_GetSurfaceWidth() - MAX_HISTORY_TICS - 10;
-	const int y = 100;
-
-	screen->DrawText(CR_GREY, x, y, "Mouse X/Y");
-	if (type == TYPE_LINE)
-		this->drawLine(x, y + 8);
-	else if (type == TYPE_PLOT)
-		this->drawPlot(x, y + 8);
+	return static_cast<int>(value * ::GRAPH_CENTER / getMaximum());
 }
 
-void MouseGraph::drawPlot(int x1, int y1)
+void MouseGraph::drawLabels(const rectInt_t& box) const
 {
-	int limit = 128;
+	static constexpr const char* TITLE = "Mouse X/Y";
 
-	const int x2 = x1 + MAX_HISTORY_TICS;
-	const int y2 = y1 + MAX_HISTORY_TICS;
-	const int xc = ((x2 - x1) / 2) + x1;
-	const int yc = ((y2 - y1) / 2) + y1;
+	// It's wider than the graph, so line it up with the side nearest to the edge
+	// of the screen.
+	screen->DrawText(CR_GREY, box.max.x - V_StringWidth(TITLE), box.min.y - 8, TITLE);
+}
 
-	// Draw the background
-	const argb_t bgcolor1(V_GetDefaultPalette()->basecolors[187]);
-	const argb_t bgcolor2(V_GetDefaultPalette()->basecolors[207]);
+void MouseGraph::drawSamples(const rectInt_t& box) const
+{
+	// Palette indices.
+	static constexpr size_t COLOR_AXIS_X = 207;
+	static constexpr size_t COLOR_AXIS_Y = 187;
+	static constexpr size_t COLOR_LINE_X = 176;
+	static constexpr size_t COLOR_LINE_Y = 200;
+	static constexpr size_t COLOR_NEWEST = 160;
+	static constexpr size_t COLOR_FADE = 80; // Gets darker with age.
 
-	screen->Clear(xc - 1, y1, xc, y2, bgcolor1);
-	screen->Clear(x1, yc - 1, x2, yc, bgcolor2);
+	if (mType != TYPE_LINE and mType != TYPE_PLOT)
+		return;
 
-	for (int i = MAX_HISTORY_TICS - 1; i >= 0; i--)
+	const argb_t* colors = V_GetDefaultPalette()->basecolors;
+	const v2int_t center(box.min.x + ::GRAPH_CENTER, box.min.y + ::GRAPH_CENTER);
+
+	// Draws the pixel up and to the left of the given position.
+	const auto draw_pixel = [](const int x, const int y, const argb_t color) {
+		screen->Clear(x - 1, y - 1, x, y, color);
+	};
+
+	screen->Clear(center.x - 1, box.min.y, center.x, box.max.y, colors[COLOR_AXIS_Y]);
+	screen->Clear(box.min.x, center.y - 1, box.max.x, center.y, colors[COLOR_AXIS_X]);
+
+	// The newest sample is drawn last, on top of the others.
+	for (int age = ::GRAPH_SIZE - 1; age >= 0; age--)
 	{
-		const int in = (MAX_HISTORY_TICS + this->index - i) % MAX_HISTORY_TICS;
+		const size_t index = getIndex(age);
+		const int x = center.x + getOffset(mSamplesX[index]);
+		const int y = center.y - getOffset(mSamplesY[index]);
 
-		if (abs(mousex[in]) > limit)
-			limit = abs(mousex[in]);
-		if (abs(mousey[in]) > limit)
-			limit = abs(mousey[in]);
-
-		const int scaledx = (mousex[in] * (MAX_HISTORY_TICS / 2)) / limit;
-		const int scaledy = (mousey[in] * (MAX_HISTORY_TICS / 2)) / limit;
-
-		argb_t color;
-
-		if (i == 0)
-			color = V_GetDefaultPalette()->basecolors[160];
+		if (mType == TYPE_PLOT)
+		{
+			draw_pixel(x, y, colors[age == 0 ? COLOR_NEWEST : COLOR_FADE + (age / 2)]);
+		}
 		else
-			color = V_GetDefaultPalette()->basecolors[80 + i/2];
-
-		screen->Clear(xc + scaledx - 1, yc - scaledy - 1, xc + scaledx, yc - scaledy, color);
-	}
-}
-
-void MouseGraph::drawLine(int x1, int y1)
-{
-	int limit = 128;
-
-	const int x2 = x1 + MAX_HISTORY_TICS;
-	const int y2 = y1 + MAX_HISTORY_TICS;
-	const int xc = ((x2 - x1) / 2) + x1;
-	const int yc = ((y2 - y1) / 2) + y1;
-
-	// Draw the background
-	const argb_t bgcolor1(V_GetDefaultPalette()->basecolors[187]);
-	const argb_t bgcolor2(V_GetDefaultPalette()->basecolors[207]);
-
-	const argb_t color1(V_GetDefaultPalette()->basecolors[200]);
-	const argb_t color2(V_GetDefaultPalette()->basecolors[176]);
-
-	screen->Clear(xc - 1, y1, xc, y2, bgcolor1);
-	screen->Clear(x1, yc - 1, x2, yc, bgcolor2);
-
-	for (int i = MAX_HISTORY_TICS - 1;i >= 0;i--)
-	{
-		const int in = (MAX_HISTORY_TICS + this->index - i) % MAX_HISTORY_TICS;
-
-		if (abs(mousex[in]) > limit)
-			limit = abs(mousex[in]);
-		if (abs(mousey[in]) > limit)
-			limit = abs(mousey[in]);
-
-		const int scaledx = (mousex[in] * (MAX_HISTORY_TICS / 2)) / limit;
-		const int scaledy = (mousey[in] * (MAX_HISTORY_TICS / 2)) / limit;
-
-		screen->Clear(x1 + i - 1, yc - scaledy - 1, x1 + i, yc - scaledy, color1);
-		screen->Clear(xc + scaledx - 1, y2 - i - 1, xc + scaledx, y2 - i, color2);
+		{
+			// Y goes from left to right and X from bottom to top, newest first.
+			draw_pixel(box.min.x + age, y, colors[COLOR_LINE_Y]);
+			draw_pixel(x, box.max.y - age, colors[COLOR_LINE_X]);
+		}
 	}
 }

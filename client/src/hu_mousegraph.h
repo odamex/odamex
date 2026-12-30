@@ -22,24 +22,35 @@
 
 #pragma once
 
-class MouseGraph {
+#include "v_basegraph.h"
+
+//
+// MouseGraph
+//
+// The most recent mouse movements, as shown by hud_mousegraph.
+//
+class MouseGraph final : public BaseGraph
+{
 public:
-	static constexpr char TYPE_OFF = 0;
-	static constexpr char TYPE_LINE = 1;
-	static constexpr char TYPE_PLOT = 2;
+	static constexpr int TYPE_OFF = 0;
+	static constexpr int TYPE_LINE = 1; // X and Y over time.
+	static constexpr int TYPE_PLOT = 2; // X against Y.
 
-	MouseGraph();
+	MouseGraph() noexcept;
 	void append(int x, int y);
-	void draw(int type = 0);
+	void draw(int type);
+
+protected:
+	void drawSamples(const rectInt_t& box) const override;
+	void drawLabels(const rectInt_t& box) const override;
+
 private:
-	static constexpr int MAX_HISTORY_TICS = 64;
+	// Offset of a value from the center of the graph in pixels.
+	[[nodiscard]] int getOffset(double value) const;
 
-	int index;
-	int mousex[MouseGraph::MAX_HISTORY_TICS];
-	int mousey[MouseGraph::MAX_HISTORY_TICS];
-
-	void drawPlot(int x, int y);
-	void drawLine(int x, int y);
+	samples_t mSamplesX{};
+	samples_t mSamplesY{};
+	int       mType = TYPE_OFF;
 };
 
 extern MouseGraph mousegraph;

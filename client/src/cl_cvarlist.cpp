@@ -572,8 +572,9 @@ CVAR(			lookstrafe, "0", "Strafe with mouse",
 CVAR(			m_filter, "0", "Smooth mouse input",
 				CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
 
-CVAR(			hud_mousegraph, "0", "Display mouse values",
-				CVARTYPE_BOOL, CVAR_CLIENTARCHIVE)
+CVAR_RANGE(		hud_mousegraph, "0", "Display mouse values.\n1: X and Y over time.\n2: X against Y.",
+				// NOLINTNEXTLINE(readability-magic-numbers) - cvar range
+				CVARTYPE_BYTE, CVAR_CLIENTARCHIVE | CVAR_NOENABLEDISABLE, 0.0f, 2.0f)
 
 CVAR(			idmypos, "0", "Shows current player position on map",
 				CVARTYPE_BOOL, CVAR_NULL)

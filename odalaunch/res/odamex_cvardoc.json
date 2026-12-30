@@ -1541,11 +1541,13 @@
          "type" : "boolean"
       },
       {
-         "default" : false,
-         "flags" : [ "CLIENTARCHIVE" ],
-         "helptext" : "Display mouse values",
+         "default" : 0,
+         "flags" : [ "NOENABLEDISABLE", "CLIENTARCHIVE" ],
+         "helptext" : "Display mouse values.\n1: X and Y over time.\n2: X against Y.",
+         "max" : 2,
+         "min" : 0,
          "name" : "hud_mousegraph",
-         "type" : "boolean"
+         "type" : "integer"
       },
       {
          "default" : 1,
