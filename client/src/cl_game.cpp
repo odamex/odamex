@@ -1026,12 +1026,12 @@ void G_Ticker (void)
 	if (demoplayback)
 		G_ReadDemoTiccmd(); // play all player commands
 
+	netgraph.start(I_GetTime());
+
 	if(netdemo.isPlaying())
 	{
 		netdemo.readMessages(&net_message);
 	}
-
-	netgraph.start(I_GetTime());
 
 	if (connected and not simulated_connection)
 	{
