@@ -51,6 +51,7 @@ function BuildX86 {
         -DBUILD_OR_FAIL=1 `
         -DBUILD_CLIENT=1 -DBUILD_SERVER=1 `
         -DBUILD_MASTER=1 -DBUILD_LAUNCHER=1 `
+        -DBUILD_SHIM=1 `
         -DODAMEX_UPDATE_CVARDOCS=0
     cmake.exe --build . --config RelWithDebInfo
 
@@ -137,7 +138,9 @@ function CopyFilesX86 {
         "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\wxmsw32u_core_vc14x.dll", `
         "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\wxmsw32u_html_vc14x.dll", `
         "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\wxmsw32u_xrc_vc14x.dll", `
-        "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\odasrv.exe" `
+        "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\odasrv.exe", `
+        "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\odashim.exe", `
+        "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\discord_game_sdk.dll" `
         -Destination "${X86Dir}\"
 
     # Get VC++ Redist
@@ -176,6 +179,9 @@ function ZipDebugX86 {
     Copy-Item -Force -Path `
         "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\odalaunch.pdb" `
         -Destination "${OutputDir}\odalaunch-x86-${OdamexVersion}${OdamexTestSuffix}.pdb"
+    Copy-Item -Force -Path `
+        "${CurrentDir}\BuildX86\odamex\RelWithDebInfo\odashim.pdb" `
+        -Destination "${OutputDir}\odashim-x86-${OdamexVersion}${OdamexTestSuffix}.pdb"
 
     7z.exe a `
         "${PdbDir}\odamex-debug-pdb-${OdamexVersion}${OdamexTestSuffix}-x86.zip" `

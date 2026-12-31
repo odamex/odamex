@@ -21,6 +21,8 @@ Copy-Item -Path `
     ".\odamex\RelWithDebInfo\odalaunch.exe", `
     ".\odamex\RelWithDebInfo\odalaunch.pdb", `
     ".\odamex\RelWithDebInfo\*.dll", `
+    ".\odamex\RelWithDebInfo\odashim.exe", `
+    ".\odamex\RelWithDebInfo\discord_game_sdk.dll", `
     ".\odamex\RelWithDebInfo\odamex.wad", `
     "C:\Windows\System32\msvcp140.dll", `
     "C:\Windows\System32\vcruntime140.dll", `

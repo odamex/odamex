@@ -34,6 +34,7 @@
 #include "f_finale.h"
 #include "g_game.h"
 #include "g_levelstate.h"
+#include "g_gametype.h"
 #include "g_mapinfo.h"
 #include "gi.h"
 #include "g_skill.h"
@@ -60,10 +61,10 @@ END_DISABLE_WARNING_GNU
 #include "wi_stuff.h"
 #include "z_zone.h"
 #include "m_wdlstats.h"
+#include "i_shims.h"
 #include "g_spree.h"
 #include "g_deathspot.h"
 #include "g_keepweapons.h"
-#include "g_gametype.h"
 #include "freecam.h"
 
 
@@ -79,6 +80,7 @@ EXTERN_CVAR(sv_monstersrespawn)
 EXTERN_CVAR(sv_gravity)
 EXTERN_CVAR(sv_aircontrol)
 EXTERN_CVAR(g_resetinvonexit)
+EXTERN_CVAR(sv_timelimit)
 EXTERN_CVAR(cl_noclip_spectator)
 
 // Start time for timing demos
@@ -91,6 +93,7 @@ extern bool r_underwater;
 
 extern int mousex, mousey, joyforward, joystrafe, joyturn, joylook, Impulse;
 extern bool sendpause, sendsave, sendcenterview;
+extern time_t instanceLaunchTime;
 
 //
 // G_InitNew
@@ -191,6 +194,90 @@ void G_DoNewGame (void)
 
 	G_InitNew(d_mapname);
 	gameaction = ga_nothing;
+}
+
+extern std::string defdemoname;
+
+std::string G_GetPlayerState()
+{
+	if (demoplayback)
+	{
+		return "Viewing " + ::defdemoname;
+	}
+
+	if (consoleplayer().spectator)
+	{
+		return "Spectating";
+	}
+
+	if (consoleplayer().QueuePosition > 0)
+	{
+		return "In Queue";
+	}
+
+	if (G_IsLivesGame() and consoleplayer().lives == 0)
+	{
+		return "Dead";
+	}
+
+	return "In Game";
+}
+
+int64_t G_GetRoundStartTime()
+{
+	if (not multiplayer or demoplayback or sv_timelimit <= 0 or
+	    ::levelstate.getState() == LevelState::WARMUP or
+	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN or
+	    ::levelstate.getState() == LevelState::WARMUP_FORCED_COUNTDOWN)
+		return instanceLaunchTime;
+
+	return static_cast<int64_t>(std::time(nullptr)) - (::level.time / TICRATE);
+}
+
+int64_t G_GetRoundEndTime()
+{
+	if (not multiplayer or demoplayback or sv_timelimit <= 0 or
+	    ::levelstate.getState() == LevelState::WARMUP or
+	    ::levelstate.getState() == LevelState::WARMUP_COUNTDOWN or
+	    ::levelstate.getState() == LevelState::WARMUP_FORCED_COUNTDOWN)
+		return 0;
+
+	int64_t const time =
+		static_cast<int64_t>(std::time(nullptr)) -
+		(::level.time / TICRATE) +
+		(G_GetEndingTic() / TICRATE);
+
+	return time;
+}
+
+StatusUpdate G_GameStatusUpdate()
+{
+	StatusUpdate update = {};
+	std::string const wadlevelstr = G_GetWadMapSummary();
+	std::string const mode = G_GetGameMode();
+	std::string const state = G_GetPlayerState();
+	std::string stats;
+
+	if (state == "In Game" or state == "Dead")
+	{
+		stats = G_GetPlayerStatLineForMode();
+	}
+
+	update.current_size = G_GetCurrentPlayerCount();
+	update.max_size = G_GetMaxServerPlayerCount();
+	update.join_secret = "";
+	update.party_id = "";
+	update.start = G_GetRoundStartTime();
+	update.end = G_GetRoundEndTime();
+	update.privacy = Private;
+	update.small_image = G_GetSmallIconForMode();
+	update.small_image_text = stats; // X Kills / X Damage [[/ X Other Stats],[]...]
+	update.large_image = G_GetMainIconForMode();
+	update.large_image_text = wadlevelstr; // WAD, WAD | MAPXX - Map Name
+	update.details = mode + G_GetScoreForModes();
+	update.state = G_GetPlayerState();
+
+	return update;
 }
 
 void G_InitNew (const char *mapname)

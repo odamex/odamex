@@ -35,3 +35,6 @@
 [submodule "libraries/cpptrace"]
 	path = libraries/cpptrace
 	url = https://github.com/jeremy-rifkin/cpptrace.git
+[submodule "libraries/asio"]
+	path = libraries/asio
+	url = https://github.com/chriskohlhoff/asio.git

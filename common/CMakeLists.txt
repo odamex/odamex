@@ -16,7 +16,7 @@ if (HAVE_BACKTRACE)
     target_compile_definitions(odacommon INTERFACE HAVE_BACKTRACE)
 endif()
 
-target_link_libraries(odacommon INTERFACE odaproto fmt::fmt tinylibs ZLIB::ZLIB minilzo cpptrace::cpptrace)
+target_link_libraries(odacommon INTERFACE odaproto fmt::fmt tinylibs ZLIB::ZLIB minilzo cpptrace::cpptrace asio::asio)
 
 if (WIN32)
     target_link_libraries(odacommon INTERFACE winmm wsock32 shlwapi)

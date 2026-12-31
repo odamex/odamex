@@ -62,6 +62,7 @@
 #include "hu_stuff.h"
 #include "p_acs.h"
 #include "i_input.h"
+#include "i_shims.h"
 #include "i_time.h"
 #include "msg_pack.h"
 
@@ -174,6 +175,8 @@ EXTERN_CVAR (cl_noclip_spectator)
 EXTERN_CVAR (cl_interp)
 EXTERN_CVAR (cl_serverdownload)
 EXTERN_CVAR (cl_forcedownload)
+
+EXTERN_CVAR(cl_shim)
 
 // [SL] Force enemies to have the specified color
 EXTERN_CVAR (r_forceenemycolor)
@@ -885,6 +888,10 @@ void CL_StepTics(unsigned int count)
 		Maplist_Runtic();
 
 		OInterpolation::getInstance().ticGameInterpolation();
+		if (cl_shim)
+		{
+			OShim::getInstance().Shim_tick();
+		}
 
 		G_Ticker ();
 
@@ -907,6 +914,8 @@ void CL_StepTics(unsigned int count)
 void CL_DisplayTics()
 {
 	I_GetEvents(true);
+	if (cl_shim)
+		I_ProcessShim();
 	D_Display();
 }
 
