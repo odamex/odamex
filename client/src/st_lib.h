@@ -21,6 +21,11 @@
 
 #pragma once
 
+#include "r_defs.h"	// patch_t
+#include "w_wad.h"	// lumpHandle_t
+
+class IWindowSurface;
+
 //
 // Background and foreground screen numbers
 //
@@ -53,10 +58,25 @@ class StatusBarWidgetNumber : StatusBarWidget_Base
 {
   protected:
 
-	void drawPatch(int x, int y, const patch_t* p)
+	// Draws a patch and grows the area this widget has drawn over to cover it.
+	void drawPatch(int x, int y, const patch_t* p);
+
+  private:
+	// The area the last number was drawn over, which a patch's size and offsets
+	// can take past the space a number is laid out in.
+	struct drawnarea_t
 	{
-		StatusBarWidget_Base::drawPatch(x, y, p);
-	}
+		int x1 = 0;
+		int y1 = 0;
+		int x2 = 0;
+		int y2 = 0;
+		bool empty = true;
+
+		// grows the area to cover the rectangle
+		void add(int ax1, int ay1, int ax2, int ay2);
+	};
+
+	drawnarea_t m_drawn;
 
   public:
 	// upper right-hand corner
