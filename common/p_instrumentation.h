@@ -72,7 +72,7 @@ enum class SimTimer : uint8_t
 	HORDE,            // The horde game mode.
 	PARTICLES,        // Moving particles.
 	EFFECTS,          // Creating particles.
-	COUNT
+	COUNT,
 };
 
 // Indexed by SimTimer.
@@ -110,7 +110,7 @@ enum class SimCategory : uint8_t
 	SOUND,      // Sound effects and music.
 #endif
 	OTHER,      // Anything not covered by another category.
-	COUNT
+	COUNT,
 };
 
 constexpr size_t NUM_SIM_CATEGORIES = static_cast<size_t>(SimCategory::COUNT);

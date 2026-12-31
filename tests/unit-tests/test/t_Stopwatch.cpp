@@ -129,8 +129,10 @@ TEST(StopwatchSelfTimes, ExcludeCallsAndHandleRecursion)
     self_times.Enable();
 
     // a calls b, which calls a again.
-    std::array clocks = {StopwatchClock(100), StopwatchClock(110), StopwatchClock(130),
-                         StopwatchClock(170), StopwatchClock(250), StopwatchClock(410)};
+    std::array clocks = {
+        StopwatchClock(100), StopwatchClock(110), StopwatchClock(130),
+        StopwatchClock(170), StopwatchClock(250), StopwatchClock(410),
+    };
     std::array<StopwatchSelfScope, 3> scopes;
     scopes[0].start(self_times, 0, clocks[0]);
     scopes[1].start(self_times, 1, clocks[1]);

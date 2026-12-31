@@ -67,26 +67,28 @@ struct graphColor_t
 
 // Frame phase colors
 // NOLINTBEGIN(readability-magic-numbers) - RGB values
-constexpr std::array<graphColor_t, 18> GRAPH_COLORS = {{
-	{.r = 0xe6, .g = 0x9f, .b = 0x00},
-	{.r = 0xf0, .g = 0xe4, .b = 0x42},
-	{.r = 0x00, .g = 0x72, .b = 0xb2},
-	{.r = 0x56, .g = 0xb4, .b = 0xe9},
-	{.r = 0xb3, .g = 0xe0, .b = 0xf7},
-	{.r = 0xcc, .g = 0x79, .b = 0xa7},
-	{.r = 0x00, .g = 0x9e, .b = 0x73},
-	{.r = 0x90, .g = 0x90, .b = 0x90},
-	{.r = 0x58, .g = 0x58, .b = 0x58},
-	{.r = 0xd5, .g = 0x5e, .b = 0x00},
-	{.r = 0x9a, .g = 0xcd, .b = 0x32},
-	{.r = 0x8a, .g = 0x5f, .b = 0xc8},
-	{.r = 0xff, .g = 0xff, .b = 0xff},
-	{.r = 0xff, .g = 0x40, .b = 0x40},
-	{.r = 0x40, .g = 0xff, .b = 0xd0},
-	{.r = 0x9c, .g = 0x6b, .b = 0x3c},
-	{.r = 0xff, .g = 0xc8, .b = 0xa0},
-	{.r = 0x50, .g = 0x50, .b = 0xff},
-}};
+constexpr std::array<graphColor_t, 18> GRAPH_COLORS = {
+	{
+		{.r = 0xe6, .g = 0x9f, .b = 0x00},
+		{.r = 0xf0, .g = 0xe4, .b = 0x42},
+		{.r = 0x00, .g = 0x72, .b = 0xb2},
+		{.r = 0x56, .g = 0xb4, .b = 0xe9},
+		{.r = 0xb3, .g = 0xe0, .b = 0xf7},
+		{.r = 0xcc, .g = 0x79, .b = 0xa7},
+		{.r = 0x00, .g = 0x9e, .b = 0x73},
+		{.r = 0x90, .g = 0x90, .b = 0x90},
+		{.r = 0x58, .g = 0x58, .b = 0x58},
+		{.r = 0xd5, .g = 0x5e, .b = 0x00},
+		{.r = 0x9a, .g = 0xcd, .b = 0x32},
+		{.r = 0x8a, .g = 0x5f, .b = 0xc8},
+		{.r = 0xff, .g = 0xff, .b = 0xff},
+		{.r = 0xff, .g = 0x40, .b = 0x40},
+		{.r = 0x40, .g = 0xff, .b = 0xd0},
+		{.r = 0x9c, .g = 0x6b, .b = 0x3c},
+		{.r = 0xff, .g = 0xc8, .b = 0xa0},
+		{.r = 0x50, .g = 0x50, .b = 0xff},
+	},
+};
 // NOLINTEND(readability-magic-numbers)
 
 // What to show in a graph.
@@ -213,9 +215,11 @@ StopwatchGraph::StopwatchGraph(std::string title, graphOptions_t options,
 		// Anything that isn't a phase is sorted properly after it was run.
 		const int phase =
 		    isSim ? P_GetSimCategoryIndex(*stopwatch) : V_GetFramePhaseIndex(*stopwatch);
-		mSeries.push_back({.stopwatch = stopwatch,
-		                   .phase = phase,
-		                   .isPhase = std::cmp_less(phase, isSim ? NUM_SIM_CATEGORIES : NUM_FRAME_PHASES)});
+		mSeries.push_back({
+			.stopwatch = stopwatch,
+			.phase = phase,
+			.isPhase = std::cmp_less(phase, isSim ? NUM_SIM_CATEGORIES : NUM_FRAME_PHASES),
+		});
 	}
 	if (mOptions.category != nullptr)
 		mSeries.push_back({.phase = std::numeric_limits<int>::max()}); // Always the last.
@@ -673,11 +677,12 @@ BEGIN_COMMAND(instpreset)
 	if (group != nullptr)
 	{
 		// The functions call each other, so only their self times can be stacked.
-		V_AddStopwatchGraph(title, group->stopwatches,
-		                    {.isSim = is_sim,
-		                     .stacked = not inclusive,
-		                     .selfTime = not inclusive,
-		                     .category = inclusive ? nullptr : group->category});
+		V_AddStopwatchGraph(title, group->stopwatches, {
+			.isSim = is_sim,
+			.stacked = not inclusive,
+			.selfTime = not inclusive,
+			.category = inclusive ? nullptr : group->category,
+		});
 		return;
 	}
 

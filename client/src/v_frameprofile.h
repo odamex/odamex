@@ -45,7 +45,7 @@ enum class FramePhase : uint8_t
 	PRESENT,    // Copying the frame to the window, including waiting for vsync.
 	OTHER,      // Anything not covered by another phase.
 	IDLE,       // Sleeping until the next tic or frame is due (vsync/fps limit).
-	COUNT
+	COUNT,
 };
 
 constexpr size_t NUM_FRAME_PHASES = static_cast<size_t>(FramePhase::COUNT);
@@ -180,7 +180,7 @@ enum class FrameTimer : uint8_t
 	FINISH_UPDATE,       // Everything needed to show the frame.
 	UPDATE_TEXTURE,      // Uploading the frame to the graphics card.
 	RENDER_PRESENT,      // Showing the frame, including waiting for vsync.
-	COUNT
+	COUNT,
 };
 
 // Indexed by FrameTimer.
