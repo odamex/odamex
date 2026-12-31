@@ -131,6 +131,7 @@ bool StopwatchManager::StartRecording(const std::string& i_filepath)
 	}
 
 	m_outFile.reset();
+	m_activeRecordingWatches.clear();
 	return false;
 }
 

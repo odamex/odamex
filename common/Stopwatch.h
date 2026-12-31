@@ -49,9 +49,14 @@ class Stopwatch
 		}
 
 		/// Disables time measurement using this stopwatch.
+		/// Any interval in progress is abandoned, so that it isn't still counting
+		/// when the stopwatch is enabled again.
 		void Disable()
 		{
-			m_isEnabled = false;
+			m_isEnabled         = false;
+			m_isRunning         = false;
+			m_duration          = 0;
+			m_completedDuration = 0;
 		}
 
 		[[ nodiscard ]]
@@ -66,10 +71,8 @@ class Stopwatch
 		{
 			if (m_isEnabled and not m_isRunning)
 			{
-				m_startTime = I_GetTime();
-				m_endTime   = 0;
-				m_duration  = 0;
-				m_isRunning = true;
+				m_duration = 0;
+				Restart();
 			}
 		}
 
@@ -79,8 +82,20 @@ class Stopwatch
 		{
 			if (m_isEnabled and not m_isRunning)
 			{
+				Restart(I_GetTime());
+			}
+		}
+
+		/// Resume a stopped time interval as of the given time.
+		///
+		/// Passing the same time to one stopwatch's Stop and
+		/// another's Restart leaves no gap between them.
+		void Restart(uint64_t i_now)
+		{
+			if (m_isEnabled and not m_isRunning)
+			{
 				// We leave m_duration unmodified here so that the new interval adds to it.
-				m_startTime = I_GetTime();
+				m_startTime = i_now;
 				m_endTime   = 0;
 				m_isRunning = true;
 			}
@@ -91,7 +106,16 @@ class Stopwatch
 		{
 			if (m_isEnabled and m_isRunning)
 			{
-				m_endTime   = I_GetTime();
+				Stop(I_GetTime());
+			}
+		}
+
+		/// End the current time interval as of the given time.
+		void Stop(uint64_t i_now)
+		{
+			if (m_isEnabled and m_isRunning)
+			{
+				m_endTime   = i_now;
 				m_duration += m_endTime - m_startTime;  // += so that restarted intervals work.
 				m_isRunning = false;
 			}
