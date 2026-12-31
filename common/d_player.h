@@ -364,7 +364,7 @@ public:
 	//                 We do NOT want to validate prematurely lest we create sector hell for them.  For this reason
 	//                 the server queues up the validation requests with the Player Inputs, and the one we see
 	//                 here is the "active" one that correlates with cmd.
-	std::unordered_set<size_t> predictedSectorMotionStart;
+	std::unordered_set<size_t, std::identity> predictedSectorMotionStart;
 
 	// Client:  Indicate that we want the server to send us a PlayerInfo for inventory validation.
 	//          Cleared when the command is packed.
