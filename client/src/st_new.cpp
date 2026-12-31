@@ -814,6 +814,7 @@ void drawProtos()
 	// Starting y is five rows from the top.
 	const int top = 7 * 5;
 	const float scale = 0.75f;
+	const int inputx = 170; // right edge of the recorded PlayerInput
 	int y = top;
 
 	const int indent = V_StringWidth(" >");
