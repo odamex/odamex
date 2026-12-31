@@ -35,6 +35,7 @@
 #include "r_voxel.h"
 #include "st_stuff.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 #include "stats.h"
 #include "z_zone.h"
 #include "i_video.h"
@@ -1148,6 +1149,7 @@ void R_SetSkyForegroundDrawFuncs()
 //
 void R_RenderView(AActor::AActorPtr *cam)
 {
+	FramePhaseScope phase(FramePhase::SETUP);
 
 	// Recalculate the viewing window dimensions, if needed.
 	if (setsizeneeded)
@@ -1192,6 +1194,9 @@ void R_RenderView(AActor::AActorPtr *cam)
 	// [RH] Setup particles for this frame
 	R_FindParticleSubsectors();
 
+	// R_Subsector and the drawing functions time their own phases.
+	phase.change(FramePhase::BSP);
+
     // [Russell] - From zdoom 1.22 source, added camera pointer check
 	// Never draw the player unless in chasecam mode
 	if (camera and camera->player and not (camera->player->cheats & CF_CHASECAM))
@@ -1204,6 +1209,8 @@ void R_RenderView(AActor::AActorPtr *cam)
 	else
 		R_RenderBSPNode(numnodes - 1);	// The head node is the last node output.
 
+	phase.change(FramePhase::WORLD_PREP);
+
 	VX_NearbySprites();
 
 	R_DrawPlanes();
@@ -1211,6 +1218,7 @@ void R_RenderView(AActor::AActorPtr *cam)
 	R_DrawMasked();
 
 	// NOTE(jsd): Full-screen status color blending:
+	phase.change(FramePhase::WORLD_DRAW);
 	int blend_alpha = int(blend_color.geta() * 255.0f);
 	if (surface->getBitsPerPixel() == 32 && blend_alpha > 0)
 	{
@@ -1218,6 +1226,7 @@ void R_RenderView(AActor::AActorPtr *cam)
 						viewwindowx, viewwindowy, viewwidth, viewheight);
 	}
 
+	phase.change(FramePhase::SETUP);
 	OInterpolation::getInstance().endGameInterpolation();
 }
 

@@ -36,6 +36,7 @@
 
 // State.
 #include "r_state.h"
+#include "v_frameprofile.h"
 #include "v_palette.h"
 
 EXTERN_CVAR (r_particles)
@@ -726,6 +727,8 @@ EXTERN_CVAR(r_thingsectorlight)
 //
 void R_Subsector (int num)
 {
+	const FramePhaseScope phase(FramePhase::WORLD_PREP);
+
 	sector_t     tempsec;				// killough 3/7/98: deep water hack
 	int          floorlightlevel;		// killough 3/16/98: set floor lightlevel
 	int          ceilinglightlevel;		// killough 4/11/98

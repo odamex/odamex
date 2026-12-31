@@ -46,6 +46,7 @@
 #include "m_alloc.h"
 #include "i_video.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #include "m_vectors.h"
 
@@ -504,6 +505,8 @@ visplane_t* R_CheckPlane(visplane_t* pl, int start, int stop)
 //
 void R_MakeSpans(visplane_t *pl, void(*spanfunc)(int, int, int))
 {
+	const FramePhaseScope phase(FramePhase::WORLD_DRAW);
+
 	for (int x = pl->minx; x <= pl->maxx + 1; x++)
 	{
 		unsigned int t1 = pl->top[x-1];
@@ -991,7 +994,10 @@ static void R_RenderPortalView(visplane_t* pl)
 	firstvissprite = vissprite_p;
 	firstdrawseg = ds_p++;
 
-	R_RenderBSPNode(numnodes - 1);
+	{
+		const FramePhaseScope phase(FramePhase::BSP);
+		R_RenderBSPNode(numnodes - 1);
+	}
 	R_DrawPlanes();
 	R_DrawDiscoveredPortals();
 	R_DrawMasked();

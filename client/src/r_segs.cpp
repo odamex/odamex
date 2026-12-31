@@ -33,6 +33,7 @@
 #include "r_local.h"
 #include "r_sky.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #include "m_vectors.h"
 
@@ -385,6 +386,8 @@ void R_RenderColumnRange(int start, int stop, int* top, int* bottom,
 {
 	if (start > stop)
 		return;
+
+	const FramePhaseScope phase(FramePhase::WORLD_DRAW);
 
 	if (calc_light)
 	{

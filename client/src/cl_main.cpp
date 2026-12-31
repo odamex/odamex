@@ -59,6 +59,7 @@
 #include "clc_message.h"
 #include "g_levelstate.h"
 #include "v_text.h"
+#include "v_frameprofile.h"
 #include "hu_stuff.h"
 #include "p_acs.h"
 #include "i_input.h"
@@ -906,8 +907,15 @@ void CL_StepTics(unsigned int count)
 //
 void CL_DisplayTics()
 {
-	I_GetEvents(true);
-	D_Display();
+	{
+		const FramePhaseScope phase(FramePhase::SETUP);
+
+		I_GetEvents(true);
+		D_Display();
+	}
+
+	// The stopwatches are sampled right after this returns.
+	V_EndFrameProfile();
 }
 
 //
@@ -915,6 +923,8 @@ void CL_DisplayTics()
 //
 void CL_RunTics()
 {
+	const FramePhaseScope phase(FramePhase::SIMULATION);
+
 	const std::string cmd = M_ConsoleInput();
 	if (cmd.length())
 		AddCommandString(cmd);

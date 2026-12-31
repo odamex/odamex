@@ -30,6 +30,7 @@
 
 #include "i_video.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #if defined(SDL20)
 #include "i_video_sdl20.h"
@@ -1336,6 +1337,8 @@ void I_FinishUpdate()
 		// draws a disk loading icon in the lower right corner
 		if (gametic <= loading_icon_expire)
 			I_BlitLoadingIcon();
+
+		const FramePhaseScope phase(FramePhase::PRESENT);
 
 		// Handle blitting our 8bpp surface to the 32bpp video window surface
 		if (converted_surface)

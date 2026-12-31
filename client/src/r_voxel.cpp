@@ -44,6 +44,7 @@
 #include "r_interp.h"
 #include "r_local.h"
 #include "r_voxel.h"
+#include "v_frameprofile.h"
 #include "w_wad.h"
 #include "z_zone.h"
 
@@ -1465,6 +1466,8 @@ void VX_DrawVoxel(vissprite_t* spr)
 		spr->x2--;
 	if (spr->x1 > spr->x2)
 		return;
+
+	const FramePhaseScope phase(FramePhase::WORLD_DRAW);
 
 	const unsigned int ang = (spr->voxel->angle + ANG90) >> ANGLETOFINESHIFT;
 	const fixed_t c = finecosine[ang];

@@ -51,6 +51,7 @@ END_DISABLE_WARNING_GNU
 #include "w_wad.h"
 #include "s_sound.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 #include "f_finale.h"
 #include "f_wipe.h"
 #include "m_argv.h"
@@ -252,6 +253,8 @@ void D_Display()
 
 	BEGIN_STAT(D_Display);
 
+	FramePhaseScope phase(FramePhase::SETUP);
+
 	// video mode must be changed before surfaces are locked in I_BeginUpdate
 	V_AdjustVideoMode();
 
@@ -273,6 +276,9 @@ void D_Display()
 	// We always want to service downloads, even outside of a specific
 	// download gamestate.
 	CL_DownloadTick();
+
+	// R_RenderView and I_FinishUpdate time their own phases.
+	phase.change(FramePhase::HUD);
 
 	switch (gamestate)
 	{

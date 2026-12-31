@@ -39,6 +39,7 @@
 #include "c_console.h"
 
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #include "cmdlib.h"
 #include "s_sound.h"
@@ -238,6 +239,7 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 
 	if (vis->patch == NO_PARTICLE)
 	{
+		const FramePhaseScope phase(FramePhase::WORLD_DRAW);
 		R_DrawParticle(vis);
 		return;
 	}
