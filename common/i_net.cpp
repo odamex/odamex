@@ -953,6 +953,7 @@ static void InitNetMessageFormats()
 	MSG_INFO(svc_configureavatar);
 	MSG_INFO(svc_wakeupmobj);
 	MSG_INFO(svc_sharekeys);
+	MSG_INFO(svc_announcerevent);
 
 	MSG_INFO(clc_playerinput);
 	MSG_INFO(clc_netdemocap);

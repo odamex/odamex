@@ -149,6 +149,7 @@ static void InitMap()
 	MapProto(svc_configureavatar, odaproto::svc::ConfigureAvatar::descriptor());
 	MapProto(svc_wakeupmobj,      odaproto::svc::WakeupMobj::descriptor());
 	MapProto(svc_sharekeys,       odaproto::svc::ShareKeys::descriptor());
+	MapProto(svc_announcerevent,  odaproto::svc::AnnouncerEvent::descriptor());
 
 	// Client-originated:
 

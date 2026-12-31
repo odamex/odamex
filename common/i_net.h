@@ -300,6 +300,7 @@ enum msg_t
 	svc_configureavatar,
 	svc_wakeupmobj,
 	svc_sharekeys,
+	svc_announcerevent,
 
 	// Client-originated messages
 	//

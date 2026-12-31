@@ -30,6 +30,7 @@
 #include "p_horde.h"
 #include "g_spree.h"
 #include "freecam.h"
+#include "g_announcer.h"
 
 //
 // P_AtInterval
@@ -98,6 +99,14 @@ void P_Ticker (bool runAllThinkers)
 	P_RespawnSpecials ();
 
 	P_TicSprees();
+
+	// Announcements
+	P_FlushPendingAnnouncerSounds();
+	P_TickAnnouncerQueue();
+	P_CheckFightAnnouncement();
+	P_CheckCountdownAnnouncements();
+	P_CheckTimeWarnings();
+
 
 	if (clientside)
 		P_RunEffects(); // [RH] Run particle effects
