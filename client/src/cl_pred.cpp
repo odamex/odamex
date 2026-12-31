@@ -43,7 +43,17 @@ void P_CalcHeight (player_t& player);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
+// If true, indicates we're running in a mode where we're re-evaluating a previous tic
+// or reconstructing history forward based on new information.  We need to suppress things that
+// unduely influence the game or the player's experience, such as sounds and various other
+// things that are outside of the scope of what we allow to be rolled back.
 bool isWorldRolledbackTic;
+
+// If true, indicates that we're "ahead" of the latest state from the server and anything
+// important that happens is a client-side anticipation of something that we expect to come in
+// from the server.  Those are things that will need to be verified, and we use this flag to
+// know when it's time to start preparing those validations.
+bool isPredicting;
 
 extern std::map<unsigned short, SectorSnapshotManager> sector_snaps;
 
@@ -687,8 +697,10 @@ bool CL_PredictWorld()
 	}
 
 	// Now we're doing the big final canonical client side update of player state,
-	// all thinkers, and sectors.  Disable the predicting control and do the gametic.
+	// all thinkers, and sectors.  Disable the sound, etc suppressions, and enable
+    // the true-prediction latch.
 	isWorldRolledbackTic = false;
+	isPredicting         = true;
 	CL_PredictLocalPlayer(gametic);
 
 	if (not mobjsHaveBeenPredicted)
@@ -700,6 +712,8 @@ bool CL_PredictWorld()
 
 	if (cl_predictsectors)
 		CL_PredictAllSectors(p);
+
+	isPredicting = false;           // All done!
 
 	// Special case:  The very first time that we move on account of a sector whose initial
 	//                snapshot just now showed up, but required multiple prediction tics,

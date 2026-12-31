@@ -102,6 +102,7 @@ bool unnatural_level_progression;
 bool clientside             = false;
 bool serverside             = true;
 bool isWorldRolledbackTic   = false;
+bool isPredicting           = false;
 
 baseapp_t baseapp = server;
 
