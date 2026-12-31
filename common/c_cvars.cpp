@@ -762,7 +762,7 @@ BEGIN_COMMAND (toggle)
 
     cvar_t* var = cvar_t::FindCVar(argv[1]);
 
-	if (var)
+	if (not var)
 	{
 		PrintFmt(PRINT_HIGH, "\"{}\" is unset.\n", argv[1]);
 	}
