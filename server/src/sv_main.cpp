@@ -1668,21 +1668,21 @@ void SV_BroadcastNoiseAlert(const sector_t& sector)
 	}
 }
 
-void SV_UpdateSector(client_t* cl, int sectornum)
+void SV_UpdateSector(client_t& cl, int sectornum)
 {
 	sector_t* sector = &sectors[sectornum];
 
 	// Only update moveable sectors to clients
 	if (sector != nullptr && sector->moveable)
 	{
-		cl->messenger->Reliable().Write (SVC_UpdateSector(*sector));
+		cl.messenger->Reliable().Write (SVC_UpdateSector(*sector));
 	}
 }
 
 void SV_BroadcastSector(int sectornum)
 {
 	for (auto& player : players)
-		SV_UpdateSector(&(player.client), sectornum);
+		SV_UpdateSector(player.client, sectornum);
 }
 
 void SV_UpdateSectorProperties(client_t* cl, int sectornum)
@@ -1706,7 +1706,7 @@ void SV_BroadcastSectorProperties(int sectornum)
 // SV_UpdateSectors
 // Update doors, floors, ceilings etc... that have at some point moved
 //
-void SV_UpdateSectors(client_t* cl)
+void SV_UpdateSectors(client_t& cl)
 {
 	for (int sectornum = 0; sectornum < numsectors; sectornum++)
 	{
@@ -1716,7 +1716,7 @@ void SV_UpdateSectors(client_t* cl)
 		if (!sector.SectorChanges)
 			continue;
 
-		cl->messenger->Reliable().Write (SVC_SectorProperties(sector));
+		cl.messenger->Reliable().Write (SVC_SectorProperties(sector));
 	}
 }
 
@@ -1760,14 +1760,14 @@ void SV_DestroyFinishedMovingSectors()
 // SV_SendMovingSectorUpdate
 //
 //
-uint64_t SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
+std::optional<uint64_t> SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
 {
 	if (not sector or not validplayer(player))
-		return 0;
+		return std::nullopt;
 
 	ptrdiff_t sectornum = sector - sectors;
 	if (sectornum < 0 or sectornum >= numsectors)
-		return 0;
+		return std::nullopt;
 
 	movertype_t floorMover   = SEC_INVALID;
 	movertype_t ceilingMover = SEC_INVALID;
@@ -1851,7 +1851,11 @@ uint64_t SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
 		}
 	}
 
-	return floorMover != SEC_INVALID or ceilingMover != SEC_INVALID ? static_cast<uint64_t>(sectornum) : 0;
+	if (floorMover != SEC_INVALID or ceilingMover != SEC_INVALID)
+	{
+		return sectornum;
+	}
+	return std::nullopt;
 }
 
 //
@@ -1865,17 +1869,24 @@ void SV_UpdateMovingSectors(player_t &player)
 	{
 		sector_t *sector = itr->sector;
 
-		const uint64_t movingSectorNumber = SV_SendMovingSectorUpdate(player, sector);
-		if (movingSectorNumber)
+		const auto movingSectorNumber = SV_SendMovingSectorUpdate(player, sector);
+		if (movingSectorNumber.has_value())
 		{
-			player.predictedSectorMotionStart.remove(movingSectorNumber);
+			player.predictedSectorMotionStart.erase(*movingSectorNumber);
 		}
 	}
 
-    // Anything that remains in predictedSectorMotionStart is something that the client believes it
-    // put into motion as a result of a preceding command that we processed from it.  If the sector
-    // is NOT in motion, then we simply need to send the current stationary state over.
-    player.predictedSectorMotionStart.clear();
+	// Anything that remains in predictedSectorMotionStart is something that the client believes it
+	// put into motion as a result of a preceding command that we processed from it.  If the sector
+	// is NOT in motion, then we simply need to send the current stationary state over.
+	for (const auto& sectorNum : player.predictedSectorMotionStart)
+	{
+		if (std::cmp_less(sectorNum, numsectors))
+		{
+			SV_UpdateSector(player.client, static_cast<int>(sectorNum));
+		}
+		player.predictedSectorMotionStart.clear();
+	}
 }
 
 
@@ -2048,7 +2059,7 @@ void SV_ClientFullUpdate(player_t &pl)
 	if (sv_gametype == GM_CTF)
 		CTF_Connect(pl);
 
-	SV_UpdateSectors(cl);
+	SV_UpdateSectors(*cl);
 
 	P_UpdateButtons(cl);
 
