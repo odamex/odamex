@@ -87,7 +87,6 @@ EXTERN_CVAR(vid_overscan)
 EXTERN_CVAR(vid_320x200)
 EXTERN_CVAR(vid_640x400)
 EXTERN_CVAR(vid_autoadjust)
-EXTERN_CVAR(vid_displayfps)
 EXTERN_CVAR(vid_ticker)
 EXTERN_CVAR(vid_widescreen)
 EXTERN_CVAR(sv_allowwidescreen)
@@ -1329,10 +1328,6 @@ void I_FinishUpdate()
 		// draws little dots on the bottom of the screen
 		if (vid_ticker)
 			V_DrawFPSTicker();
-
-		// Draws frame time and cumulative fps
-		if (vid_displayfps)
-			V_DrawFPSWidget();
 
 		// draws a disk loading icon in the lower right corner
 		if (gametic <= loading_icon_expire)

@@ -60,6 +60,7 @@
 #include "g_levelstate.h"
 #include "v_text.h"
 #include "v_frameprofile.h"
+#include "v_instgraph.h"
 #include "hu_stuff.h"
 #include "p_acs.h"
 #include "i_input.h"
@@ -866,6 +867,8 @@ void CL_StepTics(unsigned int count)
 		if (canceltics && canceltics--)
 			continue;
 
+		V_CountTic();
+
 		NetUpdate();
 
 		if (advancedemo)
@@ -924,6 +927,9 @@ void CL_DisplayTics()
 void CL_RunTics()
 {
 	const FramePhaseScope phase(FramePhase::SIMULATION);
+
+	// Graph the previous tic, which was sampled after this function returned.
+	V_SampleSimGraphs();
 
 	const std::string cmd = M_ConsoleInput();
 	if (cmd.length())

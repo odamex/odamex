@@ -24,10 +24,12 @@
 
 #include "odamex.h"
 
+#include <algorithm>
 #include <array>
 
 #include "m_instrumentation.h"
 #include "v_frameprofile.h"
+#include "v_instgraph.h"
 
 namespace
 {
@@ -54,6 +56,7 @@ const stopwatchPtr_t g_FrameStopwatch =
     DisplayInstr().CreateStopwatch("Disp_Frame");
 
 FramePhase g_CurrentPhase = FramePhase::OTHER;
+int g_TicCount = 0; // Number of gametics run during the current frame.
 dtime_t g_FrameEndTime = 0; // 0 while a frame is being timed.
 
 Stopwatch& V_GetPhaseStopwatch(FramePhase phase)
@@ -78,7 +81,22 @@ FramePhase V_SetFramePhase(FramePhase phase)
 	}
 
 	::g_CurrentPhase = phase;
+	Stopwatch::SetCurrentSection(static_cast<int>(phase));
 	return previous;
+}
+
+void V_CountTic()
+{
+	::g_TicCount++;
+}
+
+int V_GetFramePhaseIndex(const Stopwatch& stopwatch)
+{
+	if (&stopwatch == ::g_FrameStopwatch.get())
+		return -1;
+
+	const auto it = std::ranges::find(::g_PhaseStopwatches, &stopwatch, &stopwatchPtr_t::get);
+	return static_cast<int>(it - ::g_PhaseStopwatches.begin());
 }
 
 void V_EndFrameProfile()
@@ -98,5 +116,7 @@ void V_BeginFrameProfile()
 	::g_FrameStopwatch->Restart(::g_FrameEndTime);
 	V_GetPhaseStopwatch(::g_CurrentPhase).Restart(::g_FrameEndTime);
 
+	V_SampleDisplayGraphs(::g_TicCount, ::g_FrameEndTime);
+	::g_TicCount = 0;
 	::g_FrameEndTime = 0;
 }

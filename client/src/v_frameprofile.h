@@ -26,6 +26,8 @@
 #include <cstddef>
 #include <cstdint>
 
+class Stopwatch;
+
 enum class FramePhase : uint8_t
 {
 	// In the order a frame is produced.
@@ -63,10 +65,23 @@ void V_EndFrameProfile();
 //
 // V_BeginFrameProfile
 //
-// Begins timing the next frame with the time the last one ended.
+// Passes the samples of the frame that just ended on to the stopwatch graphs,
+// and begins timing the next frame with the time the last one ended.
 // Does nothing if no frame has ended since the last call.
 //
 void V_BeginFrameProfile();
+
+// Records that a gametic was run during the current frame.
+void V_CountTic();
+
+//
+// V_GetFramePhaseIndex
+//
+// Returns the position within the frame of the phase that is timed by the given
+// stopwatch, -1 for the stopwatch of the whole frame, or NUM_FRAME_PHASES if it
+// isn't used for a phase.
+//
+int V_GetFramePhaseIndex(const Stopwatch& stopwatch);
 
 //
 // FramePhaseScope
