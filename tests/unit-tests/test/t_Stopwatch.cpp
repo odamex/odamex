@@ -67,6 +67,24 @@ TEST(Stopwatch, DisableAbandonsInterval)
     EXPECT_EQ(watch.Sample(), 0u);
 }
 
+TEST(Stopwatch, RemembersFirstStart)
+{
+    Stopwatch watch("test");
+    watch.Enable();
+    Stopwatch::SetCurrentSection(3);
+    watch.Restart(100);
+    watch.Stop(150);
+    Stopwatch::SetCurrentSection(4);
+    watch.Restart(200);
+    watch.Stop(210);
+    watch.Sample();
+    EXPECT_EQ(watch.FirstStartTime(), 100u);
+    EXPECT_EQ(watch.Section(), 3);
+    watch.Sample();
+    EXPECT_EQ(watch.FirstStartTime(), 0u);
+    Stopwatch::SetCurrentSection(0);
+}
+
 TEST(StopwatchManager, FailedRecordingLeavesNoColumns)
 {
     const auto dir  = std::filesystem::path(testing::TempDir());

@@ -74,6 +74,9 @@ class StopwatchManager
 		bool StopRecording();
 
 		[[ nodiscard ]]
+		bool IsRecording() const { return m_outFile != nullptr; }
+
+		[[ nodiscard ]]
 		const std::string& GetFilename() const { return m_outFilename; }
 
 		[[ nodiscard ]]

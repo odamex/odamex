@@ -57,6 +57,7 @@ class Stopwatch
 			m_isRunning         = false;
 			m_duration          = 0;
 			m_completedDuration = 0;
+			m_firstStartTime    = 0;
 		}
 
 		[[ nodiscard ]]
@@ -98,6 +99,12 @@ class Stopwatch
 				m_startTime = i_now;
 				m_endTime   = 0;
 				m_isRunning = true;
+
+				if (m_firstStartTime == 0)
+				{
+					m_firstStartTime = i_now;
+					m_section        = s_currentSection;
+				}
 			}
 		}
 
@@ -132,10 +139,13 @@ class Stopwatch
 					// Someone forgot to stop their timer!
 					Stop();
 				}
-				m_completedDuration = m_duration;
-				m_startTime         = 0;
-				m_endTime           = 0;
-				m_duration          = 0;
+				m_completedDuration       = m_duration;
+				m_completedFirstStartTime = m_firstStartTime;
+				m_completedSection        = m_section;
+				m_startTime               = 0;
+				m_endTime                 = 0;
+				m_duration                = 0;
+				m_firstStartTime          = 0;
 				return m_completedDuration;
 			}
 			return 0;
@@ -149,12 +159,40 @@ class Stopwatch
 			return m_completedDuration;
 		}
 
+		/// Returns when the stopwatch was first started during the most recently
+		/// completed sample, or 0 if it wasn't started.
+		[[ nodiscard ]]
+		uint64_t FirstStartTime() const
+		{
+			return m_completedFirstStartTime;
+		}
+
+		/// Returns the section of the program that was current at FirstStartTime.
+		[[ nodiscard ]]
+		int Section() const
+		{
+			return m_completedSection;
+		}
+
+		/// Sets the section of the program that is currently running.
+		/// The meaning of the number is up to the program.
+		static void SetCurrentSection(int i_section)
+		{
+			s_currentSection = i_section;
+		}
+
 	protected:
+		static inline int s_currentSection { 0 };
+
 		std::string m_name;
 		uint64_t    m_startTime         { 0 };
 		uint64_t    m_endTime           { 0 };
 		uint64_t    m_duration          { 0 };
 		uint64_t    m_completedDuration { 0 };
+		uint64_t    m_firstStartTime    { 0 };
+		uint64_t    m_completedFirstStartTime { 0 };
+		int         m_section           { 0 };
+		int         m_completedSection  { 0 };
 		bool        m_isRunning         { false };
 		bool        m_isEnabled         { false };
 };
