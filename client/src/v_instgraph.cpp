@@ -32,6 +32,7 @@
 #include "c_dispatch.h"
 #include "i_video.h"
 #include "m_instrumentation.h"
+#include "p_instrumentation.h"
 #include "st_stuff.h"
 #include "v_frameprofile.h"
 #include "v_instgraph.h"
@@ -116,6 +117,7 @@ struct graphSeries_t
 
 	// When the stopwatch runs during a frame: the phase, followed by the time.
 	// The stopwatch of the phase itself comes before those started during it.
+	// For a tic this is the category instead, with all other stopwatches after them.
 	int phase = 0;
 	bool isPhase = false;
 	dtime_t startOffset = 0;
@@ -187,10 +189,11 @@ StopwatchGraph::StopwatchGraph(std::string title, const bool isSim, const bool s
 	for (const stopwatchPtr_t& stopwatch : stopwatches)
 	{
 		// Anything that isn't a phase is sorted properly after it was run.
-		const int phase = V_GetFramePhaseIndex(*stopwatch);
+		const int phase =
+		    isSim ? P_GetSimCategoryIndex(*stopwatch) : V_GetFramePhaseIndex(*stopwatch);
 		mSeries.push_back({.stopwatch = stopwatch,
 		                   .phase = phase,
-		                   .isPhase = std::cmp_less(phase, NUM_FRAME_PHASES)});
+		                   .isPhase = std::cmp_less(phase, isSim ? NUM_SIM_CATEGORIES : NUM_FRAME_PHASES)});
 	}
 	sortSeries();
 	restartInterval(I_GetTime());
@@ -231,7 +234,8 @@ void StopwatchGraph::sample(const int newTics, const dtime_t frameStart)
 
 		if (not s.isPhase and s.stopwatch->FirstStartTime() >= frameStart)
 		{
-			s.phase = s.stopwatch->Section();
+			if (not mIsSim)
+				s.phase = s.stopwatch->Section();
 			s.startOffset = s.stopwatch->FirstStartTime() - frameStart;
 		}
 	}

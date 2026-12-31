@@ -66,6 +66,12 @@ class Stopwatch
 			return m_isEnabled;
 		}
 
+		[[ nodiscard ]]
+		bool IsRunning() const
+		{
+			return m_isRunning;
+		}
+
 		/// Begin a new time interval.
 		/// Has no effect if the stopwatch is already running.
 		void Start()
