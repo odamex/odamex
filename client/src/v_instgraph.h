@@ -25,6 +25,7 @@
 // Adds the latest samples of the display stopwatches to their graphs, along with
 // the number of gametics that were run.
 // Has to be called once for every sample, with the time that the sampled frame ended.
+// The simulation graphs use this to get their time per frame.
 void V_SampleDisplayGraphs(int tics, dtime_t endTime);
 
 // Adds the latest samples of the simulation stopwatches to their graphs.

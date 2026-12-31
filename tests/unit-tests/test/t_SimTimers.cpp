@@ -60,7 +60,7 @@ TEST_F(SimTimers, AllHaveAStopwatch)
 TEST(SimCategories, AddUpToTheTic)
 {
     std::vector<std::shared_ptr<Stopwatch>> categories;
-    for (const auto& [name, watch] : SimInstr().Find("Tic_.*"))
+    for (const auto& [name, watch] : SimInstr().Find(SIM_PRESET_REGEX))
         categories.push_back(watch);
     ASSERT_EQ(categories.size(), NUM_SIM_CATEGORIES);
 

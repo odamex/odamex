@@ -146,13 +146,16 @@ public:
 	{
 		int lines = static_cast<int>(mSeries.size());
 		if (mStacked)
-			lines++;
+			lines += mIsSim ? 2 : 1;
 		if (not mIsSim)
 			lines++;
 		return CHAR_SIZE + 2 + PLOT_HEIGHT + 3 + (lines * CHAR_SIZE);
 	}
 
 	void sample(int newTics, dtime_t frameStart);
+
+	// Adds up the tics that were sampled since the last frame.
+	void countFrame();
 
 	void draw(int x, int y) const;
 
@@ -171,6 +174,11 @@ private:
 	std::array<int, NUM_SAMPLES> mTics{}; // Number of gametics run.
 	legendStat_t mTicStat;
 	legendStat_t mTotalStat;
+
+	// The total of all tics in a frame, which is 0 for frames without any.
+	legendStat_t mFrameStat;
+	double mFrameTotal = 0.0;
+	int mFrameCount = 0;
 
 	bool mOrdered = false; // Set once all stopwatches had a chance to run.
 };
@@ -240,9 +248,17 @@ void StopwatchGraph::sample(const int newTics, const dtime_t frameStart)
 		}
 	}
 	mTotalStat.add(total);
+	mFrameTotal += total;
 	mTicStat.add(newTics);
 	mTics[getNextIndex()] = newTics;
 	advance(I_GetTime());
+}
+
+void StopwatchGraph::countFrame()
+{
+	mFrameStat.add(mFrameTotal);
+	mFrameTotal = 0.0;
+	mFrameCount++;
 }
 
 void StopwatchGraph::refresh(const int numSamples, dtime_t)
@@ -251,6 +267,8 @@ void StopwatchGraph::refresh(const int numSamples, dtime_t)
 		s.stat.update(numSamples);
 	mTotalStat.update(numSamples);
 	mTicStat.update(numSamples);
+	mFrameStat.update(std::max(mFrameCount, 1));
+	mFrameCount = 0;
 
 	sortSeries();
 	mOrdered = true;
@@ -358,6 +376,13 @@ void StopwatchGraph::drawLabels(const rectInt_t& box) const
 	{
 		draw_line("Total", V_FormatMs(mTotalStat.shownAverage),
 		          V_FormatMs(mTotalStat.shownHighest));
+
+		// Comparable to Disp_Simulation, which is timed for each frame.
+		if (mIsSim)
+		{
+			draw_line("Total/frame", V_FormatMs(mFrameStat.shownAverage),
+			          V_FormatMs(mFrameStat.shownHighest));
+		}
 	}
 
 	if (not mIsSim)
@@ -375,7 +400,9 @@ void V_SampleDisplayGraphs(const int tics, const dtime_t endTime)
 
 	for (StopwatchGraph& graph : ::g_Graphs)
 	{
-		if (not graph.isSim())
+		if (graph.isSim())
+			graph.countFrame();
+		else
 			graph.sample(tics, frame_start);
 	}
 
@@ -515,6 +542,30 @@ BEGIN_COMMAND(instgraph)
 	V_AddStopwatchGraph(argv[2], argv[2], is_sim, stacked);
 }
 END_COMMAND(instgraph)
+
+BEGIN_COMMAND(instpreset)
+{
+	const bool is_sim = argc == 2 and iequals(argv[1], "sim");
+	const bool is_disp = argc == 2 and iequals(argv[1], "disp");
+
+	if (not is_sim and not is_disp)
+	{
+		PrintFmt(PRINT_HIGH, "Usage: instpreset (sim | disp)\n"
+		                     "Graphs the stopwatches that add up to the time of a whole tic or frame.\n"
+		                     "Use instgraphclear to remove graphs.\n");
+		return;
+	}
+
+	const std::string title = is_sim ? "Tic" : "Frame";
+	if (std::ranges::find(::g_Graphs, title, &StopwatchGraph::getTitle) != ::g_Graphs.end())
+	{
+		PrintFmt(PRINT_HIGH, "The {} preset is already shown\n", argv[1]);
+		return;
+	}
+
+	V_AddStopwatchGraph(title, is_sim ? SIM_PRESET_REGEX : DISPLAY_PRESET_REGEX, is_sim, true);
+}
+END_COMMAND(instpreset)
 
 BEGIN_COMMAND(instgraphclear)
 {

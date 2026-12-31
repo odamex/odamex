@@ -24,5 +24,9 @@
 #include "StopwatchManager.h"
 #include "Stopwatch.h"
 
+// The stopwatches that can be added up to get the time of a whole tic or frame.
+constexpr const char* SIM_PRESET_REGEX     = "Tic_.*";
+constexpr const char* DISPLAY_PRESET_REGEX = "Disp_(?!Frame).*";
+
 inline StopwatchManager& SimInstr()     { static StopwatchManager simInstance;     return simInstance; }
 inline StopwatchManager& DisplayInstr() { static StopwatchManager displayInstance; return displayInstance; }

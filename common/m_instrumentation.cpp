@@ -182,3 +182,21 @@ BEGIN_COMMAND(inststop)
 	PrintFmt(PRINT_HIGH, "Usage: inststop (sim | disp)\n");
 }
 END_COMMAND(inststop)
+
+// Server's version of instpreset just enables the stopwatches
+// since there's no graph to worry about, and obviously only
+// supports sim and not disp.
+#ifdef SERVER_APP
+BEGIN_COMMAND(instpreset)
+{
+	if (argc == 2 and iequals(argv[1], "sim"))
+	{
+		const size_t enabledCount = EnableStopwatches(SimInstr(), SIM_PRESET_REGEX);
+		PrintFmt(PRINT_HIGH, "Enabled {} sim stopwatch{}\n", enabledCount, enabledCount == 1 ? "" : "es");
+		return;
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instpreset sim\n"
+	                     "Enables the stopwatches that add up to the time of a whole tic.\n");
+}
+END_COMMAND(instpreset)
+#endif
