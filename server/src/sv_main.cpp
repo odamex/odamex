@@ -1760,14 +1760,14 @@ void SV_DestroyFinishedMovingSectors()
 // SV_SendMovingSectorUpdate
 //
 //
-void SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
+uint64_t SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
 {
-	if (!sector || !validplayer(player))
-		return;
+	if (not sector or not validplayer(player))
+		return 0;
 
-	int sectornum = sector - sectors;
-	if (sectornum < 0 || sectornum >= numsectors)
-		return;
+	ptrdiff_t sectornum = sector - sectors;
+	if (sectornum < 0 or sectornum >= numsectors)
+		return 0;
 
 	movertype_t floorMover   = SEC_INVALID;
 	movertype_t ceilingMover = SEC_INVALID;
@@ -1820,6 +1820,7 @@ void SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
 				outgoingMessageQueue.Write( SVC_MovingSectorPlat(*sector));
 				break;
 			default:
+				floorMover = SEC_INVALID;
 				break;
 		}
 	}
@@ -1845,9 +1846,12 @@ void SV_SendMovingSectorUpdate(player_t& player, sector_t* sector)
 				outgoingMessageQueue.Write( SVC_MovingSectorPillar(*sector));
 				break;
 			default:
+				ceilingMover = SEC_INVALID;
 				break;
 		}
 	}
+
+	return floorMover != SEC_INVALID or ceilingMover != SEC_INVALID ? static_cast<uint64_t>(sectornum) : 0;
 }
 
 //
@@ -1861,8 +1865,17 @@ void SV_UpdateMovingSectors(player_t &player)
 	{
 		sector_t *sector = itr->sector;
 
-		SV_SendMovingSectorUpdate(player, sector);
+		const uint64_t movingSectorNumber = SV_SendMovingSectorUpdate(player, sector);
+		if (movingSectorNumber)
+		{
+			player.predictedSectorMotionStart.remove(movingSectorNumber);
+		}
 	}
+
+    // Anything that remains in predictedSectorMotionStart is something that the client believes it
+    // put into motion as a result of a preceding command that we processed from it.  If the sector
+    // is NOT in motion, then we simply need to send the current stationary state over.
+    player.predictedSectorMotionStart.clear();
 }
 
 
@@ -4119,6 +4132,10 @@ void SV_ProcessPlayerCmd(player_t &player)
 			P_PlayerThink(player);
 			player.mo->RunThink();
 		}
+
+		// Add to the set of sectors for which to validate motion while writing messages back to the client.
+		player.predictedSectorMotionStart.insert(netcmd.started_sectors().begin(),
+		                                         netcmd.started_sectors().end());
 
 		player.cmdqueue.pop_front();        // remove this tic from the queue after being processed
 	}

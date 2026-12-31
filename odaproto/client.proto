@@ -25,6 +25,7 @@ message PlayerInput
 	optional int32      delta_pitch         = 16;
 	optional bool       inventory_check     = 17;
 	optional uint32     modifiers           = 18;   // Held keys that qualify a button rather than being one.
+	repeated uint64     started_sectors     = 19;
 }
 
 // clc_netdemocap

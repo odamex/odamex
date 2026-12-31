@@ -2516,18 +2516,27 @@ void CL_SendCmd(void)
 
 		odaproto::clc::PlayerInput& currentNetcmd = localcmds[gametic % MAXSAVETICS];
 
+		// The following is technically 1 tic old at this point.  That's okay, because it gives the
+		// server an extra safety margin and exhibits the same level of latency that we already see
+		// anyway for inventory rollback checking.
+		if (size_t sectorCount = player.predictedSectorMotionStart.size())
+		{
+			// TODO: harden.
+			auto sectorsPtr = currentNetcmd.mutable_started_sectors();
+			sectorsPtr->Reserve(sectorCount);
+
+			for (const auto& sectorNumber : player.predictedSectorMotionStart)
+			{
+				sectorsPtr->Add(sectorNumber);
+			}
+			player.predictedSectorMotionStart.clear();
+		}
+
 		// Write current client-tic.  Server later sends this back to client
 		// when sending svc_updatelocalplayer so the client knows which ticcmds
 		// need to be used for client's positional prediction and item data reconciliation.
 		currentNetcmd.set_tic(gametic);
 		messenger.Reliable().Write(currentNetcmd);
-
-		if (not player.predictedSectorMotionStart.empty())
-		{
-			//messenger.Reliable().Write(CLC_PredictedMotionStart(player.predictedSectorMotionStart.begin(),
-			//                                                    player.predictedSectorMotionStart.end()));
-			player.predictedSectorMotionStart.clear();
-		}
 	}
 
 	if (netdemo.isRecording())

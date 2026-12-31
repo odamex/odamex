@@ -170,8 +170,8 @@ public:
 
 	AActor::AActorPtr	mo;
 
-	struct ticcmd_t cmd;	// the ticcmd currently being processed
-	std::deque<odaproto::clc::PlayerInput> cmdqueue;   // all received Player Inputs
+	struct ticcmd_t cmd;                                // the ticcmd currently being processed
+	std::deque<odaproto::clc::PlayerInput> cmdqueue;    // all received Player Inputs
 
 	// [RH] who is this?
 	UserInfo	userinfo;
