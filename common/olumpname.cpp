@@ -42,18 +42,18 @@ void OLumpName::MakeDataPresentable()
 
 // constructors/assignment operators
 
-OLumpName::OLumpName()
+OLumpName::OLumpName() noexcept
 {
 	memset(m_data, '\0', 9);
 }
 
-OLumpName::OLumpName(const OLumpName& other)
+OLumpName::OLumpName(const OLumpName& other) noexcept
 {
 	memcpy(m_data, other.m_data, 8);
 	MakeDataPresentable();
 }
 
-OLumpName::OLumpName(const char* other)
+OLumpName::OLumpName(const char* other) noexcept
 {
 	if (other)
 	{
@@ -62,7 +62,7 @@ OLumpName::OLumpName(const char* other)
 	}
 }
 
-OLumpName::OLumpName(const std::string& other)
+OLumpName::OLumpName(const std::string& other) noexcept
 {
 	if (!other.empty())
 	{

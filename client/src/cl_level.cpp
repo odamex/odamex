@@ -99,7 +99,7 @@ extern bool sendpause, sendsave, sendcenterview;
 //
 static OLumpName d_mapname;
 
-void G_DeferedInitNew (const OLumpName& mapname)
+void G_DeferedInitNew (const OLumpName& mapname, bool)
 {
 	G_CleanupDemo();
 	d_mapname = mapname;
@@ -734,7 +734,7 @@ void G_DoLoadLevel (int position)
 			auto* f = new freecam_t(firstcam_id, start.value(), cl_noclip_spectator != 0.0f);
 			freecams.push_back(*f);
 		}
-	}	
+	}
 
 	P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
 

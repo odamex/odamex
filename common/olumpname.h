@@ -33,11 +33,11 @@ class OLumpName
   public:
 
 	// constructors/assignment operators
-	OLumpName();
-	OLumpName(const OLumpName& other);
+	OLumpName() noexcept;
+	OLumpName(const OLumpName& other) noexcept;
 	// NOLINTBEGIN(misc-explicit-constructor)
-	OLumpName(const char* other);
-	OLumpName(const std::string& other);
+	OLumpName(const char* other) noexcept;
+	OLumpName(const std::string& other) noexcept;
 	// NOLINTEND(misc-explicit-constructor)
 	OLumpName& operator=(const OLumpName& other);
 	OLumpName& operator=(const char* other);

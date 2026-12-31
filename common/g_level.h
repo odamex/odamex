@@ -487,7 +487,7 @@ void G_RestartMap();
 // Can be called by the startup code or M_Responder.
 // A normal game starts at map 1,
 // but a warp test can start elsewhere
-void G_DeferedInitNew(const OLumpName& mapname);
+void G_DeferedInitNew(const OLumpName& mapname, bool runscript = true);
 
 // Map reset functions
 void G_DeferedFullReset();
