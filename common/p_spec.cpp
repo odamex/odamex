@@ -74,6 +74,10 @@ EXTERN_CVAR(sv_allowexit)
 EXTERN_CVAR(sv_fragexitswitch)
 EXTERN_CVAR(co_boomphys)
 
+#ifdef CLIENT_APP
+extern bool isPredicting;
+#endif
+
 std::list<movingsector_t> movingsectors;
 std::list<sector_t*> specialdoors;
 bool s_SpecialFromServer;
@@ -325,6 +329,13 @@ void P_AddMovingCeiling(sector_t *sector)
 	else
 	{
 		movesec = &(movingsectors.emplace_back());
+
+#ifdef CLIENT_APP
+		if (isPredicting)
+		{
+			consoleplayer().predictedSectorMotionStart.insert(sector - sectors);
+		}
+#endif
 	}
 
 	movesec->sector = sector;
@@ -359,6 +370,13 @@ void P_AddMovingFloor(sector_t *sector)
 	else
 	{
 		movesec = &(movingsectors.emplace_back());
+
+#ifdef CLIENT_APP
+		if (isPredicting)
+		{
+			consoleplayer().predictedSectorMotionStart.insert(sector - sectors);
+		}
+#endif
 	}
 
 	movesec->sector = sector;

@@ -358,6 +358,14 @@ public:
 	std::vector<ActorDistanceType> sortedMobjs;
 	std::vector<const AActor*>     onDemandMobjs;
 
+	// Client:  Sectors that have gone from non-moving to moving as a result of true prediction ahead of the server.
+	// Server:  Sectors that the client has truly predicted going into motion, which will need correction if not actually in motion.
+	//          NOTE:  This validation needs to be associated with tic because of the input queueing!
+	//                 We do NOT want to validate prematurely lest we create sector hell for them.  For this reason
+	//                 the server queues up the validation requests with the Player Inputs, and the one we see
+	//                 here is the "active" one that correlates with cmd.
+	std::unordered_set<size_t> predictedSectorMotionStart;
+
 	// Client:  Indicate that we want the server to send us a PlayerInfo for inventory validation.
 	//          Cleared when the command is packed.
 	// Server:  If set true, send a reliable PlayerInfo message back to the client.  Cleared when

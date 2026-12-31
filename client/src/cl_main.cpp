@@ -2521,6 +2521,13 @@ void CL_SendCmd(void)
 		// need to be used for client's positional prediction and item data reconciliation.
 		currentNetcmd.set_tic(gametic);
 		messenger.Reliable().Write(currentNetcmd);
+
+		if (not player.predictedSectorMotionStart.empty())
+		{
+			//messenger.Reliable().Write(CLC_PredictedMotionStart(player.predictedSectorMotionStart.begin(),
+			//                                                    player.predictedSectorMotionStart.end()));
+			player.predictedSectorMotionStart.clear();
+		}
 	}
 
 	if (netdemo.isRecording())
