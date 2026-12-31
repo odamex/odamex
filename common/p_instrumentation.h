@@ -78,6 +78,9 @@ enum class SimTimer : uint8_t
 extern const std::array<std::shared_ptr<Stopwatch>, static_cast<size_t>(SimTimer::COUNT)>
     g_SimStopwatches;
 
+// The same without the time of other timed functions they call, which can be added up.
+extern StopwatchSelfTimes g_SimSelfTimes;
+
 //
 // Splits up all of the time that makes up a gametic.
 // Only one of these is timed at once, so unlike the above they
@@ -269,9 +272,11 @@ public:
 		if (not SimTicScope::isRunning())
 			return;
 
+		const auto index = static_cast<size_t>(timer);
 		StopwatchClock clock;
 		mCategory.start(P_GetSimCategory(timer), clock);
-		mStopwatch.start(*::g_SimStopwatches[static_cast<size_t>(timer)], clock);
+		mStopwatch.start(*::g_SimStopwatches[index], clock);
+		mSelfTime.start(::g_SimSelfTimes, index, clock);
 	}
 
 	~SimTimerScope() { stop(); }
@@ -282,11 +287,13 @@ public:
 	void stop()
 	{
 		StopwatchClock clock;
+		mSelfTime.stop(clock);
 		mStopwatch.stop(clock);
 		mCategory.stop(clock);
 	}
 
 private:
-	SimCategoryScope mCategory;
-	StopwatchScope   mStopwatch;
+	SimCategoryScope   mCategory;
+	StopwatchScope     mStopwatch;
+	StopwatchSelfScope mSelfTime;
 };

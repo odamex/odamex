@@ -1,7 +1,9 @@
 #include "gtest/gtest.h"
 
+#include <array>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 
 #include "Stopwatch.h"
@@ -118,6 +120,51 @@ TEST(StopwatchScope, IgnoresDisabled)
     Stopwatch watch("test");
     const StopwatchScope disabled(watch);
     EXPECT_FALSE(watch.IsRunning());
+}
+
+TEST(StopwatchSelfTimes, ExcludeCallsAndHandleRecursion)
+{
+    const std::array functions = {std::make_shared<Stopwatch>("a"), std::make_shared<Stopwatch>("b")};
+    StopwatchSelfTimes self_times(functions);
+    self_times.Enable();
+
+    // a calls b, which calls a again.
+    std::array clocks = {StopwatchClock(100), StopwatchClock(110), StopwatchClock(130),
+                         StopwatchClock(170), StopwatchClock(250), StopwatchClock(410)};
+    std::array<StopwatchSelfScope, 3> scopes;
+    scopes[0].start(self_times, 0, clocks[0]);
+    scopes[1].start(self_times, 1, clocks[1]);
+    scopes[2].start(self_times, 0, clocks[2]);
+    scopes[2].stop(clocks[3]);
+    scopes[1].stop(clocks[4]);
+    scopes[0].stop(clocks[5]);
+    self_times.Sample();
+
+    EXPECT_EQ(self_times.Find(*functions[0])->Duration(), 10u + 40u + 160u);
+    EXPECT_EQ(self_times.Find(*functions[1])->Duration(), 20u + 80u);
+    EXPECT_EQ(self_times.Find(Stopwatch("c")), nullptr);
+}
+
+TEST(StopwatchSelfTimes, DisablingMidwayIsSafe)
+{
+    const std::array functions = {std::make_shared<Stopwatch>("a"), std::make_shared<Stopwatch>("b")};
+    StopwatchSelfTimes self_times(functions);
+    self_times.Enable();
+    {
+        std::array clocks = {StopwatchClock(100), StopwatchClock(110)};
+        std::array<StopwatchSelfScope, 2> scopes;
+        scopes[0].start(self_times, 0, clocks[0]);
+        scopes[1].start(self_times, 1, clocks[1]);
+        self_times.Disable();
+    }
+    self_times.Enable();
+    std::array clocks = {StopwatchClock(200), StopwatchClock(230)};
+    StopwatchSelfScope scope;
+    scope.start(self_times, 1, clocks[0]);
+    scope.stop(clocks[1]);
+    self_times.Sample();
+    EXPECT_EQ(self_times.Find(*functions[0])->Duration(), 0u);
+    EXPECT_EQ(self_times.Find(*functions[1])->Duration(), 30u);
 }
 
 TEST(StopwatchManager, FailedRecordingLeavesNoColumns)

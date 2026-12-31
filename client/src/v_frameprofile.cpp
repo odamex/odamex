@@ -121,6 +121,9 @@ const decltype(::g_FrameTimerStopwatches) g_FrameTimerStopwatches = std::to_arra
 	DisplayInstr().CreateStopwatch("SDL_RenderPresent"),
 });
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) - only allocates
+StopwatchSelfTimes g_FrameSelfTimes(::g_FrameTimerStopwatches);
+
 FramePhase V_SetFramePhase(FramePhase phase, StopwatchClock& clock)
 {
 	const FramePhase previous = ::g_CurrentPhase;

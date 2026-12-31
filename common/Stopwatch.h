@@ -21,7 +21,10 @@
 
 #include <cstdint>
 #include <iso646.h>
+#include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "i_time.h"
 
@@ -276,4 +279,137 @@ class StopwatchScope
 	private:
 
 		Stopwatch* m_stopwatch { nullptr };
+};
+
+/// Measures the time that each of a set of functions spends by itself, without the other
+/// functions of the set that it calls.
+///
+/// Only one of them is timed at once, so unlike the time measured by their own stopwatches
+/// these can be added up.
+///
+/// This only works if all of them are timed, so they are enabled together.
+class StopwatchSelfTimes
+{
+	public:
+
+		explicit StopwatchSelfTimes(std::span<const std::shared_ptr<Stopwatch>> i_functions) :
+			m_functions(i_functions.begin(), i_functions.end())
+		{
+			m_selfTimes.reserve(m_functions.size());
+			for (const auto& function : m_functions)
+			{
+				m_selfTimes.push_back(std::make_shared<Stopwatch>(function->GetName()));
+			}
+		}
+
+		void Enable()
+		{
+			m_isEnabled = true;
+			for (const auto& selfTime : m_selfTimes)
+			{
+				selfTime->Enable();
+			}
+		}
+
+		void Disable()
+		{
+			m_isEnabled = false;
+			for (const auto& selfTime : m_selfTimes)
+			{
+				selfTime->Disable();
+			}
+		}
+
+		[[ nodiscard ]]
+		bool IsEnabled() const
+		{
+			return m_isEnabled;
+		}
+
+		/// These aren't sampled by a StopwatchManager, so this has to be called just as often.
+		void Sample()
+		{
+			for (const auto& selfTime : m_selfTimes)
+			{
+				selfTime->Sample();
+			}
+		}
+
+		/// Returns the stopwatch with the self time of the function that is timed by the
+		/// given stopwatch, or null if it isn't part of the set.
+		[[ nodiscard ]]
+		std::shared_ptr<Stopwatch> Find(const Stopwatch& i_function) const
+		{
+			for (size_t i = 0; i < m_functions.size(); i++)
+			{
+				if (m_functions[i].get() == &i_function)
+				{
+					return m_selfTimes[i];
+				}
+			}
+			return nullptr;
+		}
+
+	private:
+
+		friend class StopwatchSelfScope;
+
+		std::vector<std::shared_ptr<Stopwatch>> m_functions;
+		std::vector<std::shared_ptr<Stopwatch>> m_selfTimes;
+		Stopwatch*                              m_current   { nullptr };
+		bool                                    m_isEnabled { false };
+};
+
+/// Counts the time until it is stopped or leaves the scope towards the self time of a function,
+/// instead of that of the function it was called from.
+class StopwatchSelfScope
+{
+	public:
+
+		StopwatchSelfScope() = default;
+		~StopwatchSelfScope()
+		{
+			StopwatchClock clock;
+			stop(clock);
+		}
+
+		StopwatchSelfScope(const StopwatchSelfScope&) = delete;
+		StopwatchSelfScope& operator=(const StopwatchSelfScope&) = delete;
+
+		void start(StopwatchSelfTimes& selfTimes, size_t i_index, StopwatchClock& clock)
+		{
+			if (selfTimes.IsEnabled())
+			{
+				m_selfTimes = &selfTimes;
+				m_previous  = selfTimes.m_current;
+				change(selfTimes.m_selfTimes[i_index].get(), clock.Now());
+			}
+		}
+
+		void stop(StopwatchClock& clock)
+		{
+			if (m_selfTimes)
+			{
+				change(m_previous, clock.Now());
+			}
+			m_selfTimes = nullptr;
+		}
+
+	private:
+
+		void change(Stopwatch* i_stopwatch, uint64_t i_now)
+		{
+			if (m_selfTimes->m_current)
+			{
+				m_selfTimes->m_current->Stop(i_now);
+			}
+			if (i_stopwatch)
+			{
+				i_stopwatch->Restart(i_now);
+			}
+			m_selfTimes->m_current = i_stopwatch;
+		}
+
+		StopwatchSelfTimes* m_selfTimes { nullptr };
+		Stopwatch*          m_previous  { nullptr };
 };

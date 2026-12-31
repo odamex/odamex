@@ -186,6 +186,9 @@ enum class FrameTimer : uint8_t
 extern const std::array<std::shared_ptr<Stopwatch>, static_cast<size_t>(FrameTimer::COUNT)>
     g_FrameTimerStopwatches;
 
+// The same without the time of other timed functions they call, which can be added up.
+extern StopwatchSelfTimes g_FrameSelfTimes;
+
 // Returns the phase that the function of a timer belongs to.
 [[nodiscard]] constexpr FramePhase V_GetFramePhase(FrameTimer timer)
 {
@@ -258,14 +261,17 @@ class FrameTimerScope
 public:
 	explicit FrameTimerScope(FrameTimer timer)
 	{
+		const auto index = static_cast<size_t>(timer);
 		StopwatchClock clock;
 		mPrevious = V_SetFramePhase(V_GetFramePhase(timer), clock);
-		mStopwatch.start(*::g_FrameTimerStopwatches[static_cast<size_t>(timer)], clock);
+		mStopwatch.start(*::g_FrameTimerStopwatches[index], clock);
+		mSelfTime.start(::g_FrameSelfTimes, index, clock);
 	}
 
 	~FrameTimerScope()
 	{
 		StopwatchClock clock;
+		mSelfTime.stop(clock);
 		mStopwatch.stop(clock);
 		V_SetFramePhase(mPrevious, clock);
 	}
@@ -274,6 +280,7 @@ public:
 	FrameTimerScope& operator=(const FrameTimerScope&) = delete;
 
 private:
-	FramePhase     mPrevious;
-	StopwatchScope mStopwatch;
+	FramePhase         mPrevious;
+	StopwatchScope     mStopwatch;
+	StopwatchSelfScope mSelfTime;
 };

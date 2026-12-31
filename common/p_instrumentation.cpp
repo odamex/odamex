@@ -70,6 +70,9 @@ const std::array<std::shared_ptr<Stopwatch>, static_cast<size_t>(SimTimer::COUNT
 	SimInstr().CreateStopwatch("P_RunEffects"),
 };
 
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) - only allocates
+StopwatchSelfTimes g_SimSelfTimes(::g_SimStopwatches);
+
 namespace
 {
 

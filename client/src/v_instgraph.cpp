@@ -83,6 +83,14 @@ constexpr std::array<graphColor_t, 13> GRAPH_COLORS = {{
 }};
 // NOLINTEND(readability-magic-numbers)
 
+// What to show in a graph.
+struct graphOptions_t
+{
+	bool isSim    = false; // Has a sample for every tic, rather than for every frame.
+	bool stacked  = false;
+	bool selfTime = false; // Without the time of other functions that are called.
+};
+
 // The average and highest value over an interval.
 struct legendStat_t
 {
@@ -132,22 +140,21 @@ struct graphSeries_t
 class StopwatchGraph final : public TimeGraph
 {
 public:
-	StopwatchGraph(std::string title, bool isSim, bool stacked,
+	StopwatchGraph(std::string title, const graphOptions_t& options,
 	               const std::vector<stopwatchPtr_t>& stopwatches);
 
 	[[nodiscard]] const std::string& getTitle() const { return mTitle; }
 
-	// Whether it has a sample for every tic, rather than for every frame.
-	[[nodiscard]] bool isSim() const { return mIsSim; }
+	[[nodiscard]] const graphOptions_t& getOptions() const { return mOptions; }
 
 	[[nodiscard]] bool hasStopwatch(const stopwatchPtr_t& stopwatch) const;
 
 	[[nodiscard]] int getPanelHeight() const
 	{
 		int lines = static_cast<int>(mSeries.size());
-		if (mStacked)
-			lines += mIsSim ? 2 : 1;
-		if (not mIsSim)
+		if (mOptions.stacked)
+			lines += mOptions.isSim ? 2 : 1;
+		if (not mOptions.isSim)
 			lines++;
 		return CHAR_SIZE + 2 + PLOT_HEIGHT + 3 + (lines * CHAR_SIZE);
 	}
@@ -168,8 +175,7 @@ private:
 	void sortSeries();
 
 	std::string mTitle;
-	bool mIsSim;
-	bool mStacked;
+	graphOptions_t mOptions;
 	std::vector<graphSeries_t> mSeries;
 	std::array<int, NUM_SAMPLES> mTics{}; // Number of gametics run.
 	legendStat_t mTicStat;
@@ -189,11 +195,11 @@ std::vector<StopwatchGraph> g_Graphs;
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization) - only allocates
 std::set<stopwatchPtr_t> g_GraphEnabled;
 
-StopwatchGraph::StopwatchGraph(std::string title, const bool isSim, const bool stacked,
+StopwatchGraph::StopwatchGraph(std::string title, const graphOptions_t& options,
                                const std::vector<stopwatchPtr_t>& stopwatches) :
-	TimeGraph(PLOT_WIDTH, PLOT_HEIGHT), mTitle(std::move(title)), mIsSim(isSim),
-	mStacked(stacked)
+	TimeGraph(PLOT_WIDTH, PLOT_HEIGHT), mTitle(std::move(title)), mOptions(options)
 {
+	const bool isSim = mOptions.isSim;
 	for (const stopwatchPtr_t& stopwatch : stopwatches)
 	{
 		// Anything that isn't a phase is sorted properly after it was run.
@@ -242,7 +248,7 @@ void StopwatchGraph::sample(const int newTics, const dtime_t frameStart)
 
 		if (not s.isPhase and s.stopwatch->FirstStartTime() >= frameStart)
 		{
-			if (not mIsSim)
+			if (not mOptions.isSim)
 				s.phase = s.stopwatch->Section();
 			s.startOffset = s.stopwatch->FirstStartTime() - frameStart;
 		}
@@ -279,7 +285,7 @@ void StopwatchGraph::refresh(const int numSamples, dtime_t)
 		const size_t idx = getIndex(age);
 		double total = 0.0;
 		for (const graphSeries_t& s : mSeries)
-			total = mStacked ? total + s.samples[idx] : std::max(total, s.samples[idx]);
+			total = mOptions.stacked ? total + s.samples[idx] : std::max(total, s.samples[idx]);
 		highest = std::max(highest, total);
 	}
 	setScale(0.0, roundUp(highest, SMALLEST_SCALE));
@@ -306,7 +312,7 @@ void StopwatchGraph::draw(const int x, const int y) const
 
 void StopwatchGraph::drawSamples(const rectInt_t& box) const
 {
-	if (not mStacked)
+	if (not mOptions.stacked)
 	{
 		for (const graphSeries_t& s : mSeries)
 			drawSeries(box, s.samples, GRAPH_COLORS[s.color].get());
@@ -318,7 +324,7 @@ void StopwatchGraph::drawSamples(const rectInt_t& box) const
 		const size_t idx = getIndex(age);
 		const int sx = box.max.x - 1 - static_cast<int>(age);
 
-		if (mStacked)
+		if (mOptions.stacked)
 		{
 			int bottom = 0;
 			double total = 0.0;
@@ -363,7 +369,7 @@ void StopwatchGraph::drawLabels(const rectInt_t& box) const
 	// the first one at the bottom.
 	for (size_t i = 0; i < mSeries.size(); i++)
 	{
-		const graphSeries_t& s = mSeries[mStacked ? mSeries.size() - 1 - i : i];
+		const graphSeries_t& s = mSeries[mOptions.stacked ? mSeries.size() - 1 - i : i];
 		// The characters start one pixel below the top of the line.
 		screen->Clear(x, liney + 1, x + SWATCH_SIZE, liney + 1 + SWATCH_SIZE,
 		              GRAPH_COLORS[s.color].get());
@@ -372,20 +378,20 @@ void StopwatchGraph::drawLabels(const rectInt_t& box) const
 	}
 
 	// Stopwatches that aren't stacked might overlap, so their sum has no meaning.
-	if (mStacked)
+	if (mOptions.stacked)
 	{
 		draw_line("Total", V_FormatMs(mTotalStat.shownAverage),
 		          V_FormatMs(mTotalStat.shownHighest));
 
 		// Comparable to Disp_Simulation, which is timed for each frame.
-		if (mIsSim)
+		if (mOptions.isSim)
 		{
 			draw_line("Total/frame", V_FormatMs(mFrameStat.shownAverage),
 			          V_FormatMs(mFrameStat.shownHighest));
 		}
 	}
 
-	if (not mIsSim)
+	if (not mOptions.isSim)
 	{
 		draw_line("Tics/frame", fmt::format("{:5.2f}", mTicStat.shownAverage),
 		          fmt::format("{:5.0f}", mTicStat.shownHighest));
@@ -398,9 +404,10 @@ void V_SampleDisplayGraphs(const int tics, const dtime_t endTime)
 {
 	static dtime_t frame_start = 0;
 
+	::g_FrameSelfTimes.Sample();
 	for (StopwatchGraph& graph : ::g_Graphs)
 	{
-		if (graph.isSim())
+		if (graph.getOptions().isSim)
 			graph.countFrame();
 		else
 			graph.sample(tics, frame_start);
@@ -413,9 +420,10 @@ void V_SampleSimGraphs()
 {
 	static dtime_t tic_start = 0;
 
+	::g_SimSelfTimes.Sample();
 	for (StopwatchGraph& graph : ::g_Graphs)
 	{
-		if (graph.isSim())
+		if (graph.getOptions().isSim)
 			graph.sample(0, tic_start);
 	}
 
@@ -463,6 +471,18 @@ namespace
 // Disables the stopwatches that were enabled for a graph which is now gone.
 void V_ReleaseGraphStopwatches()
 {
+	const auto uses_self_times = [](const bool isSim) {
+		return std::ranges::any_of(::g_Graphs, [&](const StopwatchGraph& graph) {
+			return graph.getOptions().selfTime and graph.getOptions().isSim == isSim;
+		});
+	};
+
+	// These are never recorded.
+	if (not uses_self_times(true))
+		::g_SimSelfTimes.Disable();
+	if (not uses_self_times(false))
+		::g_FrameSelfTimes.Disable();
+
 	// Disabling them would leave gaps in the recording.
 	if (SimInstr().IsRecording() or DisplayInstr().IsRecording())
 		return;
@@ -485,25 +505,35 @@ void V_ReleaseGraphStopwatches()
 	}
 }
 
-// Graphs the stopwatches that match the regex, enabling those that aren't already.
-void V_AddStopwatchGraph(const std::string& title, const std::string& regex,
-                                const bool isSim, const bool stacked)
+std::vector<stopwatchPtr_t> V_FindStopwatches(const std::string& regex, const bool isSim)
 {
 	std::vector<stopwatchPtr_t> stopwatches;
 	for (const auto& [name, stopwatch] : (isSim ? SimInstr() : DisplayInstr()).Find(regex))
 		stopwatches.push_back(stopwatch);
+	return stopwatches;
+}
 
-	if (stopwatches.empty())
-	{
-		PrintFmt(PRINT_WARNING, "No {} stopwatches match {}\n", isSim ? "sim" : "disp", regex);
-		return;
-	}
-
+// Graphs the stopwatches, enabling those that aren't already.
+void V_AddStopwatchGraph(const std::string& title, std::vector<stopwatchPtr_t> stopwatches,
+                         const graphOptions_t& options)
+{
 	if (stopwatches.size() > GRAPH_COLORS.size())
 	{
 		PrintFmt(PRINT_WARNING, "{} stopwatches match, only graphing the first {}\n",
 		         stopwatches.size(), GRAPH_COLORS.size());
 		stopwatches.resize(GRAPH_COLORS.size());
+	}
+
+	if (options.selfTime)
+	{
+		// Categories and phases aren't functions, but never overlap to begin with.
+		StopwatchSelfTimes& self_times = options.isSim ? ::g_SimSelfTimes : ::g_FrameSelfTimes;
+		self_times.Enable();
+		for (stopwatchPtr_t& stopwatch : stopwatches)
+		{
+			if (const stopwatchPtr_t self_time = self_times.Find(*stopwatch))
+				stopwatch = self_time;
+		}
 	}
 
 	for (const stopwatchPtr_t& stopwatch : stopwatches)
@@ -515,8 +545,7 @@ void V_AddStopwatchGraph(const std::string& title, const std::string& regex,
 		}
 	}
 
-	::g_Graphs.emplace_back(stopwatches.size() == 1 ? stopwatches[0]->GetName() : title,
-	                        isSim, stacked, stopwatches);
+	::g_Graphs.emplace_back(title, options, stopwatches);
 	PrintFmt(PRINT_HIGH, "Added graph {} with {} stopwatch{}\n", ::g_Graphs.size(),
 	         stopwatches.size(), stopwatches.size() == 1 ? "" : "es");
 }
@@ -527,19 +556,41 @@ BEGIN_COMMAND(instgraph)
 {
 	const bool is_sim = argc > 1 and iequals(argv[1], "sim");
 	const bool is_disp = argc > 1 and iequals(argv[1], "disp");
-	const bool stacked = argc == 4 and iequals(argv[3], "stack");
 
-	if ((not is_sim and not is_disp) or argc < 3 or argc > 4 or (argc == 4 and not stacked))
+	graphOptions_t options = {.isSim = is_sim};
+	bool valid = (is_sim or is_disp) and argc > 2;
+	for (size_t i = 3; i < argc; i++)
 	{
-		PrintFmt(PRINT_HIGH, "Usage: instgraph (sim | disp) <regex> [stack]\n"
+		if (iequals(argv[i], "stack"))
+			options.stacked = true;
+		else if (iequals(argv[i], "self"))
+			options.selfTime = true;
+		else
+			valid = false;
+	}
+
+	if (not valid)
+	{
+		PrintFmt(PRINT_HIGH, "Usage: instgraph (sim | disp) <regex> [stack] [self]\n"
 		                     "Graphs the matching stopwatches as lines, or stacked on top of each other.\n"
+		                     "The time of a function includes the functions it calls, unless self is used.\n"
 		                     "Use instlist to list the stopwatches and instgraphclear to remove graphs.\n");
 		for (size_t i = 0; i < ::g_Graphs.size(); i++)
 			PrintFmt(PRINT_HIGH, "{}: {}\n", i + 1, ::g_Graphs[i].getTitle());
 		return;
 	}
 
-	V_AddStopwatchGraph(argv[2], argv[2], is_sim, stacked);
+	const auto stopwatches = V_FindStopwatches(argv[2], is_sim);
+	if (stopwatches.empty())
+	{
+		PrintFmt(PRINT_WARNING, "No {} stopwatches match {}\n", argv[1], argv[2]);
+		return;
+	}
+
+	std::string title = stopwatches.size() == 1 ? stopwatches[0]->GetName() : argv[2];
+	if (options.selfTime)
+		title += " (self)";
+	V_AddStopwatchGraph(title, stopwatches, options);
 }
 END_COMMAND(instgraph)
 
@@ -563,7 +614,8 @@ BEGIN_COMMAND(instpreset)
 		return;
 	}
 
-	V_AddStopwatchGraph(title, is_sim ? SIM_PRESET_REGEX : DISPLAY_PRESET_REGEX, is_sim, true);
+	V_AddStopwatchGraph(title, V_FindStopwatches(is_sim ? SIM_PRESET_REGEX : DISPLAY_PRESET_REGEX, is_sim),
+	                    {.isSim = is_sim, .stacked = true});
 }
 END_COMMAND(instpreset)
 
