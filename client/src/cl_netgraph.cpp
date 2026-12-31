@@ -54,17 +54,47 @@ constexpr int MAX_THROTTLE = 100; // Simply made up. We don't really have a limi
 using label_t = NetBarPlot::label_t;
 
 constexpr NetBarPlot::style_t MISPREDICTION_STYLE = {
-	.unitHeight = 2, .maximum = 1, .color = NET_RED, .unitLine = true, .label = label_t::TITLE};
+	.unitHeight = 2,
+	.maximum = 1,
+	.color = NET_RED,
+	.unitLine = true,
+	.label = label_t::TITLE,
+};
 constexpr NetBarPlot::style_t SEND_DEPTH_STYLE = {
-	.unitHeight = 4, .maximum = 28, .color = NET_YELLOW, .unitLine = true, .label = label_t::LATEST};
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_YELLOW,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
 constexpr NetBarPlot::style_t RETRANSMIT_STYLE = {
-	.unitHeight = 4, .maximum = 28, .color = NET_RED, .unitLine = true, .label = label_t::TITLE};
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_RED,
+	.unitLine = true,
+	.label = label_t::TITLE,
+};
 constexpr NetBarPlot::style_t SERVER_DEPTH_STYLE = {
-	.unitHeight = 4, .maximum = 28, .color = NET_PINK, .unitLine = true, .label = label_t::LATEST};
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_PINK,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
 constexpr NetBarPlot::style_t PACKET_STYLE = {
-	.unitHeight = 1, .maximum = 96, .color = NET_RED, .unitLine = false, .label = label_t::HIGHEST};
+	.unitHeight = 1,
+	.maximum = 96,
+	.color = NET_RED,
+	.unitLine = false,
+	.label = label_t::HIGHEST,
+};
 constexpr NetBarPlot::style_t THROTTLE_STYLE = {
-	.unitHeight = 4, .maximum = MAX_THROTTLE, .color = NET_PINK, .unitLine = true, .label = label_t::LATEST};
+	.unitHeight = 4,
+	.maximum = MAX_THROTTLE,
+	.color = NET_PINK,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
 
 // Fills an area with a palette color, leaving out what isn't on the screen or
 // would cover the status bar.
