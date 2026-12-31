@@ -49,7 +49,41 @@ size_t DisableStopwatches(StopwatchManager& managerRef, const std::string& i_reg
 
 	return watches.size();
 }
+
+void ListStopwatches(StopwatchManager& managerRef, const char* i_managerName, const std::string& i_regex)
+{
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
+	{
+		PrintFmt(PRINT_HIGH, "{} {}{}\n", i_managerName, watch.first, watch.second->IsEnabled() ? " (enabled)" : "");
+	}
+
+	PrintFmt(PRINT_HIGH, "{} {} stopwatch{}\n", watches.size(), i_managerName, watches.size() == 1 ? "" : "es");
 }
+}
+
+BEGIN_COMMAND(instlist)
+{
+	const bool isSim  = argc > 1 and iequals(argv[1], "sim");
+	const bool isDisp = argc > 1 and iequals(argv[1], "disp");
+
+	if (argc > 1 and not isSim and not isDisp)
+	{
+		PrintFmt(PRINT_HIGH, "Usage: instlist [(sim | disp) [regex]]\n");
+		return;
+	}
+
+	const std::string regex = argc > 2 ? argv[2] : ".*";
+	if (not isDisp)
+	{
+		ListStopwatches(SimInstr(), "sim", regex);
+	}
+	if (not isSim)
+	{
+		ListStopwatches(DisplayInstr(), "disp", regex);
+	}
+}
+END_COMMAND(instlist)
 
 BEGIN_COMMAND(instenable)
 {
