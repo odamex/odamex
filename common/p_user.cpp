@@ -574,6 +574,12 @@ void P_MoveFreecam (freecam_t& freecam)
 			freecamMobj->momy += FixedMul(sidemove, finesine[ang]);
 		}
 	}
+
+	if ((freecam.cmd.buttons & BT_JUMP) == BT_JUMP)
+	{
+		const int freecamJumpFactor = 3;
+		freecam.mo->momz = freecamJumpFactor * FRACUNIT;
+	}
 }
 
 
