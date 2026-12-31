@@ -85,6 +85,41 @@ TEST(Stopwatch, RemembersFirstStart)
     Stopwatch::SetCurrentSection(0);
 }
 
+TEST(StopwatchScope, RunsUntilTheOutermostScopeEnds)
+{
+    Stopwatch watch("test");
+    watch.Enable();
+    {
+        const StopwatchScope outer(watch);
+        {
+            const StopwatchScope inner(watch);
+        }
+        EXPECT_TRUE(watch.IsRunning());
+    }
+    EXPECT_FALSE(watch.IsRunning());
+}
+
+TEST(StopwatchScope, StopsEarly)
+{
+    Stopwatch watch("test");
+    watch.Enable();
+    StopwatchScope scope(watch);
+    scope.stop();
+    EXPECT_FALSE(watch.IsRunning());
+
+    // Must not stop it for whoever started it since.
+    watch.Restart();
+    scope.stop();
+    EXPECT_TRUE(watch.IsRunning());
+}
+
+TEST(StopwatchScope, IgnoresDisabled)
+{
+    Stopwatch watch("test");
+    const StopwatchScope disabled(watch);
+    EXPECT_FALSE(watch.IsRunning());
+}
+
 TEST(StopwatchManager, FailedRecordingLeavesNoColumns)
 {
     const auto dir  = std::filesystem::path(testing::TempDir());

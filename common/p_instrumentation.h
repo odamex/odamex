@@ -203,14 +203,13 @@ private:
 class SimCategoryScope
 {
 public:
+	SimCategoryScope() = default;
+
 	explicit SimCategoryScope(SimCategory category)
 	{
-		if (s_isTracking and category != SimCategory::COUNT and category != s_current and
-		    SimTicScope::isRunning())
-		{
-			mPrevious = s_current;
-			change(category);
-		}
+		StopwatchClock clock;
+		if (SimTicScope::isRunning())
+			start(category, clock);
 	}
 
 	~SimCategoryScope() { stop(); }
@@ -218,17 +217,33 @@ public:
 	SimCategoryScope(const SimCategoryScope&) = delete;
 	SimCategoryScope& operator=(const SimCategoryScope&) = delete;
 
-	void stop()
+	// Must be called during a gametic only.
+	void start(SimCategory category, StopwatchClock& clock)
+	{
+		if (s_isTracking and category != SimCategory::COUNT and category != s_current)
+		{
+			mPrevious = s_current;
+			change(category, clock.Now());
+		}
+	}
+
+	void stop(StopwatchClock& clock)
 	{
 		if (mPrevious != SimCategory::COUNT)
-			change(mPrevious);
+			change(mPrevious, clock.Now());
 		mPrevious = SimCategory::COUNT;
+	}
+
+	void stop()
+	{
+		StopwatchClock clock;
+		stop(clock);
 	}
 
 private:
 	friend class SimTicScope;
 
-	static void change(SimCategory category);
+	static void change(SimCategory category, uint64_t now);
 
 	// Whether any category was enabled at the start of the tic.
 	static inline bool s_isTracking = false;
@@ -249,14 +264,14 @@ private:
 class SimTimerScope
 {
 public:
-	explicit SimTimerScope(SimTimer timer) : mCategory(P_GetSimCategory(timer))
+	explicit SimTimerScope(SimTimer timer)
 	{
-		Stopwatch& stopwatch = *::g_SimStopwatches[static_cast<size_t>(timer)];
-		if (stopwatch.IsEnabled() and not stopwatch.IsRunning() and SimTicScope::isRunning())
-		{
-			mStopwatch = &stopwatch;
-			mStopwatch->Restart();
-		}
+		if (not SimTicScope::isRunning())
+			return;
+
+		StopwatchClock clock;
+		mCategory.start(P_GetSimCategory(timer), clock);
+		mStopwatch.start(*::g_SimStopwatches[static_cast<size_t>(timer)], clock);
 	}
 
 	~SimTimerScope() { stop(); }
@@ -266,13 +281,12 @@ public:
 
 	void stop()
 	{
-		if (mStopwatch)
-			mStopwatch->Stop();
-		mStopwatch = nullptr;
-		mCategory.stop();
+		StopwatchClock clock;
+		mStopwatch.stop(clock);
+		mCategory.stop(clock);
 	}
 
 private:
 	SimCategoryScope mCategory;
-	Stopwatch* mStopwatch = nullptr;
+	StopwatchScope   mStopwatch;
 };

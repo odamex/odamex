@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <iso646.h>
+#include <string>
 
 #include "i_time.h"
 
@@ -201,4 +202,78 @@ class Stopwatch
 		int         m_completedSection  { 0 };
 		bool        m_isRunning         { false };
 		bool        m_isEnabled         { false };
+};
+
+/// Reads the clock once at most, and only if needed.
+/// Stopwatches that are stopped and started with the
+/// same clock have no gap between them.
+class StopwatchClock
+{
+	public:
+
+		StopwatchClock() = default;
+		explicit StopwatchClock(uint64_t i_now) : m_now(i_now) { }
+
+		[[ nodiscard ]]
+		uint64_t Now()
+		{
+			if (m_now == 0)
+			{
+				m_now = I_GetTime();
+			}
+			return m_now;
+		}
+
+	private:
+
+		uint64_t m_now { 0 };
+};
+
+/// Runs a stopwatch until it is stopped or leaves the scope.
+/// Has no effect if the stopwatch is disabled, or already running: a function that is called
+/// recursively is already being timed.
+class StopwatchScope
+{
+	public:
+
+		StopwatchScope() = default;
+
+		explicit StopwatchScope(Stopwatch& i_stopwatch)
+		{
+			StopwatchClock clock;
+			start(i_stopwatch, clock);
+		}
+
+		~StopwatchScope() { stop(); }
+
+		StopwatchScope(const StopwatchScope&) = delete;
+		StopwatchScope& operator=(const StopwatchScope&) = delete;
+
+		void start(Stopwatch& i_stopwatch, StopwatchClock& clock)
+		{
+			if (i_stopwatch.IsEnabled() and not i_stopwatch.IsRunning())
+			{
+				m_stopwatch = &i_stopwatch;
+				m_stopwatch->Restart(clock.Now());
+			}
+		}
+
+		void stop(StopwatchClock& clock)
+		{
+			if (m_stopwatch)
+			{
+				m_stopwatch->Stop(clock.Now());
+			}
+			m_stopwatch = nullptr;
+		}
+
+		void stop()
+		{
+			StopwatchClock clock;
+			stop(clock);
+		}
+
+	private:
+
+		Stopwatch* m_stopwatch { nullptr };
 };

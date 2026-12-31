@@ -128,9 +128,8 @@ SimTicScope::~SimTicScope()
 	s_isRunning = false;
 }
 
-void SimCategoryScope::change(SimCategory category)
+void SimCategoryScope::change(SimCategory category, uint64_t now)
 {
-	const uint64_t now = I_GetTime();
 	P_GetCategoryStopwatch(s_current).Stop(now);
 	P_GetCategoryStopwatch(category).Restart(now);
 	s_current = category;
