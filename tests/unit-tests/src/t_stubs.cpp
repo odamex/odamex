@@ -40,7 +40,7 @@ bool unnatural_level_progression = false;
 bool step_mode = false;
 wbstartstruct_t wminfo;
 
-bool predicting;
+bool isWorldRolledbackTic;
 int demostartgametic;
 int gametic;
 gamestate_t gamestate;

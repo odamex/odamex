@@ -1991,7 +1991,7 @@ void P_ApplyTorque (AActor *mo)
 // for that tic and making things riding the mover visibly jitter.
 //
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 namespace
 {
@@ -1999,7 +1999,7 @@ namespace
 // Record the interpolation start point for a thing a sector mover is about to move.
 void SetPrevZBeforeHeightClip(AActor& thing)
 {
-	if (predicting)
+	if (isWorldRolledbackTic)
 		return;
 
 	// The start-of-tic position has already been recorded this tic (by RunThink, or on the

@@ -35,11 +35,11 @@
 
 EXTERN_CVAR(co_zdoomsound)
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 void P_SetDoorDestroy(DDoor *door)
 {
-	if (!door || predicting)
+	if (not door or isWorldRolledbackTic)
 		return;
 
 	door->m_Status = DDoor::destroy;
@@ -281,7 +281,7 @@ static bool IsBlazingDoor(DDoor *door)
 // [RH] PlayDoorSound: Plays door sound depending on direction and speed
 void DDoor::PlayDoorSound ()
 {
-	if (predicting)
+	if (isWorldRolledbackTic)
 		return;
 
 	if (m_Sector->seqType >= 0)

@@ -46,7 +46,7 @@ extern PlayerStateRoller rollerState;
 #define MAXSAVETICS 70
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 enum netQuitReason_e
 {

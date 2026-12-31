@@ -27,11 +27,11 @@
 #include "s_sound.h"
 #include "p_mapformat.h"
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 void P_SetPillarDestroy(DPillar *pillar)
 {
-	if (!pillar || predicting)
+	if (not pillar or isWorldRolledbackTic)
 		return;
 
 	pillar->m_Status = DPillar::destroy;
@@ -73,7 +73,7 @@ void DPillar::Serialize (FArchive &arc)
 
 void DPillar::PlayPillarSound()
 {
-	if (predicting || !m_Sector)
+	if (isWorldRolledbackTic or not m_Sector)
 		return;
 
 	if (m_Status == init)

@@ -65,7 +65,8 @@ EXTERN_CVAR (sv_spawndelaytime)
 EXTERN_CVAR (g_lives)
 EXTERN_CVAR (r_softinvulneffect)
 
-extern bool predicting, step_mode;
+extern bool isWorldRolledbackTic;
+extern bool step_mode;
 
 static player_t nullplayer;		// used to indicate 'player not found' when searching
 EXTERN_CVAR (sv_allowmovebob)
@@ -376,7 +377,7 @@ void P_CalcHeight (player_t& player)
 		player.bob = FRACUNIT / 2;
 	}
 
-	if ((serverside || !predicting) && !player.spectator)
+	if ((serverside or not isWorldRolledbackTic) and not player.spectator)
 	{
 		player.bob = FixedMul (player.mo->momx, player.mo->momx)
 					+ FixedMul (player.mo->momy, player.mo->momy);
@@ -823,7 +824,7 @@ void P_DeathThink (player_t& player)
 		}
 	}
 
-	if (player.damagecount && reduce_redness && !predicting)
+	if (player.damagecount and reduce_redness and not isWorldRolledbackTic)
 		player.damagecount--;
 
 	if(serverside)

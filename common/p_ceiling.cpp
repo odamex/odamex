@@ -31,7 +31,7 @@
 
 EXTERN_CVAR(co_boomphys)
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 void P_ResetTransferSpecial(newspecial_s* newspecial);
 unsigned int P_ResetSectorTransferFlags(const unsigned int flags);
@@ -97,7 +97,7 @@ void DCeiling::Serialize (FArchive &arc)
 
 void DCeiling::PlayCeilingSound ()
 {
-	if (predicting || !m_Sector)
+	if (isWorldRolledbackTic or not m_Sector)
 		return;
 
 	if (m_Sector->seqType >= 0)

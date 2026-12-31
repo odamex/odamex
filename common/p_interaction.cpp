@@ -56,7 +56,7 @@
 #include "r_draw.h"
 #endif
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 EXTERN_CVAR(sv_doubleammo)
 EXTERN_CVAR(sv_weaponstay)
@@ -1401,7 +1401,7 @@ void P_TouchSpecialThing(AActor& special, AActor& toucher)
 		return;
 
 	// Don't touch things during a non-canonical prediction.
-	if (predicting)
+	if (isWorldRolledbackTic)
 		return;
 
 	// Dead thing touching.

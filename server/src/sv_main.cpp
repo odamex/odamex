@@ -99,8 +99,10 @@ constexpr int MOTD_SECS = 6;
 bool unnatural_level_progression;
 
 // denis - game manipulation, but no fancy gfx
-bool clientside = false, serverside = true;
-bool predicting = false;
+bool clientside             = false;
+bool serverside             = true;
+bool isWorldRolledbackTic   = false;
+
 baseapp_t baseapp = server;
 
 extern int mapchange;

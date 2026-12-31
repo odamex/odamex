@@ -33,7 +33,7 @@ void SV_BroadcastSector(int sectornum);
 
 EXTERN_CVAR(co_boomphys)
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 void P_SetPlatDestroy(DPlat *plat)
 {
@@ -88,7 +88,7 @@ void DPlat::Serialize (FArchive &arc)
 
 void DPlat::PlayPlatSound ()
 {
-	if (predicting)
+	if (isWorldRolledbackTic)
 		return;
 
 	const char *snd = NULL;
@@ -246,7 +246,7 @@ void DPlat::RunThink ()
 	if (m_Status == finished)
 	{
 		PlayPlatSound();
-		if (!predicting)
+		if (not isWorldRolledbackTic)
 			m_Status = destroy;
 	}
 

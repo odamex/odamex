@@ -60,7 +60,7 @@ void SV_UpdateMobjState(const AActor* mo);
 #define WATER_SINK_SPEED		(FRACUNIT/2)
 #define WATER_JUMP_SPEED		(FRACUNIT*7/2)
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 extern fixed_t attackrange;
 extern AActor *shootthing;
 
@@ -1263,7 +1263,7 @@ void AActor::RunThink ()
 	P_MoveActor(this);
 #endif
 
-	if (predicting)
+	if (isWorldRolledbackTic)
 		return;
 
 	// Do we think this mobj is at risk of being a ghost?
@@ -2574,7 +2574,7 @@ void P_ZMovement(AActor *mo)
 //
 void PlayerLandedOnThing(AActor *mo, AActor *onmobj)
 {
-	if ((clientside && predicting) || (mo->player && mo->player->spectator))
+	if ((clientside and isWorldRolledbackTic) or (mo->player and mo->player->spectator))
 		return;
 
 	mo->player->deltaviewheight = mo->momz>>3;

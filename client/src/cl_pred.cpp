@@ -43,7 +43,7 @@ void P_CalcHeight (player_t& player);
 
 extern odaproto::clc::PlayerInput localcmds[MAXSAVETICS];
 
-bool predicting;
+bool isWorldRolledbackTic;
 
 extern std::map<unsigned short, SectorSnapshotManager> sector_snaps;
 
@@ -280,7 +280,7 @@ void CL_PredictSpying()
 	const auto prevangle = player.mo->prevangle;
 	const auto prevpitch = player.mo->prevpitch;
 
-	predicting = false;
+	isWorldRolledbackTic = false;
 
 	P_PlayerThink(player);
 	P_CalcHeight(player);
@@ -339,12 +339,12 @@ void CL_PredictSpectator()
 	if (!player.spectator)
 		return;
 
-	predicting = true;
+	isWorldRolledbackTic = true;
 
 	P_PlayerThink(player);
 	P_CalcHeight(player);
 
-	predicting = false;
+	isWorldRolledbackTic = false;
 }
 
 //
@@ -367,7 +367,7 @@ bool CL_PredictLocalPlayer(int predictionTic)
 	const odaproto::clc::PlayerInput& netcmd = localcmds[predictionTic % MAXSAVETICS];
 	CLC_UnpackPlayerInputMessageToPlayer(netcmd, player);
 
-	if (not predicting)
+	if (not isWorldRolledbackTic)
 		P_PlayerThink(player);
 	else
 		P_MovePlayer(player);
@@ -552,7 +552,7 @@ bool CL_PredictWorld()
 	int worldPredictionTic = s_worldPredictionTic ? s_worldPredictionTic + s_worldPredictionVarianceCorrection + 1 : predictionTic;
 
 	// Now start preparing the snapshots.  Disable sounds, etc, during prediction
-	predicting = true;
+	isWorldRolledbackTic = true;
 
 	// Save a snapshot of the player's state before prediction
 	const PlayerSnapshot prevsnap(p.tic, p, ::lastEchoedClientTic);
@@ -633,13 +633,13 @@ bool CL_PredictWorld()
 				// tic following the latest from the server.  This ensures that mobj actions
 				// that reference the player's position are working from the player state
 				// that the server almost certainly had when it ran the tic for real.
-				predicting = false;
+				isWorldRolledbackTic = false;
 
 				// On the server, players are updated before the other thinkers.
 				CL_SimulatePlayers(snaptime);
 
 				DThinker::RunThinkers();
-				predicting = true;
+				isWorldRolledbackTic = true;
 			}
 
 			if (cl_predictsectors)
@@ -688,7 +688,7 @@ bool CL_PredictWorld()
 
 	// Now we're doing the big final canonical client side update of player state,
 	// all thinkers, and sectors.  Disable the predicting control and do the gametic.
-	predicting = false;
+	isWorldRolledbackTic = false;
 	CL_PredictLocalPlayer(gametic);
 
 	if (not mobjsHaveBeenPredicted)

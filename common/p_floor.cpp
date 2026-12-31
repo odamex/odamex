@@ -34,7 +34,7 @@ void SV_BroadcastSectorProperties(int sectornum);
 
 EXTERN_CVAR(co_boomphys)
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 // ============================================================================
 // FLOORS
@@ -42,7 +42,7 @@ extern bool predicting;
 
 void P_SetFloorDestroy(DFloor *floor)
 {
-	if (!floor || predicting)
+	if (not floor or isWorldRolledbackTic)
 		return;
 
 	floor->m_Status = DFloor::destroy;
@@ -107,7 +107,7 @@ void DFloor::Serialize (FArchive &arc)
 
 void DFloor::PlayFloorSound()
 {
-	if (predicting || !m_Sector)
+	if (isWorldRolledbackTic or not m_Sector)
 		return;
 
 	S_StopSound(m_Sector->soundorg);
@@ -1544,7 +1544,7 @@ bool P_SpawnDonut(int tag, line_t* line, fixed_t pillarspeed, fixed_t slimespeed
 
 void P_SetElevatorDestroy(DElevator *elevator)
 {
-	if (!elevator || predicting)
+	if (not elevator or isWorldRolledbackTic)
 		return;
 
 	elevator->m_Status = DElevator::destroy;
@@ -1584,7 +1584,7 @@ void DElevator::Serialize (FArchive &arc)
 
 void DElevator::PlayElevatorSound()
 {
-	if (predicting || !m_Sector)
+	if (isWorldRolledbackTic or not m_Sector)
 		return;
 
 	S_StopSound(m_Sector->soundorg);

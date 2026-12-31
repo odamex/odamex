@@ -38,7 +38,7 @@ static constexpr int MAX_EXTRAPOLATION = 4;
 static constexpr fixed_t POS_LERP_THRESHOLD = 2 * FRACUNIT;
 //static constexpr fixed_t SECTOR_LERP_THRESHOLD = 2 * FRACUNIT; // unused
 
-extern bool predicting;
+extern bool isWorldRolledbackTic;
 
 // ============================================================================
 //
@@ -1195,8 +1195,8 @@ SectorSnapshot SectorSnapshotManager::getSnapshot(int time) const
 			const SectorSnapshot *snap = &mSnaps[prevsnaptime % NUM_SNAPSHOTS];
 
 			// turn off any sector movement sounds from RunThink()
-			bool oldpredicting = predicting;
-			predicting = true;
+			bool oldpredicting = isWorldRolledbackTic;
+			isWorldRolledbackTic = true;
 
 			// create a temporary sector for the snapshot and run the
 			// sector movement til we get to the desired time
@@ -1241,7 +1241,7 @@ SectorSnapshot SectorSnapshotManager::getSnapshot(int time) const
 			}
 
 			// restore sector movement sounds
-			predicting = oldpredicting;
+			isWorldRolledbackTic = oldpredicting;
 
 			newsnap.setAuthoritative(false);
 

@@ -896,7 +896,7 @@ static void S_StartNamedSound(sound_origin_t origin, int channel,
 // [Russell] - Hack to stop multiple plat stop sounds
 void S_PlatSound(fixed_t *pt, int channel, const char *name, float volume, int attenuation)
 {
-    if (!predicting)
+    if (not isWorldRolledbackTic)
         S_StartNamedSound(sound_origin_t(pt), channel, name, volume, attenuation, false);
 }
 
