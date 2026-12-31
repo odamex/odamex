@@ -29,6 +29,7 @@
 #include "p_local.h"
 #include "m_random.h"
 #include "m_vectors.h"
+#include "p_instrumentation.h"
 #include "p_mapformat.h"
 
 // State.
@@ -873,6 +874,8 @@ static bool P_CheckSightDoom
 
 bool P_CheckSight(const AActor* t1, const AActor* t2)
 {
+	const SimTimerScope timer(SimTimer::CHECK_SIGHT);
+
 	if (co_zdoomphys || map_format.getZDoom())
 		return P_CheckSightZDoom(t1, t2);
 	else
@@ -919,6 +922,8 @@ bool P_CheckSightEdgesDoom
 
 bool P_CheckSightEdges(const AActor* t1, const AActor* t2, float radius_boost)
 {
+	const SimTimerScope timer(SimTimer::CHECK_SIGHT);
+
 	if (co_zdoomphys || map_format.getZDoom())
 		return P_CheckSightEdgesZDoom(t1, t2, radius_boost);
 	else

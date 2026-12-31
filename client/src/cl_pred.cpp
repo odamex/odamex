@@ -29,6 +29,7 @@
 #include "cl_netgraph.h"
 #include "clc_message.h"
 
+#include "p_instrumentation.h"
 #include "p_snapshot.h"
 #include "freecam.h"
 
@@ -457,6 +458,8 @@ void CL_AdvanceWorldPredictionTic(int serverTic)
 //
 bool CL_PredictWorld()
 {
+	const SimTimerScope timer(SimTimer::PREDICT_WORLD);
+
 	if (gamestate != GS_LEVEL)
 		return false;
 

@@ -69,6 +69,7 @@
 #include "m_wdlstats.h"
 #include "m_cheat.h"
 #include "m_instrumentation.h"
+#include "p_instrumentation.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -3440,7 +3441,10 @@ void SV_RemoveCorpses (void)
 
 	if (!P_AtInterval(TICRATE))
 		return;
-	else
+
+	// This goes through every actor.
+	const SimCategoryScope category(SimCategory::THINKERS);
+
 	{
 		TThinkerIterator<AActor> iterator;
 		while ( (mo = iterator.Next() ) )
@@ -5032,6 +5036,8 @@ void SV_StepTics(uint64_t count)
 		G_Ticker();
 		gTickerStopwatch->Stop();
 
+		SimCategoryScope network_category(SimCategory::NETWORK);
+
 		writeCommandsStopwatch->Start();
 		SV_WriteCommands();
 		writeCommandsStopwatch->Stop();
@@ -5039,6 +5045,8 @@ void SV_StepTics(uint64_t count)
 		sendPacketsStopwatch->Start();
 		SV_SendPackets();
 		sendPacketsStopwatch->Stop();
+
+		network_category.stop();
 
 		SV_CheckTimeouts();
 		SV_DestroyFinishedMovingSectors();
@@ -5065,11 +5073,15 @@ void SV_StepTics(uint64_t count)
 //
 void SV_RunTics()
 {
+	const SimTicScope tic;
 	frameStopwatch->Start();
 
-	getPacketsStopwatch->Start();
-	SV_GetPackets();
-	getPacketsStopwatch->Stop();
+	{
+		const SimCategoryScope category(SimCategory::NETWORK);
+		getPacketsStopwatch->Start();
+		SV_GetPackets();
+		getPacketsStopwatch->Stop();
+	}
 
 	SV_CheckCanaries();
 	SV_CheckDepartingMessengers(gametic);

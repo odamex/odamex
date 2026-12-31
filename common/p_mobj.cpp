@@ -43,6 +43,7 @@
 #include "g_mapinfo.h"
 #include "g_skill.h"
 #include "m_wdlstats.h"
+#include "p_instrumentation.h"
 #include "p_mapformat.h"
 #include "g_musinfo.h"
 #include "r_sky.h"
@@ -1168,6 +1169,8 @@ void AActor::PostThink()
 //
 void AActor::RunThink ()
 {
+	const SimTimerScope timer(SimTimer::MOBJ_THINKER);
+
 	if(!subsector)
 		return;
 
@@ -1672,6 +1675,8 @@ static std::optional<MobjModeEnum> IdentifyMode(const AActor& mobj, int32_t stat
 // Returns true if the mobj is still present.
 SetMobStateResultEnum P_SetMobjState(AActor *mobj, int32_t state, bool cl_update)
 {
+	const SimTimerScope timer(SimTimer::SET_STATE);
+
 	const state_t* st;
 	int cycle_counter = 0;
 
@@ -2041,6 +2046,9 @@ void P_XYMovement(AActor *mo)
 
 	if (!mo->momx && !mo->momy)
 		return;
+
+	// Most actors never get this far, so timing them would mostly add overhead.
+	const SimTimerScope timer(SimTimer::XY_MOVEMENT);
 
 	fixed_t maxmove = (mo->waterlevel < 2) || (mo->flags & MF_MISSILE) ? MAXMOVE/2 : MAXMOVE/8;
 	fixed_t mom_clamp = maxmove * 2;
@@ -2510,6 +2518,8 @@ static void P_ApplyBouncyPhysics(AActor *mo)
 //
 void P_ZMovement(AActor *mo)
 {
+	const SimTimerScope timer(SimTimer::Z_MOVEMENT);
+
 	// This check also protects a bunch of static functions that are only used
 	// as part of Z-Movement.
 	if (not (mo && mo->subsector))

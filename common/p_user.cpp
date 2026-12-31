@@ -41,6 +41,7 @@
 #include "p_snapshot.h"
 #include "g_gametype.h"
 
+#include "p_instrumentation.h"
 #include "p_mapformat.h"
 #include "g_multikill.h"
 #include "g_deathspot.h"
@@ -1064,6 +1065,8 @@ void P_FreecamThink(freecam_t& freecam)
 //
 void P_PlayerThink (player_t& player)
 {
+	const SimTimerScope timer(SimTimer::PLAYER_THINK);
+
 	weapontype_t newweapon;
 
 	// [SL] 2011-10-31 - Thinker called before the client has received a message

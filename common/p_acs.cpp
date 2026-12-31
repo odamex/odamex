@@ -36,6 +36,7 @@
 #include "s_sndseq.h"
 #include "i_system.h"
 #include "m_vectors.h"
+#include "p_instrumentation.h"
 #include "p_inter.h"
 #include "gi.h"
 #include "g_skill.h"
@@ -999,6 +1000,8 @@ void DACSThinker::Serialize (FArchive &arc)
 
 void DACSThinker::RunThink ()
 {
+	const SimTimerScope timer(SimTimer::SCRIPTS);
+
 	DLevelScript *script = Scripts;
 
 	while (script)

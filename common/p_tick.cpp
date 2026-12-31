@@ -26,6 +26,7 @@
 #include "c_effect.h"
 #include "p_acs.h"
 #include "c_console.h"
+#include "p_instrumentation.h"
 #include "p_unlag.h"
 #include "p_horde.h"
 #include "g_spree.h"
@@ -49,6 +50,8 @@ void P_AnimationTick(AActor *mo);
 //
 void P_Ticker (bool runAllThinkers)
 {
+	const SimTimerScope timer(SimTimer::TICKER);
+
 #ifdef CLIENT_APP
 	if (paused and cmdstate.IsFreecam())
 	{

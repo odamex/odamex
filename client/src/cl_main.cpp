@@ -62,6 +62,7 @@
 #include "v_frameprofile.h"
 #include "v_instgraph.h"
 #include "hu_stuff.h"
+#include "p_instrumentation.h"
 #include "p_acs.h"
 #include "i_input.h"
 #include "i_time.h"
@@ -838,6 +839,8 @@ void G_BuildTiccmd (ticcmd_t& cmd);
 //
 void NetUpdate (void)
 {
+	const SimTimerScope timer(SimTimer::INPUT);
+
 	I_StartTic ();
 	D_ProcessEvents ();
 
@@ -888,9 +891,15 @@ void CL_StepTics(unsigned int count)
 
 		Maplist_Runtic();
 
-		OInterpolation::getInstance().ticGameInterpolation();
+		{
+			const SimTimerScope timer(SimTimer::INTERPOLATION);
+			OInterpolation::getInstance().ticGameInterpolation();
+		}
 
-		G_Ticker ();
+		{
+			const SimTimerScope timer(SimTimer::GAME_TICKER);
+			G_Ticker ();
+		}
 
 		if (netdemo.ticker())
 		{
@@ -930,6 +939,9 @@ void CL_RunTics()
 
 	// Graph the previous tic, which was sampled after this function returned.
 	V_SampleSimGraphs();
+
+	const SimTicScope tic;
+	const SimTimerScope timer(SimTimer::CLIENT_TIC);
 
 	const std::string cmd = M_ConsoleInput();
 	if (cmd.length())
@@ -2491,6 +2503,8 @@ extern int outrate;
 //
 void CL_SendCmd(void)
 {
+	const SimTimerScope timer(SimTimer::SEND_COMMAND);
+
 	player_t& player = consoleplayer();
 
 	if (netdemo.isPlaying())    // we're not really connected to a server
@@ -2932,6 +2946,8 @@ void CL_SimulatePlayers(int serverTic)
 //
 void CL_SimulateWorld()
 {
+	const SimTimerScope timer(SimTimer::SIMULATE_WORLD);
+
 	if (gamestate != GS_LEVEL || netdemo.isPaused())
 		return;
 

@@ -28,6 +28,7 @@
 #include "m_bbox.h"
 
 #include "p_local.h"
+#include "p_instrumentation.h"
 #include "p_mobj.h"
 #include "r_data.h"
 #include "m_random.h"
@@ -558,6 +559,8 @@ void P_LineOpening (const line_t *linedef, fixed_t x, fixed_t y, fixed_t refx, f
 //
 void AActor::UnlinkFromWorld ()
 {
+	const SimTimerScope timer(SimTimer::LINK_ACTOR);
+
 	sector_list = NULL;
 
 	if(!subsector)
@@ -608,6 +611,8 @@ void AActor::UnlinkFromWorld ()
 //
 void AActor::LinkToWorld ()
 {
+	const SimTimerScope timer(SimTimer::LINK_ACTOR);
+
 	// link into subsector
 	subsector = P_PointInSubsector (x, y);
 
