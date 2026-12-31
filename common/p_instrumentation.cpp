@@ -114,6 +114,30 @@ int P_GetSimCategoryIndex(const Stopwatch& stopwatch)
 	return static_cast<int>(it - ::g_CategoryStopwatches.begin());
 }
 
+std::vector<StopwatchGroup> P_GetSimStopwatchGroups()
+{
+	std::vector<StopwatchGroup> groups;
+	groups.reserve(NUM_SIM_CATEGORIES);
+	for (const auto& stopwatch : ::g_CategoryStopwatches)
+		groups.push_back({.name = stopwatch->GetName(), .category = stopwatch, .stopwatches = {}});
+
+	for (size_t i = 0; i < ::g_SimStopwatches.size(); i++)
+	{
+		const SimCategory category = P_GetSimCategory(static_cast<SimTimer>(i));
+		if (category != SimCategory::COUNT)
+			groups[static_cast<size_t>(category)].stopwatches.push_back(::g_SimStopwatches[i]);
+	}
+
+#ifdef SERVER_APP
+	// The server has its own stopwatches for these.
+	for (const auto& [name, stopwatch] : SimInstr().Find("SV_(GetPackets|WriteCommands|SendPackets)"))
+		groups[static_cast<size_t>(SimCategory::NETWORK)].stopwatches.push_back(stopwatch);
+#endif
+
+	std::erase_if(groups, [](const StopwatchGroup& group) { return group.stopwatches.empty(); });
+	return groups;
+}
+
 SimTicScope::SimTicScope()
 {
 	s_isRunning = true;

@@ -23,8 +23,9 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
-#include "Stopwatch.h"
+#include "m_instrumentation.h"
 
 //
 // These overlap: the time of a stopwatch includes that of everything that is
@@ -176,6 +177,9 @@ constexpr size_t NUM_SIM_CATEGORIES = static_cast<size_t>(SimCategory::COUNT);
 // Returns the index of the category that is timed by the given stopwatch, or
 // NUM_SIM_CATEGORIES if it isn't used for one.
 [[nodiscard]] int P_GetSimCategoryIndex(const Stopwatch& stopwatch);
+
+// Returns the functions that belong to each category, without the categories that have none.
+[[nodiscard]] std::vector<StopwatchGroup> P_GetSimStopwatchGroups();
 
 //
 // SimTicScope

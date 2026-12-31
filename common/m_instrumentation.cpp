@@ -25,6 +25,9 @@
 
 #include "c_dispatch.h"
 #include "m_fileio.h"
+#ifdef SERVER_APP
+#include "p_instrumentation.h"
+#endif
 
 namespace
 {
@@ -60,6 +63,37 @@ void ListStopwatches(StopwatchManager& managerRef, const char* i_managerName, co
 
 	PrintFmt(PRINT_HIGH, "{} {} stopwatch{}\n", watches.size(), i_managerName, watches.size() == 1 ? "" : "es");
 }
+}
+
+namespace
+{
+std::string_view WithoutPrefix(std::string_view i_name)
+{
+	return i_name.substr(i_name.find('_') + 1);
+}
+}
+
+const StopwatchGroup* FindStopwatchGroup(const std::vector<StopwatchGroup>& groups, std::string_view i_name)
+{
+	for (const auto& group : groups)
+	{
+		if (iequals(i_name, std::string_view(group.name)) or iequals(i_name, WithoutPrefix(group.name)))
+		{
+			return &group;
+		}
+	}
+	return nullptr;
+}
+
+void PrintStopwatchGroups(const std::vector<StopwatchGroup>& groups, std::string_view i_managerName)
+{
+	std::string names;
+	for (const auto& group : groups)
+	{
+		names += ' ';
+		names += WithoutPrefix(group.name);
+	}
+	PrintFmt(PRINT_HIGH, "Categories for {}:{}\n", i_managerName, names);
 }
 
 BEGIN_COMMAND(instlist)
@@ -195,8 +229,25 @@ BEGIN_COMMAND(instpreset)
 		PrintFmt(PRINT_HIGH, "Enabled {} sim stopwatch{}\n", enabledCount, enabledCount == 1 ? "" : "es");
 		return;
 	}
-	PrintFmt(PRINT_HIGH, "Usage: instpreset sim\n"
-	                     "Enables the stopwatches that add up to the time of a whole tic.\n");
+
+	const auto groups = P_GetSimStopwatchGroups();
+	if (argc == 3 and iequals(argv[1], "sim"))
+	{
+		if (const StopwatchGroup* group = FindStopwatchGroup(groups, argv[2]))
+		{
+			for (const auto& watch : group->stopwatches)
+			{
+				watch->Enable();
+			}
+			PrintFmt(PRINT_HIGH, "Enabled {} {} stopwatch{}\n", group->stopwatches.size(), group->name,
+			         group->stopwatches.size() == 1 ? "" : "es");
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instpreset sim [category]\n"
+	                     "Enables the stopwatches that add up to the time of a whole tic,\n"
+	                     "or those of the functions that belong to a category.\n");
+	PrintStopwatchGroups(groups, "sim");
 }
 END_COMMAND(instpreset)
 #endif

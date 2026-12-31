@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <limits>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -66,7 +67,7 @@ struct graphColor_t
 
 // Frame phase colors
 // NOLINTBEGIN(readability-magic-numbers) - RGB values
-constexpr std::array<graphColor_t, 13> GRAPH_COLORS = {{
+constexpr std::array<graphColor_t, 18> GRAPH_COLORS = {{
 	{.r = 0xe6, .g = 0x9f, .b = 0x00},
 	{.r = 0xf0, .g = 0xe4, .b = 0x42},
 	{.r = 0x00, .g = 0x72, .b = 0xb2},
@@ -80,6 +81,11 @@ constexpr std::array<graphColor_t, 13> GRAPH_COLORS = {{
 	{.r = 0x9a, .g = 0xcd, .b = 0x32},
 	{.r = 0x8a, .g = 0x5f, .b = 0xc8},
 	{.r = 0xff, .g = 0xff, .b = 0xff},
+	{.r = 0xff, .g = 0x40, .b = 0x40},
+	{.r = 0x40, .g = 0xff, .b = 0xd0},
+	{.r = 0x9c, .g = 0x6b, .b = 0x3c},
+	{.r = 0xff, .g = 0xc8, .b = 0xa0},
+	{.r = 0x50, .g = 0x50, .b = 0xff},
 }};
 // NOLINTEND(readability-magic-numbers)
 
@@ -89,6 +95,7 @@ struct graphOptions_t
 	bool isSim    = false; // Has a sample for every tic, rather than for every frame.
 	bool stacked  = false;
 	bool selfTime = false; // Without the time of other functions that are called.
+	stopwatchPtr_t category; // If set, the part of it that isn't covered is shown as well.
 };
 
 // The average and highest value over an interval.
@@ -118,7 +125,7 @@ struct legendStat_t
 
 struct graphSeries_t
 {
-	stopwatchPtr_t stopwatch;
+	stopwatchPtr_t stopwatch; // Null for the time of a category that isn't covered by its functions.
 	size_t color = 0;
 	TimeGraph::samples_t samples{};
 	legendStat_t stat;
@@ -140,7 +147,7 @@ struct graphSeries_t
 class StopwatchGraph final : public TimeGraph
 {
 public:
-	StopwatchGraph(std::string title, const graphOptions_t& options,
+	StopwatchGraph(std::string title, graphOptions_t options,
 	               const std::vector<stopwatchPtr_t>& stopwatches);
 
 	[[nodiscard]] const std::string& getTitle() const { return mTitle; }
@@ -173,6 +180,7 @@ protected:
 
 private:
 	void sortSeries();
+	void addSample(graphSeries_t& series, double ms);
 
 	std::string mTitle;
 	graphOptions_t mOptions;
@@ -195,9 +203,9 @@ std::vector<StopwatchGraph> g_Graphs;
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization) - only allocates
 std::set<stopwatchPtr_t> g_GraphEnabled;
 
-StopwatchGraph::StopwatchGraph(std::string title, const graphOptions_t& options,
+StopwatchGraph::StopwatchGraph(std::string title, graphOptions_t options,
                                const std::vector<stopwatchPtr_t>& stopwatches) :
-	TimeGraph(PLOT_WIDTH, PLOT_HEIGHT), mTitle(std::move(title)), mOptions(options)
+	TimeGraph(PLOT_WIDTH, PLOT_HEIGHT), mTitle(std::move(title)), mOptions(std::move(options))
 {
 	const bool isSim = mOptions.isSim;
 	for (const stopwatchPtr_t& stopwatch : stopwatches)
@@ -209,13 +217,17 @@ StopwatchGraph::StopwatchGraph(std::string title, const graphOptions_t& options,
 		                   .phase = phase,
 		                   .isPhase = std::cmp_less(phase, isSim ? NUM_SIM_CATEGORIES : NUM_FRAME_PHASES)});
 	}
+	if (mOptions.category != nullptr)
+		mSeries.push_back({.phase = std::numeric_limits<int>::max()}); // Always the last.
+
 	sortSeries();
 	restartInterval(I_GetTime());
 }
 
 bool StopwatchGraph::hasStopwatch(const stopwatchPtr_t& stopwatch) const
 {
-	return std::ranges::find(mSeries, stopwatch, &graphSeries_t::stopwatch) != mSeries.end();
+	return stopwatch == mOptions.category or
+	       std::ranges::find(mSeries, stopwatch, &graphSeries_t::stopwatch) != mSeries.end();
 }
 
 //
@@ -235,15 +247,31 @@ void StopwatchGraph::sortSeries()
 	}
 }
 
+double V_GetMs(const Stopwatch& stopwatch)
+{
+	return static_cast<double>(stopwatch.Duration()) / static_cast<double>(I_ConvertTimeFromMs(1));
+}
+
+void StopwatchGraph::addSample(graphSeries_t& series, const double ms)
+{
+	series.samples[getNextIndex()] = ms;
+	series.stat.add(ms);
+}
+
 void StopwatchGraph::sample(const int newTics, const dtime_t frameStart)
 {
 	double total = 0.0;
+	graphSeries_t* untimed = nullptr;
 	for (graphSeries_t& s : mSeries)
 	{
-		const double ms = static_cast<double>(s.stopwatch->Duration()) /
-		                  static_cast<double>(I_ConvertTimeFromMs(1));
-		s.samples[getNextIndex()] = ms;
-		s.stat.add(ms);
+		if (s.stopwatch == nullptr)
+		{
+			untimed = &s;
+			continue;
+		}
+
+		const double ms = V_GetMs(*s.stopwatch);
+		addSample(s, ms);
 		total += ms;
 
 		if (not s.isPhase and s.stopwatch->FirstStartTime() >= frameStart)
@@ -253,6 +281,14 @@ void StopwatchGraph::sample(const int newTics, const dtime_t frameStart)
 			s.startOffset = s.stopwatch->FirstStartTime() - frameStart;
 		}
 	}
+
+	if (untimed != nullptr)
+	{
+		const double ms = std::max(V_GetMs(*mOptions.category) - total, 0.0);
+		addSample(*untimed, ms);
+		total += ms;
+	}
+
 	mTotalStat.add(total);
 	mFrameTotal += total;
 	mTicStat.add(newTics);
@@ -373,7 +409,7 @@ void StopwatchGraph::drawLabels(const rectInt_t& box) const
 		// The characters start one pixel below the top of the line.
 		screen->Clear(x, liney + 1, x + SWATCH_SIZE, liney + 1 + SWATCH_SIZE,
 		              GRAPH_COLORS[s.color].get());
-		draw_line(s.stopwatch->GetName(), V_FormatMs(s.stat.shownAverage),
+		draw_line(s.stopwatch != nullptr ? s.stopwatch->GetName() : "Untimed", V_FormatMs(s.stat.shownAverage),
 		          V_FormatMs(s.stat.shownHighest));
 	}
 
@@ -513,6 +549,15 @@ std::vector<stopwatchPtr_t> V_FindStopwatches(const std::string& regex, const bo
 	return stopwatches;
 }
 
+void V_EnableForGraph(const stopwatchPtr_t& stopwatch)
+{
+	if (not stopwatch->IsEnabled())
+	{
+		stopwatch->Enable();
+		::g_GraphEnabled.insert(stopwatch);
+	}
+}
+
 // Graphs the stopwatches, enabling those that aren't already.
 void V_AddStopwatchGraph(const std::string& title, std::vector<stopwatchPtr_t> stopwatches,
                          const graphOptions_t& options)
@@ -537,13 +582,9 @@ void V_AddStopwatchGraph(const std::string& title, std::vector<stopwatchPtr_t> s
 	}
 
 	for (const stopwatchPtr_t& stopwatch : stopwatches)
-	{
-		if (not stopwatch->IsEnabled())
-		{
-			stopwatch->Enable();
-			::g_GraphEnabled.insert(stopwatch);
-		}
-	}
+		V_EnableForGraph(stopwatch);
+	if (options.category != nullptr)
+		V_EnableForGraph(options.category);
 
 	::g_Graphs.emplace_back(title, options, stopwatches);
 	PrintFmt(PRINT_HIGH, "Added graph {} with {} stopwatch{}\n", ::g_Graphs.size(),
@@ -596,26 +637,52 @@ END_COMMAND(instgraph)
 
 BEGIN_COMMAND(instpreset)
 {
-	const bool is_sim = argc == 2 and iequals(argv[1], "sim");
-	const bool is_disp = argc == 2 and iequals(argv[1], "disp");
+	const bool is_sim = argc > 1 and iequals(argv[1], "sim");
+	const bool is_disp = argc > 1 and iequals(argv[1], "disp");
+	const bool inclusive = argc == 4 and iequals(argv[3], "inclusive");
 
-	if (not is_sim and not is_disp)
+	const auto sim_groups = P_GetSimStopwatchGroups();
+	const auto disp_groups = V_GetFrameStopwatchGroups();
+	const StopwatchGroup* group = nullptr;
+	if ((argc == 3 or inclusive) and (is_sim or is_disp))
+		group = FindStopwatchGroup(is_sim ? sim_groups : disp_groups, argv[2]);
+
+	if ((not is_sim and not is_disp) or (argc != 2 and group == nullptr))
 	{
-		PrintFmt(PRINT_HIGH, "Usage: instpreset (sim | disp)\n"
-		                     "Graphs the stopwatches that add up to the time of a whole tic or frame.\n"
+		PrintFmt(PRINT_HIGH, "Usage: instpreset (sim | disp) [category [inclusive]]\n"
+		                     "Graphs the stopwatches that add up to the time of a whole tic or frame,\n"
+		                     "or those of the functions that add up to the time of a category.\n\n"
+		                     "With inclusive, the time of a function includes the functions it calls.\n"
+		                     "These overlap, so they are graphed as lines and don't add up.\n"
 		                     "Use instgraphclear to remove graphs.\n");
+		PrintStopwatchGroups(sim_groups, "sim");
+		PrintStopwatchGroups(disp_groups, "disp");
 		return;
 	}
 
-	const std::string title = is_sim ? "Tic" : "Frame";
+	std::string title = is_sim ? "Tic" : "Frame";
+	if (group != nullptr)
+		title = group->name + (inclusive ? " inclusive" : " functions");
+
 	if (std::ranges::find(::g_Graphs, title, &StopwatchGraph::getTitle) != ::g_Graphs.end())
 	{
-		PrintFmt(PRINT_HIGH, "The {} preset is already shown\n", argv[1]);
+		PrintFmt(PRINT_HIGH, "The {} preset is already shown\n", title);
+		return;
+	}
+
+	if (group != nullptr)
+	{
+		// The functions call each other, so only their self times can be stacked.
+		V_AddStopwatchGraph(title, group->stopwatches,
+		                    {.isSim = is_sim,
+		                     .stacked = not inclusive,
+		                     .selfTime = not inclusive,
+		                     .category = inclusive ? nullptr : group->category});
 		return;
 	}
 
 	V_AddStopwatchGraph(title, V_FindStopwatches(is_sim ? SIM_PRESET_REGEX : DISPLAY_PRESET_REGEX, is_sim),
-	                    {.isSim = is_sim, .stacked = true});
+	                    {.isSim = is_sim, .stacked = true, .category = nullptr});
 }
 END_COMMAND(instpreset)
 

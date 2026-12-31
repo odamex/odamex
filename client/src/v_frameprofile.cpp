@@ -165,6 +165,23 @@ int V_GetFramePhaseIndex(const Stopwatch& stopwatch)
 	return static_cast<int>(it - ::g_PhaseStopwatches.begin());
 }
 
+std::vector<StopwatchGroup> V_GetFrameStopwatchGroups()
+{
+	std::vector<StopwatchGroup> groups;
+	groups.reserve(NUM_FRAME_PHASES);
+	for (const stopwatchPtr_t& stopwatch : ::g_PhaseStopwatches)
+		groups.push_back({.name = stopwatch->GetName(), .category = stopwatch, .stopwatches = {}});
+
+	for (size_t i = 0; i < ::g_FrameTimerStopwatches.size(); i++)
+	{
+		const FramePhase phase = V_GetFramePhase(static_cast<FrameTimer>(i));
+		groups[static_cast<size_t>(phase)].stopwatches.push_back(::g_FrameTimerStopwatches[i]);
+	}
+
+	std::erase_if(groups, [](const StopwatchGroup& group) { return group.stopwatches.empty(); });
+	return groups;
+}
+
 void V_EndFrameProfile()
 {
 	::g_FrameEndTime = I_GetTime();

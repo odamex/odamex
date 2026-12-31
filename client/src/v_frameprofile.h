@@ -29,8 +29,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
-#include "Stopwatch.h"
+#include "m_instrumentation.h"
 
 enum class FramePhase : uint8_t
 {
@@ -249,6 +250,9 @@ extern StopwatchSelfTimes g_FrameSelfTimes;
 		return FramePhase::OTHER;
 	}
 }
+
+// Returns the functions that belong to each phase, without the phases that have none.
+[[nodiscard]] std::vector<StopwatchGroup> V_GetFrameStopwatchGroups();
 
 //
 // FrameTimerScope
