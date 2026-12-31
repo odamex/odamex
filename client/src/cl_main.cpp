@@ -922,7 +922,10 @@ void CL_DisplayTics()
 	{
 		const FramePhaseScope phase(FramePhase::SETUP);
 
-		I_GetEvents(true);
+		{
+			const FrameTimerScope timer(FrameTimer::GET_EVENTS);
+			I_GetEvents(true);
+		}
 		D_Display();
 	}
 

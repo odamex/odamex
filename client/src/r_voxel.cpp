@@ -1331,6 +1331,8 @@ void VX_ClearVoxels()
 
 void VX_NearbySprites()
 {
+	const FrameTimerScope timer(FrameTimer::NEARBY_VOXELS);
+
 	if (r_voxels and numnodes > 0)
 		VX_SpritesInNode(static_cast<unsigned int>(numnodes - 1));
 }
@@ -1467,7 +1469,7 @@ void VX_DrawVoxel(vissprite_t* spr)
 	if (spr->x1 > spr->x2)
 		return;
 
-	const FramePhaseScope phase(FramePhase::WORLD_DRAW);
+	const FrameTimerScope timer(FrameTimer::VOXELS);
 
 	const unsigned int ang = (spr->voxel->angle + ANG90) >> ANGLETOFINESHIFT;
 	const fixed_t c = finecosine[ang];

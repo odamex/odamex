@@ -47,6 +47,7 @@
 #include "hu_drawers.h"
 #include "hu_elements.h"
 
+#include "v_frameprofile.h"
 #include "v_video.h"
 
 #define QUEUESIZE		128
@@ -528,6 +529,8 @@ static void HU_DrawChatPrompt()
 //
 void HU_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::HUD);
+
 	if (noisedebug)
 		S_NoiseDebug();
 

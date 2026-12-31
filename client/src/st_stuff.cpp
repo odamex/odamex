@@ -41,6 +41,7 @@
 #include "c_console.h"
 #include "g_gametype.h"
 #include "p_ctf.h"
+#include "v_frameprofile.h"
 
 
 // States for status bar code.
@@ -1100,6 +1101,8 @@ static void ST_refreshBackground()
 //
 void ST_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::STATUS_BAR);
+
 	ST_UpdateSurfaceBpp();
 
 	if (st_needrefresh)

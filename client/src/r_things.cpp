@@ -239,7 +239,7 @@ void R_DrawVisSprite (vissprite_t *vis, int x1, int x2)
 
 	if (vis->patch == NO_PARTICLE)
 	{
-		const FramePhaseScope phase(FramePhase::WORLD_DRAW);
+		const FrameTimerScope timer(FrameTimer::PARTICLES);
 		R_DrawParticle(vis);
 		return;
 	}
@@ -788,6 +788,8 @@ void R_AddSprites (sector_t *sec, int lightlevel, int fakeside)
 	if (sec->validcount == validcount)
 		return;
 
+	const FrameTimerScope timer(FrameTimer::ADD_SPRITES);
+
 	// Well, now it will be done.
 	sec->validcount = validcount;
 
@@ -954,6 +956,8 @@ EXTERN_CVAR(r_thingsectorlight)
 //
 void R_DrawPlayerSprites()
 {
+	const FrameTimerScope timer(FrameTimer::PLAYER_SPRITES);
+
 	static sector_t tempsec;
 	int			floorlight, ceilinglight;
 
@@ -1027,6 +1031,8 @@ static std::vector<vissprite_t*> spritesorter;
 
 void R_SortVisSprites()
 {
+	const FrameTimerScope timer(FrameTimer::SORT_SPRITES);
+
 	const int vsprcount = vissprite_p - firstvissprite;
 
 	if (!vsprcount)
@@ -1057,6 +1063,8 @@ void R_SortVisSprites()
 //
 void R_DrawSprite (vissprite_t *spr)
 {
+	const FrameTimerScope timer(FrameTimer::DRAW_SPRITE);
+
 	static int			cliptop[MAXWIDTH];
 	static int			clipbot[MAXWIDTH];
 
@@ -1184,6 +1192,8 @@ void R_DrawSprite (vissprite_t *spr)
 //
 void R_DrawMasked (void)
 {
+	const FrameTimerScope timer(FrameTimer::MASKED);
+
 	drawseg_t		 *ds;
 
 	R_SortVisSprites ();
@@ -1242,6 +1252,8 @@ void R_ClearParticles (void)
 
 void R_FindParticleSubsectors ()
 {
+	const FrameTimerScope timer(FrameTimer::PARTICLE_SUBSECTORS);
+
 	// fill the buffer with NO_PARTICLE
 	ParticlesInSubsec.assign(numsubsectors, NO_PARTICLE);
 

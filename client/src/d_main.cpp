@@ -254,6 +254,8 @@ namespace
 //
 void D_DrawTimingWidgets()
 {
+	const FrameTimerScope timer(FrameTimer::TIMING_WIDGETS);
+
 	if (vid_displayfps)
 		V_DrawFPSWidget();
 

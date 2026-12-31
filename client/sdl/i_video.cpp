@@ -1047,6 +1047,8 @@ IWindowSurface* I_GetEmulatedSurface()
 //
 void I_BlitEmulatedSurface()
 {
+	const FrameTimerScope timer(FrameTimer::EMULATED_SURFACE);
+
 	if (emulated_surface)
 	{
 		primary_surface->blit(emulated_surface, 0, 0,
@@ -1333,7 +1335,7 @@ void I_FinishUpdate()
 		if (gametic <= loading_icon_expire)
 			I_BlitLoadingIcon();
 
-		const FramePhaseScope phase(FramePhase::PRESENT);
+		const FrameTimerScope timer(FrameTimer::FINISH_UPDATE);
 
 		// Handle blitting our 8bpp surface to the 32bpp video window surface
 		if (converted_surface)

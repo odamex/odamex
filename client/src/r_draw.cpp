@@ -37,6 +37,7 @@
 #include "w_wad.h"
 #include "r_local.h"
 #include "i_video.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 
 #include "gi.h"
@@ -2033,6 +2034,8 @@ void V_MarkRect (int x, int y, int width, int height);
 
 void R_DrawViewBorder()
 {
+	const FrameTimerScope timer(FrameTimer::VIEW_BORDER);
+
 	if (!R_BorderVisible())
 		return;
 

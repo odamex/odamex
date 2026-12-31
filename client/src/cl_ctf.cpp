@@ -27,6 +27,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "i_video.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "p_local.h"
 #include "p_inter.h"
@@ -206,6 +207,8 @@ void CTF_RunTics (void)
 //
 void CTF_DrawHud (void)
 {
+	const FrameTimerScope timer(FrameTimer::CTF_HUD);
+
     int tintglowtype = 0;
 	team_t yourFlag = NUMTEAMS;
 	team_t enemyFlag = NUMTEAMS;

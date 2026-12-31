@@ -18,15 +18,19 @@
 //    to be stacked correctly.
 //    These are timed with instrumentation stopwatches named
 //    Disp_*, so instrecord can export them.
+//    The functions that take the most time during each phase have
+//    their own stopwatches, named after the function.
 //
 //-----------------------------------------------------------------------------
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
-class Stopwatch;
+#include "Stopwatch.h"
 
 enum class FramePhase : uint8_t
 {
@@ -52,6 +56,7 @@ constexpr size_t NUM_FRAME_PHASES = static_cast<size_t>(FramePhase::COUNT);
 // The clock isn't read if both are disabled.
 // Returns the previous phase.
 //
+FramePhase V_SetFramePhase(FramePhase phase, StopwatchClock& clock);
 FramePhase V_SetFramePhase(FramePhase phase);
 
 //
@@ -104,4 +109,171 @@ public:
 
 private:
 	const FramePhase mPrevious;
+};
+
+//
+// FrameTimer
+//
+// Stopwatches for the functions that take the most time, listed by the phase that
+// they start in.
+//
+// NOTE: These overlap -- the time of a stopwatch includes that of everything
+// that is called while it's running, so they can't be added up without accounting
+// for the overlap.
+//
+enum class FrameTimer : uint8_t
+{
+	// Setup.
+	GET_EVENTS,          // Reading the mouse and window events.
+	ADJUST_VIDEO_MODE,   // Changing the video mode.
+	RENDER_VIEW,         // The whole 3D view, up to and including the world drawing below.
+	SETUP_FRAME,         // Setting up the camera and its lighting.
+	INTERPOLATION,       // Moving sectors and scrollers to and from their positions between tics.
+	PARTICLE_SUBSECTORS, // Sorting the particles into subsectors.
+
+	// BSP.
+	BSP_NODES,           // Walking the BSP tree, including everything done for each subsector.
+
+	// World preparation, which includes the drawing that is started from it.
+	SUBSECTOR,           // Adding the planes, things and lines of a subsector.
+	FIND_PLANE,          // Searching for a matching visplane, or adding one.
+	ADD_SPRITES,         // Projecting the things of a sector.
+	PROJECT_PARTICLES,   // Projecting the particles of a subsector.
+	ADD_LINE,            // Clipping the lines that face the camera.
+	PREP_WALL,           // Calculating the heights and texture columns of a wall.
+	STORE_WALL_RANGE,    // Setting up the visible part of a wall and drawing it.
+	SOLID_SEGS,          // Clipping and drawing solid walls.
+	NEARBY_VOXELS,       // Adding voxels that may poke out of a hidden subsector.
+	DRAW_PLANES,         // Floors, ceilings and skies.
+	SKY,                 // Skies.
+	PORTALS,             // Skyboxes and stacked sectors, including the views inside of them.
+	MASKED,              // Sprites, midtex with transparency and weapons.
+	SORT_SPRITES,        // Sorting the sprites by distance.
+	DRAW_SPRITE,         // Clipping and drawing sprites, voxels and particles.
+	MASKED_SEGS,         // Midtex with transparency.
+	PLAYER_SPRITES,      // Weapons.
+
+	// World drawing, which is where the pixels are drawn.
+	COLUMNS,             // Columns: walls, skies and sprites.
+	SPANS,               // Spans: floors and ceilings.
+	VOXELS,              // Voxels.
+	PARTICLES,           // Particles.
+	VIEW_BLEND,          // Tinting the whole view (item pickups, pain etc).
+
+	// HUD.
+	PALETTE,             // Damage, pickup and powerup tints.
+	VIEW_BORDER,         // The border around a smaller view.
+	STATUS_BAR,          // The status bar.
+	EMULATED_SURFACE,    // Stretching an emulated low resolution to the screen.
+	AUTOMAP,             // The automap.
+	CTF_HUD,             // The flags of the CTF game mode.
+	HUD,                 // The HUD, scoreboard and chat.
+	INTERMISSION,        // The intermission between levels.
+	FINALE,              // The end of an episode.
+	WIPE,                // The screen wipe.
+	TIMING_WIDGETS,      // The frame rate and stopwatch graphs.
+	CONSOLE,             // The console and its notifications.
+	MENU,                // The menu.
+
+	// Presenting.
+	FINISH_UPDATE,       // Everything needed to show the frame.
+	UPDATE_TEXTURE,      // Uploading the frame to the graphics card.
+	RENDER_PRESENT,      // Showing the frame, including waiting for vsync.
+	COUNT
+};
+
+// Indexed by FrameTimer.
+extern const std::array<std::shared_ptr<Stopwatch>, static_cast<size_t>(FrameTimer::COUNT)>
+    g_FrameTimerStopwatches;
+
+// Returns the phase that the function of a timer belongs to.
+[[nodiscard]] constexpr FramePhase V_GetFramePhase(FrameTimer timer)
+{
+	switch (timer)
+	{
+	case FrameTimer::GET_EVENTS:
+	case FrameTimer::ADJUST_VIDEO_MODE:
+	case FrameTimer::RENDER_VIEW:
+	case FrameTimer::SETUP_FRAME:
+	case FrameTimer::INTERPOLATION:
+	case FrameTimer::PARTICLE_SUBSECTORS:
+		return FramePhase::SETUP;
+	case FrameTimer::BSP_NODES:
+		return FramePhase::BSP;
+	case FrameTimer::SUBSECTOR:
+	case FrameTimer::FIND_PLANE:
+	case FrameTimer::ADD_SPRITES:
+	case FrameTimer::PROJECT_PARTICLES:
+	case FrameTimer::ADD_LINE:
+	case FrameTimer::PREP_WALL:
+	case FrameTimer::STORE_WALL_RANGE:
+	case FrameTimer::SOLID_SEGS:
+	case FrameTimer::NEARBY_VOXELS:
+	case FrameTimer::DRAW_PLANES:
+	case FrameTimer::SKY:
+	case FrameTimer::PORTALS:
+	case FrameTimer::MASKED:
+	case FrameTimer::SORT_SPRITES:
+	case FrameTimer::DRAW_SPRITE:
+	case FrameTimer::MASKED_SEGS:
+	case FrameTimer::PLAYER_SPRITES:
+		return FramePhase::WORLD_PREP;
+	case FrameTimer::COLUMNS:
+	case FrameTimer::SPANS:
+	case FrameTimer::VOXELS:
+	case FrameTimer::PARTICLES:
+	case FrameTimer::VIEW_BLEND:
+		return FramePhase::WORLD_DRAW;
+	case FrameTimer::PALETTE:
+	case FrameTimer::VIEW_BORDER:
+	case FrameTimer::STATUS_BAR:
+	case FrameTimer::EMULATED_SURFACE:
+	case FrameTimer::AUTOMAP:
+	case FrameTimer::CTF_HUD:
+	case FrameTimer::HUD:
+	case FrameTimer::INTERMISSION:
+	case FrameTimer::FINALE:
+	case FrameTimer::WIPE:
+	case FrameTimer::TIMING_WIDGETS:
+	case FrameTimer::CONSOLE:
+	case FrameTimer::MENU:
+		return FramePhase::HUD;
+	case FrameTimer::FINISH_UPDATE:
+	case FrameTimer::UPDATE_TEXTURE:
+	case FrameTimer::RENDER_PRESENT:
+		return FramePhase::PRESENT;
+	default:
+		return FramePhase::OTHER;
+	}
+}
+
+//
+// FrameTimerScope
+//
+// Adds time until it leaves the scope to the stopwatch of a function, and counts
+// it towards the matching phase.
+//
+class FrameTimerScope
+{
+public:
+	explicit FrameTimerScope(FrameTimer timer)
+	{
+		StopwatchClock clock;
+		mPrevious = V_SetFramePhase(V_GetFramePhase(timer), clock);
+		mStopwatch.start(*::g_FrameTimerStopwatches[static_cast<size_t>(timer)], clock);
+	}
+
+	~FrameTimerScope()
+	{
+		StopwatchClock clock;
+		mStopwatch.stop(clock);
+		V_SetFramePhase(mPrevious, clock);
+	}
+
+	FrameTimerScope(const FrameTimerScope&) = delete;
+	FrameTimerScope& operator=(const FrameTimerScope&) = delete;
+
+private:
+	FramePhase     mPrevious;
+	StopwatchScope mStopwatch;
 };

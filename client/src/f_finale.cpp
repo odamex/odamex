@@ -30,6 +30,7 @@
 #include "i_music.h"
 #include "z_zone.h"
 #include "i_video.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "v_text.h"
 #include "w_wad.h"
@@ -840,6 +841,8 @@ void F_DrawEndPic(const OLumpName& page)
 //
 void F_Drawer (void)
 {
+	const FrameTimerScope timer(FrameTimer::FINALE);
+
 	switch (finalestage)
 	{
 		case 0:

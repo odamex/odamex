@@ -66,23 +66,86 @@ Stopwatch& V_GetPhaseStopwatch(FramePhase phase)
 
 } // namespace
 
-FramePhase V_SetFramePhase(FramePhase phase)
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization) - only allocates
+const decltype(::g_FrameTimerStopwatches) g_FrameTimerStopwatches = std::to_array<std::shared_ptr<Stopwatch>>({
+	// Setup
+	DisplayInstr().CreateStopwatch("I_GetEvents"),
+	DisplayInstr().CreateStopwatch("V_AdjustVideoMode"),
+	DisplayInstr().CreateStopwatch("R_RenderView"),
+	DisplayInstr().CreateStopwatch("R_SetupFrame"),
+	DisplayInstr().CreateStopwatch("R_Interpolation"),
+	DisplayInstr().CreateStopwatch("R_FindParticleSubsectors"),
+	// BSP
+	DisplayInstr().CreateStopwatch("R_RenderBSPNode"),
+	// World preparation
+	DisplayInstr().CreateStopwatch("R_Subsector"),
+	DisplayInstr().CreateStopwatch("R_FindPlane"),
+	DisplayInstr().CreateStopwatch("R_AddSprites"),
+	DisplayInstr().CreateStopwatch("R_ProjectParticle"),
+	DisplayInstr().CreateStopwatch("R_AddLine"),
+	DisplayInstr().CreateStopwatch("R_PrepWall"),
+	DisplayInstr().CreateStopwatch("R_StoreWallRange"),
+	DisplayInstr().CreateStopwatch("R_RenderSolidSegRange"),
+	DisplayInstr().CreateStopwatch("VX_NearbySprites"),
+	DisplayInstr().CreateStopwatch("R_DrawPlanes"),
+	DisplayInstr().CreateStopwatch("R_RenderSkyRange"),
+	DisplayInstr().CreateStopwatch("R_DrawPortals"),
+	DisplayInstr().CreateStopwatch("R_DrawMasked"),
+	DisplayInstr().CreateStopwatch("R_SortVisSprites"),
+	DisplayInstr().CreateStopwatch("R_DrawSprite"),
+	DisplayInstr().CreateStopwatch("R_RenderMaskedSegRange"),
+	DisplayInstr().CreateStopwatch("R_DrawPlayerSprites"),
+	// World drawing
+	DisplayInstr().CreateStopwatch("R_RenderColumnRange"),
+	DisplayInstr().CreateStopwatch("R_MakeSpans"),
+	DisplayInstr().CreateStopwatch("VX_DrawVoxel"),
+	DisplayInstr().CreateStopwatch("R_DrawParticle"),
+	DisplayInstr().CreateStopwatch("R_ViewBlend"),
+	// HUD
+	DisplayInstr().CreateStopwatch("V_DoPaletteEffects"),
+	DisplayInstr().CreateStopwatch("R_DrawViewBorder"),
+	DisplayInstr().CreateStopwatch("ST_Drawer"),
+	DisplayInstr().CreateStopwatch("I_BlitEmulatedSurface"),
+	DisplayInstr().CreateStopwatch("AM_Drawer"),
+	DisplayInstr().CreateStopwatch("CTF_DrawHud"),
+	DisplayInstr().CreateStopwatch("HU_Drawer"),
+	DisplayInstr().CreateStopwatch("WI_Drawer"),
+	DisplayInstr().CreateStopwatch("F_Drawer"),
+	DisplayInstr().CreateStopwatch("Wipe_Drawer"),
+	DisplayInstr().CreateStopwatch("D_DrawTimingWidgets"),
+	DisplayInstr().CreateStopwatch("C_DrawConsole"),
+	DisplayInstr().CreateStopwatch("M_Drawer"),
+	// Presenting
+	DisplayInstr().CreateStopwatch("I_FinishUpdate"),
+	DisplayInstr().CreateStopwatch("SDL_UpdateTexture"),
+	DisplayInstr().CreateStopwatch("SDL_RenderPresent"),
+});
+
+FramePhase V_SetFramePhase(FramePhase phase, StopwatchClock& clock)
 {
 	const FramePhase previous = ::g_CurrentPhase;
+	if (phase == previous)
+		return previous;
+
 	Stopwatch& previous_stopwatch = V_GetPhaseStopwatch(previous);
 	Stopwatch& stopwatch = V_GetPhaseStopwatch(phase);
 
 	// The renderer changes phase often enough for reading the clock to matter.
 	if (previous_stopwatch.IsEnabled() or stopwatch.IsEnabled())
 	{
-		const dtime_t now = I_GetTime();
-		previous_stopwatch.Stop(now);
-		stopwatch.Restart(now);
+		previous_stopwatch.Stop(clock.Now());
+		stopwatch.Restart(clock.Now());
 	}
 
 	::g_CurrentPhase = phase;
 	Stopwatch::SetCurrentSection(static_cast<int>(phase));
 	return previous;
+}
+
+FramePhase V_SetFramePhase(FramePhase phase)
+{
+	StopwatchClock clock;
+	return V_SetFramePhase(phase, clock);
 }
 
 void V_CountTic()
