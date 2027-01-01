@@ -478,7 +478,6 @@ public:
 	const state_t	*state = nullptr;
 	int				damage = 0;			// For missiles
 	int				special1 = 0;		// Special info
-	int				special2 = 0;		// Special info
 
     // Movement direction, movement generation (zig-zagging).
     byte			movedir = 0;	// 0-7
@@ -629,14 +628,6 @@ public:
 	AActor* tlnext = nullptr;
 	AActor* tlprev = nullptr;
 
-	// next/previous actor in the list of all actors; linked on construction,
-	// unlinked on destruction.  Iterating this instead of the thinker list
-	// skips the runtime type check on every thinker.
-	AActor* anext = nullptr;
-	AActor* aprev = nullptr;
-
-	static AActor* FirstActor() { return s_allhead; }
-
 	// next/previous actor in the list of actors with nonzero effects, so
 	// P_RunEffects only visits actors that actually have effects. Always
 	// assign effects through SetEffects to keep the list in sync.
@@ -659,13 +650,6 @@ private:
 	// a little less taxing...
 	static ActorClassList s_friendlies;
 	static ActorClassList s_hostiles;
-
-	// intrusive list of every AActor in existence
-	static inline AActor* s_allhead = nullptr;
-	static inline AActor* s_alltail = nullptr;
-
-	void LinkAllActorsList();
-	void UnlinkAllActorsList();
 
 public:
 

@@ -213,34 +213,6 @@ void AActor::SetEffects(uint32_t neweffects)
 	effects = neweffects;
 }
 
-void AActor::LinkAllActorsList()
-{
-	anext = nullptr;
-	aprev = s_alltail;
-
-	if (s_alltail)
-		s_alltail->anext = this;
-	else
-		s_allhead = this;
-
-	s_alltail = this;
-}
-
-void AActor::UnlinkAllActorsList()
-{
-	if (aprev)
-		aprev->anext = anext;
-	else
-		s_allhead = anext;
-
-	if (anext)
-		anext->aprev = aprev;
-	else
-		s_alltail = aprev;
-
-	anext = aprev = nullptr;
-}
-
 void AActor::ActorClassList::Append(AActor* mo)
 {
 	mo->tlnext = nullptr;
@@ -316,7 +288,6 @@ AActor::~AActor ()
     // Use Destroy() instead.
 
     RemoveFromActorList();
-    UnlinkAllActorsList();
 
     if (effects)
         UnlinkEffectsList();
@@ -416,7 +387,6 @@ AActor::AActor()
 	: spawnTic(gametic), mobjtic(gametic), bmapnode(this)
 {
 	self.init(this);
-	LinkAllActorsList();
 }
 
 AActor::AActor(const AActor& other)
@@ -432,7 +402,7 @@ AActor::AActor(const AActor& other)
 	  momx(other.momx), momy(other.momy), momz(other.momz),
 	  validcount(other.validcount), info(other.info), tics(other.tics),
 	  state(other.state), damage(other.damage),
-	  special1(other.special1), special2(other.special2),
+	  special1(other.special1),
 	  movedir(other.movedir), movecount(other.movecount),
 	  visdir(other.visdir), reactiontime(other.reactiontime), threshold(other.threshold),
 	  lastlook(other.lastlook), special(other.special), args(other.args),
@@ -450,7 +420,6 @@ AActor::AActor(const AActor& other)
 {
 	memcpy(&baseline, &other.baseline, sizeof(baseline));
 	self.init(this);
-	LinkAllActorsList();
 
 	if (effects)
 		LinkEffectsList();
@@ -499,7 +468,6 @@ AActor &AActor::operator= (const AActor &other)
     oflags = other.oflags;
     statusflags = other.statusflags;
     special1 = other.special1;
-    special2 = other.special2;
     health = other.health;
     movedir = other.movedir;
     movecount = other.movecount;
@@ -563,7 +531,6 @@ AActor::AActor(fixed_t ix, fixed_t iy, fixed_t iz, int32_t itype)
 	}
 
 	self.init(this);
-	LinkAllActorsList();
 	info = &it->second;
 	radius = info->radius;
 	height = P_ThingInfoHeight(info);
@@ -1397,7 +1364,7 @@ void AActor::Serialize (FArchive &arc)
 			<< oflags
 			<< statusflags
 			<< special1
-			<< special2
+			<< 0 // was special2, never used
 			<< health
 			<< movedir
 			<< visdir
@@ -1460,6 +1427,7 @@ void AActor::Serialize (FArchive &arc)
 	{
 		unsigned playerid;
 		int newnetid;
+		int unusedSpecial2;
 		AActor* tmptracer;
 		uint32_t targetId;
 		uint32_t goalId;
@@ -1491,7 +1459,7 @@ void AActor::Serialize (FArchive &arc)
 			>> oflags
 			>> statusflags
 			>> special1
-			>> special2
+			>> unusedSpecial2
 			>> health
 			>> movedir
 			>> visdir
