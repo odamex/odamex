@@ -69,6 +69,10 @@
 #include "freecam.h"
 #include "m_instrumentation.h"
 
+#ifdef CLIENT_APP
+#include "v_frameprofile.h"
+#endif
+
 OResFiles wadfiles;
 OResFiles patchfiles;
 OWantFiles missingfiles;
@@ -1620,8 +1624,16 @@ void D_RunTics(void (*sim_func)(), void(*display_func)())
 
 	display_scheduler->run();
 
+#ifdef CLIENT_APP
+	V_BeginFrameProfile();
+#endif
+
 	if (timingdemo)
 		return;
+
+#ifdef CLIENT_APP
+	const FramePhaseScope phase(FramePhase::IDLE);
+#endif
 
 	// Sleep until the next scheduled task.
 	const dtime_t simulation_wake_time = simulation_scheduler->getNextTime();

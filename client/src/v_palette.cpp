@@ -26,6 +26,7 @@
 #include <cassert>
 
 #include "i_system.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "m_alloc.h"
 #include "r_main.h"		// For lighting constants
@@ -1034,6 +1035,8 @@ END_COMMAND (testcolor)
 //
 void V_DoPaletteEffects()
 {
+	const FrameTimerScope timer(FrameTimer::PALETTE);
+
 	IWindowSurface* primary_surface = I_GetPrimarySurface();
 
 	player_t* plyr = &displayplayer();

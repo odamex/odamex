@@ -33,6 +33,7 @@
 #include "r_local.h"
 #include "s_sound.h"
 #include "s_sndseq.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "wi_stuff.h"
 #include "c_console.h"
@@ -1720,6 +1721,8 @@ void WI_unloadData()
 
 void WI_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::INTERMISSION);
+
 	C_MidPrint(NULL);	// Don't midprint anything during intermission
 
 	// If the background screen has been freed, then we really shouldn't

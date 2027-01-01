@@ -67,6 +67,7 @@ END_DISABLE_WARNING_GNU
 #include "hu_mousegraph.h"
 #include "g_gametype.h"
 #include "p_horde.h"
+#include "p_instrumentation.h"
 #include "g_musinfo.h"
 #include "g_spree.h"
 #include "g_multikill.h"
@@ -1035,6 +1036,8 @@ void G_Ticker (void)
 
 	if (connected and not simulated_connection)
 	{
+		SimTimerScope packet_timer(SimTimer::READ_PACKETS);
+
 		while ((packet_size = NET_GetPacket()) )
 		{
 			// denis - don't accept candy from strangers
@@ -1072,6 +1075,8 @@ void G_Ticker (void)
 		const MessageResultEnum reliableResult = CL_ProcessCurrentAvailableMessages();
 		if (reliableResult == MessageResultEnum::ABORT)
 			return;
+
+		packet_timer.stop();
 
 		if ((gametic % TICRATE) == 0)
 		{

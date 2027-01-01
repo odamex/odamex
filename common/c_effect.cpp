@@ -24,6 +24,7 @@
 
 #include "actor.h"
 #include "c_effect.h"
+#include "p_instrumentation.h"
 #include "p_local.h"
 #include "v_video.h"
 #include "m_random.h"
@@ -236,6 +237,8 @@ particle_t *JitterParticle (int ttl)
 //
 void P_RunEffects (void)
 {
+	const SimTimerScope timer(SimTimer::EFFECTS);
+
 	if (!clientside)
 		return;
 
@@ -277,6 +280,8 @@ void P_RunEffect (const AActor *actor, int effects)
 
 void P_ThinkParticles (void)
 {
+	const SimTimerScope timer(SimTimer::PARTICLES);
+
 	if (!clientside)
 		return;
 

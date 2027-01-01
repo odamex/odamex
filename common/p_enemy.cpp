@@ -45,6 +45,7 @@
 #include "g_gametype.h"
 #include "g_skill.h"
 #include "p_mapformat.h"
+#include "p_instrumentation.h"
 #include "p_boomfspec.h"
 #include "c_effect.h"
 #include "infomap.h"
@@ -202,6 +203,8 @@ bool P_RecursiveSound (sector_t& sector, int soundblocks, AActor& soundtarget)
 //
 bool P_NoiseAlert (AActor& target, sector_t& sec)
 {
+	const SimTimerScope timer(SimTimer::NOISE_ALERT);
+
 	if (target.player && (!multiplayer && (target.player->cheats & CF_NOTARGET)))
 		return false;
 
@@ -414,6 +417,8 @@ extern	std::vector<line_t*> spechit;
 
 bool P_Move (AActor *actor, int dropoff = 0)
 {
+	const SimTimerScope timer(SimTimer::MONSTER_MOVE);
+
 	int movefactor = ORIG_FRICTION_FACTOR;
 	int friction = ORIG_FRICTION;
 
@@ -1503,6 +1508,8 @@ bool P_LookForPlayers(AActor *actor, bool allaround)
 
 static bool P_LookForTargets(AActor* actor, bool allaround)
 {
+	const SimTimerScope timer(SimTimer::LOOK_FOR_TARGETS);
+
 	return actor->flags & MF_FRIEND
 	           ? P_LookForMonsters(actor, allaround) || P_LookForPlayers(actor, allaround)
 	           : P_LookForPlayers(actor, allaround)  || P_LookForMonsters(actor, allaround);
@@ -1702,6 +1709,8 @@ bool P_PlayWakeupSound(AActor* actor)
 //
 void A_Look (AActor *actor)
 {
+	const SimTimerScope timer(SimTimer::LOOK);
+
 	// IMPORTANT NOTE:  Because we no longer predict this function on the client side,
 	//
 	//  ****    ANY actor variable that we set directly or indirectly as a          ****
@@ -1797,6 +1806,8 @@ void A_Look (AActor *actor)
 //
 void A_Chase (AActor *actor)
 {
+	const SimTimerScope timer(SimTimer::CHASE);
+
 	int delta;
 	AActor *ngoal;
 

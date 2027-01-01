@@ -46,6 +46,7 @@
 #include "oscanner.h"
 #include "g_musinfo.h"
 #include "farchive.h"
+#include "p_instrumentation.h"
 
 #define NORM_PITCH		128
 #define NORM_PRIORITY	64
@@ -670,6 +671,8 @@ static void S_StartSound(sound_origin_t origin, int channel,
 	                     int sfx_id, float volume, int attenuation, bool looping,
 	                     float dist_scale = 0.0f)
 {
+	const SimTimerScope timer(SimTimer::START_SOUND);
+
 	const AActor* camera = CL_GetDisplayCamera();
 
 	if (volume <= 0.0f)
@@ -1100,6 +1103,8 @@ void S_ResumeMusic()
 // joek - from choco again
 void S_UpdateSounds(const AActor* listener)
 {
+	const SimTimerScope timer(SimTimer::UPDATE_SOUNDS);
+
 	if (::Channel == nullptr)
 		return;
 
@@ -1178,6 +1183,8 @@ void S_UpdateSounds(const AActor* listener)
 
 void S_UpdateMusic()
 {
+	const SimTimerScope timer(SimTimer::UPDATE_MUSIC);
+
 	I_UpdateMusic();
 }
 

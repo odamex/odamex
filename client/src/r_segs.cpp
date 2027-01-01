@@ -33,6 +33,7 @@
 #include "r_local.h"
 #include "r_sky.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #include "m_vectors.h"
 
@@ -386,6 +387,8 @@ void R_RenderColumnRange(int start, int stop, int* top, int* bottom,
 	if (start > stop)
 		return;
 
+	const FrameTimerScope timer(FrameTimer::COLUMNS);
+
 	if (calc_light)
 	{
 		if (fixedlightlev)
@@ -475,6 +478,8 @@ void R_RenderColumnRange(int start, int stop, int* top, int* bottom,
 //
 void R_RenderSolidSegRange(int start, int stop)
 {
+	const FrameTimerScope timer(FrameTimer::SOLID_SEGS);
+
 	static int lower[MAXWIDTH];
 	const int count = stop - start + 1;
 	const int initial_light = rw_light;
@@ -627,6 +632,8 @@ void R_RenderSolidSegRange(int start, int stop)
 //
 void R_RenderMaskedSegRange(drawseg_t* ds, int x1, int x2)
 {
+	const FrameTimerScope timer(FrameTimer::MASKED_SEGS);
+
 	sector_t	tempsec;		// killough 4/13/98
 
 	dcol.color = (dcol.color + 4) & 0xFF;	// color if using r_drawflat
@@ -728,6 +735,8 @@ static constexpr fixed_t R_LineLength(fixed_t px1, fixed_t py1, fixed_t px2, fix
 void R_PrepWall(fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2, fixed_t dist1, fixed_t dist2,
                 double fracscreenx1, double fracscreenx2, int start, int stop)
 {
+	const FrameTimerScope timer(FrameTimer::PREP_WALL);
+
 	const int width = stop - start + 1;
 	if (width <= 0)
 		return;
@@ -877,6 +886,8 @@ void R_PrepWall(fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2, fixed_t dist
 //
 void R_StoreWallRange(int start, int stop)
 {
+	const FrameTimerScope timer(FrameTimer::STORE_WALL_RANGE);
+
 #ifdef RANGECHECK
 	if (start >= viewwidth || start > stop)
 		I_FatalError("Bad R_StoreWallRange: {} to {}", start , stop);

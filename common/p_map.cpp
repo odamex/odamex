@@ -30,6 +30,7 @@
 
 #include "p_local.h"
 #include "p_lnspec.h"
+#include "p_instrumentation.h"
 #include "p_boomfspec.h"
 #include "c_effect.h"
 #include "p_mobj.h"
@@ -280,6 +281,8 @@ template <typename F, typename... ARGS>
 requires std::predicate<F, intercept_t&, ARGS...>
 bool P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, F&& trav, ARGS&&... args)
 {
+	const SimTimerScope timer(SimTimer::PATH_TRAVERSE);
+
 	fixed_t 	xstep;
 	fixed_t 	ystep;
 
@@ -1372,6 +1375,8 @@ bool P_TestMobjLocation (AActor *mobj)
 //   blocked, or blocked by a line).
 bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 {
+	const SimTimerScope timer(SimTimer::CHECK_POSITION);
+
 	AActor *thingblocker = NULL;
 	fixed_t realheight = thing->height;
 	bool spectator = thing->player && thing->player->spectator;
@@ -1414,6 +1419,8 @@ bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 	int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS)>>MAPBLOCKSHIFT;
 
 	BlockingMobj = NULL;
+
+	SimTimerScope things_timer(SimTimer::BLOCK_THINGS);
 
 	if (P_AllowPassover() && !spectator)
 	{
@@ -1493,6 +1500,9 @@ bool P_CheckPosition (AActor *thing, fixed_t x, fixed_t y)
 			return true;
 	}
 
+	things_timer.stop();
+	const SimTimerScope lines_timer(SimTimer::BLOCK_LINES);
+
 	// check lines
 	xl = (tmbbox[BOXLEFT] - blockmap.originx())>>MAPBLOCKSHIFT;
 	xh = (tmbbox[BOXRIGHT] - blockmap.originx())>>MAPBLOCKSHIFT;
@@ -1562,6 +1572,8 @@ AActor* P_TestMobjZ (AActor* actor)
 	const int xh = (tmbbox[BOXRIGHT] - blockmap.originx() + MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yl = (tmbbox[BOXBOTTOM] - blockmap.originy() - MAXRADIUS)>>MAPBLOCKSHIFT;
 	const int yh = (tmbbox[BOXTOP] - blockmap.originy() + MAXRADIUS)>>MAPBLOCKSHIFT;
+
+	const SimTimerScope timer(SimTimer::BLOCK_THINGS);
 
 	AActor* onmobj = nullptr;
 	for (int bx = xl; bx <= xh; bx++)
@@ -1640,6 +1652,8 @@ bool P_TryMove (AActor *thing, fixed_t x, fixed_t y,
 				int dropoff, // killough 3/15/98: allow dropoff as option
 				bool onfloor) // [RH] Let P_TryMove keep the thing on the floor
 {
+	const SimTimerScope timer(SimTimer::TRY_MOVE);
+
 	fixed_t		testz = thing->z;
 
 	if(not thing->subsector)
@@ -3666,6 +3680,8 @@ bool PIT_ZDoomRadiusAttack(AActor& thing,
 void P_RadiusAttack(AActor *spot, AActor *source, int damage, int distance,
 	bool hurtSource, int mod)
 {
+	const SimTimerScope timer(SimTimer::RADIUS_ATTACK);
+
 	const fixed_t dist = (distance+MAXRADIUS)<<FRACBITS;
 	const int yh = std::min<int>((spot->y + dist - blockmap.originy())>>MAPBLOCKSHIFT, blockmap.height() - 1);
 	const int yl = std::max<int>((spot->y - dist - blockmap.originy())>>MAPBLOCKSHIFT, 0);
@@ -3874,6 +3890,8 @@ void P_ForEachThingTouchingSector(sector_t& sector, const std::function<void(AAc
 
 bool P_ChangeSector (sector_t *sector, int crunch)
 {
+	const SimTimerScope timer(SimTimer::CHANGE_SECTOR);
+
 	if (not sector)
 		return true;
 

@@ -30,6 +30,7 @@
 
 #include "i_video.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #if defined(SDL20)
 #include "i_video_sdl20.h"
@@ -86,7 +87,6 @@ EXTERN_CVAR(vid_overscan)
 EXTERN_CVAR(vid_320x200)
 EXTERN_CVAR(vid_640x400)
 EXTERN_CVAR(vid_autoadjust)
-EXTERN_CVAR(vid_displayfps)
 EXTERN_CVAR(vid_ticker)
 EXTERN_CVAR(vid_widescreen)
 EXTERN_CVAR(sv_allowwidescreen)
@@ -1047,6 +1047,8 @@ IWindowSurface* I_GetEmulatedSurface()
 //
 void I_BlitEmulatedSurface()
 {
+	const FrameTimerScope timer(FrameTimer::EMULATED_SURFACE);
+
 	if (emulated_surface)
 	{
 		primary_surface->blit(emulated_surface, 0, 0,
@@ -1329,13 +1331,11 @@ void I_FinishUpdate()
 		if (vid_ticker)
 			V_DrawFPSTicker();
 
-		// Draws frame time and cumulative fps
-		if (vid_displayfps)
-			V_DrawFPSWidget();
-
 		// draws a disk loading icon in the lower right corner
 		if (gametic <= loading_icon_expire)
 			I_BlitLoadingIcon();
+
+		const FrameTimerScope timer(FrameTimer::FINISH_UPDATE);
 
 		// Handle blitting our 8bpp surface to the 32bpp video window surface
 		if (converted_surface)

@@ -25,6 +25,9 @@
 
 #include "c_dispatch.h"
 #include "m_fileio.h"
+#ifdef SERVER_APP
+#include "p_instrumentation.h"
+#endif
 
 namespace
 {
@@ -49,7 +52,72 @@ size_t DisableStopwatches(StopwatchManager& managerRef, const std::string& i_reg
 
 	return watches.size();
 }
+
+void ListStopwatches(StopwatchManager& managerRef, const char* i_managerName, const std::string& i_regex)
+{
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
+	{
+		PrintFmt(PRINT_HIGH, "{} {}{}\n", i_managerName, watch.first, watch.second->IsEnabled() ? " (enabled)" : "");
+	}
+
+	PrintFmt(PRINT_HIGH, "{} {} stopwatch{}\n", watches.size(), i_managerName, watches.size() == 1 ? "" : "es");
 }
+}
+
+namespace
+{
+std::string_view WithoutPrefix(std::string_view i_name)
+{
+	return i_name.substr(i_name.find('_') + 1);
+}
+}
+
+const StopwatchGroup* FindStopwatchGroup(const std::vector<StopwatchGroup>& groups, std::string_view i_name)
+{
+	for (const auto& group : groups)
+	{
+		if (iequals(i_name, std::string_view(group.name)) or iequals(i_name, WithoutPrefix(group.name)))
+		{
+			return &group;
+		}
+	}
+	return nullptr;
+}
+
+void PrintStopwatchGroups(const std::vector<StopwatchGroup>& groups, std::string_view i_managerName)
+{
+	std::string names;
+	for (const auto& group : groups)
+	{
+		names += ' ';
+		names += WithoutPrefix(group.name);
+	}
+	PrintFmt(PRINT_HIGH, "Categories for {}:{}\n", i_managerName, names);
+}
+
+BEGIN_COMMAND(instlist)
+{
+	const bool isSim  = argc > 1 and iequals(argv[1], "sim");
+	const bool isDisp = argc > 1 and iequals(argv[1], "disp");
+
+	if (argc > 1 and not isSim and not isDisp)
+	{
+		PrintFmt(PRINT_HIGH, "Usage: instlist [(sim | disp) [regex]]\n");
+		return;
+	}
+
+	const std::string regex = argc > 2 ? argv[2] : ".*";
+	if (not isDisp)
+	{
+		ListStopwatches(SimInstr(), "sim", regex);
+	}
+	if (not isSim)
+	{
+		ListStopwatches(DisplayInstr(), "disp", regex);
+	}
+}
+END_COMMAND(instlist)
 
 BEGIN_COMMAND(instenable)
 {
@@ -148,3 +216,38 @@ BEGIN_COMMAND(inststop)
 	PrintFmt(PRINT_HIGH, "Usage: inststop (sim | disp)\n");
 }
 END_COMMAND(inststop)
+
+// Server's version of instpreset just enables the stopwatches
+// since there's no graph to worry about, and obviously only
+// supports sim and not disp.
+#ifdef SERVER_APP
+BEGIN_COMMAND(instpreset)
+{
+	if (argc == 2 and iequals(argv[1], "sim"))
+	{
+		const size_t enabledCount = EnableStopwatches(SimInstr(), SIM_PRESET_REGEX);
+		PrintFmt(PRINT_HIGH, "Enabled {} sim stopwatch{}\n", enabledCount, enabledCount == 1 ? "" : "es");
+		return;
+	}
+
+	const auto groups = P_GetSimStopwatchGroups();
+	if (argc == 3 and iequals(argv[1], "sim"))
+	{
+		if (const StopwatchGroup* group = FindStopwatchGroup(groups, argv[2]))
+		{
+			for (const auto& watch : group->stopwatches)
+			{
+				watch->Enable();
+			}
+			PrintFmt(PRINT_HIGH, "Enabled {} {} stopwatch{}\n", group->stopwatches.size(), group->name,
+			         group->stopwatches.size() == 1 ? "" : "es");
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instpreset sim [category]\n"
+	                     "Enables the stopwatches that add up to the time of a whole tic,\n"
+	                     "or those of the functions that belong to a category.\n");
+	PrintStopwatchGroups(groups, "sim");
+}
+END_COMMAND(instpreset)
+#endif

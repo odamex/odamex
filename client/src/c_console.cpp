@@ -33,6 +33,7 @@
 #include "i_system.h"
 #include "i_video.h"
 #include "v_palette.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "v_text.h"
 #include "w_wad.h"
@@ -1834,6 +1835,8 @@ void C_DisplayTicker()
 //
 void C_DrawConsole()
 {
+	const FrameTimerScope timer(FrameTimer::CONSOLE);
+
 	#define CONPX(A) ((A) * ConScale)
 
 	IWindowSurface* primary_surface = I_GetPrimarySurface();

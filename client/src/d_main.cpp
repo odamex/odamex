@@ -51,6 +51,8 @@ END_DISABLE_WARNING_GNU
 #include "w_wad.h"
 #include "s_sound.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
+#include "v_instgraph.h"
 #include "f_finale.h"
 #include "f_wipe.h"
 #include "m_argv.h"
@@ -136,6 +138,7 @@ EXTERN_CVAR (sv_allowredscreen)
 EXTERN_CVAR (snd_sfxvolume)				// maximum volume for sound
 EXTERN_CVAR (snd_musicvolume)			// maximum volume for music
 
+EXTERN_CVAR (vid_displayfps)
 EXTERN_CVAR (vid_ticker)
 EXTERN_CVAR (vid_defwidth)
 EXTERN_CVAR (vid_defheight)
@@ -241,6 +244,27 @@ void D_DisplayTicker()
 }
 
 
+namespace
+{
+
+//
+// D_DrawTimingWidgets
+//
+// Draws the frame rate and stopwatch graphs.
+//
+void D_DrawTimingWidgets()
+{
+	const FrameTimerScope timer(FrameTimer::TIMING_WIDGETS);
+
+	if (vid_displayfps)
+		V_DrawFPSWidget();
+
+	V_DrawStopwatchGraphs();
+}
+
+} // namespace
+
+
 //
 // D_Display
 //  draw current display, possibly wiping it from the previous
@@ -251,6 +275,8 @@ void D_Display()
 		return; 				// for comparative timing / profiling
 
 	BEGIN_STAT(D_Display);
+
+	FramePhaseScope phase(FramePhase::SETUP);
 
 	// video mode must be changed before surfaces are locked in I_BeginUpdate
 	V_AdjustVideoMode();
@@ -274,11 +300,15 @@ void D_Display()
 	// download gamestate.
 	CL_DownloadTick();
 
+	// R_RenderView and I_FinishUpdate time their own phases.
+	phase.change(FramePhase::HUD);
+
 	switch (gamestate)
 	{
 		case GS_FULLCONSOLE:
 		case GS_CONNECTING:
         case GS_CONNECTED:
+			D_DrawTimingWidgets();
 			C_DrawConsole();
 			C_DisplayTicker();
 			M_Drawer();
@@ -357,6 +387,7 @@ void D_Display()
 	if (wiping_screen)
 		Wipe_Drawer();
 
+	D_DrawTimingWidgets();	// drawn underneath the console and menu
 	C_DrawConsole();	// draw console
 	C_DisplayTicker(); // Display console tic
 	M_Drawer();			// menu is drawn even on top of everything

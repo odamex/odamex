@@ -33,6 +33,7 @@
 #include "i_time.h"
 #include "i_video.h"
 #include "z_zone.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "w_wad.h"
 #include "r_local.h"
@@ -2567,6 +2568,8 @@ void M_StartControlPanel()
 //
 void M_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::MENU);
+
 	if (messageToPrint && !::hu_font[0].empty())
 	{
 		// Horiz. & Vertically center string and print it.

@@ -33,6 +33,7 @@
 #include "r_draw.h"
 #include "r_main.h"
 #include "r_sky.h"
+#include "v_frameprofile.h"
 #include "w_wad.h"
 #include "i_system.h"
 
@@ -745,6 +746,8 @@ void R_SetSkyScrollSpeed(int skynum, fixed_t speed)
 //
 void R_RenderSkyRange(visplane_t* pl)
 {
+	const FrameTimerScope timer(FrameTimer::SKY);
+
 	if (pl->minx > pl->maxx)
 		return;
 

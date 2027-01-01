@@ -44,6 +44,7 @@
 #include "r_interp.h"
 #include "r_local.h"
 #include "r_voxel.h"
+#include "v_frameprofile.h"
 #include "w_wad.h"
 #include "z_zone.h"
 
@@ -1330,6 +1331,8 @@ void VX_ClearVoxels()
 
 void VX_NearbySprites()
 {
+	const FrameTimerScope timer(FrameTimer::NEARBY_VOXELS);
+
 	if (r_voxels and numnodes > 0)
 		VX_SpritesInNode(static_cast<unsigned int>(numnodes - 1));
 }
@@ -1465,6 +1468,8 @@ void VX_DrawVoxel(vissprite_t* spr)
 		spr->x2--;
 	if (spr->x1 > spr->x2)
 		return;
+
+	const FrameTimerScope timer(FrameTimer::VOXELS);
 
 	const unsigned int ang = (spr->voxel->angle + ANG90) >> ANGLETOFINESHIFT;
 	const fixed_t c = finecosine[ang];

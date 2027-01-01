@@ -37,6 +37,7 @@
 
 // Needs access to LFB.
 #include "i_video.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 
 #include "v_text.h"
@@ -2458,6 +2459,8 @@ void AM_drawMapNameLine(const std::string& mapline, int mapcolor, int y,
 //
 void AM_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::AUTOMAP);
+
 	if (!AM_ClassicAutomapVisible() && !AM_OverlayAutomapVisible())
 		return;
 

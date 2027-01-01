@@ -21,8 +21,32 @@
 
 #pragma once
 
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "StopwatchManager.h"
 #include "Stopwatch.h"
 
+// The stopwatches that can be added up to get the time of a whole tic or frame.
+constexpr const char* SIM_PRESET_REGEX     = "Tic_.*";
+constexpr const char* DISPLAY_PRESET_REGEX = "Disp_(?!Frame).*";
+
 inline StopwatchManager& SimInstr()     { static StopwatchManager simInstance;     return simInstance; }
 inline StopwatchManager& DisplayInstr() { static StopwatchManager displayInstance; return displayInstance; }
+
+// The stopwatches of the functions that belong to a category.
+struct StopwatchGroup
+{
+	std::string                             name;
+	std::shared_ptr<Stopwatch>              category; // Times the category itself.
+	std::vector<std::shared_ptr<Stopwatch>> stopwatches;
+};
+
+// Finds a group by name, in which the prefix is optional: both 'Tic_Sight' and 'sight' work.
+// Returns nullptr if there is none.
+[[nodiscard]] const StopwatchGroup* FindStopwatchGroup(const std::vector<StopwatchGroup>& groups,
+                                                       std::string_view i_name);
+
+// Prints the names that FindStopwatchGroup accepts, without their prefix.
+void PrintStopwatchGroups(const std::vector<StopwatchGroup>& groups, std::string_view i_managerName);

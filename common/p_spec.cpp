@@ -66,6 +66,7 @@
 // [Blair] Map format
 #include "p_mapformat.h"
 
+#include "p_instrumentation.h"
 #include "p_boomfspec.h"
 #include "p_zdoomhexspec.h"
 #include "p_mobj.h"
@@ -2344,6 +2345,8 @@ void P_CollectSecretVanilla(sector_t& sector, player_t& player)
 
 void P_UpdateSpecials()
 {
+	const SimTimerScope timer(SimTimer::UPDATE_SPECIALS);
+
 	// ANIMATE FLATS AND TEXTURES GLOBALLY
 	// [RH] Changed significantly to work with ANIMDEFS lumps
 	for (auto& anim : anims)

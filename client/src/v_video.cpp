@@ -41,6 +41,7 @@
 #include "m_argv.h"
 #include "m_bbox.h"
 
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "v_text.h"
 #include "v_timegraph.h"
@@ -92,6 +93,8 @@ void V_ForceVideoModeAdjustment()
 //
 void V_AdjustVideoMode()
 {
+	const FrameTimerScope timer(FrameTimer::ADJUST_VIDEO_MODE);
+
 	if (setmodeneeded)
 	{
 		setmodeneeded = false;

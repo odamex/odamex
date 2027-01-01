@@ -36,6 +36,7 @@
 
 // State.
 #include "r_state.h"
+#include "v_frameprofile.h"
 #include "v_palette.h"
 
 EXTERN_CVAR (r_particles)
@@ -506,6 +507,9 @@ void R_AddLine (const seg_t *line)
 		return;
 	}
 
+	// Only time lines that aren't clipped
+	const FrameTimerScope timer(FrameTimer::ADD_LINE);
+
 	dcol.color = ((line - R_GetSegs().data()) & 31) * 4;	// [RH] Color if not texturing line
 
 	// translate the line seg endpoints from world-space to camera-space,
@@ -726,6 +730,8 @@ EXTERN_CVAR(r_thingsectorlight)
 //
 void R_Subsector (int num)
 {
+	const FrameTimerScope timer(FrameTimer::SUBSECTOR);
+
 	sector_t     tempsec;				// killough 3/7/98: deep water hack
 	int          floorlightlevel;		// killough 3/16/98: set floor lightlevel
 	int          ceilinglightlevel;		// killough 4/11/98
@@ -803,6 +809,7 @@ void R_Subsector (int num)
 	// [RH] Add particles
 	if (r_particles)
 	{
+		const FrameTimerScope particle_timer(FrameTimer::PROJECT_PARTICLES);
 		for (uint16_t i = ParticlesInSubsec[num]; i != NO_PARTICLE; i = Particles[i].nextinsubsector)
 			R_ProjectParticle(Particles + i, subsectors[num].sector, FakeSide);
 	}

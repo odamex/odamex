@@ -35,6 +35,7 @@
 #include "r_voxel.h"
 #include "st_stuff.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 #include "stats.h"
 #include "z_zone.h"
 #include "i_video.h"
@@ -901,6 +902,8 @@ argb_t R_GetSectorBlend()
 //
 void R_SetupFrame (AActor::AActorPtr *cam, bool interpEnabled)
 {
+	const FrameTimerScope timer(FrameTimer::SETUP_FRAME);
+
 	camera = cam->get();	// [RH] Use camera instead of viewplayer
 
 	if (!camera || !camera->subsector)
@@ -1148,6 +1151,7 @@ void R_SetSkyForegroundDrawFuncs()
 //
 void R_RenderView(AActor::AActorPtr *cam)
 {
+	const FrameTimerScope timer(FrameTimer::RENDER_VIEW);
 
 	// Recalculate the viewing window dimensions, if needed.
 	if (setsizeneeded)
@@ -1187,22 +1191,31 @@ void R_RenderView(AActor::AActorPtr *cam)
 		surface->getDefaultCanvas()->Clear(x1, y1, x2, y2, color);
 	}
 
-	OInterpolation::getInstance().beginGameInterpolation(render_lerp_amount);
+	{
+		const FrameTimerScope interpolation_timer(FrameTimer::INTERPOLATION);
+		OInterpolation::getInstance().beginGameInterpolation(render_lerp_amount);
+	}
 
 	// [RH] Setup particles for this frame
 	R_FindParticleSubsectors();
 
-    // [Russell] - From zdoom 1.22 source, added camera pointer check
-	// Never draw the player unless in chasecam mode
-	if (camera and camera->player and not (camera->player->cheats & CF_CHASECAM))
 	{
-		const auto flags2_backup = camera->flags2;
-		camera->flags2 |= MF2_DONTDRAW;
-		R_RenderBSPNode(numnodes - 1);
-		camera->flags2 = flags2_backup;
+		const FrameTimerScope bsp_timer(FrameTimer::BSP_NODES);
+
+		// [Russell] - From zdoom 1.22 source, added camera pointer check
+		// Never draw the player unless in chasecam mode
+		if (camera and camera->player and not (camera->player->cheats & CF_CHASECAM))
+		{
+			const auto flags2_backup = camera->flags2;
+			camera->flags2 |= MF2_DONTDRAW;
+			R_RenderBSPNode(numnodes - 1);
+			camera->flags2 = flags2_backup;
+		}
+		else
+		{
+			R_RenderBSPNode(numnodes - 1);	// The head node is the last node output.
+		}
 	}
-	else
-		R_RenderBSPNode(numnodes - 1);	// The head node is the last node output.
 
 	VX_NearbySprites();
 
@@ -1214,10 +1227,12 @@ void R_RenderView(AActor::AActorPtr *cam)
 	int blend_alpha = int(blend_color.geta() * 255.0f);
 	if (surface->getBitsPerPixel() == 32 && blend_alpha > 0)
 	{
+		const FrameTimerScope blend_timer(FrameTimer::VIEW_BLEND);
 		r_dimpatchD(surface, V_GammaCorrect(blend_color), blend_alpha,
 						viewwindowx, viewwindowy, viewwidth, viewheight);
 	}
 
+	const FrameTimerScope interpolation_timer(FrameTimer::INTERPOLATION);
 	OInterpolation::getInstance().endGameInterpolation();
 }
 

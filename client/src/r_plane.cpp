@@ -46,6 +46,7 @@
 #include "m_alloc.h"
 #include "i_video.h"
 #include "v_video.h"
+#include "v_frameprofile.h"
 
 #include "m_vectors.h"
 
@@ -359,6 +360,8 @@ visplane_t *R_FindPlane (const plane_t &secplane, int picnum, int lightlevel,
 						 fixed_t xscale, fixed_t yscale, angle_t angle,
 						 AActor::AActorPtr skybox)
 {
+	const FrameTimerScope timer(FrameTimer::FIND_PLANE);
+
 	visplane_t *check;
 	unsigned hash;						// killough
 	bool isskybox;
@@ -504,6 +507,8 @@ visplane_t* R_CheckPlane(visplane_t* pl, int start, int stop)
 //
 void R_MakeSpans(visplane_t *pl, void(*spanfunc)(int, int, int))
 {
+	const FrameTimerScope timer(FrameTimer::SPANS);
+
 	for (int x = pl->minx; x <= pl->maxx + 1; x++)
 	{
 		unsigned int t1 = pl->top[x-1];
@@ -794,6 +799,8 @@ static void R_DrawStackFlatBlend(visplane_t* pl)
 //
 void R_DrawPlanes (void)
 {
+	const FrameTimerScope timer(FrameTimer::DRAW_PLANES);
+
 	visplane_t *pl;
 	int i;
 	int vpcount;
@@ -991,7 +998,10 @@ static void R_RenderPortalView(visplane_t* pl)
 	firstvissprite = vissprite_p;
 	firstdrawseg = ds_p++;
 
-	R_RenderBSPNode(numnodes - 1);
+	{
+		const FrameTimerScope timer(FrameTimer::BSP_NODES);
+		R_RenderBSPNode(numnodes - 1);
+	}
 	R_DrawPlanes();
 	R_DrawDiscoveredPortals();
 	R_DrawMasked();
@@ -1015,6 +1025,8 @@ void R_DrawPortals()
 {
 	if (visplanes[MAXVISPLANES] == NULL)
 		return;
+
+	const FrameTimerScope timer(FrameTimer::PORTALS);
 
 	// A render aborted mid-pass can leave entries behind.
 	r_ActiveStackPortals.clear();

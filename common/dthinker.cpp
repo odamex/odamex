@@ -29,6 +29,7 @@
 #include "z_zone.h"
 #include "stats.h"
 #include "p_local.h"
+#include "p_instrumentation.h"
 #include "g_musinfo.h"
 
 IMPLEMENT_SERIAL (DThinker, DObject)
@@ -316,6 +317,8 @@ bool IndependentThinker(DThinker *thinker)
 
 void DThinker::RunThinkers ()
 {
+	const SimTimerScope timer(SimTimer::RUN_THINKERS);
+
 	DThinker* currentthinker;
 
 	BEGIN_STAT (ThinkCycles);

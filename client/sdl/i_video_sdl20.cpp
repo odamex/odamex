@@ -22,6 +22,7 @@
 #include "odamex.h"
 
 #include "i_video_sdl20.h"
+#include "v_frameprofile.h"
 
 #include "i_sdl.h"
 #include <stdlib.h>
@@ -577,10 +578,12 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	{
 		m8bppTo32BppSurface->blit(mSurface.get(), 0, 0, mSurface->getWidth(), mSurface->getHeight(),
 				0, 0, m8bppTo32BppSurface->getWidth(), m8bppTo32BppSurface->getHeight());
+		const FrameTimerScope timer(FrameTimer::UPDATE_TEXTURE);
 		result = SDL_UpdateTexture(mSDLTexture, nullptr, m8bppTo32BppSurface->getBuffer(), m8bppTo32BppSurface->getPitch());
 	}
 	else
 	{
+		const FrameTimerScope timer(FrameTimer::UPDATE_TEXTURE);
 		result = SDL_UpdateTexture(mSDLTexture, nullptr, mSurface->getBuffer(), mSurface->getPitch());
 	}
 
@@ -590,7 +593,10 @@ void ISDL20TextureWindowSurfaceManager::finishRefresh()
 	// SDL_RenderPresent returns nothing, so the only sign that presenting
 	// failed is an error SDL recorded while doing it.
 	SDL_ClearError();
-	SDL_RenderPresent(mSDLRenderer);
+	{
+		const FrameTimerScope timer(FrameTimer::RENDER_PRESENT);
+		SDL_RenderPresent(mSDLRenderer);
+	}
 	if (result == 0)
 	{
 		const char* present_error = SDL_GetError();

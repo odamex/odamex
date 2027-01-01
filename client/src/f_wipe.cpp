@@ -23,6 +23,7 @@
 #include "odamex.h"
 
 #include "i_video.h"
+#include "v_frameprofile.h"
 #include "v_video.h"
 #include "m_random.h"
 #include "st_stuff.h"
@@ -543,6 +544,8 @@ bool Wipe_Ticker()
 //
 void Wipe_Drawer()
 {
+	const FrameTimerScope timer(FrameTimer::WIPE);
+
 	if (in_progress)
 	{
 		if (wipe_draw_func)

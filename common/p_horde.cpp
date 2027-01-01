@@ -33,6 +33,7 @@
 #include "i_net.h"
 #include "m_random.h"
 #include "p_hordespawn.h"
+#include "p_instrumentation.h"
 #include "p_local.h"
 #include "p_tick.h"
 #include "s_sound.h"
@@ -954,6 +955,8 @@ void P_QueueCorpseForDestroy(AActor* mo)
 
 void P_RunHordeTics()
 {
+	const SimTimerScope timer(SimTimer::HORDE);
+
 	if (!G_IsHordeMode())
 		return;
 
