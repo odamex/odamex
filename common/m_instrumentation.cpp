@@ -14,7 +14,7 @@
 // GNU General Public License for more details.
 //
 // DESCRIPTION:
-//  Singleton for coordinating the enablement and recording of multiple timing
+//  Singletons for coordinating the enablement and recording of multiple timing
 //  instrumentation Stopwatches.
 //
 //-----------------------------------------------------------------------------
@@ -26,82 +26,12 @@
 #include "c_dispatch.h"
 #include "m_fileio.h"
 
-BEGIN_COMMAND(instenable)
+namespace
 {
-	if (argc <= 1)
-	{
-		PrintFmt(PRINT_HIGH, "Usage: instenable <regex>\n");
-		return;
-	}
-	const size_t enabledCount = TimingInstr::Get().EnableStopwatches(argv[1]);
-
-	PrintFmt(PRINT_HIGH, "Enabled {} stopwatch{}\n", enabledCount, enabledCount == 1 ? "" : "es");
-}
-END_COMMAND(instenable)
-
-BEGIN_COMMAND(instdisable)
+size_t EnableStopwatches(StopwatchManager& managerRef, const std::string& i_regex)
 {
-	if (argc <= 1)
-	{
-		PrintFmt(PRINT_HIGH, "Usage: instdisable <regex>\n");
-		return;
-	}
-	const size_t disabledCount = TimingInstr::Get().DisableStopwatches(argv[1]);
-
-	PrintFmt(PRINT_HIGH, "Disabled {} stopwatch{}\n", disabledCount, disabledCount == 1 ? "" : "es");
-}
-END_COMMAND(instdisable)
-
-BEGIN_COMMAND(instrecord)
-{
-	if (argc <= 1)
-	{
-		PrintFmt(PRINT_HIGH, "Usage: instrecord <filename>\n");
-		return;
-	}
-
-	std::string path = M_GetWriteDir();
-	if (!M_IsPathSep(path.back()))
-	{
-		path += PATHSEP;
-	}
-
-	const std::string filepath = path + argv[1];
-
-	if (TimingInstr::Get().StartRecording(path + argv[1]))
-	{
-		PrintFmt(PRINT_HIGH, "Recording stopwatches to {}\n", filepath);
-	}
-	else
-	{
-		PrintFmt(PRINT_WARNING, "Cannot open file for recording: {}\n", filepath);
-	}
-}
-END_COMMAND(instrecord)
-
-BEGIN_COMMAND(inststop)
-{
-	const std::string filepath = TimingInstr::Get().GetFilename();
-	if (TimingInstr::Get().StopRecording())
-	{
-		PrintFmt(PRINT_HIGH, "Stopped recording to {}\n", filepath);
-	}
-	else
-	{
-		PrintFmt(PRINT_HIGH, "No recording to stop.\n");
-	}
-}
-END_COMMAND(inststop)
-
-std::shared_ptr<Stopwatch> TimingInstr::CreateStopwatch(const std::string& i_name)
-{
-	return m_manager.CreateStopwatch(i_name);
-}
-
-size_t TimingInstr::EnableStopwatches(const std::string& i_regex)
-{
-	auto watches = m_manager.Find(i_regex);
-	for (auto& watch : watches)
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
 	{
 		watch.second->Enable();
 	}
@@ -109,33 +39,112 @@ size_t TimingInstr::EnableStopwatches(const std::string& i_regex)
 	return watches.size();
 }
 
-size_t TimingInstr::DisableStopwatches(const std::string& i_regex)
+size_t DisableStopwatches(StopwatchManager& managerRef, const std::string& i_regex)
 {
-	auto watches = m_manager.Find(i_regex);
-	for (auto& watch : watches)
+	const auto watches = managerRef.Find(i_regex);
+	for (const auto& watch : watches)
 	{
 		watch.second->Disable();
 	}
 
 	return watches.size();
 }
-
-bool TimingInstr::StartRecording(const std::string& i_filename)
-{
-	return m_manager.StartRecording(i_filename);
 }
 
-void TimingInstr::ManageRecording(int i_tic)
+BEGIN_COMMAND(instenable)
 {
-	m_manager.RecordSamples(i_tic);
-}
+	if (argc > 2)
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
 
-bool TimingInstr::StopRecording()
-{
-	return m_manager.StopRecording();
-}
+		if (isSim or isDisp)
+		{
+			const size_t enabledCount = EnableStopwatches(isSim  ? SimInstr() : DisplayInstr(), argv[2]);
 
-const std::string& TimingInstr::GetFilename()
-{
-	return m_manager.GetFilename();
+			PrintFmt(PRINT_HIGH, "Enabled {} {} stopwatch{}\n", enabledCount, argv[1], enabledCount == 1 ? "" : "es");
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instenable (sim | disp) <regex>\n");
 }
+END_COMMAND(instenable)
+
+BEGIN_COMMAND(instdisable)
+{
+	if (argc > 2)
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
+
+		if (isSim or isDisp)
+		{
+			const size_t enabledCount = DisableStopwatches(isSim  ? SimInstr() : DisplayInstr(), argv[2]);
+
+			PrintFmt(PRINT_HIGH, "Disabled {} {} stopwatch{}\n", enabledCount, argv[1], enabledCount == 1 ? "" : "es");
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instdisable (sim | disp) <regex>\n");
+}
+END_COMMAND(instdisable)
+
+BEGIN_COMMAND(instrecord)
+{
+	if (argc > 2)
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
+
+		if (isSim or isDisp)
+		{
+			StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
+
+			std::string path = M_GetWriteDir();
+			if (not M_IsPathSep(path.back()))
+			{
+				path += PATHSEPCHAR;
+			}
+
+			const std::string filepath = path + argv[2];
+
+			if (manager.StartRecording(path + argv[2]))      // TODO: absolute frame number for Display
+			{
+				PrintFmt(PRINT_HIGH, "Recording stopwatches to {}\n", filepath);
+			}
+			else
+			{
+				PrintFmt(PRINT_WARNING, "Cannot open file for recording: {}\n", filepath);
+			}
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: instrecord (sim | disp) <filename>\n");
+}
+END_COMMAND(instrecord)
+
+BEGIN_COMMAND(inststop)
+{
+	if (argc == 2)
+	{
+		const bool isSim  = iequals(argv[1], "sim");
+		const bool isDisp = iequals(argv[1], "disp");
+
+		if (isSim or isDisp)
+		{
+			StopwatchManager& manager = isSim ? SimInstr() : DisplayInstr();
+			const std::string filepath = manager.GetFilename();
+			if (manager.StopRecording())
+			{
+				PrintFmt(PRINT_HIGH, "Stopped recording to {}\n", filepath);
+			}
+			else
+			{
+				PrintFmt(PRINT_HIGH, "No recording to stop.\n");
+			}
+			return;
+		}
+	}
+	PrintFmt(PRINT_HIGH, "Usage: inststop (sim | disp)\n");
+}
+END_COMMAND(inststop)

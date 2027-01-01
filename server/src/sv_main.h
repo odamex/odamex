@@ -36,7 +36,8 @@ extern std::array<bool, NUMCARDS> keysfound;
 // retransmissions.
 constexpr int MAX_PING = 999;
 
-void SV_InitNetwork (void);
+void SV_InitNetwork();
+void SV_InitStopwatches();
 void SV_SendAndFlushDisconnectSignal();
 void SV_SendAndFlushReconnectSignal();
 void SV_ExitLevel();
