@@ -24,6 +24,7 @@ if(INSTALL_BASH_COMPLETION)
 		install(
 			FILES "${CMAKE_CURRENT_SOURCE_DIR}/odamex.bash"
 			DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
+			RENAME "odamex"
 			COMPONENT client
 		)
 	endif()
@@ -33,7 +34,7 @@ if(INSTALL_BASH_COMPLETION)
 			FILES
 			"${CMAKE_CURRENT_SOURCE_DIR}/odamex.bash"
 			DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
-			RENAME "odasrv.bash"
+			RENAME "odasrv"
 			COMPONENT server
 		)
 	endif()
