@@ -97,7 +97,7 @@ struct graphOptions_t
 	bool isSim    = false; // Has a sample for every tic, rather than for every frame.
 	bool stacked  = false;
 	bool selfTime = false; // Without the time of other functions that are called.
-	stopwatchPtr_t category; // If set, the part of it that isn't covered is shown as well.
+	stopwatchPtr_t category = nullptr; // If set, the part of it that isn't covered is shown as well.
 };
 
 // The average and highest value over an interval.
@@ -127,10 +127,10 @@ struct legendStat_t
 
 struct graphSeries_t
 {
-	stopwatchPtr_t stopwatch; // Null for the time of a category that isn't covered by its functions.
+	stopwatchPtr_t stopwatch = nullptr; // Null for the time of a category that isn't covered by its functions.
 	size_t color = 0;
 	TimeGraph::samples_t samples{};
-	legendStat_t stat;
+	legendStat_t stat{};
 
 	// When the stopwatch runs during a frame: the phase, followed by the time.
 	// The stopwatch of the phase itself comes before those started during it.
