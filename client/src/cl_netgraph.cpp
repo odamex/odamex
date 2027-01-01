@@ -23,361 +23,306 @@
 
 #include "odamex.h"
 
-#include <sstream>
-#include <iomanip>
+#include <algorithm>
+#include <cmath>
 
-#include "math.h"
-#include "g_game.h"
-#include "v_video.h"
-#include "v_text.h"
 #include "cl_netgraph.h"
-#include "r_draw.h"
-#include "i_time.h"
 
+#include "i_video.h"
 #include "SequenceQueueEntryType.h"
+#include "st_stuff.h"
+#include "v_text.h"
+#include "v_video.h"
 
 namespace
 {
-    const dtime_t ONE_SECOND = I_ConvertTimeFromMs(1000);
+
+constexpr int FONT_HEIGHT = 8;
+
+// Palette indices.
+constexpr uint8_t NET_ZERO_LINE = 0;
+constexpr uint8_t NET_INTERPOLATION = 1;
+constexpr uint8_t NET_PINK = 16;
+constexpr uint8_t NET_BEHIND = 152;
+constexpr uint8_t NET_YELLOW = 160;
+constexpr uint8_t NET_RED = 176;
+
+constexpr int MAX_WORLD_INDEX = 6;
+constexpr int MAX_QUEUE_DEPTH = static_cast<int>(DEFAULT_RELIABILITY_QUEUE_SIZE);
+constexpr int MAX_THROTTLE = 100; // Simply made up. We don't really have a limit here other than visual.
+
+using label_t = NetBarPlot::label_t;
+
+constexpr NetBarPlot::style_t MISPREDICTION_STYLE = {
+	.unitHeight = 2,
+	.maximum = 1,
+	.color = NET_RED,
+	.unitLine = true,
+	.label = label_t::TITLE,
+};
+constexpr NetBarPlot::style_t SEND_DEPTH_STYLE = {
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_YELLOW,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
+constexpr NetBarPlot::style_t RETRANSMIT_STYLE = {
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_RED,
+	.unitLine = true,
+	.label = label_t::TITLE,
+};
+constexpr NetBarPlot::style_t SERVER_DEPTH_STYLE = {
+	.unitHeight = 4,
+	.maximum = 28,
+	.color = NET_PINK,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
+constexpr NetBarPlot::style_t PACKET_STYLE = {
+	.unitHeight = 1,
+	.maximum = 96,
+	.color = NET_RED,
+	.unitLine = false,
+	.label = label_t::HIGHEST,
+};
+constexpr NetBarPlot::style_t THROTTLE_STYLE = {
+	.unitHeight = 4,
+	.maximum = MAX_THROTTLE,
+	.color = NET_PINK,
+	.unitLine = true,
+	.label = label_t::LATEST,
+};
+
+// Fills an area with a palette color, leaving out what isn't on the screen or
+// would cover the status bar.
+void CL_FillNetGraphArea(const int left, const int top, const int right, const int bottom,
+                         const uint8_t color)
+{
+	const int surface_width = I_GetSurfaceWidth();
+	const int clipped_right = std::min(surface_width, right);
+	const int clipped_bottom = std::min(bottom, ST_StatusBarY(surface_width, I_GetSurfaceHeight()));
+
+	if (left < clipped_right and top < clipped_bottom)
+		screen->Clear(left, top, clipped_right, clipped_bottom, V_GetDefaultPalette()->basecolors[color]);
 }
 
-NetGraph::NetGraph(int x, int y) :
-	mX(x), mY(y), mNow(0), mInterpolation(0)
+} // namespace
+
+NetPlot::NetPlot(const char* title, const int unitHeight, const int minimum, const int maximum) noexcept :
+	BaseGraph(NUM_TICS * BAR_WIDTH, (maximum - minimum) * unitHeight), mTitle(title),
+	mUnitHeight(unitHeight)
 {
-	mMisprediction.fill(false);
-	mWorldIndexSync.fill(0);
-	mTrafficIn.fill(0);
-	mTrafficOut.fill(0);
-	mPacketsIn.fill(0);
-	mServerQueueDepth.fill(0);
-	mServerMetricsLastUpdate.fill(0);
-	mReliableSendDepth.fill(0);
-	mReliableNonContiguousRetransmits.fill(0);
-	mThrottle.fill(0);
-	mTimeAtTic.fill(0);
+	setScale(minimum, maximum);
 }
 
-template <typename ElementType, size_t N>
-static void SetClamped(std::array<ElementType, N>& io_array, const ElementType& i_value, const ElementType& i_min, const ElementType& i_max)
+void NetPlot::startTic(const int value)
 {
-	io_array[gametic % N] = std::max(i_min, std::min(i_value, i_max));
+	mSamples[getNextIndex()] = value;
+	advance();
 }
 
-void NetGraph::setMisprediction(bool val)
+void NetPlot::set(const int value)
 {
-	mMisprediction[gametic % NetGraph::MAX_HISTORY_TICS] = val;
+	mSamples[getIndex(0)] = value;
 }
 
-void NetGraph::setWorldIndexSync(int val)
+void NetPlot::add(const int value)
 {
-	SetClamped(mWorldIndexSync, val, NetGraph::MIN_WORLD_INDEX, NetGraph::MAX_WORLD_INDEX);
+	mSamples[getIndex(0)] += value;
 }
 
-void NetGraph::setReliableSendDepth(int val)
+int NetPlot::getValue(const int age) const
 {
-	SetClamped(mReliableSendDepth, val, 0, static_cast<int>(DEFAULT_RELIABILITY_QUEUE_SIZE));
+	return static_cast<int>(mSamples[getIndex(age)]);
 }
 
-void NetGraph::setReliableNonContiguousRetransmits(int val)
+int NetPlot::getHighest() const
 {
-	SetClamped(mReliableNonContiguousRetransmits, val, 0, static_cast<int>(DEFAULT_RELIABILITY_QUEUE_SIZE));
+	int highest = 0;
+	for (int age = 0; age < NUM_TICS; age++)
+		highest = std::max(highest, getValue(age));
+	return highest;
 }
 
-void NetGraph::addServerSideMetrics(int reliablePacketsInFlightCount, int throttle)
+int NetPlot::getBarHeight(const int value) const
 {
-	mServerMetricsLastUpdate[gametic % MAX_HISTORY_TICS] = gametic;
-
-	SetClamped(mServerQueueDepth, reliablePacketsInFlightCount, 0, static_cast<int>(DEFAULT_RELIABILITY_QUEUE_SIZE));
-	SetClamped(mThrottle,         throttle,                     0, 100);     // Simply made up.  We don't really have a limit here other than visual.
+	return static_cast<int>(std::clamp<double>(value, getMinimum(), getMaximum())) * mUnitHeight;
 }
 
-void NetGraph::addTrafficIn(int val)
+void NetPlot::drawBar(const rectInt_t& box, const int age, const int top, const int bottom,
+                      const uint8_t color)
 {
-	static int lastgametic = -1;
-	if (gametic == lastgametic)
-		mTrafficIn[gametic % NetGraph::MAX_HISTORY_TICS] += val;
-	else
-		mTrafficIn[gametic % NetGraph::MAX_HISTORY_TICS] = val;
-
-	lastgametic = gametic;
+	// The newest tic is on the right.
+	const int left = box.min.x + ((NUM_TICS - 1 - age) * BAR_WIDTH);
+	CL_FillNetGraphArea(left, top, left + BAR_WIDTH, bottom, color);
 }
 
-void NetGraph::addTrafficOut(int val)
+void NetPlot::drawLine(const rectInt_t& box, const int y, const uint8_t color)
 {
-	static int lastgametic = -1;
-	if (gametic == lastgametic)
-		mTrafficOut[gametic % NetGraph::MAX_HISTORY_TICS] += val;
-	else
-		mTrafficOut[gametic % NetGraph::MAX_HISTORY_TICS] = val;
+	CL_FillNetGraphArea(box.min.x, y, box.min.x + (NUM_TICS * BAR_WIDTH), y + 1, color);
+}
 
-	lastgametic = gametic;
+void NetPlot::drawLabels(const rectInt_t& box) const
+{
+	screen->DrawText(CR_GREY, box.min.x, box.min.y - FONT_HEIGHT, (mTitle + getLabelValue()).c_str());
+}
+
+void NetSyncPlot::drawSamples(const rectInt_t& box) const
+{
+	const int centery = box.min.y + getBarHeight(MAX_WORLD_INDEX);
+
+	drawLine(box, centery, NET_ZERO_LINE);
+
+	for (int age = 0; age < NUM_TICS; age++)
+	{
+		const int y = centery - getBarHeight(getValue(age));
+		drawBar(box, age, std::min(y, centery), std::max(y, centery),
+		        y < centery ? NET_YELLOW : NET_BEHIND);
+	}
+
+	if (mInterpolation > 0)
+		drawLine(box, centery - getBarHeight(mInterpolation), NET_INTERPOLATION);
+}
+
+void NetBarPlot::drawSamples(const rectInt_t& box) const
+{
+	if (mStyle.unitLine)
+		drawLine(box, box.min.y + getBarHeight(1), NET_ZERO_LINE);
+
+	for (int age = 0; age < NUM_TICS; age++)
+	{
+		const int value = getValue(age);
+		const bool missing = value == MISSING;
+		drawBar(box, age, box.min.y, box.min.y + getBarHeight(missing ? 1 : value),
+		        missing ? NET_RED : mStyle.color);
+	}
+}
+
+std::string NetBarPlot::getLabelValue() const
+{
+	if (mStyle.label == label_t::HIGHEST)
+		return fmt::format(": {:5}", getHighest());
+	if (mStyle.label == label_t::LATEST)
+		return getValue(0) == MISSING ? ": " : fmt::format(": {}", getValue(0));
+	return {};
+}
+
+NetGraph::NetGraph(const int x, const int y) noexcept :
+	mX(x), mY(y),
+	mWorldIndexSync("World Index Sync", 4, MAX_WORLD_INDEX),
+	mMispredictions("Mispredictions", MISPREDICTION_STYLE),
+	mReliableSendDepth("Reliable Send PIF", SEND_DEPTH_STYLE),
+	mReliableNonContiguousRetransmits("", RETRANSMIT_STYLE),
+	mServerQueueDepth("Server Reliable PIF", SERVER_DEPTH_STYLE),
+	mPacketsIn("Packets In", PACKET_STYLE),
+	mServerThrottle("Server Throttle", THROTTLE_STYLE)
+{
+}
+
+void NetGraph::setMisprediction(const bool val)
+{
+	mMispredictions.set(val ? 1 : 0);
+}
+
+void NetGraph::setWorldIndexSync(const int val)
+{
+	mWorldIndexSync.set(val);
+}
+
+void NetGraph::setInterpolation(const int val)
+{
+	mWorldIndexSync.setInterpolation(val);
+}
+
+void NetGraph::setReliableSendDepth(const int val)
+{
+	mReliableSendDepth.set(std::clamp(val, 0, MAX_QUEUE_DEPTH));
+}
+
+void NetGraph::setReliableNonContiguousRetransmits(const int val)
+{
+	mReliableNonContiguousRetransmits.set(std::clamp(val, 0, MAX_QUEUE_DEPTH));
+}
+
+void NetGraph::addServerSideMetrics(const int reliablePacketsInFlightCount, const int throttle)
+{
+	mServerQueueDepth.set(std::clamp(reliablePacketsInFlightCount, 0, MAX_QUEUE_DEPTH));
+	mServerThrottle.set(std::clamp(throttle, 0, MAX_THROTTLE));
+}
+
+void NetGraph::addTrafficIn(const int val)
+{
+	mTraffic[mTrafficIndex].in += val;
+}
+
+void NetGraph::addTrafficOut(const int val)
+{
+	mTraffic[mTrafficIndex].out += val;
 }
 
 void NetGraph::addPacketIn()
 {
-	static int lastgametic = -1;
-	if (gametic == lastgametic)
-		mPacketsIn[gametic % NetGraph::MAX_HISTORY_TICS] += 1;
-	else
-		mPacketsIn[gametic % NetGraph::MAX_HISTORY_TICS] = 1;
-
-	lastgametic = gametic;
+	mPacketsIn.add(1);
 }
 
-void NetGraph::setInterpolation(int val)
+void NetGraph::start(const dtime_t now)
 {
-	mInterpolation = val;
+	mWorldIndexSync.startTic(0);
+	mMispredictions.startTic(0);
+	mReliableSendDepth.startTic(0);
+	mReliableNonContiguousRetransmits.startTic(0);
+	mPacketsIn.startTic(0);
+
+	// These stay missing unless the server sends an update.
+	mServerQueueDepth.startTic(NetBarPlot::MISSING);
+	mServerThrottle.startTic(NetBarPlot::MISSING);
+
+	mTrafficIndex = (mTrafficIndex + 1) % mTraffic.size();
+	mTraffic[mTrafficIndex] = {.time = now};
 }
 
-static void NetGraphDrawBar(int startx, int starty, int width, int height, int color)
+void NetGraph::drawTraffic(const int x, const int y, const char* title,
+                           int traffic_t::*direction, const char* unit) const
 {
-	if (starty + height >= viewheight)
-		height = viewheight - starty - 1;
+	static const dtime_t ONE_SECOND = I_ConvertTimeFromMs(1000);
+	static constexpr double BYTES_PER_KB = 1024.0;
 
-	dspan.color = color;
-	dspan.x1 = startx;
-	dspan.x2 = startx + width - 1;
-
-	for (dspan.y = starty; dspan.y < starty + height; dspan.y++)
-		R_FillSpan();
-}
-
-void NetGraph::drawWorldIndexSync(int x, int y)
-{
-	static constexpr int graphwidth = NetGraph::BAR_WIDTH_WORLD_INDEX * NetGraph::MAX_HISTORY_TICS;
-	const int centery = y + NetGraph::MAX_WORLD_INDEX * NetGraph::BAR_HEIGHT_WORLD_INDEX;
-
-	// draw the center line
-	for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
-		NetGraphDrawBar(x, centery, graphwidth, 1, 0);
-
-	for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
+	const dtime_t now = mTraffic[mTrafficIndex].time;
+	int total = 0;
+	for (const traffic_t& traffic : mTraffic)
 	{
-		const int index = (gametic - (NetGraph::MAX_HISTORY_TICS - i)) % MAX_HISTORY_TICS;
-		static constexpr int width = NetGraph::BAR_WIDTH_WORLD_INDEX;
-		const int height = abs(mWorldIndexSync[index] * NetGraph::BAR_HEIGHT_WORLD_INDEX);
-		const int startx = x + i * NetGraph::BAR_WIDTH_WORLD_INDEX;
-		int starty, color;
-		if (mWorldIndexSync[index] >= 0)
-		{
-			color = 160;
-			starty = centery - mWorldIndexSync[index] * NetGraph::BAR_HEIGHT_WORLD_INDEX;
-		}
-		else
-		{
-			color = 152;
-			starty = centery - (mWorldIndexSync[index] + 1) * NetGraph::BAR_HEIGHT_WORLD_INDEX;
-		}
-
-		if (height != 0)
-			NetGraphDrawBar(startx, starty, width, height, color);
+		if (now - traffic.time < ONE_SECOND)
+			total += traffic.*direction;
 	}
 
-	// draw the interpolation line
-	if (mInterpolation > 0)
-	{
-		const int liney = centery - NetGraph::BAR_HEIGHT_WORLD_INDEX * mInterpolation;
-		for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
-			NetGraphDrawBar(x, liney, graphwidth, 1, 1);
-	}
+	screen->DrawText(CR_GREY, x, y, fmt::format("{}: {:.2f} {}", title, total / BYTES_PER_KB, unit).c_str());
 }
 
-template <int BAR_WIDTH, int BAR_UNIT_HEIGHT, typename ElementType, size_t N >
-static void DrawSimpleBarGraph(int x, int y, const std::array<ElementType, N>& i_data, int color)
+void NetGraph::draw() const
 {
-	static constexpr int graphwidth = BAR_WIDTH * static_cast<int>(N);
-	const int centery = y + BAR_UNIT_HEIGHT;
+	// Offsets of the plots, which have their labels above them.
+	static constexpr int SEND_X = 128;
+	static constexpr int SERVER_X = 290;
+	static constexpr int TOP_Y = 8;
+	static constexpr int MISPREDICTION_Y = 72;
+	static constexpr int TRAFFIC_IN_Y = 136;
+	static constexpr int TRAFFIC_OUT_Y = 152;
+	static constexpr int PACKETS_Y = 184;
+	static constexpr int THROTTLE_Y = 288;
 
-	// draw the center line
-	for (size_t i = 0; i < N; i++)
-		NetGraphDrawBar(x, centery, graphwidth, 1, 0);
+	mWorldIndexSync.drawPlot(mX, mY + TOP_Y);
+	mMispredictions.drawPlot(mX, mY + MISPREDICTION_Y);
 
-	for (size_t i = 0; i < N; i++)
-	{
-		const int index = (gametic - (N - i)) % N;
-		constexpr int width = BAR_WIDTH;
-		const int value  = static_cast<int>(i_data[index]);
-		const int height = (value >= 0 ? value : -value) * BAR_UNIT_HEIGHT;
-		const int startx = x + i * BAR_WIDTH;
-		const int starty = y;
+	mReliableSendDepth.drawPlot(mX + SEND_X, mY + TOP_Y);
+	mReliableNonContiguousRetransmits.drawPlot(mX + SEND_X, mY + TOP_Y);
+	mServerQueueDepth.drawPlot(mX + SERVER_X, mY + TOP_Y);
 
-		if (i_data[index])
-			NetGraphDrawBar(startx, starty, width, height, (value >= 0 ? color : 0xB0));
-	}
-}
+	drawTraffic(mX, mY + TRAFFIC_IN_Y, "Traffic In", &traffic_t::in, "KB/sec");
+	drawTraffic(mX, mY + TRAFFIC_OUT_Y, "Traffic Out", &traffic_t::out, "KB/s");
 
-void NetGraph::drawQueueDepth(int x, int y, const std::array<int, NetGraph::MAX_HISTORY_TICS>& data, int color)
-{
-    DrawSimpleBarGraph<2, 4>(x, y, data, color);
-}
-
-void NetGraph::drawReliableSendDepth(int x, int y)
-{
-    drawQueueDepth(x, y, mReliableSendDepth,                0xA0); // yellow
-    drawQueueDepth(x, y, mReliableNonContiguousRetransmits, 0xB0); // red
-}
-
-void NetGraph::InvalidateLatestSampleIfMissedPacket(std::array<int, NetGraph::MAX_HISTORY_TICS>& data)
-{
-    const int index = (gametic - 1) % MAX_HISTORY_TICS;
-    if (mServerMetricsLastUpdate[index] != gametic - 1)
-    {
-        data[index] = -1;
-    }
-}
-
-void NetGraph::drawServerQueueDepth(int x, int y)
-{
-    InvalidateLatestSampleIfMissedPacket(mServerQueueDepth);
-    drawQueueDepth(x, y, mServerQueueDepth, 0x10);   // Pinkish
-}
-
-void NetGraph::drawServerThrottle(int x, int y)
-{
-    InvalidateLatestSampleIfMissedPacket(mThrottle);
-    drawQueueDepth(x, y, mThrottle, 0x10);   // Pinkish
-}
-
-void NetGraph::drawMispredictions(int x, int y)
-{
-	static constexpr int graphwidth = NetGraph::BAR_WIDTH_MISPREDICTION * NetGraph::MAX_HISTORY_TICS;
-	const int centery = y + NetGraph::BAR_HEIGHT_MISPREDICTION;
-
-	// draw the center line
-	for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
-		NetGraphDrawBar(x, centery, graphwidth, 1, 0);
-
-	for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
-	{
-		const int index = (gametic - (NetGraph::MAX_HISTORY_TICS - i)) % MAX_HISTORY_TICS;
-		static constexpr int width = NetGraph::BAR_WIDTH_MISPREDICTION;
-		static constexpr int height = NetGraph::BAR_HEIGHT_MISPREDICTION;
-		const int startx = x + i * NetGraph::BAR_WIDTH_MISPREDICTION;
-		const int starty = y;
-
-		if (mMisprediction[index])
-			NetGraphDrawBar(startx, starty, width, height, 0xB0);
-	}
-}
-
-int NetGraph::accumulateSamplesOverDuration(const std::array<int, NetGraph::MAX_HISTORY_TICS>& data, dtime_t duration)
-{
-	const dtime_t lowerBoundTime = mNow - duration;
-
-	int totalTraffic = 0;
-	for (int i = 1; i <= TICRATE; ++i)
-	{
-		const int backtic = gametic - i;
-		if (backtic < 0)
-		{
-			break;
-		}
-
-		const int backIndex = backtic % NetGraph::MAX_HISTORY_TICS;
-		if (mTimeAtTic[backIndex] <= lowerBoundTime)
-		{
-			break;
-		}
-		totalTraffic += data[backIndex];
-	}
-	return totalTraffic;
-}
-
-void NetGraph::drawTrafficIn(int x, int y)
-{
-	static constexpr int textcolor = CR_GREY;
-
-	const int totalTraffic = accumulateSamplesOverDuration(mTrafficIn, ONE_SECOND);
-
-	std::ostringstream buf;
-	buf.precision(2);
-	buf << "Traffic In: " << std::fixed << totalTraffic / 1024.0 << " KB/sec";
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
-}
-
-void NetGraph::drawTrafficOut(int x, int y)
-{
-	static constexpr int textcolor = CR_GREY;
-
-	const int totalTraffic = accumulateSamplesOverDuration(mTrafficOut, ONE_SECOND);
-
-	std::ostringstream buf;
-	buf.precision(2);
-	buf << "Traffic Out: " << std::fixed << totalTraffic / 1024.0 << " KB/s";
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
-}
-
-void NetGraph::drawPackets(int x, int y)
-{
-	static constexpr int textcolor = CR_GREY;
-
-	int maxPackets = 0;
-
-	for (size_t i = 0; i < NetGraph::MAX_HISTORY_TICS; i++)
-	{
-		const int index = (gametic - (NetGraph::MAX_HISTORY_TICS - i)) % MAX_HISTORY_TICS;
-		const int packets = mPacketsIn[index];
-		if (packets > maxPackets) {
-			maxPackets = packets;
-		}
-
-		int height = packets;
-		if (height > 200) height = 200;
-		NetGraphDrawBar(x + i * 2, y + 8, 2, height, 0xB0);
-	}
-
-	std::ostringstream buf;
-	buf << "Packets In: " << std::setw(5) << maxPackets;
-	screen->DrawText(textcolor, x, y, buf.str().c_str());
-}
-
-std::string NetGraph::BlankIfNegative(int value)
-{
-	if (value >= 0)
-	{
-		return std::to_string(value);
-	}
-	return {};
-}
-
-void NetGraph::start(dtime_t now)
-{
-	const int nowIndex  = gametic % NetGraph::MAX_HISTORY_TICS;
-
-	mNow                 = now;
-	mTimeAtTic[nowIndex] = now;
-
-	// Fields that are incrementally built over the course of a tic need to be defaulted
-	// so that we don't accidentally integrate old stale samples.
-	mTrafficIn[nowIndex]  = 0;
-	mTrafficOut[nowIndex] = 0;
-	mPacketsIn[nowIndex]  = 0;
-}
-
-void NetGraph::draw()
-{
-	static constexpr int textcolor = CR_GREY;
-	static constexpr int fontheight = 8;
-
-	screen->DrawText(textcolor, mX, mY, "World Index Sync");
-	drawWorldIndexSync(mX, mY + fontheight);
-
-	screen->DrawText(textcolor, mX, mY + 64, "Mispredictions");
-	drawMispredictions(mX, mY + 64 + fontheight);
-
-	const int nowIndex = (gametic - 1) % MAX_HISTORY_TICS;
-
-	screen->DrawText(textcolor, mX + 128, mY, ("Reliable Send PIF: " + std::to_string(mReliableSendDepth[nowIndex])).c_str());
-	drawReliableSendDepth(mX + 128, mY + fontheight);
-
-	screen->DrawText(textcolor, mX + 290, mY, ("Server Reliable PIF: " + BlankIfNegative(mServerQueueDepth[nowIndex])).c_str());
-	drawServerQueueDepth(mX + 290, mY + fontheight);
-
-	drawTrafficIn       (mX, mY + 128 + fontheight);
-	drawTrafficOut      (mX, mY + 128 + fontheight * 3);
-	drawPackets         (mX, mY + 128 + fontheight * 6);
-	drawServerThrottle  (mX, mY + 128 + fontheight * 20);
-
-	screen->DrawText(textcolor, mX, mY + 128 + fontheight * 19, ("Server Throttle: " + BlankIfNegative(mThrottle[nowIndex])).c_str());
-
+	mPacketsIn.drawPlot(mX, mY + PACKETS_Y);
+	mServerThrottle.drawPlot(mX, mY + THROTTLE_Y);
 }

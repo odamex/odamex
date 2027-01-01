@@ -24,6 +24,7 @@
 #include "odamex.h"
 
 #include <assert.h>
+#include <algorithm>
 #include <cmath>
 
 #include "i_system.h"
@@ -42,6 +43,7 @@
 
 #include "v_video.h"
 #include "v_text.h"
+#include "v_timegraph.h"
 
 #include "w_wad.h"
 #include "z_zone.h"
@@ -537,90 +539,87 @@ void V_MarkRect(int x, int y, int width, int height)
 
 constexpr int GRAPH_WIDTH = 140;
 constexpr int GRAPH_HEIGHT = 80;
-constexpr double GRAPH_BASELINE = 1000 / 60.0;
-constexpr double GRAPH_CAPPED_BASELINE = 1000 / 35.0;
 
-struct frametimeGraph_t
+namespace
 {
-	double data[256];
-	size_t tail; // Next insert location.
-	double minimum;
-	double maximum;
-
-	frametimeGraph_t() : tail(0), minimum(::GRAPH_BASELINE), maximum(::GRAPH_BASELINE)
+//
+// FrametimeGraph
+//
+// The time between frames and the frame rate, which powers the ccmd vid_displayfps.
+//
+class FrametimeGraph final : public TimeGraph
+{
+public:
+	FrametimeGraph() noexcept : TimeGraph(::GRAPH_WIDTH, ::GRAPH_HEIGHT)
 	{
-		ArrayInit(data, ::GRAPH_BASELINE);
+		clear(0);
 	}
 
-	void clear()
+	void clear(const dtime_t now)
 	{
-		ArrayInit(data, ::GRAPH_BASELINE);
-		tail = 0;
-		minimum = ::GRAPH_BASELINE;
-		maximum = ::GRAPH_BASELINE;
+		mSamples.fill(BASELINE_60FPS);
+		setScale(BASELINE_60FPS, BASELINE_60FPS);
+		restartInterval(now);
 	}
 
-	void refit()
+	void sample(const double ms, const dtime_t now)
 	{
-		double newmin = data[0];
-		double newmax = data[0];
-
-		for (size_t i = 0; i < ARRAY_LENGTH(data); i++)
-		{
-			if (data[i] < newmin)
-				newmin = data[i];
-			if (data[i] > newmax)
-				newmax = data[i];
-		}
-
-		// Round to nearest power of two.
-		if (newmin <= 0.0)
-		{
-			minimum = 0.0;
-		}
-		else
-		{
-			double low = ::GRAPH_BASELINE;
-			while (low > newmin)
-				low /= 2;
-			minimum = low;
-		}
-
-		if (newmax >= 1000.0)
-		{
-			newmax = 1000.0;
-		}
-		else
-		{
-			double hi = ::GRAPH_BASELINE;
-			while (hi < newmax)
-				hi *= 2;
-			maximum = hi;
-		}
+		setScale(std::min(getMinimum(), ms), std::max(getMaximum(), ms));
+		mSamples[getNextIndex()] = ms;
+		advance(now);
 	}
 
-	void push(const double val)
+	void drawFPS(const int x, const int y) const
 	{
-		if (val < minimum)
-			minimum = val;
-		if (val > maximum)
-			maximum = val;
-
-		data[tail] = val;
-		tail = (tail + 1) & 0xFF;
+		screen->PrintStr(x, y, fmt::sprintf("FPS %5.1f", mFPS).c_str());
 	}
 
-	double getTail(const size_t i) const
+protected:
+	void refresh(const int numSamples, const dtime_t elapsed) override
 	{
-		const size_t idx = (tail - 1 - i) & 0xFF;
-		return data[idx];
+		mFPS = static_cast<double>(I_ConvertTimeFromMs(MSECS_PER_SEC) * numSamples) /
+		       static_cast<double>(elapsed);
+
+		const auto [lowest, highest] = std::ranges::minmax(mSamples);
+		setScale(roundDown(lowest), roundUp(highest, BASELINE_60FPS));
 	}
 
-	double normalize(const double n) const
+	void drawSamples(const rectInt_t& box) const override
 	{
-		return (n - minimum) / (maximum - minimum);
+		drawSeries(box, mSamples, argb_t(255, 255, 255));
 	}
-} g_GraphData;
+
+	void drawLabels(const rectInt_t& box) const override
+	{
+		// Box Shadow
+		static constexpr uint8_t SHADOW_GREY = 0x13;
+		const argb_t shadow(SHADOW_GREY, SHADOW_GREY, SHADOW_GREY);
+		screen->Line(v2int_t(box.min.x + 1, box.max.y + 1),
+		             v2int_t(box.max.x + 1, box.max.y + 1), shadow);
+		screen->Line(v2int_t(box.max.x + 1, box.min.y + 1),
+		             v2int_t(box.max.x + 1, box.max.y + 1), shadow);
+
+		// Min, max and actual
+		const auto draw_value = [&](const int y, const double ms) {
+			screen->PrintStr(box.max.x, y - 3, fmt::sprintf("%4.1f", ms).c_str());
+		};
+		draw_value(box.max.y, getMinimum());
+		draw_value(box.min.y, getMaximum());
+		draw_value(box.min.y + (::GRAPH_HEIGHT / 2), mSamples[getIndex(0)]);
+
+		// Name
+		screen->PrintStr(box.min.x, box.min.y - 8, "Frametime (ms)");
+
+		drawFPS(box.min.x, box.max.y + 1);
+	}
+
+private:
+	samples_t mSamples{};
+	double mFPS = 0.0;
+};
+
+FrametimeGraph g_GraphData;
+} // namespace
 
 //
 // V_DrawFPSWidget
@@ -629,132 +628,28 @@ void V_DrawFPSWidget()
 {
 	static const dtime_t ONE_SECOND = I_ConvertTimeFromMs(1000);
 
-	static dtime_t last_time = I_GetTime();
-	static dtime_t time_accum = 0;
-	static unsigned int frame_count = 0;
+	static dtime_t last_time = 0;
 
 	const dtime_t current_time = I_GetTime();
 	const dtime_t delta_time = current_time - last_time;
 	last_time = current_time;
-	frame_count++;
 
 	if (delta_time > ONE_SECOND || delta_time <= 0)
 	{
 		// Just turned on or re-enabled the graph.
-		::g_GraphData.clear();
+		::g_GraphData.clear(current_time);
+		return;
 	}
-	else if (vid_displayfps.asInt() == FPS_FULL)
-	{
-		static std::string buffer;
-		static double last_fps = 0.0;
-		const double delta_time_ms = 1000.0 * double(delta_time) / ONE_SECOND;
 
-		::g_GraphData.push(delta_time_ms);
+	const double delta_time_ms =
+	    static_cast<double>(delta_time) / static_cast<double>(I_ConvertTimeFromMs(1));
+	::g_GraphData.sample(delta_time_ms, current_time);
 
-		const rectInt_t graphBox =
-		    M_RectFromDimensions(v2int_t(8, I_GetSurfaceHeight() / 2 + 16),
-		                         v2int_t(::GRAPH_WIDTH, ::GRAPH_HEIGHT));
-
-		// Data
-		for (int count = 1; count < ::GRAPH_WIDTH - 2; count++)
-		{
-			const double start = ::g_GraphData.getTail(count - 1);
-			const double end = ::g_GraphData.getTail(count);
-
-			const int startoff = ::g_GraphData.normalize(start) * (::GRAPH_HEIGHT - 2);
-			const int endoff = ::g_GraphData.normalize(end) * (::GRAPH_HEIGHT - 2);
-
-			const v2int_t startvec(graphBox.max.x - count, graphBox.max.y - startoff);
-			const v2int_t endvec(graphBox.max.x - count - 1, graphBox.max.y - endoff);
-
-			screen->Line(startvec, endvec, argb_t(255, 255, 255));
-		}
-
-		// 35fps baseline
-		const int baseY35 =
-		    ::g_GraphData.normalize(::GRAPH_CAPPED_BASELINE) * (::GRAPH_HEIGHT - 2);
-		const int offY35 = graphBox.max.y - baseY35;
-		if (offY35 > graphBox.min.y && offY35 < graphBox.max.y)
-		{
-			screen->Line(v2int_t(graphBox.min.x, offY35), v2int_t(graphBox.max.x, offY35),
-			             argb_t(0x00, 0x00, 0xff));
-		}
-
-		// 60fps Baseline
-		const int baseY60 =
-		    ::g_GraphData.normalize(::GRAPH_BASELINE) * (::GRAPH_HEIGHT - 2);
-		const int offY60 = graphBox.max.y - baseY60;
-		if (offY60 > graphBox.min.y && offY60 < graphBox.max.y)
-		{
-			screen->Line(v2int_t(graphBox.min.x, offY60), v2int_t(graphBox.max.x, offY60),
-			             argb_t(0x00, 0xff, 0x00));
-		}
-
-		// Box
-		screen->Box(graphBox, argb_t(0xcb, 0xcb, 0xcb));
-
-		// Box Shadow
-		screen->Line(v2int_t(graphBox.min.x + 1, graphBox.max.y + 1),
-		             v2int_t(graphBox.max.x + 1, graphBox.max.y + 1),
-		             argb_t(0x13, 0x13, 0x13));
-		screen->Line(v2int_t(graphBox.max.x + 1, graphBox.min.y + 1),
-		             v2int_t(graphBox.max.x + 1, graphBox.max.y + 1),
-		             argb_t(0x13, 0x13, 0x13));
-
-		// Min
-		buffer = fmt::sprintf("%4.1f", ::g_GraphData.minimum);
-		screen->PrintStr(graphBox.max.x, graphBox.max.y - 3, buffer.c_str());
-
-		// Max
-		buffer = fmt::sprintf("%4.1f", ::g_GraphData.maximum);
-		screen->PrintStr(graphBox.max.x, graphBox.min.y - 3, buffer.c_str());
-
-		// Actual
-		buffer = fmt::sprintf("%4.1f", delta_time_ms);
-		screen->PrintStr(graphBox.max.x, graphBox.min.y + (::GRAPH_HEIGHT / 2) - 3,
-		                 buffer.c_str());
-
-		// Name
-		screen->PrintStr(graphBox.min.x, graphBox.min.y - 8, "Frametime (ms)");
-
-		time_accum += delta_time;
-
-		// calculate last_fps every 1000ms
-		if (time_accum > ONE_SECOND)
-		{
-			last_fps = double(ONE_SECOND * frame_count) / time_accum;
-			time_accum = 0;
-			frame_count = 0;
-
-			// Refit graph on next tic.
-			::g_GraphData.refit();
-		}
-
-		// FPS counter
-		buffer = fmt::sprintf("FPS %5.1f", last_fps);
-		screen->PrintStr(graphBox.min.x, graphBox.max.y + 1, buffer.c_str());
-	}
+	const v2int_t topleft(8, (I_GetSurfaceHeight() / 2) + 16);
+	if (vid_displayfps.asInt() == FPS_FULL)
+		::g_GraphData.drawPlot(topleft.x, topleft.y);
 	else if (vid_displayfps.asInt() == FPS_COUNTER)
-	{
-		static double last_fps = 0.0;
-		const v2int_t topleft(8, I_GetSurfaceHeight() / 2 + 16);
-		const v2int_t botleft(topleft.x, topleft.y + ::GRAPH_HEIGHT);
-
-		time_accum += delta_time;
-
-		// calculate last_fps every 1000ms
-		if (time_accum > ONE_SECOND)
-		{
-			last_fps = double(ONE_SECOND * frame_count) / time_accum;
-			time_accum = 0;
-			frame_count = 0;
-		}
-
-		// FPS counter
-		std::string buffer;
-		buffer = fmt::sprintf("FPS %5.1f", last_fps);
-		screen->PrintStr(botleft.x, botleft.y + 1, buffer.c_str());
-	}
+		::g_GraphData.drawFPS(topleft.x, topleft.y + ::GRAPH_HEIGHT + 1);
 }
 
 
