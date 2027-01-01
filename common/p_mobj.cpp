@@ -22,6 +22,9 @@
 
 #include "odamex.h"
 
+#include <algorithm>
+#include <new>
+
 #include "m_alloc.h"
 #include "i_system.h"
 #include "z_zone.h"
@@ -113,6 +116,11 @@ namespace
 
 constexpr size_t ACTORS_PER_SLAB = 256;
 
+// Start every actor on its own cache line, so that the fields used every tic
+// always span the same few lines. See the field order in AActor.
+constexpr size_t ACTOR_ALIGNMENT = 64;
+constexpr size_t ACTOR_STRIDE = (sizeof(AActor) + ACTOR_ALIGNMENT - 1) / ACTOR_ALIGNMENT * ACTOR_ALIGNMENT;
+
 struct FreeActorSlot
 {
 	FreeActorSlot* next;
@@ -131,7 +139,8 @@ void* AActor::operator new(size_t size)
 
 	if (not freeActorSlots)
 	{
-		auto* slab = static_cast<std::byte*>(::operator new(sizeof(AActor) * ACTORS_PER_SLAB));
+		auto* slab = static_cast<std::byte*>(::operator new(
+			ACTOR_STRIDE * ACTORS_PER_SLAB, std::align_val_t{ACTOR_ALIGNMENT}));
 
 		try
 		{
@@ -140,7 +149,7 @@ void* AActor::operator new(size_t size)
 		catch (...)
 		{
 			// don't leak memory if push_back throws
-			::operator delete(slab);
+			::operator delete(slab, std::align_val_t{ACTOR_ALIGNMENT});
 			throw;
 		}
 
@@ -148,7 +157,7 @@ void* AActor::operator new(size_t size)
 		// are handed out in ascending address order
 		for (size_t i = ACTORS_PER_SLAB; i-- > 0; )
 		{
-			auto* slot = ::new (slab + (i * sizeof(AActor))) FreeActorSlot{ .next = freeActorSlots };
+			auto* slot = ::new (slab + (i * ACTOR_STRIDE)) FreeActorSlot{ .next = freeActorSlots };
 			freeActorSlots = slot;
 		}
 	}
@@ -384,39 +393,39 @@ inline void CredibilityState::Update(const AActor& mobj)
 }
 
 AActor::AActor()
-	: spawnTic(gametic), mobjtic(gametic)
+	: mobjtic(gametic), spawnTic(gametic)
 {
 	self.init(this);
 }
 
 AActor::AActor(const AActor& other)
-	: DThinker(other), x(other.x), y(other.y), z(other.z), prevx(other.prevx), prevy(other.prevy),
-	  prevz(other.prevz), prevCaptureTic(other.prevCaptureTic), snext(other.snext), sprev(other.sprev), angle(other.angle),
-	  prevangle(other.prevangle), sprite(other.sprite), frame(other.frame),
-	  pitch(other.pitch), prevpitch(other.prevpitch), effects(other.effects),
-	  subsector(other.subsector),
-	  flags(other.flags), flags2(other.flags2), flags3(other.flags3), oflags(other.oflags),
-	  health(other.health), type(other.type), translucency(other.translucency), translation(other.translation),
-	  player(other.player), floorz(other.floorz), ceilingz(other.ceilingz), dropoffz(other.dropoffz),
-	  floorsector(other.floorsector), radius(other.radius), height(other.height),
-	  momx(other.momx), momy(other.momy), momz(other.momz),
-	  validcount(other.validcount), info(other.info), tics(other.tics),
-	  state(other.state), damage(other.damage),
-	  special1(other.special1),
-	  movedir(other.movedir), movecount(other.movecount),
-	  visdir(other.visdir), reactiontime(other.reactiontime), threshold(other.threshold),
-	  lastlook(other.lastlook), special(other.special), args(other.args),
-	  inext(other.inext), iprev(other.iprev),
-	  waterlevel(other.waterlevel), gear(other.gear),
-	  onground(other.onground), touching_sectorlist(other.touching_sectorlist),
-	  deadtic(other.deadtic), rndindex(other.rndindex), spawnRndindex(other.spawnRndindex),
-	  friend_playerid(other.friend_playerid), friend_teamid(other.friend_teamid),
-	  corpse_color(other.corpse_color), corpse_team(other.corpse_team),
-	  corpse_isself(other.corpse_isself),
-	  pursuecount(other.pursuecount), strafecount(other.strafecount), netid(other.netid), tid(other.tid),
-	  mode(other.mode), updatedDuringLocalTic(other.updatedDuringLocalTic),
-	  updatedDuringServerTic(other.updatedDuringServerTic), spawnTic(other.spawnTic),
-	  mobjtic(other.mobjtic), credibility {other.credibility}, bmapnode(other.bmapnode)
+	: DThinker(other), x(other.x), y(other.y), z(other.z), momx(other.momx),
+	  momy(other.momy), momz(other.momz), floorz(other.floorz), ceilingz(other.ceilingz),
+	  dropoffz(other.dropoffz), tics(other.tics), subsector(other.subsector),
+	  flags(other.flags), flags2(other.flags2), flags3(other.flags3),
+	  oflags(other.oflags), health(other.health), type(other.type), radius(other.radius),
+	  height(other.height), player(other.player), info(other.info), state(other.state),
+	  floorsector(other.floorsector), prevx(other.prevx), prevy(other.prevy),
+	  prevz(other.prevz), prevCaptureTic(other.prevCaptureTic), angle(other.angle),
+	  prevangle(other.prevangle), pitch(other.pitch), prevpitch(other.prevpitch),
+	  mobjtic(other.mobjtic), gear(other.gear), waterlevel(other.waterlevel),
+	  visdir(other.visdir), touching_sectorlist(other.touching_sectorlist),
+	  netid(other.netid), updatedDuringLocalTic(other.updatedDuringLocalTic),
+	  sprite(other.sprite), frame(other.frame), validcount(other.validcount),
+	  snext(other.snext), bmapnode(other.bmapnode), sprev(other.sprev),
+	  reactiontime(other.reactiontime), threshold(other.threshold),
+	  lastlook(other.lastlook), movecount(other.movecount), movedir(other.movedir),
+	  rndindex(other.rndindex), pursuecount(other.pursuecount),
+	  strafecount(other.strafecount), special(other.special), args(other.args),
+	  effects(other.effects), translucency(other.translucency),
+	  translation(other.translation), credibility(other.credibility),
+	  damage(other.damage), inext(other.inext), iprev(other.iprev),
+	  special1(other.special1), updatedDuringServerTic(other.updatedDuringServerTic),
+	  spawnTic(other.spawnTic), mode(other.mode), friend_teamid(other.friend_teamid),
+	  corpse_team(other.corpse_team), corpse_color(other.corpse_color),
+	  deadtic(other.deadtic), tid(other.tid), friend_playerid(other.friend_playerid),
+	  spawnRndindex(other.spawnRndindex), corpse_isself(other.corpse_isself),
+	  onground(other.onground)
 {
 	memcpy(&baseline, &other.baseline, sizeof(baseline));
 	self.init(this);
@@ -521,7 +530,7 @@ AActor &AActor::operator= (const AActor &other)
 
 AActor::AActor(fixed_t ix, fixed_t iy, fixed_t iz, int32_t itype)
 	: x(ix), y(iy), type(itype),
-	  spawnTic(gametic), mobjtic(gametic)
+	  mobjtic(gametic), spawnTic(gametic)
 {
 	// Fly!!! fix it in P_RespawnSpecial
 	const auto it = ::mobjinfo.find(itype);

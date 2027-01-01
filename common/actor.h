@@ -404,14 +404,139 @@ public:
 	// Save the current position/orientation as the interpolation start point for this tic.
 	void CapturePrevPosition();
 
-    // Info for drawing: position.
-    fixed_t		x = 0;
-    fixed_t		y = 0;
-    fixed_t		z = 0;
+	//
+	// ActorBlockMapListNode
+	//
+	// [SL] A container for the linked list nodes for all of the mapblocks that
+	// an actor can be standing in.  Vanilla Doom only considered an actor to
+	// be in the mapblock where its center was located, even if it was
+	// overlapping other blocks.
+	//
+	// The per-block next/prev links live in a fixed-size array inside the
+	// actor itself; nearly every actor spans at most a 2x2 block area
+	// (radius up to 64), so walking a blockmap chain rarely chases a separate
+	// heap allocation. Larger actors, like the spider mastermind, fall back to
+	// a heap array that they keep for the rest of their lives.
+	//
+	class ActorBlockMapListNode
+	{
+	public:
+		ActorBlockMapListNode();
+		ActorBlockMapListNode(const ActorBlockMapListNode& other);
+		ActorBlockMapListNode& operator=(const ActorBlockMapListNode& other);
+		~ActorBlockMapListNode();
 
-	fixed_t		prevx = 0;
-	fixed_t		prevy = 0;
-	fixed_t		prevz = 0;
+		void Link(AActor& mo);
+		void Unlink();
+
+		[[nodiscard]]
+		AActor* Next(int bmx, int bmy) const
+		{
+			if (not blockmap.containsCoordinate(bmx, bmy))
+				return nullptr;
+
+			return m_next[getIndex(bmx, bmy)];
+		}
+
+	private:
+		void clear();
+		void ensureCapacity(int blockcnt);
+		void copyFrom(const ActorBlockMapListNode& other);
+
+		[[nodiscard]]
+		size_t getIndex(int bmx, int bmy) const
+		{
+			// Out-of-range queries (including the cleared state and the
+			// vanilla single-block case) fall back to index 0, which is
+			// always a valid slot.
+			if (bmx < m_originx || bmx > m_originx + m_blockcntx - 1 ||
+				bmy < m_originy || bmy > m_originy + m_blockcnty - 1)
+				return 0;
+
+			return ((bmy - m_originy) * m_blockcntx) + bmx - m_originx;
+		}
+
+		// the number of block links stored inline before falling back to
+		// the heap - covers actors up to radius 64 (a 2x2 block area)
+		static const int INLINE_BLOCKS = 4;
+
+		// the top-left blockmap the actor is in
+		int m_originx;
+		int m_originy;
+		// the number of blocks the actor occupies
+		int16_t m_blockcntx;
+		int16_t m_blockcnty;
+
+		// the next and previous actors in each of the possible blockmaps
+		// this actor can inhabit - point at the inline arrays unless the
+		// actor spans more than INLINE_BLOCKS blocks
+		int m_capacity;
+		AActor**  m_next;
+		AActor*** m_prev;
+		std::array<AActor*,  INLINE_BLOCKS> m_inlinenext{};
+		std::array<AActor**, INLINE_BLOCKS> m_inlineprev{};
+	};
+
+	//
+	// Fields used every tic
+	//
+	// Every actor's RunThink touches these, even when the actor is just standing
+	// idle, and most of them are also hit by R_ProjectSprite, PIT_FindTarget and
+	// PIT_CheckThing.
+	//
+	// Huge maps walk tens of thousands of actors per tic, so keep
+	// this block small and contiguous and put anything rarely used further down.
+	//
+	// Actors start on a cache line (see AActor::operator new), and on 64-bit builds
+	// these fields fill lines 1 to 3 exactly. Order fields by size, or pair up small
+	// ones, so that they don't leave padding holes.
+	//
+	// NOTE: the initializer list of AActor's copy constructor must follow the
+	// declaration order of these fields.
+	//
+
+	// Info for drawing: position.
+	fixed_t   x = 0;
+	fixed_t   y = 0;
+	fixed_t   z = 0;
+
+	// Momentums, used to update position.
+	fixed_t   momx = 0;
+	fixed_t   momy = 0;
+	fixed_t   momz = 0;
+
+	// The closest interval over all contacted Sectors.
+	fixed_t   floorz = 0;
+	fixed_t   ceilingz = 0;
+	fixed_t   dropoffz = 0;
+
+	int       tics = 0;	// state tic counter
+
+	struct subsector_t *subsector = nullptr;
+
+	ActorFlags1   flags  = ActorFlags1::none_set();
+	ActorFlags2   flags2 = ActorFlags2::none_set(); // Heretic flags
+	ActorFlags3   flags3 = ActorFlags3::none_set(); // MBF21 flags
+	ActorOFlags   oflags = ActorOFlags::none_set(); // Odamex flags
+
+	int        health = 0;
+	int32_t    type = MT_UNKNOWNTHING;
+
+	// For movement checking.
+	fixed_t   radius = 0;
+	fixed_t   height = 0;
+
+	// Additional info record for player avatars only.
+	// Only valid if type == MT_PLAYER
+	player_t*	player = nullptr;
+
+	mobjinfo_t*     info         = nullptr;	// &mobjinfo[mobj->type]
+	const state_t	  *state       = nullptr;
+	struct sector_t	*floorsector = nullptr;
+
+	fixed_t   prevx = 0;
+	fixed_t   prevy = 0;
+	fixed_t   prevz = 0;
 
 	// The gametic on which prevx/prevy/prevz/prevangle/prevpitch were last captured for a
 	// non-player actor.
@@ -420,127 +545,141 @@ public:
 	// without RunThink then overwriting it with the post-move position.
 	int       prevCaptureTic = -1;
 
-  fixed_t   viewz = 0;
-  fixed_t   prevviewz = 0;
+	angle_t   angle     = 0; // orientation
+	angle_t   prevangle = 0;
+	fixed_t   pitch     = 0;
+	angle_t   prevpitch = 0;
 
-	AActor		*snext = nullptr, **sprev = nullptr;	// links in sector (if needed)
+	// Client:  The monotonic "gametic" for this mobj - use this to perform mobj-internal timed operations
+	//          so that the predictions occur with the same order and delay that they do on the server.
+	int       mobjtic;
 
-    //More drawing info: to determine current sprite.
-    angle_t		angle = 0;	// orientation
-	angle_t		prevangle = 0;
-    int32_t		sprite = SPR_UNKN;	// used to find patch_t and flip value
-    int			frame = 0;	// might be ORed with FF_FULLBRIGHT
-	fixed_t		pitch = 0;
-	angle_t		prevpitch = 0;
+	int16_t   gear       = 0;   // killough 11/98: used in torque simulation
+	byte      waterlevel = 0;   // 0=none, 1=feet, 2=waist, 3=eyes
 
-	uint32_t	effects = 0;			// [RH] see p_effect.h
+	char      visdir = 0;
 
-	struct subsector_t *subsector = nullptr;
+	// a linked list of sectors where this object appears
+	struct msecnode_t	*touching_sectorlist = nullptr;      // phares 3/14/98
 
-	// Keep these values together because they're hit by R_ProjectSprite,
-	// PIT_FindTarget, and PIT_CheckThing, which are heavy hitters on maps
-	// with a ton of monsters. This way, the cache can more easily hit
-	// due to locality.
-	ActorFlags1		flags  = ActorFlags1::none_set();
-	ActorFlags2		flags2 = ActorFlags2::none_set(); // Heretic flags
-	ActorFlags3		flags3 = ActorFlags3::none_set(); // MBF21 flags
-	ActorOFlags		oflags = ActorOFlags::none_set(); // Odamex flags
-	int				statusflags = 0; // Flags indicating a players status to other players
-	int 			health = 0;
-	int32_t			type = MT_UNKNOWNTHING;
-	fixed_t			translucency = 0;	// 65536=fully opaque, 0=fully invisible
-	translationref_t translation;	// Translation table (or NULL)
+	uint32_t  netid = 0;          // every object has its own netid
 
-	// Additional info record for player avatars only.
-	// Only valid if type == MT_PLAYER
-	player_t*	player = nullptr;
+	// Server: The tic on which this mobj was sent an UpdateMobj.
+	// Client: the tic on which this mobj received an UpdateMobj.
+	int updatedDuringLocalTic = -1;
 
-    // The closest interval over all contacted Sectors.
-    fixed_t		floorz = 0;
-    fixed_t		ceilingz = 0;
-	fixed_t		dropoffz = 0;
-	struct sector_t	*floorsector = nullptr;
-
-    // For movement checking.
-    fixed_t		radius = 0;
-    fixed_t		height = 0;
-
-    // Momentums, used to update position.
-    fixed_t		momx = 0;
-    fixed_t		momy = 0;
-    fixed_t		momz = 0;
-
-    // If == validcount, already checked.
-    int			validcount = 0;
-
-    mobjinfo_t*		info = nullptr;	// &mobjinfo[mobj->type]
-    int				tics = 0;	// state tic counter
-	const state_t	*state = nullptr;
-	int				damage = 0;			// For missiles
-	int				special1 = 0;		// Special info
-
-    // Movement direction, movement generation (zig-zagging).
-    byte			movedir = 0;	// 0-7
-    int				movecount = 0;	// when 0, select a new dir
-	char			visdir = 0;
-
-    // Thing being chased/attacked (or NULL),
-    // also the originator for missiles.
-	AActorPtr		target;
-	AActorPtr		lastenemy;		// Last known enemy -- killogh 2/15/98
-
-    // Reaction time: if non 0, don't attack yet.
-    // Used by player to freeze a bit after teleporting.
-    int				reactiontime = 0;
-
-    // If >0, the target will be chased
-    // no matter what (even if shot)
-    int			threshold = 0;
-
-    // Player number last looked for.
-    unsigned int	lastlook = 0;
-
-    // For nightmare respawn.
-    mapthing2_t		spawnpoint{};
-
-	// Thing being chased/attacked for tracers.
-	AActorPtr           tracer;
-	byte                special = 0;    // special
-	std::array<byte, 5> args = {};       // special arguments
-
-	AActor			*inext = nullptr, *iprev = nullptr;	// Links to other mobjs in same bucket
+	//More drawing info: to determine current sprite.
+	int32_t   sprite = SPR_UNKN; // used to find patch_t and flip value
+	int       frame  = 0; // might be ORed with FF_FULLBRIGHT
 
 	const uint32_t awarenessSlot = ActorAwarenessStore::AcquireSlot();
 
-	AActorPtr		goal;			// Monster's goal if not chasing anything
-	byte			waterlevel = 0;		// 0=none, 1=feet, 2=waist, 3=eyes
-	int16_t			gear = 0;			// killough 11/98: used in torque simulation
+	// If == validcount, already checked.
+	int       validcount = 0;
 
-	bool			onground = false;		// NES - Fixes infinite jumping bug like a charm.
+	AActor* snext = nullptr;	// links in sector (if needed), along with sprev
 
-	// a linked list of sectors where this object appears
-	struct msecnode_t	*touching_sectorlist = nullptr;				// phares 3/14/98
+	//
+	// Fields used by collision
+	//
 
-	int16_t           deadtic = 0;        // tics after player's death
+	// Interaction info, by BLOCKMAP.
+	// Links in blocks (if needed).
+	// Walking a block's actors only needs the first 64 bytes of this, which is line 4.
+	ActorBlockMapListNode bmapnode;
 
-	unsigned char   rndindex = 0;       // denis - because everything should have a random number generator, for prediction
-	unsigned char   spawnRndindex = 0;
+	AActor**sprev = nullptr;
 
-	byte friend_playerid = 0; // playerid of the player who spawned this actor
+	//
+	// Fields used by monster AI and rendering
+	//
 
-	team_t friend_teamid = TEAM_NONE; // team of the player who spawned this actor
+	// Thing being chased/attacked (or NULL),
+	// also the originator for missiles.
+	AActorPtr   target;
 
-	uint32_t corpse_color = 0;
+	// Reaction time: if non 0, don't attack yet.
+	// Used by player to freeze a bit after teleporting.
+	int   reactiontime = 0;
 
-	team_t   corpse_team = TEAM_NONE;
+	// If >0, the target will be chased
+	// no matter what (even if shot)
+	int   threshold = 0;
 
-	bool corpse_isself = false;
+	// Player number last looked for.
+	unsigned int lastlook = 0;
+
+	// Movement direction, movement generation (zig-zagging).
+	int   movecount = 0; // when 0, select a new dir
+	byte  movedir   = 0; // 0-7
+
+	unsigned char rndindex = 0; // denis - because everything should have a random number generator, for prediction
 
 	// killough 9/9/98: How long a monster pursues a target.
 	int16_t pursuecount = 0;
 
 	// killough 9/8/98: monster strafing
 	int16_t strafecount = 0;
+
+	byte    special = 0;    // special
+	std::array<byte, 5> args = {}; // special arguments
+
+	uint32_t    effects = 0;  // [RH] see p_effect.h
+
+	AActorPtr   goal;         // Monster's goal if not chasing anything
+	AActorPtr   lastenemy;    // Last known enemy -- killogh 2/15/98
+
+	// Thing being chased/attacked for tracers.
+	AActorPtr   tracer;
+
+	int       statusflags  = 0; // Flags indicating a players status to other players
+	fixed_t   translucency = 0; // 65536=fully opaque, 0=fully invisible
+	translationref_t translation; // Translation table (or NULL)
+
+	// Client: updated every tic, but only when connected to a server.
+	CredibilityState credibility;
+
+	int       damage = 0;       // For missiles
+
+	//
+	// Rarely used fields
+	//
+
+	AActor* inext = nullptr;
+	AActor* iprev = nullptr; // Links to other mobjs in same bucket
+
+	fixed_t   viewz = 0;
+	fixed_t   prevviewz = 0;
+
+	int       special1 = 0;   // Special info
+
+	int updatedDuringServerTic = -1;
+
+	// Server:  The tic on which this mobj was actually spawned. Used to for determining correct initial
+	//          state and rnd index to send to clients.  *Not communicated to the client.*
+	int spawnTic;
+
+	// Server: The primary mode that the mobj is in.  Dictated by top-level state transitions.
+	// Client: Latched primary mode.  If different from the server, the state is transitioned to follow along accordingly.
+	MobjModeEnum mode = MobjModeEnum::SPAWN;
+
+	team_t   friend_teamid = TEAM_NONE; // team of the player who spawned this actor
+	team_t   corpse_team = TEAM_NONE;
+	uint32_t corpse_color = 0;
+
+	int16_t  deadtic = 0;        // tics after player's death
+	int16_t  tid = 0;            // thing identifier
+
+	byte     friend_playerid = 0; // playerid of the player who spawned this actor
+	unsigned char spawnRndindex = 0;
+	bool     corpse_isself = false;
+	bool     onground = false;		// NES - Fixes infinite jumping bug like a charm.
+
+	// For nightmare respawn.
+	mapthing2_t spawnpoint{};
+
+	bool       baseline_set = false; // Have we set our baseline yet?
+	baseline_t baseline{};    // Baseline data for mobj sent to clients
 
 	// ThingIDs
 	static void ClearTIDHashes ();
@@ -550,31 +689,6 @@ public:
 	[[nodiscard]] static AActor *FindByTID (const AActor *first, int tid);
 	[[nodiscard]] AActor *FindGoal (int tid, int kind) const;
 	[[nodiscard]] static AActor *FindGoal (const AActor *first, int tid, int kind);
-
-	uint32_t		netid = 0;          // every object has its own netid
-	int16_t			tid = 0;			// thing identifier
-	baseline_t		baseline{};		// Baseline data for mobj sent to clients
-	bool			baseline_set = false;	// Have we set our baseline yet?
-
-	// Server: The primary mode that the mobj is in.  Dictated by top-level state transitions.
-	// Client: Latched primary mode.  If different from the server, the state is transitioned to follow along accordingly.
-	MobjModeEnum mode = MobjModeEnum::SPAWN;
-
-	// Server: The tic on which this mobj was sent an UpdateMobj.
-	// Client: the tic on which this mobj received an UpdateMobj.
-	int updatedDuringLocalTic = -1;
-
-	int updatedDuringServerTic = -1;
-
-	// Server:  The tic on which this mobj was actually spawned. Used to for determining correct initial
-	//          state and rnd index to send to clients.  *Not communicated to the client.*
-	int spawnTic;
-
-	// Client:  The monotonic "gametic" for this mobj - use this to perform mobj-internal timed operations
-	//          so that the predictions occur with the same order and delay that they do on the server.
-	int mobjtic;
-
-	CredibilityState credibility;
 
 	// The following functions are for the client to adjust the thinker list so that the thinker order
 	// can be forced to follow the server's order, which conveniently correlates to netid.
@@ -686,83 +800,6 @@ public:
 	{
 		ActorAwarenessStore::Set(playerId, awarenessSlot, awareness);
 	}
-
-	//
-	// ActorBlockMapListNode
-	//
-	// [SL] A container for the linked list nodes for all of the mapblocks that
-	// an actor can be standing in.  Vanilla Doom only considered an actor to
-	// be in the mapblock where its center was located, even if it was
-	// overlapping other blocks.
-	//
-	// The per-block next/prev links live in a fixed-size array inside the
-	// actor itself; nearly every actor spans at most a 2x2 block area
-	// (radius up to 64), so walking a blockmap chain rarely chases a separate
-	// heap allocation. Larger actors, like the spider mastermind, fall back to
-	// a heap array that they keep for the rest of their lives.
-	//
-	class ActorBlockMapListNode
-	{
-	public:
-		ActorBlockMapListNode();
-		ActorBlockMapListNode(const ActorBlockMapListNode& other);
-		ActorBlockMapListNode& operator=(const ActorBlockMapListNode& other);
-		~ActorBlockMapListNode();
-
-		void Link(AActor& mo);
-		void Unlink();
-
-		[[nodiscard]]
-		AActor* Next(int bmx, int bmy) const
-		{
-			if (not blockmap.containsCoordinate(bmx, bmy))
-				return nullptr;
-
-			return m_next[getIndex(bmx, bmy)];
-		}
-
-	private:
-		void clear();
-		void ensureCapacity(int blockcnt);
-		void copyFrom(const ActorBlockMapListNode& other);
-
-		[[nodiscard]]
-		size_t getIndex(int bmx, int bmy) const
-		{
-			// Out-of-range queries (including the cleared state and the
-			// vanilla single-block case) fall back to index 0, which is
-			// always a valid slot.
-			if (bmx < m_originx || bmx > m_originx + m_blockcntx - 1 ||
-				bmy < m_originy || bmy > m_originy + m_blockcnty - 1)
-				return 0;
-
-			return ((bmy - m_originy) * m_blockcntx) + bmx - m_originx;
-		}
-
-		// the number of block links stored inline before falling back to
-		// the heap - covers actors up to radius 64 (a 2x2 block area)
-		static const int INLINE_BLOCKS = 4;
-
-		// the top-left blockmap the actor is in
-		int m_originx;
-		int m_originy;
-		// the number of blocks the actor occupies
-		int16_t m_blockcntx;
-		int16_t m_blockcnty;
-
-		// the next and previous actors in each of the possible blockmaps
-		// this actor can inhabit - point at the inline arrays unless the
-		// actor spans more than INLINE_BLOCKS blocks
-		int m_capacity;
-		AActor**  m_next;
-		AActor*** m_prev;
-		std::array<AActor*,  INLINE_BLOCKS> m_inlinenext{};
-		std::array<AActor**, INLINE_BLOCKS> m_inlineprev{};
-	};
-
-	// Interaction info, by BLOCKMAP.
-	// Links in blocks (if needed).
-	ActorBlockMapListNode bmapnode;
 };
 
 using AActors = std::vector<AActor::AActorPtr>;
