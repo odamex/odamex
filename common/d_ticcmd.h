@@ -23,6 +23,9 @@
 
 #include "farchive.h"
 
+// A ticcmd_t impulse of IMPULSE_WEAPON_BASE + n selects weapon n.
+inline constexpr int IMPULSE_WEAPON_BASE = 50;
+
 // The data sampled per tick (single player)
 // and transmitted to other peers (multiplayer).
 // Mainly movements/button commands per game tick,

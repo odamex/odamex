@@ -96,10 +96,9 @@ bool BeholdMenu(cheatseq_t* cheat)
 
 bool ChangeMusic(cheatseq_t* cheat)
 {
-	char buf[9] = "idmus xx";
-
-	buf[6] = cheat->Args[0];
-	buf[7] = cheat->Args[1];
+	std::string buf = "idmus ";
+	buf += static_cast<char>(cheat->Args[0]);
+	buf += static_cast<char>(cheat->Args[1]);
 	C_DoCommand(buf, 0);
 	return true;
 }

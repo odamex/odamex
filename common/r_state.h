@@ -26,36 +26,14 @@
 #include "d_player.h"
 #include "r_data.h"
 
-#define WALLFRACBITS	4
-#define WALLFRACUNIT	(1<<WALLFRACBITS)
-
-
 //
 // Refresh internal data structures,
 //	for rendering.
 //
 
 // needed for texture pegging
-extern fixed_t* 		textureheight;
-
 extern "C" int			viewwidth;
 extern "C" int			viewheight;
-
-extern int				firstflat;
-extern int				numflats;
-
-// for global animation
-extern bool*			flatwarp;
-extern byte**			warpedflats;
-extern int*				flatwarpedwhen;
-extern int*				flattranslation;
-
-inline std::unique_ptr<int[]> texturetranslation;
-
-// Sprite....
-extern int				firstspritelump;
-extern int				lastspritelump;
-extern int				numspritelumps;
 
 //
 // Lookup tables for map data.
@@ -106,18 +84,21 @@ inline std::span<side_t>      R_GetSides() { return std::span(sides, numsides); 
 
 extern std::vector<int> originalLightLevels;
 
+// The archived index of a null sector or line.
+inline constexpr uint16_t ARCHIVE_NULL_INDEX = 0xffff;
+
 inline FArchive &operator<< (FArchive &arc, sector_t *sec)
 {
 	if (sec)
 		return arc << static_cast<uint16_t>(sec - sectors);
 	else
-		return arc << static_cast<uint16_t>(0xffff);
+		return arc << ARCHIVE_NULL_INDEX;
 }
 inline FArchive &operator>> (FArchive &arc, sector_t *&sec)
 {
 	uint16_t ofs;
 	arc >> ofs;
-	if (ofs == 0xffff)
+	if (ofs == ARCHIVE_NULL_INDEX)
 		sec = NULL;
 	else
 		sec = sectors + ofs;
@@ -129,13 +110,13 @@ inline FArchive &operator<< (FArchive &arc, line_t *line)
 	if (line)
 		return arc << static_cast<uint16_t>(line - lines);
 	else
-		return arc << static_cast<uint16_t>(0xffff);
+		return arc << ARCHIVE_NULL_INDEX;
 }
 inline FArchive &operator>> (FArchive &arc, line_t *&line)
 {
 	uint16_t ofs;
 	arc >> ofs;
-	if (ofs == 0xffff)
+	if (ofs == ARCHIVE_NULL_INDEX)
 		line = NULL;
 	else
 		line = lines + ofs;
@@ -169,9 +150,6 @@ extern angle_t			clipangle;
 
 //extern fixed_t		finetangent[FINEANGLES/2];
 
-extern visplane_t*		floorplane;
-extern visplane_t*		ceilingplane;
-extern visplane_t*		skyplane;
 
 // [AM] 4:3 Field of View
 extern int				FieldOfView;

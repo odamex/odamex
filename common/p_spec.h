@@ -26,6 +26,9 @@
 
 #include <list>
 #include "dsectoreffect.h"
+#include "olumpname.h"
+#include "r_state.h"
+#include "resources/res_resourceid.h"
 
 typedef struct movingsector_s
 {
@@ -169,7 +172,7 @@ extern std::list<sector_t*> specialdoors;
 extern bool s_SpecialFromServer;
 
 #define IgnoreSpecial !serverside && !s_SpecialFromServer
-#define NO_TEXTURE 0;
+inline constexpr ResourceId NO_TEXTURE = ResourceId();
 
 #define CEILSPEED FRACUNIT
 
@@ -395,7 +398,7 @@ inline sector_t *getNextSector (const line_t *line, const sector_t *sec)
 }
 
 
-fixed_t	P_FindLowestFloorSurrounding (sector_t *sec);
+fixed_t	P_FindLowestFloorSurrounding (const sector_t *sec);
 fixed_t	P_FindHighestFloorSurrounding (sector_t *sec);
 
 fixed_t	P_FindNextHighestFloor (sector_t *sec);
@@ -407,8 +410,8 @@ fixed_t	P_FindHighestCeilingSurrounding (sector_t *sec);	// jff 2/04/98
 fixed_t P_FindNextLowestCeiling (sector_t *sec);		// jff 2/04/98
 fixed_t P_FindNextHighestCeiling (sector_t *sec);	// jff 2/04/98
 
-fixed_t P_FindShortestTextureAround (sector_t *sec);	// jff 2/04/98
-fixed_t P_FindShortestUpperAround (sector_t *sec);		// jff 2/04/98
+fixed_t P_FindShortestTextureAround (const sector_t *sec);	// jff 2/04/98
+fixed_t P_FindShortestUpperAround (const sector_t *sec);		// jff 2/04/98
 
 sector_t* P_FindModelFloorSector (fixed_t floordestheight, sector_t *sec);	//jff 02/04/98
 sector_t* P_FindModelCeilingSector (fixed_t ceildestheight, sector_t *sec);	//jff 02/04/98
@@ -418,7 +421,7 @@ int		P_FindLineFromID (int id, int start);
 
 int		P_FindMinSurroundingLight (sector_t *sector, int max);
 
-sector_t *P_NextSpecialSector (sector_t *sec, int type, sector_t *back2);	// [RH]
+sector_t *P_NextSpecialSector (const sector_t *sec, int type, const sector_t *back2);	// [RH]
 
 
 
@@ -604,11 +607,12 @@ void	P_ChangeSwitchTexture (line_t *line, int useAgain, bool playsound);
 
 void	P_InitSwitchList ();
 
-void	P_ProcessSwitchDef ();
+class OScanner;
+void	P_ProcessSwitchDef (OScanner& os);
 
-short P_GetButtonTexture(const line_t* line);
+ResourceId P_GetButtonTexture(const line_t* line);
 bool	P_GetButtonInfo (const line_t *line, unsigned &state, unsigned &time);
-bool	P_SetButtonInfo (line_t *line, unsigned state, unsigned time);
+bool	P_SetButtonInfo (const line_t *line, unsigned state, unsigned time);
 
 void	P_UpdateButtons (client_t *cl);
 
@@ -927,7 +931,7 @@ public:
 	int         m_Direction      = 0; // 1 = up, 0 = waiting, -1 = down
 
 	// [RH] Need these for BOOM-ish transferring ceilings
-	int         m_Texture        = 0;
+	ResourceId  m_Texture;
 	short       m_NewSpecial     = 0;
 	uint32_t    m_NewFlags       = 0;
 	short       m_NewDamageRate  = 0;
@@ -1048,7 +1052,7 @@ public:
 	short       m_NewDamageRate   = 0;
 	byte        m_NewLeakRate     = 0;
 	byte        m_NewDmgInterval  = 0;
-	short       m_Texture         = 0;
+	ResourceId  m_Texture;
 	fixed_t     m_FloorDestHeight = 0;
 	fixed_t     m_Speed           = 0;
 

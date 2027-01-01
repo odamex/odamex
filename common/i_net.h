@@ -21,6 +21,9 @@
 
 #pragma once
 
+#include "doomtype.h"
+
+
 // Default buffer size for a UDP packet.
 // This constant seems to be used as a default buffer size and should
 // probably not be considered a reasonable MTU.
@@ -43,6 +46,14 @@
 #define PROTO_CHALLENGE -5560020  // Signals challenger wants protobufs.
 #define MSG_CHALLENGE 5560020     // Signals challenger wants MSG protocol.
 #define LAUNCHER_CHALLENGE 777123 // csdl challenge
+
+// Markers that start the later sections of the server's launcher reply.
+inline constexpr int LAUNCHER_SPECTATORS_MARKER = 0x01020304;
+inline constexpr int LAUNCHER_PASSWORD_MARKER = 0x01020305;
+inline constexpr int LAUNCHER_DIGESTS_MARKER = 0x01020306;
+
+// Each byte of a varint carries seven bits of the number.
+inline constexpr int VARINT_DATA_MASK = 0x7F;
 #define VERSION 65                // GhostlyDeath -- this should remain static from now on
 
 #include <tuple>
@@ -330,6 +341,14 @@ enum msg_t
 	clc_privmsg,
 	clc_sendmobjupdate,
 
+	// Messages added since protobreak go at the end, in either direction, so
+	// every number above stays the same and older peers can still connect.
+	//
+	// Remove this when this is current protobreak, and put these messages back.
+
+	clc_resourcedigests,
+	svc_resourcedigestsack,
+
 	MSG_DEFINITION_COUNT    // For use as sizer.
 };
 
@@ -523,7 +542,7 @@ public:
 		for (;;)
 		{
 			// Our next byte contains 7 bits of the number.
-			int out = v & 0x7F;
+			int out = v & VARINT_DATA_MASK;
 
 			// Any bits left?
 			v >>= 7;
@@ -703,7 +722,7 @@ public:
 				return 0;
 
 			// Shove the first seven bits into our output variable.
-			out |= static_cast<unsigned int>(b & 0x7F) << offset;
+			out |= static_cast<unsigned int>(b & VARINT_DATA_MASK) << offset;
 			offset += 7;
 
 			// Is the flag bit set?

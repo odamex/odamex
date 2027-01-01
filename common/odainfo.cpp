@@ -37,6 +37,7 @@ void A_WeaponReady(AActor*);
 void A_Ambient(AActor*);
 
 // reserved odamex states
+// NOLINTBEGIN(readability-magic-numbers) - state table
 state_t odastates[] = {
 	// ZDoom/Odamex stuff starts here
 	{S_GIB0, SPR_GIB0, 0, -1, NULL, S_NULL, 0, 0},                     // S_GIB0
@@ -115,6 +116,7 @@ state_t odastates[] = {
 	{S_NOWEAPONDOWN, SPR_TNT1, 0, 1, A_Lower, S_NOWEAPON, 0, 0},   // S_NOWEAPONDOWN
 	{S_NOWEAPON, SPR_TNT1, 0, 1, A_WeaponReady, S_NOWEAPON, 0, 0}, // S_NOWEAPON
 };
+// NOLINTEND(readability-magic-numbers)
 
 // reserved odamex sprites
 // ::SPR_CARE - ::SPR_GIB0 + 2

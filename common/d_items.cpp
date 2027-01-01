@@ -47,6 +47,7 @@
 // ammopershot
 // internal flags
 //
+// NOLINTBEGIN(readability-magic-numbers) - weapon definitions
 std::array<weaponinfo_t, NUMWEAPONS> weaponinfo =
 {
 	weaponinfo_t{
@@ -200,6 +201,7 @@ std::array<weaponinfo_t, NUMWEAPONS> weaponinfo =
 		.internalflags = WIF_NOFLAG
 	},
 };
+// NOLINTEND(readability-magic-numbers)
 
 int num_items;
 

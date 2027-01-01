@@ -81,7 +81,8 @@ CanarySocketServer::CanarySocketServer(int i_tcpPort) :
 		         reinterpret_cast<sockaddr*>(&address),
 		         sizeof(address)) == 0)
 		{
-			if (listen(m_serverSocket, 10) == 0)
+			constexpr int LISTEN_BACKLOG = 10;
+			if (listen(m_serverSocket, LISTEN_BACKLOG) == 0)
 			{
 				return;
 			}
@@ -182,7 +183,7 @@ bool CanarySocketClient::Connect(const sockaddr_in& i_toAddress, const sockaddr_
 		if (m_socket >= 0)
 		{
 #ifdef _WIN32
-			DWORD timeout = 2000;       // Winsock says the value must be in msec.
+			const DWORD timeout = 2000; // Winsock says the value must be in msec.
 #else
 			timeval timeout;
 			timeout.tv_sec  = 2;

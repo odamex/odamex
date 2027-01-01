@@ -58,6 +58,9 @@
 #include "p_horde.h"
 #include "freecam.h"
 
+// player_t::damagecount stops here -- a telefrag would otherwise add 10000.
+inline constexpr int MAX_DAMAGECOUNT = 100;
+
 struct client_t
 {
 	std::unique_ptr<std::pmr::unsynchronized_pool_resource> pool     { std::make_unique<std::pmr::unsynchronized_pool_resource>() };
@@ -69,6 +72,9 @@ struct client_t
 	int         last_received     { 0 };    // for timeouts
 	int         lastclientcmdtic  { 0 };
 	std::string digest            { };          // randomly generated string that the client must use for any hashes it sends back
+	int         digest_deadline   { 0 };        // gametic by which the client must present valid resource digests, or 0 if none pending
+	int         digests_expected  { 0 };        // outstanding svc_loadmap sends awaiting a clc_resourcedigests reply
+	int         digest_allowance  { 0 };        // clc_resourcedigests messages accepted before the client is considered to be flooding
 	bool        allow_rcon        { false };    // allow remote admin
 	bool        displaydisconnect { true  };    // display disconnect message when disconnecting
 	bool        isFlushing        { false };    // TODO: fold this into the protocol state machine.  Indicates that we're driving down to 0 unacked messages.

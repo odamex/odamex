@@ -541,7 +541,7 @@ FUNC(LS_Door_LockedRaise)
 FUNC(LS_Door_CloseWaitOpen)
 // Door_CloseWaitOpen (tag, speed, delay)
 {
-	return EV_DoZDoomDoor(DDoor::genCdO, ln, it, arg0, arg1, static_cast<int>(arg2) * 35 / 8, zk_none,
+	return EV_DoZDoomDoor(DDoor::genCdO, ln, it, arg0, arg1, arg2 * TICRATE / 8, zk_none,
 	                      arg3, false, 0);
 }
 
@@ -599,7 +599,7 @@ FUNC(LS_Generic_Door)
 		lightTag = 0;
 	}
 
-	return EV_DoZDoomDoor(type, ln, it, tag, arg1, static_cast<int>(arg3) * 35 / 8,
+	return EV_DoZDoomDoor(type, ln, it, tag, arg1, arg3 * TICRATE / 8,
 	                               static_cast<zdoom_lock_t>(arg4), lightTag, boomgen, 0);
 }
 
@@ -2386,7 +2386,8 @@ FUNC(LS_Sector_SetGravity)
 
 	if (arg2 > 99)
 		arg2 = 99;
-	gravity = static_cast<float>(arg1) + static_cast<float>(arg2) * 0.01f;
+	constexpr float HUNDREDTHS = 0.01f; // arg2 is the fraction
+	gravity = static_cast<float>(arg1) + (static_cast<float>(arg2) * HUNDREDTHS);
 
 	while ((secnum = P_FindSectorFromTag(arg0, secnum)) >= 0)
 	{

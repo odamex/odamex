@@ -100,12 +100,14 @@ message LoadMap
 	{
 		string name = 1;
 		string hash = 2;
+		string content_digest = 3;   // Manifest digest for archives/directories, empty otherwise.
 	}
 
 	repeated Resource wadnames = 1;
 	repeated Resource patchnames = 2;
 	string mapname = 3;
 	int32 time = 4;
+	bool verify_digests = 5;   // The server wants clc_resourcedigests after loading
 }
 
 // svc_consoleplayer
@@ -113,6 +115,11 @@ message ConsolePlayer
 {
 	int32 pid = 1;
 	string digest = 2;
+}
+
+// svc_resourcedigestsack
+message ResourceDigestsAck
+{
 }
 
 // svc_explodemissile
@@ -372,7 +379,7 @@ message MovingSectorCeiling
 	bool ceil_crush             = 9;
 	bool silent                 = 10;
 	sint32 ceil_dir             = 11; // Direction is 1 or -1.
-	int32 ceil_tex              = 12;
+	fixed64 ceil_tex            = 12; // ResourceKey
 	int32 ceil_new_special      = 13;
 	int32 ceil_tag              = 14;
 	sint32 ceil_old_dir         = 15; // Direction is 1 or -1.
@@ -405,7 +412,7 @@ message MovingSectorFloor
 	bool floor_crush            = 5;
 	sint32 floor_dir            = 6; // Direction is 1 or -1.
 	int32 floor_speed           = 7; // Speed might be fixed_t, but it's also centered on 0.
-	int32 floor_tex             = 8;
+	fixed64 floor_tex           = 8; // ResourceKey
 	sfixed32 floor_dest         = 9;
 	int32 reset_counter         = 10;
 	sfixed32 orig_height        = 11; // Type is int, but is actually a fixed_t.
@@ -489,7 +496,7 @@ message Switch
 	bool switch_active = 2;
 	uint32 special = 3;
 	uint32 state = 4;
-	int32 button_texture = 5;
+	fixed64 button_texture = 5; // ResourceKey
 	uint32 timer = 6;
 }
 
@@ -651,9 +658,9 @@ message LineSideUpdate
 	int32 linenum = 1;
 	int32 side = 2;
 	uint32 changes = 3; // bitfield
-	int32 toptexture = 4;
-	int32 midtexture = 5;
-	int32 bottomtexture = 6;
+	fixed64 toptexture = 4; // ResourceKey
+	fixed64 midtexture = 5; // ResourceKey
+	fixed64 bottomtexture = 6; // ResourceKey
 }
 
 // svc_mobjstate

@@ -487,7 +487,7 @@ void P_PlayerLookUpDown (player_t& p)
 
 CVAR_FUNC_IMPL (sv_aircontrol)
 {
-	level.aircontrol = static_cast<fixed_t>(static_cast<float>(var) * 65536.f);
+	level.aircontrol = FLOAT2FIXED(static_cast<float>(var));
 	G_AirControlChanged();
 }
 
@@ -758,9 +758,10 @@ void P_FallingDamage (AActor *ent)
 		return;
 	}
 
-	if (delta > 30)
+	constexpr float FALL_DAMAGE_DELTA = 30.0f; // falls harder than this hurt
+	if (delta > FALL_DAMAGE_DELTA)
 	{
-		damage = static_cast<int>((delta-30)/2);
+		damage = static_cast<int>((delta - FALL_DAMAGE_DELTA) / 2);
 		if (damage < 1)
 			damage = 1;
 
@@ -1127,11 +1128,11 @@ void P_PlayerThink (player_t& player)
 	if (player.cmd.buttons & BT_SPECIAL)
 		player.cmd.buttons = 0;
 
-	if ((player.cmd.buttons & BT_CHANGE) || player.cmd.impulse >= 50)
+	if ((player.cmd.buttons & BT_CHANGE) or player.cmd.impulse >= IMPULSE_WEAPON_BASE)
 	{
 		// [RH] Support direct weapon changes
 		if (player.cmd.impulse) {
-			newweapon = static_cast<weapontype_t>(player.cmd.impulse - 50);
+			newweapon = static_cast<weapontype_t>(player.cmd.impulse - IMPULSE_WEAPON_BASE);
 		} else {
 			// The actual changing of the weapon is done
 			//	when the weapon psprite can do it

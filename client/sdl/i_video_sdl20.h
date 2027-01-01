@@ -26,6 +26,8 @@
 #include "i_sdl.h"
 #include "i_video.h"
 
+#include <chrono>
+
 #ifdef SDL20
 
 class ISDL20Window;
@@ -120,6 +122,7 @@ private:
 	PixelFormat				mFormat;
 
 	bool					mVSync;
+	bool					mPresentVSync;
 
 	bool					mRendererResetPending;
 	dtime_t					mNextRendererResetTime;
@@ -128,14 +131,18 @@ private:
 	bool					mRenderFailing;
 	dtime_t					mRenderFailingSince;
 
+	std::chrono::steady_clock::time_point mNextPresent;
+
 	SDL_Renderer* createRenderer(bool vsync) const;
 	bool createRendererAndTexture();
 	bool createTexture();
+	void updatePresentVSync();
 	static void applyScaleQuality(const char* render_scale_quality);
 	void createSurfaces();
 	void destroySurfaces();
 	void destroyRendererAndTexture();
 	void recordRenderResult(int result);
+	bool presentDue();
 };
 
 

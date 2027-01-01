@@ -22,6 +22,11 @@
 
 #include "odamex.h"
 
+// Every CVAR below builds a cvar_t, which allocates.
+// We skip every cvar init since its due for a rewrite,
+// but the linter is right in that init errors here could fail silently.
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+
 
 // Server settings
 // ---------------
@@ -559,3 +564,5 @@ CVAR(				waddirs, "", "Allow custom WAD directories to be specified",
 
 CVAR(				sv_weapondrop, "0", "Enable/disable weapon drop.",
 					CVARTYPE_BOOL, CVAR_SERVERARCHIVE | CVAR_SERVERINFO)
+
+// NOLINTEND(bugprone-throwing-static-initialization)

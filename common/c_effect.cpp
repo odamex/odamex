@@ -24,6 +24,7 @@
 
 #include "actor.h"
 #include "c_effect.h"
+#include "resources/res_main.h"
 #include "p_local.h"
 #include "v_video.h"
 #include "m_random.h"
@@ -194,7 +195,7 @@ static void MakeHearts(const AActor* actor)
 			particle->velz += FRACUNIT * 3;
 		particle->accz -= FRACUNIT / 15;
 
-		particle->sprite = W_GetNumForName("FRNDHRT");
+		particle->sprite = Res_GetResourceId("FRNDHRT", NS_SPRITES);
 	}
 }
 
@@ -224,7 +225,7 @@ particle_t *JitterParticle (int ttl)
 		particle->trans = 255;	// fully opaque
 		particle->ttl = ttl;
 		particle->fade = FADEFROMTTL(ttl);
-		particle->sprite = NO_PARTICLE;
+		particle->sprite = NO_PARTICLE_SPRITE;
 	}
 	return particle;
 }
@@ -290,7 +291,7 @@ void P_ThinkParticles (void)
 		oldtrans = particle->trans;
 		particle->trans -= particle->fade;
 		if (oldtrans < particle->trans || --particle->ttl == 0) {
-			memset (particle, 0, sizeof(particle_t));
+			*particle = particle_t{};
 			if (prev)
 				prev->next = i;
 			else
@@ -303,7 +304,7 @@ void P_ThinkParticles (void)
 		particle->y += particle->vely;
 		particle->z += particle->velz;
 
-		if (particle->sprite)
+		if (particle->sprite != NO_PARTICLE_SPRITE)
 		{
 			int timefrac = ::level.time % 35;
 			if (timefrac > 16)
@@ -336,7 +337,8 @@ void P_DrawRailTrail(const v3double_t &start, const v3double_t &end)
 	M_SubVec3(&dir, &end, &start);
 
 	double length = M_LengthVec3(dir);
-	int steps = static_cast<int>(length*0.3333);
+	constexpr double STEPS_PER_UNIT = 0.3333; // a particle every three units
+	const int steps = static_cast<int>(length*STEPS_PER_UNIT);
 
 	if (!length)	// line is 0 length, so nothing to do
 		return;
@@ -385,7 +387,7 @@ void P_DrawRailTrail(const v3double_t &start, const v3double_t &end)
 		if (!p)
 			return;
 
-		p->sprite = NO_PARTICLE;
+		p->sprite = NO_PARTICLE_SPRITE;
 		p->trans = 255;
 		p->ttl = 35;
 		p->fade = FADEFROMTTL(35);
