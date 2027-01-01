@@ -96,8 +96,7 @@ subsector_t* P_PointInSubsector(fixed_t x, fixed_t y)
 }
 
 
-AActor::ActorBlockMapListNode::ActorBlockMapListNode(AActor *mo) :
-	m_actor (mo),
+AActor::ActorBlockMapListNode::ActorBlockMapListNode() :
 	m_capacity (INLINE_BLOCKS),
 	m_next (m_inlinenext.data()),
 	m_prev (m_inlineprev.data())
@@ -106,7 +105,6 @@ AActor::ActorBlockMapListNode::ActorBlockMapListNode(AActor *mo) :
 }
 
 AActor::ActorBlockMapListNode::ActorBlockMapListNode(const ActorBlockMapListNode& other) :
-	m_actor (other.m_actor),
 	m_capacity (INLINE_BLOCKS),
 	m_next (m_inlinenext.data()),
 	m_prev (m_inlineprev.data())
@@ -118,7 +116,6 @@ AActor::ActorBlockMapListNode& AActor::ActorBlockMapListNode::operator=(const Ac
 {
 	if (this != &other)
 	{
-		m_actor = other.m_actor;
 		copyFrom(other);
 	}
 	return *this;
@@ -171,19 +168,19 @@ void AActor::ActorBlockMapListNode::copyFrom(const ActorBlockMapListNode& other)
 	}
 }
 
-void AActor::ActorBlockMapListNode::Link()
+void AActor::ActorBlockMapListNode::Link(AActor& mo)
 {
-	int left    = (m_actor->x - m_actor->radius - blockmap.originx()) >> MAPBLOCKSHIFT;
-	int right   = (m_actor->x + m_actor->radius - blockmap.originx()) >> MAPBLOCKSHIFT;
-	int top     = (m_actor->y - m_actor->radius - blockmap.originy()) >> MAPBLOCKSHIFT;
-	int bottom  = (m_actor->y + m_actor->radius - blockmap.originy()) >> MAPBLOCKSHIFT;
+	int left    = (mo.x - mo.radius - blockmap.originx()) >> MAPBLOCKSHIFT;
+	int right   = (mo.x + mo.radius - blockmap.originx()) >> MAPBLOCKSHIFT;
+	int top     = (mo.y - mo.radius - blockmap.originy()) >> MAPBLOCKSHIFT;
+	int bottom  = (mo.y + mo.radius - blockmap.originy()) >> MAPBLOCKSHIFT;
 
 	if (!co_blockmapfix)
 	{
 		// originally Doom only used the block containing the center point
 		// of the actor even if the actor overlapped into other blocks
-		top = bottom = (m_actor->y - blockmap.originy()) >> MAPBLOCKSHIFT;
-		left = right = (m_actor->x - blockmap.originx()) >> MAPBLOCKSHIFT;
+		top = bottom = (mo.y - blockmap.originy()) >> MAPBLOCKSHIFT;
+		left = right = (mo.x - blockmap.originx()) >> MAPBLOCKSHIFT;
 	}
 
 	// do not ignore actors only *partially* outside blockmap
@@ -199,8 +196,8 @@ void AActor::ActorBlockMapListNode::Link()
 
 		m_originx = left;
 		m_originy = top;
-		m_blockcntx = right - left + 1;
-		m_blockcnty = bottom - top + 1;
+		m_blockcntx = static_cast<int16_t>(right - left + 1);
+		m_blockcnty = static_cast<int16_t>(bottom - top + 1);
 
 		ensureCapacity(m_blockcntx * m_blockcnty);
 
@@ -225,7 +222,7 @@ void AActor::ActorBlockMapListNode::Link()
 				}
 
 				m_prev[thisidx] = headptr;
-				*headptr = m_actor;
+				*headptr = &mo;
 			}
 		}
 	}
@@ -647,7 +644,7 @@ void AActor::LinkToWorld ()
 	// link into blockmap
 	if ( !(flags & MF_NOBLOCKMAP) )
 	{
-		bmapnode.Link();
+		bmapnode.Link(*this);
 	}
 }
 

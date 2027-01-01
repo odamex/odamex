@@ -105,7 +105,7 @@ DThinker::DThinker() : m_Next(nullptr), m_Prev(LastThinker)
 	destroyed = false;
 
 	s_thinkers.push_back(this);
-	m_optionalVectorIndex = s_thinkers.size() - 1;
+	m_vectorIndex = static_cast<uint32_t>(s_thinkers.size() - 1);
 }
 
 DThinker::~DThinker() = default;
@@ -115,7 +115,7 @@ DThinker::~DThinker() = default;
 // all over the thinker list.
 void DThinker::Orphan()
 {
-	m_optionalVectorIndex.reset();
+	m_vectorIndex = NOT_IN_VECTOR;
 	m_Next = nullptr;
 	m_Prev = nullptr;
 	refCount = 0;
@@ -195,15 +195,15 @@ void DThinker::Destroy ()
 
 	Unlink();
 
-	if (m_optionalVectorIndex.has_value())
+	if (m_vectorIndex != NOT_IN_VECTOR)
 	{
 		if (s_thinkers.size() > 0)
 		{
-			s_thinkers.back()->m_optionalVectorIndex = m_optionalVectorIndex;
-			std::swap(s_thinkers.back(), s_thinkers[* m_optionalVectorIndex]);
+			s_thinkers.back()->m_vectorIndex = m_vectorIndex;
+			std::swap(s_thinkers.back(), s_thinkers[m_vectorIndex]);
 			s_thinkers.pop_back();
 		}
-		m_optionalVectorIndex.reset();
+		m_vectorIndex = NOT_IN_VECTOR;
 	}
 
 	destroyed = true;

@@ -77,7 +77,7 @@ public:
 	[[ nodiscard ]]
 	bool WasDestroyed() const { return destroyed; }
 
-	size_t refCount;
+	uint32_t refCount;
 
 	static const std::vector<DThinker*>& GetThinkerVectorRef() { return s_thinkers; }
 
@@ -90,7 +90,9 @@ private:
 
 	static std::vector<DThinker*> s_thinkers;
 
-	std::optional<size_t> m_optionalVectorIndex;
+	static constexpr uint32_t NOT_IN_VECTOR = UINT32_MAX;
+
+	uint32_t m_vectorIndex; // position in s_thinkers, or NOT_IN_VECTOR
 	DThinker *m_Next, *m_Prev;
 	bool destroyed;
 

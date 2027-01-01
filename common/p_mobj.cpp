@@ -384,7 +384,7 @@ inline void CredibilityState::Update(const AActor& mobj)
 }
 
 AActor::AActor()
-	: spawnTic(gametic), mobjtic(gametic), bmapnode(this)
+	: spawnTic(gametic), mobjtic(gametic)
 {
 	self.init(this);
 }
@@ -521,7 +521,7 @@ AActor &AActor::operator= (const AActor &other)
 
 AActor::AActor(fixed_t ix, fixed_t iy, fixed_t iz, int32_t itype)
 	: x(ix), y(iy), type(itype),
-	  spawnTic(gametic), mobjtic(gametic), bmapnode(this)
+	  spawnTic(gametic), mobjtic(gametic)
 {
 	// Fly!!! fix it in P_RespawnSpecial
 	const auto it = ::mobjinfo.find(itype);

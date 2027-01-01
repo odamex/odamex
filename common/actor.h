@@ -696,20 +696,20 @@ public:
 	// overlapping other blocks.
 	//
 	// The per-block next/prev links live in a fixed-size array inside the
-	// actor itself; nearly every actor spans at most a 3x3 block area
-	// (radius up to 128 covers the spider mastermind), so walking a blockmap
-	// chain never chases a separate heap allocation per actor. Larger
-	// custom actors fall back to a heap array.
+	// actor itself; nearly every actor spans at most a 2x2 block area
+	// (radius up to 64), so walking a blockmap chain rarely chases a separate
+	// heap allocation. Larger actors, like the spider mastermind, fall back to
+	// a heap array that they keep for the rest of their lives.
 	//
 	class ActorBlockMapListNode
 	{
 	public:
-		explicit ActorBlockMapListNode(AActor* mo);
+		ActorBlockMapListNode();
 		ActorBlockMapListNode(const ActorBlockMapListNode& other);
 		ActorBlockMapListNode& operator=(const ActorBlockMapListNode& other);
 		~ActorBlockMapListNode();
 
-		void Link();
+		void Link(AActor& mo);
 		void Unlink();
 
 		[[nodiscard]]
@@ -740,26 +740,24 @@ public:
 		}
 
 		// the number of block links stored inline before falling back to
-		// the heap - covers actors up to radius 128 (a 3x3 block area)
-		static const int INLINE_BLOCKS = 9;
-
-		AActor* m_actor;
+		// the heap - covers actors up to radius 64 (a 2x2 block area)
+		static const int INLINE_BLOCKS = 4;
 
 		// the top-left blockmap the actor is in
 		int m_originx;
 		int m_originy;
 		// the number of blocks the actor occupies
-		int m_blockcntx;
-		int m_blockcnty;
+		int16_t m_blockcntx;
+		int16_t m_blockcnty;
 
 		// the next and previous actors in each of the possible blockmaps
 		// this actor can inhabit - point at the inline arrays unless the
 		// actor spans more than INLINE_BLOCKS blocks
 		int m_capacity;
-		std::array<AActor*,  INLINE_BLOCKS> m_inlinenext{};
-		std::array<AActor**, INLINE_BLOCKS> m_inlineprev{};
 		AActor**  m_next;
 		AActor*** m_prev;
+		std::array<AActor*,  INLINE_BLOCKS> m_inlinenext{};
+		std::array<AActor**, INLINE_BLOCKS> m_inlineprev{};
 	};
 
 	// Interaction info, by BLOCKMAP.
