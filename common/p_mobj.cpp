@@ -121,6 +121,36 @@ constexpr size_t ACTORS_PER_SLAB = 256;
 constexpr size_t ACTOR_ALIGNMENT = 64;
 constexpr size_t ACTOR_STRIDE = (sizeof(AActor) + ACTOR_ALIGNMENT - 1) / ACTOR_ALIGNMENT * ACTOR_ALIGNMENT;
 
+static_assert(alignof(AActor) <= ACTOR_ALIGNMENT,
+              "AActor needs more alignment than the slabs give it");
+
+// Make the compiler complain when a change to AActor, or to one of its base
+// classes, pushes the fields used every tic off of their cache lines.
+//
+// If one of these fires, rearrange the fields (more details in AActor)
+// before changing the numbers here.
+//
+// Only checked on 64-bit builds, which is what the layout is tuned for.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof" // AActor has virtual functions so GCC warns here
+#endif
+
+constexpr bool ACTOR_LAYOUT_IS_TUNED = sizeof(void*) == 8;
+
+static_assert(not ACTOR_LAYOUT_IS_TUNED or offsetof(AActor, x) == ACTOR_ALIGNMENT,
+              "AActor's base classes no longer fill cache line 0 exactly");
+static_assert(not ACTOR_LAYOUT_IS_TUNED or
+                  offsetof(AActor, bmapnode) == offsetof(AActor, x) + 3 * ACTOR_ALIGNMENT,
+              "AActor's every-tic fields no longer fill cache lines 1 to 3 exactly");
+static_assert(not ACTOR_LAYOUT_IS_TUNED or
+                  offsetof(AActor, sprev) - offsetof(AActor, bmapnode) <= 2 * ACTOR_ALIGNMENT,
+              "AActor's blockmap node has outgrown cache lines 4 and 5");
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
 struct FreeActorSlot
 {
 	FreeActorSlot* next;
