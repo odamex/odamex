@@ -3613,6 +3613,40 @@ struct SortedMobjPartitionsType
 	std::vector<player_t::ActorDistanceType>::iterator innerBoundary;
 };
 
+namespace
+{
+	// What SV_SortMobjsForPlayer needs to know about every mobj. It's the same for all
+	// players, so it gets gathered once per tic instead of having every player's worker
+	// thread walk the thinkers and pull each mobj into cache.
+	struct PackedMobjType
+	{
+		AActor*  actorPtr;
+		int      mapX;      // Whole map units.
+		int      mapY;
+		uint32_t netid;
+	};
+
+	// Written by the main thread before the workers start, and read-only while they run.
+	std::vector<PackedMobjType> s_packedMobjs;
+}
+
+static void SV_PackMobjs()
+{
+	s_packedMobjs.clear();
+
+	for (DThinker* thinker : DThinker::GetThinkerVectorRef())
+	{
+		if (thinker->IsKindOf(RUNTIME_CLASS(AActor)))
+		{
+			auto* actor = static_cast<AActor*>(thinker);
+			s_packedMobjs.push_back(PackedMobjType{ .actorPtr = actor,
+			                                        .mapX     = actor->x >> FRACBITS,
+			                                        .mapY     = actor->y >> FRACBITS,
+			                                        .netid    = actor->netid });
+		}
+	}
+}
+
 static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int partitionPOTFactor)
 {
 	// Put in a static assert for assurance that the vector-of-pointers clear() will
@@ -3641,22 +3675,28 @@ static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int part
 		}
 	}
 
-	auto& unsortedThinkers = DThinker::GetThinkerVectorRef();
+	// Sort on approximate, relative distance.
+	//
+	// Plain integer map units are a bit faster than P_AproxDistance2, and we don't need
+	// "real" distance - just comparable values that correlate with distance.
+	const int playerMostSignificantX = (playerViewPosition->x >> FRACBITS);
+	const int playerMostSignificantY = (playerViewPosition->y >> FRACBITS);
 
-	for (DThinker* thinker : unsortedThinkers)
+	const bool hasRequestedUpdates = not player.requestedNetIdUpdates.empty();
+
+	player.sortedMobjs.reserve(s_packedMobjs.size());
+
+	for (const PackedMobjType& mobj : s_packedMobjs)
 	{
-		if (thinker->IsKindOf(RUNTIME_CLASS(AActor)))
+		if (hasRequestedUpdates and player.requestedNetIdUpdates.contains(mobj.netid))
 		{
-			auto* actor = static_cast<AActor*>(thinker);
-			if (player.requestedNetIdUpdates.contains(actor->netid))
-			{
-				player.onDemandMobjs.push_back(actor);
-			}
-			else
-			{
-				player.sortedMobjs.emplace_back(actor, 0);
-			}
+			player.onDemandMobjs.push_back(mobj.actorPtr);
+			continue;
 		}
+
+		const int64_t dx = playerMostSignificantX - mobj.mapX;
+		const int64_t dy = playerMostSignificantY - mobj.mapY;
+		player.sortedMobjs.emplace_back(mobj.actorPtr, dx*dx + dy*dy);
 	}
 	player.requestedNetIdUpdates.clear();
 
@@ -3680,20 +3720,6 @@ static SortedMobjPartitionsType SV_SortMobjsForPlayer(player_t& player, int part
 	// The end result works well for the heavy-load test case, and only rarely do we see
 	// nearby enemies behave like there's any packet loss.
 
-	// The following block is used for sorting on approximate, relative distance.
-	const int playerMostSignificantX = (playerViewPosition->x >> FRACBITS);
-	const int playerMostSignificantY = (playerViewPosition->y >> FRACBITS);
-
-	for (auto& mobjInfo : player.sortedMobjs)
-	{
-		// We go with the below block because it's just a bit faster in MSVC (~170 usec) than
-		// P_AproxDistance2 (~200 usec) when looking at 22k mobjs, and we don't need "real"
-		// distance - just comparable values that correlate with distance.
-
-		const int64_t dx = playerMostSignificantX - (mobjInfo.actorPtr->x >> FRACBITS);
-		const int64_t dy = playerMostSignificantY - (mobjInfo.actorPtr->y >> FRACBITS);
-		mobjInfo.distanceSquared = dx*dx + dy*dy;
-	}
 	auto distanceCompare = [](const auto& mo1, const auto& mo2) { return mo1.distanceSquared < mo2.distanceSquared; };
 
 	// Do the division of size using shifts for now...  We can go back to real division if we need
@@ -3913,6 +3939,12 @@ void SV_WriteCommands(void)
 		}
 	}
 
+	// The workers all read this, so it has to be ready before the first one starts.
+	if (not players.empty())
+	{
+		SV_PackMobjs();
+	}
+
 	// Palm off the job of writing the player messages onto the worker threads.
 	std::vector<std::future<void> > futures;
 
@@ -3980,6 +4012,7 @@ void SV_WriteCommands(void)
 	// Now that we're done with writing out the messages into the player's messenger queues, clear
 	// out the bookkeeping data that we only needed until then.
 	s_armedMobjs.clear();
+	s_packedMobjs.clear();
 
 }
 
